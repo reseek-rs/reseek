@@ -1,91 +1,76 @@
-//! The first frame on an inbound peer socket (spec 01 section 3.2), and the raw values a transfer
-//! (`F`) socket carries after it (3.3).
+//! The first frame on an inbound peer socket, and the raw values a transfer (`F`) socket carries
+//! after it. Any init decode error means the socket should be closed, including an invalid username
+//! or an unknown connection type.
 
+use crate::codec::{Wire, family, wire_struct};
 use crate::codes::InitCode;
-use crate::error::DecodeError;
-use crate::frame::{self, FrameKind};
-use crate::limits::Limits;
-use crate::log::{self, KeyFields};
+use crate::error::{DecodeError, FieldError};
+use crate::log::KeyFields;
 use crate::model::PeerConnectionType;
 use crate::names::is_valid_peer_username;
 use crate::wire::{Reader, Writer};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(test, derive(proptest_derive::Arbitrary))]
-pub enum InitMessage {
-  /// sent by a peer connecting because the server relayed our `ConnectToPeer`
-  PierceFirewall { token: u32 },
-  /// sent by a peer connecting directly
-  PeerInit {
-    /// the connecting peer's own username, unauthenticated
-    #[cfg_attr(test, proptest(strategy = "crate::proptests::peer_username()"))]
-    username: String,
-    connection_type: PeerConnectionType,
-    /// written as 0 and ignored on receipt
-    token: u32,
-  },
+family! {
+  /// The first frame on an inbound peer socket, which says why the peer connected
+  pub enum InitMessage {
+    code: InitCode,
+    frame: Init,
+    label: "init",
+    quiet: [],
+    messages: {
+      /// sent by a peer connecting because the server relayed our `ConnectToPeer`
+      PierceFirewall(PierceFirewall),
+      /// sent by a peer connecting directly
+      PeerInit(PeerInit),
+    }
+  }
 }
 
-impl InitMessage {
-  pub fn code(&self) -> InitCode {
-    match self {
-      Self::PierceFirewall { .. } => InitCode::PierceFirewall,
-      Self::PeerInit { .. } => InitCode::PeerInit,
-    }
+wire_struct! {
+  /// Init code 0: the first frame of a connection a peer made because the server relayed our
+  /// `ConnectToPeer`.
+  pub struct PierceFirewall {
+    /// the token of the `ConnectToPeer` that solicited the connection
+    pub token: u32,
   }
+}
 
-  /// the complete frame, length prefix included
-  pub fn encode(&self) -> Vec<u8> {
-    let mut w = Writer::frame_u8(self.code() as u8);
-    match self {
-      Self::PierceFirewall { token } => w.u32(*token),
-      Self::PeerInit {
-        username,
-        connection_type,
-        token,
-      } => {
-        w.string(username);
-        w.string(connection_type.as_str());
-        w.u32(*token);
-      }
+/// Init code 1: the first frame of a connection a peer made directly, naming itself and the
+/// connection type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(proptest_derive::Arbitrary))]
+pub struct PeerInit {
+  /// the connecting peer's own username, unauthenticated
+  #[cfg_attr(test, proptest(strategy = "crate::proptests::peer_username()"))]
+  pub username: String,
+  pub connection_type: PeerConnectionType,
+  /// written as 0 and ignored on receipt
+  pub token: u32,
+}
+
+impl Wire for PeerInit {
+  const MIN_BYTES: usize = 12;
+
+  fn read(r: &mut Reader, _field: &'static str) -> Result<Self, DecodeError> {
+    let username = r.string("username")?;
+    if !is_valid_peer_username(&username) {
+      return Err(r.fail("username", FieldError::InvalidUsername));
     }
-    w.finish()
-  }
-
-  /// Decodes one complete frame. Any error, including an invalid username or an unknown
-  /// connection type, means the socket should be closed.
-  pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
-    let frame = frame::exact(FrameKind::Init, bytes, &Limits::DEFAULT)?;
-    let code = InitCode::from_code(frame.code);
-    let message = match code {
-      Some(code) => Self::read(code, frame.payload),
-      None => Err(DecodeError::UnknownCode { code: frame.code }),
-    }
-    .inspect_err(|error| log::rejected("init", frame.code, code.map(InitCode::name), error))?;
-    let fields = match &message {
-      Self::PierceFirewall { token } => KeyFields::token(*token),
-      Self::PeerInit { username, .. } => KeyFields::username(username),
-    };
-    log::decoded("init", frame.code, message.code().name(), fields);
-    Ok(message)
-  }
-
-  fn read(code: InitCode, payload: &[u8]) -> Result<Self, DecodeError> {
-    let r = &mut Reader::new(payload);
-    Ok(match code {
-      InitCode::PierceFirewall => Self::PierceFirewall { token: r.u32()? },
-      InitCode::PeerInit => {
-        let username = r.string()?;
-        if !is_valid_peer_username(&username) {
-          return Err(DecodeError::InvalidUsername { what: "peer init" });
-        }
-        Self::PeerInit {
-          username,
-          connection_type: PeerConnectionType::parse(&r.string()?)?,
-          token: r.u32()?,
-        }
-      }
+    Ok(Self {
+      username,
+      connection_type: PeerConnectionType::read(r, "connection_type")?,
+      token: r.u32("token")?,
     })
+  }
+
+  fn write(&self, w: &mut Writer) {
+    w.string(&self.username);
+    self.connection_type.write(w);
+    w.u32(self.token);
+  }
+
+  fn log<'a>(&'a self, _name: &'static str, fields: &mut KeyFields<'a>) {
+    fields.username = Some(&self.username);
   }
 }
 
@@ -96,48 +81,129 @@ pub struct FileTransferInit {
 }
 
 impl FileTransferInit {
+  /// the four raw bytes, little-endian
   pub fn encode(&self) -> [u8; 4] {
     self.token.to_le_bytes()
   }
 
+  /// exactly the four raw bytes, nothing more
   pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
-    raw_exact(bytes).map(|bytes| Self {
+    raw_exact(bytes, "FileTransferInit", "token").map(|bytes| Self {
       token: u32::from_le_bytes(bytes),
     })
   }
 }
 
-/// The `u64` offset the downloader writes raw on a transfer connection. It is for resuming
-/// only; an offset past the file size (Soulseek NS sends `u64::MAX` when resuming past 2 GiB)
-/// must be refused by the uploader.
+/// The `u64` offset the downloader writes raw on a transfer connection. It is for resuming only;
+/// an offset past the file size (Soulseek NS sends `u64::MAX` when resuming past 2 GiB) must be
+/// refused by the uploader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FileOffset {
   pub offset: u64,
 }
 
 impl FileOffset {
+  /// the eight raw bytes, little-endian
   pub fn encode(&self) -> [u8; 8] {
     self.offset.to_le_bytes()
   }
 
+  /// exactly the eight raw bytes, nothing more
   pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
-    raw_exact(bytes).map(|bytes| Self {
+    raw_exact(bytes, "FileOffset", "offset").map(|bytes| Self {
       offset: u64::from_le_bytes(bytes),
     })
   }
 }
 
-fn raw_exact<const N: usize>(bytes: &[u8]) -> Result<[u8; N], DecodeError> {
+fn raw_exact<const N: usize>(
+  bytes: &[u8],
+  message: &'static str,
+  field: &'static str,
+) -> Result<[u8; N], DecodeError> {
   let error = match bytes.first_chunk::<N>() {
     Some(raw) if bytes.len() == N => return Ok(*raw),
     Some(_) => DecodeError::TrailingBytes {
       extra: bytes.len() - N,
     },
-    None => DecodeError::Truncated {
-      needed: N,
-      remaining: bytes.len(),
+    None => DecodeError::Field {
+      message,
+      field,
+      error: FieldError::Truncated {
+        needed: N,
+        remaining: bytes.len(),
+      },
     },
   };
   tracing::warn!(error = %error, "raw transfer value rejected");
   Err(error)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+  use super::*;
+  use crate::limits::LIMIT_INIT_MESSAGE_BYTES;
+  use crate::testing::{decodes, field, p, vectors};
+
+  vectors! {
+    pierce_firewall: InitMessage::PierceFirewall(PierceFirewall { token: 77 }) => p().u32(77).frame_u8(0);
+    peer_init:
+      InitMessage::PeerInit(PeerInit { username: "bob".into(), connection_type: PeerConnectionType::Peer, token: 0 })
+      => p().s("bob").s("P").u32(0).frame_u8(1);
+  }
+
+  decodes! {
+    peer_init_keeps_a_non_zero_token: InitMessage, p().s("bob").s("F").u32(1234).frame_u8(1)
+      => Ok(InitMessage::PeerInit(PeerInit {
+        username: "bob".into(), connection_type: PeerConnectionType::Transfer, token: 1234,
+      }));
+    peer_init_rejects_an_unknown_type: InitMessage, p().s("bob").s("X").u32(0).frame_u8(1)
+      => Err(field("PeerInit", "connection_type", FieldError::UnknownConnectionType));
+    peer_init_rejects_the_reserved_username: InitMessage, p().s("server").s("P").u32(0).frame_u8(1)
+      => Err(field("PeerInit", "username", FieldError::InvalidUsername));
+    peer_init_rejects_an_empty_username: InitMessage, p().s("").s("P").u32(0).frame_u8(1)
+      => Err(field("PeerInit", "username", FieldError::InvalidUsername));
+    peer_init_rejects_a_frame_over_the_limit: InitMessage, p().raw(&[0; 4096]).frame_u8(1)
+      => Err(DecodeError::FrameTooLarge { len: 4097, limit: LIMIT_INIT_MESSAGE_BYTES });
+  }
+
+  #[test]
+  fn file_transfer_init() {
+    let raw = 77u32.to_le_bytes();
+    assert_eq!(FileTransferInit { token: 77 }.encode(), raw);
+    assert_eq!(
+      FileTransferInit::decode(&raw),
+      Ok(FileTransferInit { token: 77 })
+    );
+    assert_eq!(
+      FileTransferInit::decode(&raw[..3]),
+      Err(field(
+        "FileTransferInit",
+        "token",
+        FieldError::Truncated {
+          needed: 4,
+          remaining: 3
+        }
+      ))
+    );
+  }
+
+  #[test]
+  fn file_offset() {
+    let raw = 1_048_576u64.to_le_bytes();
+    assert_eq!(FileOffset { offset: 1_048_576 }.encode(), raw);
+    assert_eq!(
+      FileOffset::decode(&raw),
+      Ok(FileOffset { offset: 1_048_576 })
+    );
+    // the Soulseek NS resume bug arrives as u64::MAX; decoding keeps it for the uploader to refuse
+    assert_eq!(
+      FileOffset::decode(&[0xff; 8]),
+      Ok(FileOffset { offset: u64::MAX })
+    );
+    assert_eq!(
+      FileOffset::decode(&[0; 9]),
+      Err(DecodeError::TrailingBytes { extra: 1 })
+    );
+  }
 }

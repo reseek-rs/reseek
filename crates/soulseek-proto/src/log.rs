@@ -1,6 +1,6 @@
 //! Log lines shared by the message decoders, so every family reports with the same fields
 
-use crate::error::DecodeError;
+use crate::error::{DecodeError, FieldError};
 
 /// remote strings are cut to this many bytes in log fields
 const MAX_LOGGED_BYTES: usize = 128;
@@ -13,64 +13,6 @@ pub(crate) struct KeyFields<'a> {
   pub(crate) token: Option<u32>,
   pub(crate) filename: Option<&'a str>,
   pub(crate) count: Option<usize>,
-}
-
-impl<'a> KeyFields<'a> {
-  pub(crate) fn username(username: &'a str) -> Self {
-    Self {
-      username: Some(username),
-      ..Self::default()
-    }
-  }
-
-  pub(crate) fn room(room: &'a str) -> Self {
-    Self {
-      room: Some(room),
-      ..Self::default()
-    }
-  }
-
-  pub(crate) fn token(token: u32) -> Self {
-    Self {
-      token: Some(token),
-      ..Self::default()
-    }
-  }
-
-  pub(crate) fn filename(filename: &'a str) -> Self {
-    Self {
-      filename: Some(filename),
-      ..Self::default()
-    }
-  }
-
-  pub(crate) fn count(count: usize) -> Self {
-    Self {
-      count: Some(count),
-      ..Self::default()
-    }
-  }
-
-  pub(crate) fn with_username(self, username: &'a str) -> Self {
-    Self {
-      username: Some(username),
-      ..self
-    }
-  }
-
-  pub(crate) fn with_token(self, token: u32) -> Self {
-    Self {
-      token: Some(token),
-      ..self
-    }
-  }
-
-  pub(crate) fn with_count(self, count: usize) -> Self {
-    Self {
-      count: Some(count),
-      ..self
-    }
-  }
 }
 
 fn truncate(text: &str) -> &str {
@@ -111,7 +53,10 @@ pub(crate) fn rejected(
     DecodeError::UnknownCode { .. } => {
       tracing::debug!(family, code, kind, "message with unknown code ignored");
     }
-    DecodeError::BadSearchIdentifier { .. } => {
+    DecodeError::Field {
+      error: FieldError::BadSearchIdentifier { .. },
+      ..
+    } => {
       tracing::debug!(family, code, kind, error = %error, "distributed search rejected");
     }
     _ => tracing::warn!(family, code, kind, error = %error, "malformed message rejected"),
