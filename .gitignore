@@ -1,0 +1,18 @@
+# rust
+/target/
+**/*.rs.bk
+
+# web
+/web/node_modules/
+/web/build/
+/web/.svelte-kit/
+/web/vite.config.ts.timestamp-*
+
+# env, editors, nix
+.env
+.env.*
+!.env.example
+.direnv/
+result
+result-*
+.DS_Store
