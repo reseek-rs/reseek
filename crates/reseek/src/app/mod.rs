@@ -1,5 +1,10 @@
 //! The daemon's life: reading the command line, loading the configuration, setting up the
-//! directories, logging and the instance lock, serving HTTP until a signal, and shutting down.
+//! directories, logging and the instance lock, opening the databases, serving HTTP until a
+//! signal, and shutting down.
+
+mod signals;
+mod startup;
+mod tasks;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -11,15 +16,22 @@ use cascade::{Loaded, Overrides, Schema, Watch, Watcher};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
+use crate::auth::Auth;
 use crate::cli::{self, Command, Invocation};
 use crate::config::api_key::PrimaryApiKey;
 use crate::config::load::{self, ConfigFiles, Sources};
-use crate::config::{Options, redact, template};
+use crate::config::{Options, redact};
+use crate::db::Location;
+use crate::events::EventBus;
 use crate::http::{self, pipeline};
+use crate::live::Live;
 use crate::logging::{self, LogBuffer, Logging, Sinks};
 use crate::paths::{Defaults, InstanceLock, Paths};
+use crate::state::StateOwner;
 use crate::ui::{Bundle, Ui};
 use crate::version;
+use signals::spawn_signals;
+use startup::{config_error, log_startup, warn_about, write_template};
 
 /// The command line could not be understood.
 pub const EXIT_USAGE: u8 = 2;
@@ -48,11 +60,28 @@ pub struct AppState {
   pub logs: Arc<LogBuffer>,
   /// the URL base, with a leading `/` and no trailing one, empty for the root
   pub url_base: Arc<str>,
+  /// accounts, sessions, tokens and the failure limits
+  pub auth: Arc<Auth>,
+  /// the event bus
+  pub events: EventBus,
+  /// the event stream's hub
+  pub live: Live,
+  /// the application state document
+  pub state: StateOwner,
+  /// cancelled when the daemon shuts down
+  pub shutdown: CancellationToken,
 }
 
 impl AppState {
-  /// The state for a configuration that just loaded.
-  pub fn new(config: Watcher<Options>, logs: Arc<LogBuffer>) -> Result<Self, String> {
+  /// The state for a configuration that just loaded and an opened authentication database.
+  /// Raised events are pushed to the event stream from here on; [`AppState::spawn_tasks`]
+  /// starts the rest of the background work.
+  pub fn new(
+    config: Watcher<Options>,
+    logs: Arc<LogBuffer>,
+    auth: Auth,
+    shutdown: CancellationToken,
+  ) -> Result<Self, String> {
     let startup = config.current();
     let primary_key = match &startup.values.web.authentication.api_key {
       Some(text) => Some(Arc::new(
@@ -61,13 +90,34 @@ impl AppState {
       None => None,
     };
     let url_base = pipeline::url_base(&startup.values.web.url_base).into();
+    let live = Live::new(shutdown.clone());
+    let state = StateOwner::new(&startup, live.clone());
+    let events = EventBus::new(shutdown.clone());
+    let pushed = live.clone();
+    events.subscribe("live", None, move |record| {
+      pushed.publish(api_types::live::LiveFrame::EventsRaised(Box::new(
+        api_types::events::EventRecord::clone(&record),
+      )));
+      async { Ok(()) }
+    });
     Ok(Self {
       config,
       startup,
       primary_key,
       logs,
       url_base,
+      auth: Arc::new(auth),
+      events,
+      live,
+      state,
+      shutdown,
     })
+  }
+
+  /// Starts the background work every request relies on: the state and the stream follow the
+  /// configuration and the log, and ended sessions are pruned.
+  pub fn spawn_tasks(&self) {
+    tasks::spawn(self);
   }
 }
 
@@ -110,6 +160,13 @@ pub fn main(bundle: Bundle) -> ExitCode {
       }
     },
     Command::GenerateSecret { length } => println!("{}", cli::generate_secret(length)),
+    Command::HashPassword => match cli::hash_password() {
+      Ok(hash) => println!("{hash}"),
+      Err(e) => {
+        eprintln!("{e}");
+        return ExitCode::from(EXIT_FATAL);
+      }
+    },
     Command::Run(invocation) => return ExitCode::from(run(invocation, bundle)),
   }
   ExitCode::SUCCESS
@@ -271,6 +328,19 @@ async fn serve(
   spawn_signals(watcher.clone(), cancel.clone());
 
   let grace = options.shutdown_timeout;
+  let location = Location {
+    data: paths.data.clone(),
+    backups: paths.backups.clone(),
+    volatile: options.flags.volatile,
+    log_sql: options.flags.log_sql,
+  };
+  let auth = match Auth::open(&location).await {
+    Ok(auth) => auth,
+    Err(e) => {
+      error!(error = %e, "the authentication database could not be opened");
+      return EXIT_FATAL;
+    }
+  };
   let ui = Ui::new(bundle, options, &load::program_dir());
   let listeners = match http::bind(&options.web).await {
     Ok(listeners) => listeners,
@@ -284,89 +354,20 @@ async fn serve(
     cancel.cancel();
     return 0;
   }
-  let state = match AppState::new(watcher, logging.buffer().clone()) {
+  let state = match AppState::new(watcher, logging.buffer().clone(), auth, cancel.clone()) {
     Ok(state) => state,
     Err(e) => {
       error!(error = e, "Invalid configuration");
       return EXIT_CONFIG;
     }
   };
+  state.spawn_tasks();
   info!(base = %state.url_base, "Using base url");
   info!("reseek started");
-  http::serve(listeners, pipeline::app(state, ui), cancel, grace).await;
+  http::serve(listeners, pipeline::app(state.clone(), ui), cancel, grace).await;
+  state.auth.db.close().await;
   info!("reseek stopped");
   0
-}
-
-/// The lines every start logs: the version, the system, this process, and where things are.
-fn log_startup(
-  options: &Options,
-  paths: &Paths,
-  app_dir: Option<&std::path::Path>,
-  files: &ConfigFiles,
-  invocation_id: uuid::Uuid,
-) {
-  let info = version::info();
-  info!(version = info.full, "Version");
-  if info.is_development {
-    warn!("This is a Development build; YMMV");
-  }
-  let processors = std::thread::available_parallelism().map_or(1, |n| n.get());
-  info!(
-    os = std::env::consts::OS,
-    arch = std::env::consts::ARCH,
-    processors,
-    "System"
-  );
-  info!(pid = std::process::id(), "Process ID");
-  info!(id = %invocation_id, "Invocation ID");
-  info!(name = options.instance_name, "Instance Name");
-  if let Some(dir) = app_dir {
-    info!(path = %dir.display(), "Using application directory");
-  }
-  info!(path = %files.first().display(), "Using configuration file");
-  info!(path = %paths.data.display(), "Storing application data");
-  info!(path = %paths.cache.display(), "Storing rebuildable data");
-  if !options.logger.no_disk {
-    info!(path = %paths.logs.display(), "Saving application logs");
-  }
-  info!(path = %paths.downloads.display(), "Saving downloads");
-  info!(path = %paths.incomplete.display(), "Saving downloads in progress");
-}
-
-/// The warnings the options call for at startup.
-fn warn_about(options: &Options, logging: &Logging) {
-  if logging.from_env() {
-    info!("RUST_LOG sets the log filter; logging.level and logging.targets are not applied");
-  }
-  if options.web.authentication.disabled {
-    warn!("Authentication of web requests is DISABLED");
-  }
-  if options.web.https.force && !options.web.https.disabled {
-    info!(
-      port = options.web.https.port,
-      "Forcing HTTP requests to HTTPS"
-    );
-  }
-  if options.flags.log_sql {
-    warn!("SQL logging is ENABLED; log files may contain sensitive data");
-  }
-  if options.logger.loki.is_some() {
-    warn!("forwarding logs to Grafana Loki is not available in this build; logger.loki ignored");
-  }
-}
-
-/// Writes the commented-out template to the first configuration file when it does not exist.
-fn write_template(files: &ConfigFiles, managed_by: Option<&str>) {
-  let path = files.first();
-  if path.exists() || managed_by.is_some() {
-    return;
-  }
-  warn!(path = %path.display(), "Configuration file does not exist; creating from example");
-  let text = template::render(&Schema::of::<Options>());
-  if let Err(e) = std::fs::write(&path, text) {
-    error!(path = %path.display(), error = %e, "Failed to create configuration file");
-  }
 }
 
 /// Applies the live parts of each configuration change that are not read per request.
@@ -408,84 +409,5 @@ async fn follow_changes(
       }
       Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
     }
-  }
-}
-
-/// Shuts down on the first SIGINT or SIGTERM and exits at once on a second; reloads the
-/// configuration on SIGHUP.
-fn spawn_signals(watcher: Watcher<Options>, cancel: CancellationToken) {
-  #[cfg(unix)]
-  {
-    use tokio::signal::unix::{SignalKind, signal};
-    let reload = watcher;
-    tokio::spawn(
-      async move {
-        let Ok(mut hangup) = signal(SignalKind::hangup()) else {
-          warn!("SIGHUP not handled; reload the configuration through the API instead");
-          return;
-        };
-        while hangup.recv().await.is_some() {
-          info!("configuration reload asked for by SIGHUP");
-          // a failed reload is logged and kept in the configuration's state where it happens
-          drop(reload.reload().await);
-        }
-      }
-      .in_current_span(),
-    );
-    tokio::spawn(
-      async move {
-        let (Ok(mut interrupt), Ok(mut terminate)) = (
-          signal(SignalKind::interrupt()),
-          signal(SignalKind::terminate()),
-        ) else {
-          error!("shutdown signals not handled");
-          return;
-        };
-        let code = |name: &str| if name == "SIGINT" { 130 } else { 143 };
-        let first = tokio::select! {
-          _ = interrupt.recv() => "SIGINT",
-          _ = terminate.recv() => "SIGTERM",
-        };
-        info!(signal = first, "Received signal, shutting down");
-        cancel.cancel();
-        let second = tokio::select! {
-          _ = interrupt.recv() => "SIGINT",
-          _ = terminate.recv() => "SIGTERM",
-        };
-        warn!(signal = second, "Received a second signal, exiting at once");
-        std::process::exit(code(second));
-      }
-      .in_current_span(),
-    );
-  }
-  #[cfg(not(unix))]
-  {
-    drop(watcher);
-    tokio::spawn(
-      async move {
-        if tokio::signal::ctrl_c().await.is_ok() {
-          info!("Received Ctrl-C, shutting down");
-          cancel.cancel();
-        }
-        if tokio::signal::ctrl_c().await.is_ok() {
-          std::process::exit(130);
-        }
-      }
-      .in_current_span(),
-    );
-  }
-}
-
-/// A configuration error as printed: the problems one per line when there are several.
-fn config_error(error: &cascade::Error) -> String {
-  match error {
-    cascade::Error::Invalid(invalid) => {
-      let mut text = String::from("Invalid configuration:");
-      for problem in invalid {
-        text.push_str(&format!("\n  {}: {}", problem.key, problem.message));
-      }
-      text
-    }
-    other => format!("Invalid configuration: {other}"),
   }
 }
