@@ -6,6 +6,7 @@ mod support;
 
 use std::io::Cursor;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use soulseek_client::{
@@ -268,8 +269,9 @@ async fn a_legacy_download_request_is_queued_never_started() {
   ));
 }
 
+// an offer for a file we do download goes to that download; the transfer suites cover it
 #[tokio::test]
-async fn an_upload_offer_goes_to_the_download_waiting_for_it_and_is_refused_otherwise() {
+async fn an_upload_offer_for_a_file_we_do_not_download_is_refused() {
   let session = session().await;
   let mut bob = bob(&session).await;
   let offer = |token, filename: &str| {
@@ -289,20 +291,6 @@ async fn an_upload_offer_goes_to_the_download_waiting_for_it_and_is_refused_othe
       message: "Cancelled".into()
     })
   );
-  let waiting = session
-    .client
-    .waiter()
-    .wait_indefinitely::<TransferRequest>(
-      file_key(PeerCode::TransferRequest, "@@music\\wanted.mp3"),
-      CancellationToken::new(),
-    );
-  bob.send(&offer(8, "@@music\\wanted.mp3")).await;
-  let request = tokio::time::timeout(PATIENCE, waiting)
-    .await
-    .unwrap()
-    .unwrap();
-  assert_eq!(request.token, 8);
-  assert_eq!(request.file_size, Some(4_000_000));
 }
 
 #[tokio::test]
@@ -394,7 +382,7 @@ async fn a_browse_response_is_announced_by_its_header_before_it_completes() {
     None,
     CancellationToken::new(),
   );
-  let response = session.client.waiter().wait::<BrowseResponse>(
+  let response = session.client.waiter().wait::<Arc<BrowseResponse>>(
     WaitKey::Peer {
       code: PeerCode::BrowseResponse,
       username: "bob".into(),
@@ -412,7 +400,7 @@ async fn a_browse_response_is_announced_by_its_header_before_it_completes() {
   assert_eq!(incoming.length as usize, frame.len() - 4);
   assert_eq!(*incoming.received.borrow(), 0);
   bob.send(&frame[8..]).await;
-  assert_eq!(response.await.unwrap(), listing());
+  assert_eq!(*response.await.unwrap(), listing());
   assert_eq!(*incoming.received.borrow(), frame.len() - 8);
 }
 
@@ -420,7 +408,7 @@ async fn a_browse_response_is_announced_by_its_header_before_it_completes() {
 async fn an_invalid_browse_response_fails_the_browse() {
   let session = session().await;
   let mut bob = bob(&session).await;
-  let response = session.client.waiter().wait::<BrowseResponse>(
+  let response = session.client.waiter().wait::<Arc<BrowseResponse>>(
     WaitKey::Peer {
       code: PeerCode::BrowseResponse,
       username: "bob".into(),
@@ -596,4 +584,57 @@ async fn a_replaced_connection_closing_never_takes_its_replacement_with_it() {
     cached.handle().remote(),
     second.stream.local_addr().unwrap()
   );
+}
+
+#[tokio::test]
+async fn messages_past_the_handler_bound_wait_instead_of_being_dropped() {
+  // user info answered only once the test lets it, so every handler stays busy
+  let release = Arc::new(tokio::sync::Semaphore::new(0));
+  let asked = Arc::new(AtomicUsize::new(0));
+  let mut options = listening_options();
+  // every answer is queued at once when the handlers are released
+  options.peer_connection_options.write_queue_size = 1000;
+  options.resolvers.user_info_resolver = Some(Arc::new({
+    let release = release.clone();
+    let asked = asked.clone();
+    move |_, _| {
+      asked.fetch_add(1, Ordering::SeqCst);
+      let release = release.clone();
+      Box::pin(async move {
+        release.acquire().await.unwrap().forget();
+        Ok(UserInfo {
+          description: String::new(),
+          picture: None,
+          upload_slots: 1,
+          queue_length: 0,
+          has_free_upload_slot: true,
+          upload_permitted: None,
+        })
+      })
+    }
+  }));
+  let session = Session::with_options(options).await;
+  let mut bob = session.peer("bob").await;
+  let requests = 300;
+  let frames: Vec<u8> = (0..requests)
+    .flat_map(|_| PeerMessage::InfoRequest.encode())
+    .collect();
+  bob.send(&frames).await;
+  // 256 messages are handled at once
+  tokio::time::timeout(PATIENCE, async {
+    while asked.load(Ordering::SeqCst) < 256 {
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+  })
+  .await
+  .unwrap();
+  tokio::time::sleep(Duration::from_millis(100)).await;
+  assert_eq!(asked.load(Ordering::SeqCst), 256);
+  release.add_permits(requests);
+  for _ in 0..requests {
+    assert!(matches!(
+      bob.read_peer().await,
+      PeerMessage::InfoResponse(_)
+    ));
+  }
 }
