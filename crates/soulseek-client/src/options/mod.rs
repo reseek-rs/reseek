@@ -13,6 +13,7 @@ use soulseek_proto::{Limits, PROTOCOL_MAJOR_VERSION, PROTOCOL_MINOR_VERSION};
 
 use crate::error::ClientError;
 use crate::resolvers::Resolvers;
+use crate::token::MAX_TOKEN;
 
 /// Everything that configures a [`Client`](crate::Client)
 #[derive(Clone, Debug)]
@@ -30,28 +31,33 @@ pub struct ClientOptions {
   pub accept_distributed_children: bool,
   /// most children we keep at once
   pub distributed_child_limit: u32,
-  /// searches we run at once; fixed for the client's lifetime
+  /// searches we run at once
   pub maximum_concurrent_searches: u32,
-  /// uploads we run at once; fixed for the client's lifetime
+  /// uploads we run at once
   pub maximum_concurrent_uploads: u32,
-  /// KiB/s across all uploads
+  /// KiB/s across all uploads; 0 is no limit
   pub maximum_upload_speed: u32,
-  /// downloads we run at once; fixed for the client's lifetime
+  /// downloads we run at once
   pub maximum_concurrent_downloads: u32,
-  /// KiB/s across all downloads
+  /// KiB/s across all downloads; 0 is no limit
   pub maximum_download_speed: u32,
   /// drop a distributed search identical to the one received just before it
   pub deduplicate_search_requests: bool,
   /// how long a request waits for the reply that answers it; fixed for the client's lifetime
   pub message_timeout: Duration,
+  /// how long an upload, or a download asked for with a transfer request, waits for the peer
+  /// to answer the transfer request
+  pub transfer_response_timeout: Duration,
   /// acknowledge private messages as soon as they arrive, so the server stops replaying them
   pub auto_acknowledge_private_messages: bool,
   /// acknowledge privilege notifications as soon as they arrive
   pub auto_acknowledge_privilege_notifications: bool,
   /// let other users add us to their private rooms
   pub accept_private_room_invitations: bool,
-  /// the first token handed out; fixed for the client's lifetime
-  pub starting_token: u32,
+  /// the first token handed out, at most [`MAX_TOKEN`](crate::MAX_TOKEN); `None` starts at a
+  /// random one, so a restarted client does not reuse tokens peers may still hold. Fixed for the
+  /// client's lifetime.
+  pub starting_token: Option<u32>,
   /// the server connection. Its inactivity timeout is always off (the server can be silent for
   /// a long time) and its keep-alive is always `server_keepalive`.
   pub server_connection_options: ConnectionOptions,
@@ -96,10 +102,11 @@ impl Default for ClientOptions {
       maximum_download_speed: i32::MAX as u32,
       deduplicate_search_requests: true,
       message_timeout: Duration::from_secs(5),
+      transfer_response_timeout: Duration::from_secs(15),
       auto_acknowledge_private_messages: true,
       auto_acknowledge_privilege_notifications: true,
       accept_private_room_invitations: false,
-      starting_token: 0,
+      starting_token: None,
       server_connection_options: ConnectionOptions {
         inactivity_timeout: None,
         ..ConnectionOptions::default()
@@ -157,8 +164,22 @@ impl ClientOptions {
       "maximum_concurrent_downloads",
       self.maximum_concurrent_downloads,
     )?;
+    if let Some(start) = self.starting_token
+      && start > MAX_TOKEN
+    {
+      return Err(invalid(
+        "starting_token",
+        format!("Must be at most {MAX_TOKEN} (specified: {start})"),
+      ));
+    }
     if self.message_timeout.is_zero() {
       return Err(invalid("message_timeout", "Must be greater than zero"));
+    }
+    if self.transfer_response_timeout.is_zero() {
+      return Err(invalid(
+        "transfer_response_timeout",
+        "Must be greater than zero",
+      ));
     }
     self
       .server_connection_options
