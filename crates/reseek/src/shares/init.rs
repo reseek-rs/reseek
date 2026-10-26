@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::broadcast::error::RecvError;
-use tracing::{Instrument, debug, error, info, info_span, warn};
+use tracing::{Instrument, debug, info, info_span, warn};
 
 use super::scanner::{self, Settings};
 use super::{Shares, lock, repository, share, storage};
@@ -42,10 +42,11 @@ impl Shares {
   async fn initialize(self: &Arc<Self>, force: bool, mode: StorageMode) {
     info!("Initializing shares");
     self.publish(|status| status.ready = false);
+    // the scan logs its own failure; these say what it leaves
     if force {
       warn!("Performing a forced re-scan of shares");
       if !self.scan_at_startup(true).await {
-        error!("Failed to initialize shares. Sharing is disabled");
+        warn!("Failed to initialize shares. Sharing is disabled");
       }
     } else {
       match self.load(mode).await {
@@ -63,10 +64,10 @@ impl Shares {
           warn!(error = e, "Error initializing shares");
           info!("Re-attempting initialization");
           if !self.scan_at_startup(false).await {
-            error!(
-              "Failed to initialize shares, and an attempt to force a full scan to repair failed"
+            warn!(
+              "Failed to initialize shares, and an attempt to force a full scan to repair failed. \
+               Sharing is disabled"
             );
-            error!("Failed to initialize shares. Sharing is disabled");
           }
         }
       }
@@ -74,13 +75,12 @@ impl Shares {
     self.initialized.send_replace(true);
   }
 
-  /// A scan run as part of starting up, waited for; true when it completed.
-  async fn scan_at_startup(self: &Arc<Self>, force: bool) -> bool {
-    let cancel = {
-      let mut running = lock(&self.running);
-      let cancel = self.shutdown.child_token();
-      *running = Some(cancel.clone());
-      cancel
+  /// A scan run as part of starting up, waited for; true when it completed, or when a scan
+  /// asked for over the API holds the slot and the startup scan is left to it.
+  pub(super) async fn scan_at_startup(self: &Arc<Self>, force: bool) -> bool {
+    let Some(cancel) = self.take_slot() else {
+      debug!("a share scan already runs; the startup scan is left to it");
+      return true;
     };
     self
       .run_scan(force, cancel)
@@ -98,7 +98,7 @@ impl Shares {
         .clone()
         .ok_or("Share cache backup is missing, corrupt, or is out of date")?;
       storage::valid(&backup)
-        .map_err(|_| "Share cache backup is missing, corrupt, or is out of date")?;
+        .map_err(|e| format!("Share cache backup is missing, corrupt, or is out of date: {e}"))?;
       info!("Share cache backup validated. Attempting to restore...");
       storage::restore(&self.db, &backup)
         .await
@@ -156,33 +156,44 @@ impl Shares {
         () = self.shutdown.cancelled() => return,
         _ = every.tick() => {}
       }
-      if lock(&self.status).scanning {
-        continue;
+      self.retention_tick().await;
+    }
+  }
+
+  /// Starts a scan when `shares.cache.retention` is set and no complete, trusted scan started
+  /// within it; true when one was started.
+  pub(super) async fn retention_tick(self: &Arc<Self>) -> bool {
+    if lock(&self.status).scanning {
+      return false;
+    }
+    let Some(retention) = self.config.current().values.shares.cache.retention else {
+      return false;
+    };
+    // a retention too long for the clock's milliseconds reaches back past every scan
+    let cutoff = scanner::now_ms() - i64::try_from(retention.as_millis()).unwrap_or(i64::MAX);
+    let scans = match self
+      .db
+      .read(move |conn| repository::scans_since(conn, cutoff))
+      .await
+    {
+      Ok(scans) => scans,
+      Err(e) => {
+        warn!(error = %e, "scheduled share rescan not checked");
+        return false;
       }
-      let Some(retention) = self.config.current().values.shares.cache.retention else {
-        continue;
-      };
-      let cutoff = scanner::now_ms() - i64::try_from(retention.as_millis()).unwrap_or(i64::MAX);
-      let scans = match self
-        .db
-        .read(move |conn| repository::scans_since(conn, cutoff))
-        .await
-      {
-        Ok(scans) => scans,
-        Err(e) => {
-          warn!(error = %e, "scheduled share rescan not checked");
-          continue;
-        }
-      };
-      if scans.iter().any(|s| s.ended_at.is_some() && !s.suspect) {
-        continue;
-      }
-      info!(
-        minutes = retention.as_secs() / 60,
-        "Beginning scheduled re-scan of shares (previous scan is older than the retention)"
-      );
-      if let Err(e) = self.scan(false) {
+    };
+    if scans.iter().any(|s| s.ended_at.is_some() && !s.suspect) {
+      return false;
+    }
+    info!(
+      minutes = retention.as_secs() / 60,
+      "Beginning scheduled re-scan of shares (previous scan is older than the retention)"
+    );
+    match self.scan(false) {
+      Ok(()) => true,
+      Err(e) => {
         info!(?e, "scheduled share rescan not started");
+        false
       }
     }
   }

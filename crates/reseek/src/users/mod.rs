@@ -176,7 +176,7 @@ impl Directory {
         Ok((row, ours))
       })
       .await?;
-    let ours = ours.filter(|b| b.expires_at.is_none_or(|end| end > now));
+    let ours = ours.filter(|b| blocking::stands(b.expires_at, now));
     let block = ours.or_else(|| {
       self
         .blocks
@@ -296,9 +296,8 @@ impl Directory {
     let Some(age) = self.config.current().values.retention.users else {
       return;
     };
-    let Ok(age) = chrono::Duration::from_std(age) else {
-      return;
-    };
+    // an age too long for chrono forgets no one, as the earliest time stored bounds it
+    let age = chrono::Duration::from_std(age).unwrap_or(chrono::Duration::MAX);
     let before = crate::db::shifted(Utc::now(), -age);
     match self
       .db

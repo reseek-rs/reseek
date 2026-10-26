@@ -119,7 +119,7 @@ pub(super) async fn start(shares: Arc<Shares>, settings: Arc<Settings>) -> Optio
 
 /// What a watched path needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Need {
+pub(super) enum Need {
   /// it changed: apply what is on disk
   Change,
   /// changes under it were dropped: scan it again
@@ -205,8 +205,7 @@ fn allowed<'a>(settings: &'a Settings, path: &Path) -> Option<&'a Share> {
     if walk::hidden(&current, metadata.as_ref()) {
       return None;
     }
-    let text = current.to_string_lossy();
-    if settings.filters.iter().any(|f| f.is_match(&text)) {
+    if settings.filtered(&current) {
       return None;
     }
   }
@@ -224,7 +223,7 @@ enum Write {
 }
 
 /// Applies the due paths in one transaction, then counts the shares again.
-async fn apply(
+pub(super) async fn apply(
   shares: &Arc<Shares>,
   settings: &Arc<Settings>,
   roots: &[PathBuf],
