@@ -8,6 +8,7 @@ pub mod auth;
 pub mod cli;
 pub mod config;
 pub mod crypto;
+pub mod databases;
 pub mod db;
 pub mod events;
 pub mod http;
@@ -17,6 +18,8 @@ pub mod paths;
 pub mod safety;
 pub mod services;
 pub mod state;
+pub mod telemetry;
+pub mod transfers;
 pub mod ui;
 pub mod version;
 
