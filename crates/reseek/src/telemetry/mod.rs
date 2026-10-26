@@ -7,6 +7,7 @@ pub mod exposition;
 pub mod registry;
 pub mod reports;
 mod system;
+pub mod transfers;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -84,6 +85,11 @@ impl Telemetry {
     families.extend(read);
     Ok(families)
   }
+}
+
+/// The time since `started`, in milliseconds, the unit latencies are kept in.
+pub fn millis(started: std::time::Instant) -> f64 {
+  started.elapsed().as_secs_f64() * 1000.0
 }
 
 /// Whether a family is one a dashboard shows: the daemon's own, the process's, and the host's
