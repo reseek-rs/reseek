@@ -66,7 +66,8 @@ impl Directory {
       .blocking
       .default_scopes
       .iter()
-      .filter_map(|name| serde_json::from_value(serde_json::Value::String(name.clone())).ok())
+      // the configuration is only loaded once every name in it is a scope
+      .filter_map(|name| name.parse().ok())
       .collect()
   }
 
@@ -105,7 +106,7 @@ impl Directory {
       .read(move |conn| blocking::stored_of(conn, &name))
       .await
       .map_err(internal)?;
-    Ok(ours.is_some_and(|b| b.expires_at.is_none_or(|end| end > now)))
+    Ok(ours.is_some_and(|b| blocking::stands(b.expires_at, now)))
   }
 }
 
@@ -281,15 +282,15 @@ impl BlockingService for Directory {
     by: &Principal,
     username: &str,
     request: BlockRequest,
+    expires_in: Option<std::time::Duration>,
   ) -> Result<Block, ApiError> {
     if self.is_us(username) {
       return Err(ApiError::conflict("we can not block ourselves", None));
     }
     let now = Utc::now();
-    let expires_at = match (&request.expires_in, request.expires_at) {
-      (Some(text), _) => {
-        let length = humantime::parse_duration(text.trim())
-          .map_err(|e| ApiError::invalid("expiresIn is not a duration", e.to_string()))?;
+    let expires_at = match (expires_in, request.expires_at) {
+      (Some(length), _) => {
+        // a length too long for chrono ends at the last time stored, as `shifted` bounds it
         let length = chrono::Duration::from_std(length).unwrap_or(chrono::Duration::MAX);
         Some(shifted(now, length))
       }
@@ -366,7 +367,7 @@ impl BlockingService for Directory {
         blocks.len(),
         blocks
           .into_iter()
-          .filter(|b| b.source == BlockSource::Api && b.expires_at.is_none_or(|end| end > now))
+          .filter(|b| b.source == BlockSource::Api && blocking::stands(b.expires_at, now))
           .map(|b| (b.username, b.reason, b.scopes, b.expires_at))
           .collect(),
       ),

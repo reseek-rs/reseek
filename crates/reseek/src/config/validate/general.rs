@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use super::blacklist::{UNDETECTED, detect};
+use super::blacklist::{UNDETECTED, detect_file};
 use super::fields::{
   cidr_list, duration_at_least, duration_off_or_at_least, http_url, is_regex, length,
   off_or_at_least, range, required, url_path,
@@ -13,9 +13,7 @@ use super::fields::{
 use super::paths::{absolute, download_directory, readable_file};
 use super::{Context, Report};
 use crate::config::enums::RelayMode;
-use crate::config::{
-  BLOCK_SCOPES, Blacklist, Logging, Options, Relay, Retention, TransferRetention,
-};
+use crate::config::{Blacklist, Logging, Options, Relay, Retention, TransferRetention};
 
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);
@@ -113,14 +111,8 @@ pub(super) fn check(options: &Options, context: &Context, report: &mut Report) {
   }
   check_retention(&options.retention, report);
   for scope in &options.blocking.default_scopes {
-    if !BLOCK_SCOPES.contains(&scope.as_str()) {
-      report.add(
-        "blocking.default_scopes",
-        format!(
-          "Block scope '{scope}' must be one of: {}",
-          BLOCK_SCOPES.join(", ")
-        ),
-      );
+    if let Err(message) = scope.parse::<api_types::blocking::BlockScope>() {
+      report.add("blocking.default_scopes", message);
     }
   }
   let refresh = "transfers.ui.queue_refresh";
@@ -193,10 +185,8 @@ fn check_blacklist(blacklist: &Blacklist, report: &mut Report) {
     Some(file) => match readable_file(key, file) {
       Err(message) => report.add(key, message),
       Ok(()) if blacklist.enabled => {
-        let detected = std::fs::read(file)
-          .ok()
-          .and_then(|bytes| detect(&String::from_utf8_lossy(&bytes)));
-        if detected.is_none() {
+        // a file that can not be read was refused by the readable check above
+        if detect_file(file).ok().flatten().is_none() {
           report.add(key, UNDETECTED);
         }
       }
@@ -442,12 +432,18 @@ mod tests {
   #[test]
   fn unknown_block_scopes_are_refused() {
     let mut options = Options::default();
+    options.blocking.default_scopes.push("downloads".into());
+    assert!(
+      problems(&options).is_empty(),
+      "every scope may be a default"
+    );
     options.blocking.default_scopes.push("everything".into());
     assert_eq!(
       problems(&options),
       [(
         "blocking.default_scopes".to_string(),
-        "Block scope 'everything' must be one of: uploads, searches, browse, messages, rooms"
+        "Block scope 'everything' must be one of: uploads, searches, browse, messages, rooms, \
+         downloads, distributed"
           .to_string()
       )]
     );

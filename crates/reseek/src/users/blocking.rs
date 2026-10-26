@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use api_types::blocking::{BlacklistRules, Block, BlockScope, BlockSource, BlocklistFile};
 use chrono::{DateTime, Utc};
-use regex::{Regex, RegexBuilder};
+use regex::Regex;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use tracing::warn;
 
@@ -24,19 +24,6 @@ use crate::db::{read_timestamp, timestamp};
 const DECISION_FOR: Duration = Duration::from_secs(600);
 /// How many answers are remembered.
 const DECISIONS: usize = 1000;
-/// The size limit a blacklist pattern compiles within.
-const PATTERN_SIZE: usize = 10 * 1024 * 1024;
-
-/// Every scope in the order they are written.
-pub const SCOPES: [BlockScope; 7] = [
-  BlockScope::Uploads,
-  BlockScope::Searches,
-  BlockScope::Browse,
-  BlockScope::Messages,
-  BlockScope::Rooms,
-  BlockScope::Downloads,
-  BlockScope::Distributed,
-];
 
 /// The bit a scope is stored as.
 pub fn bit(scope: BlockScope) -> u32 {
@@ -58,7 +45,10 @@ pub fn bits(scopes: &[BlockScope]) -> u32 {
 
 /// The scopes stored as `bits`, in their order.
 pub fn scopes(bits: u32) -> Vec<BlockScope> {
-  SCOPES.into_iter().filter(|s| bits & bit(*s) != 0).collect()
+  BlockScope::ALL
+    .into_iter()
+    .filter(|s| bits & bit(*s) != 0)
+    .collect()
 }
 
 /// The configuration's block of a user it names: every scope, no time, no one.
@@ -66,7 +56,7 @@ pub fn configured(username: &str) -> Block {
   Block {
     username: username.to_string(),
     reason: String::new(),
-    scopes: SCOPES.to_vec(),
+    scopes: BlockScope::ALL.to_vec(),
     created_at: None,
     expires_at: None,
     created_by: None,
@@ -94,10 +84,21 @@ fn block(row: &Row) -> rusqlite::Result<Block> {
   })
 }
 
-/// Every block in `blocks` that has not expired by `now`, ordered by username.
+/// Whether a block that ends at `expires_at`, never when `None`, still stands at `now`.
+pub fn stands(expires_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
+  expires_at.is_none_or(|end| end > now)
+}
+
+/// [`stands`] as SQL, for the `blocks` row `row` and the time bound as `now`, such as `?1`.
+pub fn stands_sql(row: &str, now: &str) -> String {
+  format!("({row}.expires_at IS NULL OR {row}.expires_at > {now})")
+}
+
+/// Every block in `blocks` that still stands at `now`, ordered by username.
 pub fn stored(conn: &Connection, now: DateTime<Utc>) -> rusqlite::Result<Vec<Block>> {
   let mut statement = conn.prepare_cached(&format!(
-    "SELECT {COLUMNS} FROM blocks WHERE expires_at IS NULL OR expires_at > ?1 ORDER BY username"
+    "SELECT {COLUMNS} FROM blocks WHERE {} ORDER BY username",
+    stands_sql("blocks", "?1")
   ))?;
   let rows = statement.query_map([timestamp(now)], block)?;
   rows.collect()
@@ -117,6 +118,10 @@ pub fn stored_of(conn: &Connection, username: &str) -> rusqlite::Result<Option<B
 /// Stores `block`, replacing the user's earlier one, and makes the user's row when there is
 /// none.
 pub fn store(conn: &mut Connection, block: &Block, now: DateTime<Utc>) -> rusqlite::Result<()> {
+  // only a block from the configuration has no maker, and those are never stored
+  let created_by = block.created_by.as_deref().ok_or_else(|| {
+    rusqlite::Error::ToSqlConversionFailure("a stored block names who made it".into())
+  })?;
   let tx = conn.transaction()?;
   ensure(&tx, &block.username, now)?;
   tx.execute(
@@ -131,7 +136,7 @@ pub fn store(conn: &mut Connection, block: &Block, now: DateTime<Utc>) -> rusqli
       bits(&block.scopes),
       timestamp(block.created_at.unwrap_or(now)),
       block.expires_at.map(timestamp),
-      block.created_by.clone().unwrap_or_default(),
+      created_by,
     ],
   )?;
   tx.commit()
@@ -142,11 +147,12 @@ pub fn delete(conn: &Connection, username: &str) -> rusqlite::Result<bool> {
   Ok(conn.execute("DELETE FROM blocks WHERE username = ?1", [username])? == 1)
 }
 
-/// Deletes the blocks that expired by `now` and returns their users.
+/// Deletes the blocks that no longer stand at `now` and returns their users.
 pub fn expire(conn: &Connection, now: DateTime<Utc>) -> rusqlite::Result<Vec<String>> {
-  let mut statement = conn.prepare_cached(
-    "DELETE FROM blocks WHERE expires_at IS NOT NULL AND expires_at <= ?1 RETURNING username",
-  )?;
+  let mut statement = conn.prepare_cached(&format!(
+    "DELETE FROM blocks WHERE NOT {} RETURNING username",
+    stands_sql("blocks", "?1")
+  ))?;
   let rows = statement.query_map([timestamp(now)], |row| row.get(0))?;
   rows.collect()
 }
@@ -169,10 +175,7 @@ impl Rules {
       .patterns
       .iter()
       .filter_map(|text| {
-        RegexBuilder::new(text)
-          .case_insensitive(!options.flags.case_sensitive_regex)
-          .size_limit(PATTERN_SIZE)
-          .build()
+        crate::config::patterns::compile(text, options.flags.case_sensitive_regex)
           .inspect_err(|e| warn!(pattern = text, error = %e, "blacklist pattern not used"))
           .ok()
       })
@@ -424,7 +427,7 @@ mod tests {
     ];
     assert_eq!(bits(&some), 81);
     assert_eq!(scopes(81), some);
-    assert_eq!(bits(&SCOPES[..5]), 31, "the default scopes");
+    assert_eq!(bits(&BlockScope::DEFAULT), 31, "the default scopes");
   }
 
   #[test]
