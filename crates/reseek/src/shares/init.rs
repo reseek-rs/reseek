@@ -130,7 +130,9 @@ impl Shares {
     }
     let options = self.config.current();
     let settings = Arc::new(Settings::new(self.listed(), &options.values));
-    if scanner::content(&latest.options) != settings.snapshot.get("content").cloned() {
+    let recorded = scanner::content(&latest.options)
+      .map_err(|e| format!("Previous share scan recorded options that can not be read: {e}"))?;
+    if recorded != settings.snapshot.get("content").cloned() {
       return Err("Share options changed since previous scan".into());
     }
     let totals = self
@@ -232,7 +234,7 @@ impl Shares {
   /// Applies the share options of `current` where they differ from those last applied.
   pub(super) fn apply_options(&self, current: &Options) {
     let previous = std::mem::replace(&mut *lock(&self.applied), current.shares.clone());
-    let list = share::configure(current, &self.downloads);
+    let list = share::configure(&current.shares, &self.downloads);
     let changed_list = {
       let mut shares = lock(&self.shares);
       let changed = share::fingerprint(&shares) != share::fingerprint(&list);

@@ -91,11 +91,11 @@ pub(super) fn content_of(shares: &[Share], options: &Options) -> serde_json::Val
   })
 }
 
-/// The part of a recorded snapshot that decides what is shared.
-pub fn content(snapshot: &str) -> Option<serde_json::Value> {
-  serde_json::from_str::<serde_json::Value>(snapshot)
-    .ok()
-    .and_then(|mut value| value.get_mut("content").map(serde_json::Value::take))
+/// The part of a recorded snapshot that decides what is shared, `None` when it has none; an
+/// error when the snapshot is no JSON.
+pub fn content(snapshot: &str) -> Result<Option<serde_json::Value>, serde_json::Error> {
+  let mut value = serde_json::from_str::<serde_json::Value>(snapshot)?;
+  Ok(value.get_mut("content").map(serde_json::Value::take))
 }
 
 /// The time now in epoch milliseconds.
@@ -364,7 +364,7 @@ pub(super) mod tests {
     );
     options.shares.filters = filters.iter().map(|f| f.to_string()).collect();
     options.shares.follow_symlinks = follow;
-    let shares = share::configure(&options, Path::new("/nowhere"));
+    let shares = share::configure(&options.shares, Path::new("/nowhere"));
     Arc::new(Settings::new(shares, &options))
   }
 
@@ -413,7 +413,7 @@ pub(super) mod tests {
     let latest = db.read(repository::latest_scan).await.unwrap().unwrap();
     assert!(latest.ended_at.is_some() && !latest.suspect);
     assert_eq!(
-      content(&latest.options).unwrap()["filters"],
+      content(&latest.options).unwrap().unwrap()["filters"],
       json!(["/Thumbs$", r"\.ini$"])
     );
   }

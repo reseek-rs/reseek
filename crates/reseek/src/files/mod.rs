@@ -87,6 +87,7 @@ impl Files {
   /// pruned until the guard is dropped.
   pub fn writing(&self, path: &Path) -> WriteGuard {
     let mut spellings = vec![path.to_path_buf()];
+    // a parent that does not resolve has only the spelling given
     if let (Some(parent), Some(name)) = (path.parent(), path.file_name())
       && let Ok(resolved) = std::fs::canonicalize(parent)
     {
@@ -100,14 +101,6 @@ impl Files {
       FileRoot::Downloads => &self.downloads,
       FileRoot::Incomplete => &self.incomplete,
     }
-  }
-}
-
-/// A root's name as the routes write it.
-fn root_name(root: FileRoot) -> &'static str {
-  match root {
-    FileRoot::Downloads => "downloads",
-    FileRoot::Incomplete => "incomplete",
   }
 }
 
@@ -233,7 +226,7 @@ impl FileService for Files {
         .link
         .as_deref()
         .ok_or_else(|| ApiError::unauthorized("authentication required"))?;
-      let claimed = link::claimed(root_name(root), &path);
+      let claimed = link::claimed(&root.to_string(), &path);
       match link::check(&self.auth.secret, token, &claimed, Utc::now()) {
         Ok(subject) => debug!(subject, "file served by its link token"),
         Err(reason) => {
@@ -395,8 +388,8 @@ impl FileService for Files {
     let relative = relative.to_string();
     let dir = self.root(root).to_path_buf();
     let checked = relative.clone();
-    let resolved = blocking(move || served_path(&dir, &checked)).await?;
-    if !resolved.is_file() {
+    let is_file = blocking(move || served_path(&dir, &checked).map(|path| path.is_file())).await?;
+    if !is_file {
       return Err(ApiError::not_found(format!(
         "'{}' is not a file",
         self.root(root).join(&relative).display()
@@ -405,7 +398,7 @@ impl FileService for Files {
     let (token, expires_at) = link::issue(
       &self.auth.secret,
       &principal.subject,
-      &link::claimed(root_name(root), &relative),
+      &link::claimed(&root.to_string(), &relative),
       Utc::now(),
     );
     debug!(
