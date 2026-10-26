@@ -60,7 +60,7 @@ pub(super) fn check(options: &Options, context: &Context, report: &mut Report) {
   }
   check_blacklist(&options.blacklist, report);
   for filter in &options.filters.search.request {
-    if !is_regex(filter, options.flags.case_sensitive_regex) {
+    if !is_regex(filter, context.started_case_sensitive) {
       report.add(
         "filters.search.request",
         format!("Search request filter '{filter}' is not a valid regular expression"),
@@ -309,6 +309,7 @@ mod tests {
       default_downloads: dir.path().join("downloads"),
       default_incomplete: dir.path().join("incomplete"),
       program_dir: dir.path().to_path_buf(),
+      started_case_sensitive: false,
     };
     let mut report = Report::default();
     check(options, &context, &mut report);
@@ -427,6 +428,29 @@ mod tests {
     options.logging.level = "verbose".into();
     options.logging.targets = vec!["reseek".into(), "=debug".into()];
     assert_eq!(problems(&options).len(), 3);
+  }
+
+  #[test]
+  fn a_search_request_filter_must_compile_within_its_size() {
+    let mut options = Options::default();
+    options.filters.search.request = vec!["^.{1,2}$".into()];
+    assert!(problems(&options).is_empty());
+    // a pattern this large would be matched against every search that reaches us
+    let huge = "\\w{1000}".to_string();
+    options.filters.search.request = vec!["(".into(), huge.clone()];
+    assert_eq!(
+      problems(&options),
+      [
+        (
+          "filters.search.request".to_string(),
+          "Search request filter '(' is not a valid regular expression".to_string()
+        ),
+        (
+          "filters.search.request".to_string(),
+          format!("Search request filter '{huge}' is not a valid regular expression")
+        ),
+      ]
+    );
   }
 
   #[test]
