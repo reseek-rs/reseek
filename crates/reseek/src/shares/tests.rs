@@ -149,7 +149,83 @@ async fn a_changed_share_list_marks_a_scan_pending() {
 }
 
 #[tokio::test]
-async fn a_restart_loads_the_backup_and_scans_once_reusing_it() {
+async fn a_removed_share_marks_a_scan_pending_and_is_no_longer_watched() {
+  let files = tempfile::tempdir().unwrap();
+  let other = files.path().join("other");
+  std::fs::create_dir_all(&other).unwrap();
+  let base = config(files.path());
+  let both = base.replace(
+    "directories = [",
+    &format!("directories = [\"[Other]{}\", ", other.display()),
+  );
+  let app = app(&both, &[]).await;
+  let shares = app.state.shares.clone();
+  eventually(async || lock(&shares.running).is_none() && lock(&shares.watches).is_some()).await;
+  let watched = |shares: &Shares| {
+    lock(&shares.watches)
+      .as_ref()
+      .map(|w| w.roots.clone())
+      .unwrap_or_default()
+  };
+  assert!(watched(&shares).contains(&other));
+  std::fs::write(app.dir.path().join("config.toml"), base).unwrap();
+  app.state.config.reload().await.unwrap();
+  eventually(async || app.state.state.current().shares.scan_pending).await;
+  assert!(
+    !watched(&shares).contains(&other),
+    "a removed share's watch is dropped at once"
+  );
+  assert_eq!(shares.listed().iter().filter(|s| !s.excluded).count(), 1);
+}
+
+#[tokio::test]
+async fn an_incremental_scan_reuses_unchanged_rows_and_a_forced_one_reads_again() {
+  let (files, app) = shared_app().await;
+  let shares = app.state.shares.clone();
+  eventually(async || lock(&shares.running).is_none()).await;
+  let marker = r#"[{"type":"BitRate","value":12345}]"#;
+  let attributes = |shares: Arc<Shares>| async move {
+    shares
+      .db
+      .read(|conn| {
+        conn.query_row(
+          "SELECT attributeJson FROM files WHERE maskedFilename = 'Music\\Album\\01.mp3'",
+          [],
+          |row| row.get::<_, String>(0),
+        )
+      })
+      .await
+      .unwrap()
+  };
+  shares
+    .db
+    .write(move |conn| {
+      conn.execute(
+        "UPDATE files SET attributeJson = ?1 WHERE maskedFilename = 'Music\\Album\\01.mp3'",
+        [marker],
+      )
+    })
+    .await
+    .unwrap();
+  shares.scan(false).unwrap();
+  eventually(async || lock(&shares.running).is_none()).await;
+  assert_eq!(
+    attributes(shares.clone()).await,
+    marker,
+    "size and time unchanged: reused"
+  );
+  shares.scan(true).unwrap();
+  eventually(async || lock(&shares.running).is_none()).await;
+  assert_ne!(
+    attributes(shares.clone()).await,
+    marker,
+    "a forced scan reads it again"
+  );
+  drop(files);
+}
+
+#[tokio::test]
+async fn a_restart_loads_the_backup_and_scans_once() {
   let (files, app) = shared_app().await;
   let paths = app.state.paths.clone();
   assert!(storage::backup_path(&paths.cache).exists());
@@ -308,4 +384,48 @@ async fn the_retention_check_rescans_only_without_a_recent_trusted_scan() {
     "a suspect scan is no trusted one"
   );
   eventually(async || lock(&shares.running).is_none()).await;
+}
+
+#[tokio::test]
+async fn changes_waiting_for_quiet_are_applied_when_the_watches_are_replaced() {
+  let (files, app) = shared_app().await;
+  let mut paths = app.state.paths.clone();
+  paths.cache = files.path().join("cache");
+  std::fs::create_dir_all(&paths.cache).unwrap();
+  let shares = Shares::open_with(
+    app.state.config.clone(),
+    &paths,
+    app.state.state.clone(),
+    CancellationToken::new(),
+    Duration::from_secs(600),
+  )
+  .await
+  .unwrap();
+  shares.initialized().await;
+  eventually(async || lock(&shares.running).is_none() && lock(&shares.watches).is_some()).await;
+  std::fs::write(files.path().join("music/Album/05.mp3"), "five").unwrap();
+  // the notification needs a moment to reach the watcher before the watches are replaced
+  tokio::time::sleep(Duration::from_millis(300)).await;
+  let settings = Arc::new(scanner::Settings::new(
+    shares.listed(),
+    &app.state.config.current().values,
+  ));
+  shares.watch_shares(settings).await;
+  eventually(async || names(&shares, "05").await == ["Music\\Album\\05.mp3"]).await;
+  drop(files);
+}
+
+#[tokio::test]
+async fn a_cancelled_scan_leaves_the_engine_idle_at_full_progress() {
+  let (files, app) = shared_app().await;
+  let shares = app.state.shares.clone();
+  eventually(async || lock(&shares.running).is_none()).await;
+  let cancel = shares.take_slot().unwrap();
+  cancel.cancel();
+  assert!(!shares.run_scan(false, cancel).await);
+  let shown = app.state.state.current().shares.clone();
+  assert!(shown.cancelled && shown.scan_pending && !shown.scanning);
+  assert_eq!(shown.scan_progress, 1.0);
+  assert!(shown.ready, "the index from before is still served");
+  drop(files);
 }
