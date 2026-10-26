@@ -14266,7 +14266,7 @@
             "items": {
               "$ref": "#/components/schemas/BlockScope"
             },
-            "description": "what the block stops, the configured default scopes when null",
+            "description": "what the block stops, at least one scope; the configured default scopes when null",
             "example": [
               "uploads",
               "searches",
@@ -17007,6 +17007,13 @@
           "group": {
             "$ref": "#/components/schemas/UserGroup",
             "description": "the upload group the user is in"
+          },
+          "groupOverride": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the user-defined group we put the user in, null when none; kept also when that group no\nlonger exists, so a client can say the override has no effect"
           },
           "isPrivileged": {
             "type": "boolean",
