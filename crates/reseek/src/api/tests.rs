@@ -1,12 +1,10 @@
-//! The router as a whole: the committed document is current, every route answers, relay agents
-//! refuse exactly the network routes, every route takes its least role, and requests are
-//! checked before any service is asked.
+//! The router as a whole: the committed document is current, every route answers, every route
+//! takes its least role, and requests are checked before any service is asked.
 use axum::http::Method;
 use serde_json::{Value, json};
 
-use crate::api::agent::DISABLED;
-use crate::testing::routes::{CONFIG, KEY, Operation, operations, probe};
-use crate::testing::{Answer, TestApp, app, request, with};
+use crate::testing::routes::{CONFIG, KEY, Operation, answer, in_order, probe};
+use crate::testing::{app, request, with};
 
 #[test]
 fn the_committed_openapi_document_is_current() {
@@ -35,26 +33,6 @@ fn answered_here(operation: &Operation) -> bool {
     || (route == "/api/v0/relay" && operation.method == Method::GET)
 }
 
-/// Sends `operation`'s probe, the event stream read only for its status.
-async fn answer(app: &TestApp, operation: &Operation) -> Answer {
-  if operation.route == "/api/v0/live" {
-    let stream = app.stream_from("127.0.0.1:40000", probe(operation)).await;
-    return Answer {
-      status: stream.status,
-      headers: stream.headers,
-      body: Default::default(),
-    };
-  }
-  app.send(probe(operation)).await
-}
-
-/// The operations in the order they are probed: stopping and restarting the daemon last.
-fn in_order() -> Vec<Operation> {
-  let mut operations = operations();
-  operations.sort_by_key(|op| op.route == "/api/v0/application" && op.method != Method::GET);
-  operations
-}
-
 #[tokio::test]
 async fn every_route_is_answered_and_the_unbuilt_ones_say_so() {
   let app = app(CONFIG, &[]).await;
@@ -79,35 +57,6 @@ async fn every_route_is_answered_and_the_unbuilt_ones_say_so() {
       "{operation:?}: {detail}"
     );
   }
-}
-
-#[tokio::test]
-async fn a_relay_agent_refuses_exactly_the_network_routes() {
-  let agent = CONFIG.replace("mode = \"debug\"", "mode = \"agent\"")
-    + "[relay.controller]\naddress = \"https://controller.lan:5031\"\n\
-       api_key = \"controller-key-012345\"\nsecret = \"controller-secret-0123\"\n";
-  let app = app(&agent, &[]).await;
-  let operations = in_order();
-  for (method, route) in DISABLED {
-    let listed = operations
-      .iter()
-      .any(|op| op.method == *method && op.route == *route);
-    assert!(listed, "{method} {route} is in no route");
-  }
-  for operation in &operations {
-    let answer = answer(&app, operation).await;
-    let refused = answer.status == 403
-      && serde_json::from_slice::<Value>(&answer.body)
-        .is_ok_and(|body| body["error"] == "relay_agent_mode");
-    let disabled = DISABLED
-      .iter()
-      .any(|(method, route)| *method == operation.method && *route == operation.route);
-    assert_eq!(refused, disabled, "{operation:?}: {}", answer.status);
-  }
-  let anonymous = app
-    .send_from("192.0.2.1:1", request("GET", "/api/v0/searches", None))
-    .await;
-  assert_eq!(anonymous.status, 401, "who asks is settled first");
 }
 
 #[tokio::test]
