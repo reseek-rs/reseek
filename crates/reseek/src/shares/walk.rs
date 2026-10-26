@@ -18,26 +18,10 @@ use super::repository::{self, DirectoryRows, FileRow, Known};
 use super::scanner::{ScanError, Settings};
 use super::share::{self, CASE_SENSITIVE, Share};
 use crate::db::Database;
+use crate::entries;
 
 /// Directories the walk can not read, which a large share can hold many of.
 static UNREADABLE: LogLimiter = LogLimiter::new();
-
-/// Whether a directory entry is hidden or the system's own, by its attributes.
-#[cfg(windows)]
-pub(super) fn hidden(_path: &Path, metadata: Option<&std::fs::Metadata>) -> bool {
-  use std::os::windows::fs::MetadataExt;
-  const HIDDEN: u32 = 0x2;
-  const SYSTEM: u32 = 0x4;
-  metadata.is_some_and(|m| m.file_attributes() & (HIDDEN | SYSTEM) != 0)
-}
-
-/// Whether a directory entry is hidden: its name starts with a dot.
-#[cfg(not(windows))]
-pub(super) fn hidden(path: &Path, _metadata: Option<&std::fs::Metadata>) -> bool {
-  path
-    .file_name()
-    .is_some_and(|name| name.to_string_lossy().starts_with('.'))
-}
 
 /// The key that tells two directory paths apart by this system's case rule.
 fn key(path: &Path) -> PathBuf {
@@ -78,7 +62,7 @@ pub(super) fn directories_under(
         return true;
       }
       let metadata = entry.metadata().ok();
-      if !entry.file_type().is_dir() || hidden(entry.path(), metadata.as_ref()) {
+      if !entry.file_type().is_dir() || entries::left_out(entry.file_name(), metadata.as_ref()) {
         return false;
       }
       let path = entry.path();
@@ -109,10 +93,15 @@ pub(super) fn directories_under(
     if cancel.is_cancelled() {
       break;
     }
-    // a directory that can not be read is left out, with everything under it
+    // a directory that can not be read is left out, with everything under it. walkdir yields
+    // the directory itself before it fails to list it, so it is taken back out here
     let entry = match entry {
       Ok(entry) => entry,
       Err(e) => {
+        if let Some(path) = e.path() {
+          found.retain(|taken| taken != path);
+          seen.remove(&key(path));
+        }
         if let Some(suppressed) = UNREADABLE.allow() {
           warn!(error = %e, suppressed, "a shared directory can not be read; it is left out");
         }
@@ -206,7 +195,7 @@ pub(super) fn read_directory(
         continue;
       }
     };
-    if !metadata.is_file() || hidden(&path, Some(&metadata)) {
+    if !metadata.is_file() || entries::left_out(&entry.file_name(), Some(&metadata)) {
       continue;
     }
     if settings.filtered(&path) {
@@ -295,5 +284,37 @@ mod tests {
       .map(|p| p.strip_prefix(&music).unwrap().display().to_string())
       .collect();
     assert_eq!(names, ["", "A", "B"], "B/link is A again, A/loop the root");
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn a_directory_that_can_not_be_read_is_left_out_with_one_warning() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let music = dir.path().join("music");
+    std::fs::create_dir_all(music.join("open")).unwrap();
+    std::fs::create_dir_all(music.join("shut/inner")).unwrap();
+    std::fs::set_permissions(music.join("shut"), std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(music.join("shut")).is_ok() {
+      // run with privileges that read any directory, there is nothing to leave out
+      return;
+    }
+    let settings = settings(dir.path(), &[], &[], false);
+    let ((found, _), lines) = crate::testing::logged(|| {
+      directories_under(
+        &settings,
+        &music,
+        true,
+        &CancellationToken::new(),
+        &mut HashSet::new(),
+      )
+    });
+    std::fs::set_permissions(music.join("shut"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let names: Vec<_> = found
+      .iter()
+      .map(|p| p.strip_prefix(&music).unwrap().display().to_string())
+      .collect();
+    assert_eq!(names, ["", "open"]);
+    assert_eq!(lines.matches("can not be read").count(), 1, "{lines}");
   }
 }

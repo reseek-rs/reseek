@@ -48,6 +48,11 @@ impl Shares {
       if !self.scan_at_startup(true).await {
         error!("Failed to initialize shares. Sharing is disabled");
       }
+    } else if self.in_memory && self.backup.is_none() {
+      debug!("the share index is kept only in memory, so it starts with a scan");
+      if !self.scan_at_startup(false).await {
+        error!("Failed to initialize shares. Sharing is disabled");
+      }
     } else {
       match self.load(mode).await {
         Ok(settings) => {
@@ -63,7 +68,8 @@ impl Shares {
         Err(e) => {
           warn!(error = e, "Error initializing shares");
           info!("Re-attempting initialization");
-          if !self.scan_at_startup(false).await {
+          // the index that failed to load is not trusted, so no row of it is reused
+          if !self.scan_at_startup(true).await {
             error!(
               "Failed to initialize shares, and an attempt to force a full scan to repair failed. \
                Sharing is disabled"
@@ -97,7 +103,10 @@ impl Shares {
         .backup
         .clone()
         .ok_or("Share cache backup is missing, corrupt, or is out of date")?;
-      storage::valid(&backup)
+      let checked = backup.clone();
+      tokio::task::spawn_blocking(move || storage::valid(&checked))
+        .await
+        .map_err(|e| format!("Share cache backup was not checked: {e}"))?
         .map_err(|e| format!("Share cache backup is missing, corrupt, or is out of date: {e}"))?;
       info!("Share cache backup validated. Attempting to restore...");
       storage::restore(&self.db, &backup)
@@ -124,7 +133,10 @@ impl Shares {
     if scanner::content(&latest.options) != settings.snapshot.get("content").cloned() {
       return Err("Share options changed since previous scan".into());
     }
-    let totals = self.count_shares().await.map_err(|e| e.to_string())?;
+    let totals = self
+      .count_shares(&settings.shares)
+      .await
+      .map_err(|e| e.to_string())?;
     *lock(&self.covered) = Some(settings.clone());
     self.publish(|status| {
       status.scanning = false;
@@ -239,7 +251,7 @@ impl Shares {
         watching.keep_only(&list);
       }
     }
-    if previous.filters != current.shares.filters {
+    if scanner::filter_set(&previous.filters) != scanner::filter_set(&current.shares.filters) {
       info!(
         "File filter configuration changed.  Shares must be re-scanned for changes to take effect."
       );

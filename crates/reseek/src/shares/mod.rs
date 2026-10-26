@@ -20,6 +20,7 @@ mod storage;
 mod walk;
 mod watcher;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -27,6 +28,7 @@ use std::time::{Duration, Instant};
 
 use api_types::state::SharesState;
 use cascade::Watcher;
+use soulseek_client::LogLimiter;
 use soulseek_proto::SearchQuery;
 use soulseek_proto::peer::{Directory, File};
 use tokio::sync::watch;
@@ -39,6 +41,12 @@ use crate::paths::Paths;
 use crate::state::StateOwner;
 use scanner::{Outcome, Settings};
 use share::Share;
+
+/// Failed share queries, which arrive at the network's search rate.
+static QUERY_FAILED: LogLimiter = LogLimiter::new();
+
+/// Profile pictures not read, which a peer's every user info request would repeat.
+static PICTURE_UNREAD: LogLimiter = LogLimiter::new();
 
 /// How long a path must be quiet after a change before the change is applied.
 const QUIET: Duration = Duration::from_secs(2);
@@ -257,12 +265,12 @@ impl Shares {
     let query = query.clone();
     match self
       .db
-      .read(move |conn| Ok(search::search(conn, &query, limit)))
+      .read(move |conn| search::search(conn, &query, limit))
       .await
     {
       Ok(files) => files,
       Err(e) => {
-        if let Some(suppressed) = search::QUERY_FAILED.allow() {
+        if let Some(suppressed) = QUERY_FAILED.allow() {
           warn!(query = text, error = %e, suppressed, "Failed to execute shared file query");
         }
         Vec::new()
@@ -338,7 +346,9 @@ impl Shares {
       Some(path) => match tokio::fs::read(path).await {
         Ok(bytes) => Some(bytes),
         Err(e) => {
-          warn!(path = %path.display(), error = %e, "profile picture not read");
+          if let Some(suppressed) = PICTURE_UNREAD.allow() {
+            warn!(path = %path.display(), error = %e, suppressed, "profile picture not read");
+          }
           None
         }
       },
@@ -363,35 +373,42 @@ impl Shares {
     lock(&self.shares).clone()
   }
 
-  /// Counts what each configured share holds in the index and returns the totals.
-  async fn count_shares(&self) -> Result<SharedCounts, DbError> {
-    let aliases: Vec<Option<String>> = self
-      .listed()
+  /// The settings the index was last filled from by a completed scan or load.
+  fn filled_from(&self) -> Arc<Settings> {
+    lock(&self.covered)
+      .clone()
+      .expect("shares are watched only once a scan or load has filled the index")
+  }
+
+  /// Counts what each share of `covering`, the shares the index was filled from, holds in the
+  /// index and returns the totals. The counts are written back to the configured shares by
+  /// entry, so a share added since the index was filled keeps no counts until a scan covers
+  /// it.
+  async fn count_shares(&self, covering: &[Share]) -> Result<SharedCounts, DbError> {
+    let counting: Vec<(String, String)> = covering
       .iter()
-      .map(|s| (!s.excluded).then(|| s.alias.clone()))
+      .filter(|s| !s.excluded)
+      .map(|s| (s.raw.clone(), s.alias.clone()))
       .collect();
     let counted = self
       .db
       .read(move |conn| {
-        aliases
-          .iter()
-          .map(|alias| {
-            alias
-              .as_deref()
-              .map(|alias| repository::count(conn, Some(alias)))
-              .transpose()
-          })
-          .collect::<rusqlite::Result<Vec<_>>>()
+        counting
+          .into_iter()
+          .map(|(raw, alias)| Ok((raw, repository::count(conn, Some(&alias))?)))
+          .collect::<rusqlite::Result<HashMap<_, _>>>()
       })
       .await?;
-    let mut shares = lock(&self.shares);
     let mut totals = SharedCounts::default();
-    for (share, count) in shares.iter_mut().zip(counted) {
-      share.directories = count.map(|c| c.0);
-      share.files = count.map(|c| c.1);
-      if let Some((directories, files)) = count {
-        totals.directories = totals.directories.saturating_add(directories);
-        totals.files = totals.files.saturating_add(files);
+    for (directories, files) in counted.values() {
+      totals.directories = totals.directories.saturating_add(*directories);
+      totals.files = totals.files.saturating_add(*files);
+    }
+    let mut shares = lock(&self.shares);
+    for share in shares.iter_mut() {
+      if let Some((directories, files)) = counted.get(&share.raw) {
+        share.directories = Some(*directories);
+        share.files = Some(*files);
       }
     }
     let api: Vec<_> = shares.iter().map(Share::to_api).collect();
