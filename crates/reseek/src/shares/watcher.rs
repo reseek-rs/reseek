@@ -1,0 +1,396 @@
+//! Keeping the index current between scans: every share is watched with the system's change
+//! notifications, and a path that has been quiet for a while after a change is applied by what
+//! is on disk then. A file is read again unless its size and time are unchanged, a directory
+//! the index does not have is scanned with everything under it, and a path that is gone takes
+//! its rows with it. When the system says changes were dropped, the directory they were in is
+//! scanned again.
+//!
+//! Notifications come from the local kernel only: a change made on another machine to a
+//! network or FUSE mount is not seen until a rescan.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use notify::{Config, ErrorKind, Event, RecommendedWatcher, RecursiveMode, Watcher as _};
+use soulseek_client::LogLimiter;
+use tokio::sync::mpsc;
+use tracing::{Instrument, debug, info, warn};
+
+use super::repository::{self, DirectoryRows};
+use super::scanner::{self, Settings};
+use super::share::{self, Share};
+use super::walk;
+use super::{Shares, lock};
+use crate::db::DbError;
+
+/// How many notifications wait to be sorted at most; past it the notifying thread waits.
+const BACKLOG: usize = 4096;
+
+static WATCH_FAILED: LogLimiter = LogLimiter::new();
+
+/// The shares being watched. Dropping it stops the watches and the task applying their
+/// changes.
+pub(super) struct Watching {
+  watcher: RecommendedWatcher,
+  /// the share directories watched
+  roots: Vec<PathBuf>,
+}
+
+impl Watching {
+  /// Stops watching the shares no longer in `shares`.
+  pub(super) fn keep_only(&mut self, shares: &[Share]) {
+    let watcher = &mut self.watcher;
+    self.roots.retain(|root| {
+      let kept = shares
+        .iter()
+        .any(|s| !s.excluded && share::same_path(&s.local_path, root));
+      if !kept && let Err(e) = watcher.unwatch(root) {
+        debug!(root = %root.display(), error = %e, "share watch not removed");
+      }
+      kept
+    });
+  }
+}
+
+/// Watches every share `settings` covers and starts applying their changes; `None` when no
+/// watch could be made at all.
+pub(super) async fn start(shares: Arc<Shares>, settings: Arc<Settings>) -> Option<Watching> {
+  let (sender, receiver) = mpsc::channel(BACKLOG);
+  let handler = move |event: notify::Result<Event>| {
+    // the receiver is gone once the watches are dropped, and then nothing needs the event
+    drop(sender.blocking_send(event));
+  };
+  let config = Config::default().with_follow_symlinks(settings.follow_symlinks);
+  let mut watcher = match RecommendedWatcher::new(handler, config) {
+    Ok(watcher) => watcher,
+    Err(e) => {
+      warn!(error = %e, "shares are not watched; changes are seen by a rescan");
+      return None;
+    }
+  };
+  let roots: Vec<(PathBuf, String)> = settings
+    .shares
+    .iter()
+    .filter(|s| !s.excluded)
+    .map(|s| (s.local_path.clone(), s.alias.clone()))
+    .collect();
+  let watched = tokio::task::spawn_blocking(move || {
+    let mut watched = Vec::new();
+    for (root, alias) in roots {
+      if !root.is_dir() {
+        continue;
+      }
+      match watcher.watch(&root, RecursiveMode::Recursive) {
+        Ok(()) => {
+          if let Some(kind) = remote_filesystem(&root) {
+            info!(
+              share = alias,
+              filesystem = kind,
+              "Share is on a remote filesystem; changes made elsewhere are not seen until a rescan"
+            );
+          }
+          watched.push(root);
+        }
+        Err(e) if matches!(e.kind, ErrorKind::MaxFilesWatch) => warn!(
+          share = alias,
+          "share not watched: the system's limit of watches is reached; raise the \
+           fs.inotify.max_user_watches sysctl. Its changes are seen by a rescan"
+        ),
+        Err(e) => {
+          warn!(share = alias, error = %e, "share not watched; its changes are seen by a rescan")
+        }
+      }
+    }
+    (watcher, watched)
+  })
+  .await;
+  let (watcher, roots) = match watched {
+    Ok(watched) => watched,
+    Err(e) => {
+      warn!(error = %e, "shares are not watched; changes are seen by a rescan");
+      return None;
+    }
+  };
+  tokio::spawn(apply_changes(shares, settings, roots.clone(), receiver).in_current_span());
+  Some(Watching { watcher, roots })
+}
+
+/// What a watched path needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Need {
+  /// it changed: apply what is on disk
+  Change,
+  /// changes under it were dropped: scan it again
+  Rescan,
+}
+
+/// Collects notifications per path and applies each path once it has been quiet for the
+/// engine's quiet time; ends when the watches are dropped.
+async fn apply_changes(
+  shares: Arc<Shares>,
+  settings: Arc<Settings>,
+  roots: Vec<PathBuf>,
+  mut receiver: mpsc::Receiver<notify::Result<Event>>,
+) {
+  let quiet = shares.quiet;
+  let mut pending: HashMap<PathBuf, (Instant, Need)> = HashMap::new();
+  let mut tick = tokio::time::interval((quiet / 4).max(Duration::from_millis(10)));
+  loop {
+    tokio::select! {
+      () = shares.shutdown.cancelled() => return,
+      message = receiver.recv() => {
+        let Some(message) = message else { return };
+        let now = Instant::now();
+        let (paths, need) = match message {
+          Ok(event) if event.need_rescan() => (event.paths, Need::Rescan),
+          Ok(event) => (event.paths, Need::Change),
+          Err(e) => {
+            if let Some(suppressed) = WATCH_FAILED.allow() {
+              warn!(
+                error = %e,
+                suppressed,
+                "a share watch reported an error; what it covers is scanned again"
+              );
+            }
+            (e.paths, Need::Rescan)
+          }
+        };
+        let paths = if paths.is_empty() && need == Need::Rescan { roots.clone() } else { paths };
+        for path in paths {
+          let entry = pending.entry(path).or_insert((now, need));
+          entry.0 = now;
+          if need == Need::Rescan {
+            entry.1 = Need::Rescan;
+          }
+        }
+      }
+      _ = tick.tick() => {}
+    }
+    let due: Vec<(PathBuf, Need)> = pending
+      .iter()
+      .filter(|(_, (at, _))| at.elapsed() >= quiet)
+      .map(|(path, (_, need))| (path.clone(), *need))
+      .collect();
+    if due.is_empty() {
+      continue;
+    }
+    for (path, _) in &due {
+      pending.remove(path);
+    }
+    if let Err(e) = apply(&shares, &settings, &roots, due).await {
+      warn!(error = %e, "watched share changes not applied; they are seen by the next rescan");
+    }
+  }
+}
+
+/// Whether the walk's rules let `path` into the index: in a share, not excluded, and neither
+/// it nor a directory between it and its share hidden or filtered.
+fn allowed<'a>(settings: &'a Settings, path: &Path) -> Option<&'a Share> {
+  let owner = share::owner(&settings.shares, path)?;
+  if share::excluded(&settings.shares, path) {
+    return None;
+  }
+  let below = share::relative(&owner.local_path, path)?;
+  let mut current = owner.local_path.clone();
+  for part in below {
+    current.push(part);
+    // only Windows keeps hidden in an attribute rather than in the name
+    let metadata = if cfg!(windows) {
+      std::fs::metadata(&current).ok()
+    } else {
+      None
+    };
+    if walk::hidden(&current, metadata.as_ref()) {
+      return None;
+    }
+    let text = current.to_string_lossy();
+    if settings.filters.iter().any(|f| f.is_match(&text)) {
+      return None;
+    }
+  }
+  Some(owner)
+}
+
+/// One change to the index.
+enum Write {
+  /// a directory and its files, as read now
+  Directory(DirectoryRows),
+  /// a file or directory that is gone, with everything under it
+  Remove(String),
+  /// what is under a directory that was scanned again and was not seen
+  Prune(String),
+}
+
+/// Applies the due paths in one transaction, then counts the shares again.
+async fn apply(
+  shares: &Arc<Shares>,
+  settings: &Arc<Settings>,
+  roots: &[PathBuf],
+  due: Vec<(PathBuf, Need)>,
+) -> Result<(), scanner::ScanError> {
+  let mut writes = Vec::new();
+  let mut read: HashSet<PathBuf> = HashSet::new();
+  for (path, need) in due {
+    let Some(owner) = allowed(settings, &path).cloned() else {
+      continue;
+    };
+    let Some(masked) = share::mask(&owner, &path) else {
+      continue;
+    };
+    let on_disk = std::fs::symlink_metadata(&path);
+    let link = on_disk.as_ref().is_ok_and(|m| m.file_type().is_symlink());
+    let metadata = if link && !settings.follow_symlinks {
+      None
+    } else {
+      std::fs::metadata(&path).ok()
+    };
+    match metadata {
+      None if roots.iter().any(|root| share::same_path(root, &path)) => {
+        // a share directory that went away is most likely an unmounted drive, so what was
+        // indexed of it stays until a scan; the share is watched again after the next one
+        warn!(
+          share = owner.alias,
+          "a watched share is gone; it is watched again after the next rescan"
+        );
+        if let Some(watching) = &mut *lock(&shares.watches) {
+          watching.roots.retain(|r| !share::same_path(r, &path));
+        }
+      }
+      None => writes.push(Write::Remove(masked.name)),
+      Some(m) if m.is_file() => {
+        if let Some(parent) = path.parent()
+          && read.insert(parent.to_path_buf())
+          && let Some(rows) =
+            walk::read_from_disk(&shares.db, settings, parent.to_path_buf(), false).await?
+        {
+          writes.push(Write::Directory(rows.rows));
+        }
+      }
+      Some(m) if m.is_dir() => {
+        let name = masked.name.clone();
+        let known = shares
+          .db
+          .read(move |conn| repository::has_directory(conn, &name))
+          .await?;
+        if need == Need::Rescan || !known {
+          let walk = {
+            let settings = settings.clone();
+            let cancel = shares.shutdown.clone();
+            let path = path.clone();
+            tokio::task::spawn_blocking(move || {
+              let mut seen = HashSet::new();
+              walk::directories_under(&settings, &path, true, &cancel, &mut seen).0
+            })
+            .await
+            .map_err(|e| scanner::ScanError::Task(e.to_string()))?
+          };
+          for directory in walk {
+            if read.insert(directory.clone())
+              && let Some(rows) =
+                walk::read_from_disk(&shares.db, settings, directory, false).await?
+            {
+              writes.push(Write::Directory(rows.rows));
+            }
+          }
+          writes.push(Write::Prune(masked.name));
+        }
+      }
+      Some(_) => {}
+    }
+  }
+  if writes.is_empty() {
+    return Ok(());
+  }
+  let timestamp = scanner::now_ms();
+  let count = writes.len();
+  shares
+    .db
+    .write(move |conn| {
+      let tx = conn.transaction()?;
+      for write in &writes {
+        match write {
+          Write::Directory(rows) => {
+            let ids = repository::write_directory(&tx, timestamp, rows)?;
+            repository::index_files(&tx, &ids, &rows.files)?;
+          }
+          Write::Remove(masked) => {
+            repository::remove(&tx, masked)?;
+          }
+          Write::Prune(masked) => {
+            repository::prune_under(&tx, masked, timestamp)?;
+          }
+        }
+      }
+      tx.commit()
+    })
+    .await
+    .map_err(scanner::ScanError::from)?;
+  debug!(changes = count, "watched share changes applied");
+  counted(shares).await.map_err(scanner::ScanError::from)
+}
+
+/// Counts the shares after a change and lets the totals, the server's counts and the browse
+/// cache follow, the last two at most once a minute.
+async fn counted(shares: &Arc<Shares>) -> Result<(), DbError> {
+  let totals = shares.count_shares().await?;
+  shares.publish(|status| {
+    if !status.scanning {
+      status.directories = totals.directories;
+      status.files = totals.files;
+    }
+  });
+  shares.throttled(
+    |s| &s.counts_throttle,
+    |shares| async move {
+      // counted when the throttled send runs, so the changes since it was armed are in it
+      match shares.count_shares().await {
+        Ok(now) => {
+          shares.counts.send_if_modified(|sent| {
+            let changed = *sent != now;
+            *sent = now;
+            changed
+          });
+        }
+        Err(e) => warn!(error = %e, "shared counts not read for the server"),
+      }
+    },
+  );
+  shares.throttled(
+    |s| &s.browse_throttle,
+    |shares| async move {
+      super::browse::refresh(&shares.db, &shares.browse_cache()).await;
+    },
+  );
+  Ok(())
+}
+
+/// The kind of filesystem `root` is on when it is one whose changes made elsewhere send no
+/// notification: NFS, SMB and FUSE. Read from the mount table on Linux; elsewhere not known.
+fn remote_filesystem(root: &Path) -> Option<String> {
+  if !cfg!(target_os = "linux") {
+    return None;
+  }
+  let root = root.canonicalize().ok()?;
+  let table = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+  let mut best: Option<(usize, String)> = None;
+  for line in table.lines() {
+    let fields: Vec<&str> = line.split(' ').collect();
+    let Some(separator) = fields.iter().position(|f| *f == "-") else {
+      continue;
+    };
+    let (Some(point), Some(kind)) = (fields.get(4), fields.get(separator + 1)) else {
+      continue;
+    };
+    let point = PathBuf::from(point.replace("\\040", " "));
+    let depth = point.components().count();
+    if root.starts_with(&point) && best.as_ref().is_none_or(|(d, _)| depth > *d) {
+      best = Some((depth, (*kind).to_string()));
+    }
+  }
+  let (_, kind) = best?;
+  let remote =
+    matches!(kind.as_str(), "nfs" | "nfs4" | "cifs" | "smb3" | "smbfs") || kind.starts_with("fuse");
+  remote.then_some(kind)
+}
