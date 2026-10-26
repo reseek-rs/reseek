@@ -18,6 +18,8 @@ mod tests;
 mod touch;
 mod transfers;
 
+pub use blocking::reason_fits;
+
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -198,11 +200,12 @@ impl Directory {
     let options = self.config.current().values.clone();
     let user = profile::known(&options, username, row.as_ref(), block);
     let summary = profile::summary(user, row.as_ref(), &figures);
-    self
+    let mut summaries = self
       .summaries
       .lock()
-      .unwrap_or_else(PoisonError::into_inner)
-      .insert(username.to_string(), (Instant::now(), summary.clone()));
+      .unwrap_or_else(PoisonError::into_inner);
+    summaries.retain(|_, (at, _)| at.elapsed() < SUMMARY_FOR);
+    summaries.insert(username.to_string(), (Instant::now(), summary.clone()));
     Ok(summary)
   }
 
@@ -268,8 +271,10 @@ impl Directory {
     }
   }
 
-  /// Removes the blocks that expired, raising `UserUnblocked` for each.
+  /// Removes the blocks that expired, raising `UserUnblocked` for each, and forgets the
+  /// remembered answers past their time.
   async fn expire_blocks(&self) {
+    self.blocks.forget_stale();
     let now = Utc::now();
     let expired = match self.db.write(move |conn| blocking::expire(conn, now)).await {
       Ok(expired) => expired,
@@ -386,10 +391,21 @@ fn blocklist_file(options: &Options) -> Option<PathBuf> {
     .flatten()
 }
 
+/// Reads the blocklist file at `path` on a blocking thread, logging how long it took.
 async fn load_blocklist(path: PathBuf) -> Result<Blocklist, String> {
-  tokio::task::spawn_blocking(move || Blocklist::load(&path))
-    .await
-    .map_err(|e| e.to_string())?
+  let started = Instant::now();
+  tokio::task::spawn_blocking(move || {
+    let list = Blocklist::load(&path)?;
+    debug!(
+      file = %path.display(),
+      entries = list.count(),
+      ms = started.elapsed().as_millis() as u64,
+      "blocklist loaded"
+    );
+    Ok(list)
+  })
+  .await
+  .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

@@ -139,13 +139,31 @@ async fn a_scan_is_one_at_a_time_and_only_a_running_one_cancels() {
 }
 
 #[tokio::test]
-async fn a_changed_share_list_marks_a_scan_pending() {
+async fn changed_filters_mark_a_scan_pending() {
   let (files, app) = shared_app().await;
   let mut changed = config(files.path());
   changed = changed.replace("[shares]\n", "[shares]\nfilters = [\"\\\\.mp3$\"]\n");
   std::fs::write(app.dir.path().join("config.toml"), changed).unwrap();
   app.state.config.reload().await.unwrap();
   eventually(async || app.state.state.current().shares.scan_pending).await;
+}
+
+#[tokio::test]
+async fn filters_only_reordered_or_repeated_mark_no_scan_pending() {
+  let (_files, app) = shared_app().await;
+  let shares = &app.state.shares;
+  eventually(async || lock(&shares.running).is_none()).await;
+  let mut options = app.state.config.current().values.clone();
+  options.shares.filters = vec!["a$".into(), "b$".into()];
+  shares.apply_options(&options);
+  // a scan would clear what the first change marked
+  shares.publish(|status| status.scan_pending = false);
+  options.shares.filters = vec!["b$".into(), "a$".into(), "b$".into()];
+  shares.apply_options(&options);
+  assert!(!app.state.state.current().shares.scan_pending);
+  options.shares.filters = vec!["b$".into()];
+  shares.apply_options(&options);
+  assert!(app.state.state.current().shares.scan_pending);
 }
 
 #[tokio::test]
@@ -178,49 +196,86 @@ async fn a_removed_share_marks_a_scan_pending_and_is_no_longer_watched() {
   assert_eq!(shares.listed().iter().filter(|s| !s.excluded).count(), 1);
 }
 
+/// What the index holds as the attributes of `Music\Album\01.mp3`.
+async fn attributes(shares: &Shares) -> String {
+  shares
+    .db
+    .read(|conn| {
+      conn.query_row(
+        "SELECT attributeJson FROM files WHERE maskedFilename = 'Music\\Album\\01.mp3'",
+        [],
+        |row| row.get::<_, String>(0),
+      )
+    })
+    .await
+    .unwrap()
+}
+
+/// Attributes no read of `01.mp3` gives, so a row that still has them was reused.
+const MARKER: &str = r#"[{"type":"BitRate","value":12345}]"#;
+
+/// Puts [`MARKER`] in place of the attributes of `Music\Album\01.mp3`.
+async fn mark_attributes(shares: &Shares) {
+  shares
+    .db
+    .write(|conn| {
+      conn.execute(
+        "UPDATE files SET attributeJson = ?1 WHERE maskedFilename = 'Music\\Album\\01.mp3'",
+        [MARKER],
+      )
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn an_incremental_scan_reuses_unchanged_rows_and_a_forced_one_reads_again() {
   let (files, app) = shared_app().await;
   let shares = app.state.shares.clone();
   eventually(async || lock(&shares.running).is_none()).await;
-  let marker = r#"[{"type":"BitRate","value":12345}]"#;
-  let attributes = |shares: Arc<Shares>| async move {
-    shares
-      .db
-      .read(|conn| {
-        conn.query_row(
-          "SELECT attributeJson FROM files WHERE maskedFilename = 'Music\\Album\\01.mp3'",
-          [],
-          |row| row.get::<_, String>(0),
-        )
-      })
-      .await
-      .unwrap()
-  };
-  shares
-    .db
-    .write(move |conn| {
-      conn.execute(
-        "UPDATE files SET attributeJson = ?1 WHERE maskedFilename = 'Music\\Album\\01.mp3'",
-        [marker],
-      )
-    })
-    .await
-    .unwrap();
+  mark_attributes(&shares).await;
   shares.scan(false).unwrap();
   eventually(async || lock(&shares.running).is_none()).await;
   assert_eq!(
-    attributes(shares.clone()).await,
-    marker,
+    attributes(&shares).await,
+    MARKER,
     "size and time unchanged: reused"
   );
   shares.scan(true).unwrap();
   eventually(async || lock(&shares.running).is_none()).await;
   assert_ne!(
-    attributes(shares.clone()).await,
-    marker,
+    attributes(&shares).await,
+    MARKER,
     "a forced scan reads it again"
   );
+  drop(files);
+}
+
+#[tokio::test]
+async fn an_index_that_fails_to_load_is_scanned_again_without_reusing_rows() {
+  let (files, app) = shared_app().await;
+  let shares = app.state.shares.clone();
+  eventually(async || lock(&shares.running).is_none()).await;
+  mark_attributes(&shares).await;
+  shares
+    .db
+    .write(|conn| repository::mark_latest_suspect(conn))
+    .await
+    .unwrap();
+  let paths = app.state.paths.clone();
+  storage::back_up(&shares.db, &storage::backup_path(&paths.cache))
+    .await
+    .unwrap();
+  let again = Shares::open(
+    app.state.config.clone(),
+    &paths,
+    app.state.state.clone(),
+    CancellationToken::new(),
+  )
+  .await
+  .unwrap();
+  again.initialized().await;
+  assert_ne!(attributes(&again).await, MARKER);
   drop(files);
 }
 
@@ -428,4 +483,85 @@ async fn a_cancelled_scan_leaves_the_engine_idle_at_full_progress() {
   assert_eq!(shown.scan_progress, 1.0);
   assert!(shown.ready, "the index from before is still served");
   drop(files);
+}
+
+/// Adds `dir/other`, holding one file, to the shared directories as `Other`.
+fn add_other(app: &TestApp, files: &Path) {
+  let other = files.join("other");
+  std::fs::create_dir_all(&other).unwrap();
+  std::fs::write(other.join("x.mp3"), "x").unwrap();
+  let mut options = app.state.config.current().values.clone();
+  options
+    .shares
+    .directories
+    .push(format!("[Other]{}", other.display()));
+  app.state.shares.apply_options(&options);
+}
+
+/// The counts of the configured share `alias`.
+fn counts(shares: &Shares, alias: &str) -> (Option<u32>, Option<u32>) {
+  let listed = shares.listed();
+  let share = listed.iter().find(|s| s.alias == alias).unwrap();
+  (share.directories, share.files)
+}
+
+#[tokio::test]
+async fn a_share_added_since_the_last_scan_is_not_counted_by_watched_changes() {
+  let (files, app) = shared_app().await;
+  let shares = app.state.shares.clone();
+  eventually(async || lock(&shares.running).is_none()).await;
+  add_other(&app, files.path());
+  let album = files.path().join("music/Album");
+  std::fs::write(album.join("02.mp3"), "two").unwrap();
+  watcher::apply(
+    &shares,
+    &shares.filled_from(),
+    &[files.path().join("music")],
+    vec![(album.join("02.mp3"), watcher::Need::Change)],
+  )
+  .await
+  .unwrap();
+  assert_eq!(counts(&shares, "Music"), (Some(2), Some(2)));
+  assert_eq!(
+    counts(&shares, "Other"),
+    (None, None),
+    "no scan has covered it"
+  );
+}
+
+#[tokio::test]
+async fn options_changed_while_a_scan_runs_stay_pending_and_uncounted() {
+  let (files, app) = shared_app().await;
+  let shares = app.state.shares.clone();
+  eventually(async || lock(&shares.running).is_none()).await;
+  // the scan has made its settings and waits for the writer while the options change
+  let (release, held) = std::sync::mpsc::channel::<()>();
+  let (taken, writer_taken) = tokio::sync::oneshot::channel();
+  let hold = {
+    let db = shares.db.clone();
+    tokio::spawn(async move {
+      db.write(move |_| {
+        taken.send(()).unwrap();
+        held.recv().unwrap();
+        Ok(())
+      })
+      .await
+    })
+  };
+  writer_taken.await.unwrap();
+  shares.scan(false).unwrap();
+  eventually(async || app.state.state.current().shares.scanning).await;
+  add_other(&app, files.path());
+  release.send(()).unwrap();
+  hold.await.unwrap().unwrap();
+  eventually(async || lock(&shares.running).is_none()).await;
+  let shown = app.state.state.current().shares.clone();
+  assert!(shown.ready && !shown.scanning);
+  assert!(shown.scan_pending, "the scan did not cover the share added");
+  assert_eq!(counts(&shares, "Other"), (None, None));
+  assert_eq!(counts(&shares, "Music"), (Some(2), Some(1)));
+  shares.scan(false).unwrap();
+  eventually(async || lock(&shares.running).is_none()).await;
+  assert!(!app.state.state.current().shares.scan_pending);
+  assert_eq!(counts(&shares, "Other"), (Some(1), Some(1)));
 }

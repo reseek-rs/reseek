@@ -24,6 +24,7 @@ use super::share::{self, Share};
 use super::walk;
 use super::{Shares, lock};
 use crate::db::DbError;
+use crate::entries;
 
 /// How many notifications wait to be sorted at most; past it the notifying thread waits.
 const BACKLOG: usize = 4096;
@@ -80,6 +81,8 @@ pub(super) async fn start(shares: Arc<Shares>, settings: Arc<Settings>) -> Optio
     let mut watched = Vec::new();
     for (root, alias) in roots {
       if !root.is_dir() {
+        // the scan has warned that the share is not a directory
+        debug!(share = alias, "share not watched: it is not a directory");
         continue;
       }
       match watcher.watch(&root, RecursiveMode::Recursive) {
@@ -213,7 +216,10 @@ fn allowed<'a>(settings: &'a Settings, path: &Path) -> Option<&'a Share> {
     } else {
       None
     };
-    if walk::hidden(&current, metadata.as_ref()) {
+    if current
+      .file_name()
+      .is_some_and(|name| entries::left_out(name, metadata.as_ref()))
+    {
       return None;
     }
     if settings.filtered(&current) {
@@ -233,6 +239,44 @@ enum Write {
   Prune(String),
 }
 
+/// A due path as it is on disk: the share that owns it, its remote name, and its metadata,
+/// `None` when it is gone or is a link not followed.
+struct Looked {
+  path: PathBuf,
+  need: Need,
+  owner: Share,
+  masked: String,
+  metadata: Option<std::fs::Metadata>,
+}
+
+/// Looks at each due path on disk, leaving out those no share takes; it reads the disk, so it
+/// runs on a blocking thread.
+fn look(settings: &Settings, due: Vec<(PathBuf, Need)>) -> Vec<Looked> {
+  let mut looked = Vec::new();
+  for (path, need) in due {
+    let Some(owner) = allowed(settings, &path).cloned() else {
+      continue;
+    };
+    let Some(masked) = share::mask(&owner, &path) else {
+      continue;
+    };
+    let link = std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink());
+    let metadata = if link && !settings.follow_symlinks {
+      None
+    } else {
+      std::fs::metadata(&path).ok()
+    };
+    looked.push(Looked {
+      path,
+      need,
+      owner,
+      masked: masked.name,
+      metadata,
+    });
+  }
+  looked
+}
+
 /// Applies the due paths in one transaction, then counts the shares again.
 pub(super) async fn apply(
   shares: &Arc<Shares>,
@@ -242,20 +286,20 @@ pub(super) async fn apply(
 ) -> Result<(), scanner::ScanError> {
   let mut writes = Vec::new();
   let mut read: HashSet<PathBuf> = HashSet::new();
-  for (path, need) in due {
-    let Some(owner) = allowed(settings, &path).cloned() else {
-      continue;
-    };
-    let Some(masked) = share::mask(&owner, &path) else {
-      continue;
-    };
-    let on_disk = std::fs::symlink_metadata(&path);
-    let link = on_disk.as_ref().is_ok_and(|m| m.file_type().is_symlink());
-    let metadata = if link && !settings.follow_symlinks {
-      None
-    } else {
-      std::fs::metadata(&path).ok()
-    };
+  let looked = {
+    let settings = settings.clone();
+    tokio::task::spawn_blocking(move || look(&settings, due))
+      .await
+      .map_err(|e| scanner::ScanError::Task(e.to_string()))?
+  };
+  for Looked {
+    path,
+    need,
+    owner,
+    masked,
+    metadata,
+  } in looked
+  {
     match metadata {
       None if roots.iter().any(|root| share::same_path(root, &path)) => {
         // a share directory that went away is most likely an unmounted drive, so what was
@@ -268,7 +312,7 @@ pub(super) async fn apply(
           watching.roots.retain(|r| !share::same_path(r, &path));
         }
       }
-      None => writes.push(Write::Remove(masked.name)),
+      None => writes.push(Write::Remove(masked)),
       Some(m) if m.is_file() => {
         if let Some(parent) = path.parent()
           && read.insert(parent.to_path_buf())
@@ -279,7 +323,7 @@ pub(super) async fn apply(
         }
       }
       Some(m) if m.is_dir() => {
-        let name = masked.name.clone();
+        let name = masked.clone();
         let known = shares
           .db
           .read(move |conn| repository::has_directory(conn, &name))
@@ -304,7 +348,7 @@ pub(super) async fn apply(
               writes.push(Write::Directory(rows.rows));
             }
           }
-          writes.push(Write::Prune(masked.name));
+          writes.push(Write::Prune(masked));
         }
       }
       Some(_) => {}
@@ -341,10 +385,10 @@ pub(super) async fn apply(
   counted(shares).await.map_err(scanner::ScanError::from)
 }
 
-/// Counts the shares after a change and lets the totals, the server's counts and the browse
+/// Counts the shares the index was filled from after a change and lets the totals, the server's counts and the browse
 /// cache follow, the last two at most once a minute.
 async fn counted(shares: &Arc<Shares>) -> Result<(), DbError> {
-  let totals = shares.count_shares().await?;
+  let totals = shares.count_shares(&shares.filled_from().shares).await?;
   shares.publish(|status| {
     if !status.scanning {
       status.directories = totals.directories;
@@ -355,7 +399,7 @@ async fn counted(shares: &Arc<Shares>) -> Result<(), DbError> {
     |s| &s.counts_throttle,
     |shares| async move {
       // counted when the throttled send runs, so the changes since it was armed are in it
-      match shares.count_shares().await {
+      match shares.count_shares(&shares.filled_from().shares).await {
         Ok(now) => {
           shares.counts.send_if_modified(|sent| {
             let changed = *sent != now;
