@@ -5,27 +5,32 @@
   import ShieldCheckIcon from "@lucide/svelte/icons/shield-check";
   import UserIcon from "@lucide/svelte/icons/user";
 
-  import { root } from "#lib/api/client.js";
+  import { app } from "#lib/app.svelte.js";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { ago, formatSpeed } from "#lib/format.js";
   import { userHref } from "#lib/nav.js";
+  import { firstLines, ownProfile } from "#lib/profile.svelte.js";
   import { session } from "#lib/session.svelte.js";
   import type { UserSummary } from "#lib/users.svelte.js";
 
   import { links } from "./actions";
-  import { flag, groupTone } from "./hover.svelte";
+  import Avatar from "./Avatar.svelte";
+  import GroupBadge from "./GroupBadge.svelte";
+  import { flag } from "./hover.svelte";
 
   type Props = {
     name: string;
     /** what the directory holds, undefined until it arrived */
     user: UserSummary | undefined;
     onblock: () => void;
+    /** a profile not saved yet, which the card shows as it would show for us */
+    draft?: { description: string; src: string | null; pictureUrl: string | null };
   };
 
-  let { name, user, onblock }: Props = $props();
+  let { name, user, onblock, draft }: Props = $props();
 
   const to = $derived(links(name));
   const presence = $derived.by(() => {
@@ -43,21 +48,25 @@
   const stats = $derived(user?.statistics);
   const figures = $derived(user?.figures);
   const tags = $derived(user?.tags ?? []);
-  const picture = $derived(user?.info?.pictureUrl ? `${root()}${user.info.pictureUrl}` : null);
+  // our own name shows what peers are sent now, from our profile
+  const own = $derived(!!app.state?.user.username && app.state.user.username === name);
+  $effect(() => {
+    if (own) ownProfile.need();
+  });
+  const pictureUrl = $derived(
+    draft ? draft.pictureUrl : own ? ownProfile.data?.pictureUrl : user?.info?.pictureUrl
+  );
+  const description = $derived.by(() => {
+    const text = draft ? draft.description : own ? ownProfile.data?.description : null;
+    return text === null || text === undefined ? user?.description : firstLines(text, 3) || null;
+  });
   const country = $derived(flag(user?.countryCode));
   const readWrite = $derived(session.can("ReadWrite"));
 </script>
 
 <div class="flex flex-col gap-3 text-sm">
   <div class="flex items-center gap-3">
-    {#if picture}
-      <img src={picture} alt="" class="size-10 shrink-0 rounded-full object-cover" />
-    {:else}
-      <span
-        class="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft font-semibold text-accent-soft-fg">
-        {name.slice(0, 1).toUpperCase()}
-      </span>
-    {/if}
+    <Avatar {name} {pictureUrl} src={draft?.src} class="size-12" />
     <div class="flex min-w-0 flex-col">
       <span class="truncate font-mono font-medium">{name}</span>
       <span class="flex items-center gap-1.5 text-xs text-fg-muted">
@@ -68,12 +77,16 @@
     </div>
   </div>
 
+  {#if description}
+    <p class="line-clamp-3 text-xs whitespace-pre-line text-fg">{description}</p>
+  {/if}
+
   {#if !user}
     <Skeleton class="h-4 w-3/4" />
     <Skeleton class="h-4 w-1/2" />
   {:else}
     <div class="flex flex-wrap gap-1">
-      <Badge tone={groupTone(user.group.name)}>{user.group.name}</Badge>
+      <GroupBadge group={user.group} />
       {#if user.block}
         {@const block = user.block}
         <Tooltip
@@ -110,6 +123,13 @@
         {#if user.firstSeenAt}<br />first seen {ago(user.firstSeenAt)}{/if}
       </p>
     {/if}
+
+    {#if user.notes}
+      <p class="line-clamp-2 text-xs whitespace-pre-line text-fg-muted">
+        <span class="font-medium">Note:</span>
+        {user.notes}
+      </p>
+    {/if}
   {/if}
 
   <div class="flex gap-1 border-t pt-2">
@@ -134,7 +154,7 @@
         </Button>
       {/snippet}
     </Tooltip>
-    {#if readWrite}
+    {#if readWrite && !own}
       <Tooltip text={user?.block ? "Unblock" : "Block"}>
         {#snippet child({ props })}
           <Button
