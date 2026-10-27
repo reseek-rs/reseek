@@ -1,11 +1,13 @@
 import { api, byUser } from "#lib/api/client.js";
-import { href } from "#lib/nav.js";
+import { app } from "#lib/app.svelte.js";
+import { chatHref, href } from "#lib/nav.js";
 import { call } from "#lib/request.js";
+import { fields } from "#lib/stored.svelte.js";
 
 /** Where the menu's links go for `username`, with the folder it was shown in when there is one */
 export const links = (username: string, folder?: string) => ({
   browse: href(`/browse?user=${encodeURIComponent(username)}`),
-  message: href(`/chat?user=${encodeURIComponent(username)}`),
+  message: chatHref(username),
   search: href(
     `/searches?user=${encodeURIComponent(username)}${folder ? `&text=${encodeURIComponent(folder)}` : ""}`
   )
@@ -18,13 +20,12 @@ export const pin = (username: string, on: boolean) =>
       : api.DELETE("/api/v0/users/{username}/pin", { params: byUser(username) })
   );
 
-/** Blocks with the configured default scopes, for good, until unblocked */
-export const block = (username: string, on: boolean) =>
+/** The names of the user-defined upload groups in the options in effect */
+export const userGroups = (): string[] =>
+  Object.keys(fields(fields(fields(fields(app.options).transfers).groups).user_defined)).toSorted();
+
+/** Puts a user in a user-defined group, or with null takes them out of it */
+export const assignGroup = (username: string, group: string | null) =>
   call(() =>
-    on
-      ? api.PUT("/api/v0/users/{username}/block", {
-          params: byUser(username),
-          body: { cancelTransfers: true }
-        })
-      : api.DELETE("/api/v0/users/{username}/block", { params: byUser(username) })
+    api.PUT("/api/v0/users/{username}/group", { params: byUser(username), body: { group } })
   );

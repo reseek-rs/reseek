@@ -1,4 +1,5 @@
 import ChartColumnIcon from "@lucide/svelte/icons/chart-column";
+import CircleUserIcon from "@lucide/svelte/icons/circle-user";
 import DownloadIcon from "@lucide/svelte/icons/download";
 import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
 import MessageSquareIcon from "@lucide/svelte/icons/message-square";
@@ -20,11 +21,19 @@ export const route = (url: { hash: string }): { path: string; query: URLSearchPa
   return { path, query: new URLSearchParams(cut === -1 ? "" : hash.slice(cut + 1)) };
 };
 
-/** The link to a user's profile; a name of dots alone is encoded so the path keeps it */
-export const userHref = (username: string) =>
-  href(
-    `/users/${/^\.+$/.test(username) ? username.replaceAll(".", "%2E") : encodeURIComponent(username)}`
-  );
+/** A name as one path segment; a name of dots alone is encoded so the path keeps it */
+export const segment = (name: string) =>
+  /^\.+$/.test(name) ? name.replaceAll(".", "%2E") : encodeURIComponent(name);
+
+/** The link to a user's profile, or to one of its tabs */
+export const userHref = (username: string, tab?: string) =>
+  href(`/users/${segment(username)}${tab ? `/${tab}` : ""}`);
+
+/** The link to the conversation with a user */
+export const chatHref = (username: string) => href(`/chat/${segment(username)}`);
+
+/** The link to a room's pane */
+export const roomHref = (room: string) => href(`/chat/rooms/${segment(room)}`);
 
 export type NavItem = { title: string; path: string; icon: Component };
 
@@ -42,6 +51,13 @@ export const navItems: NavItem[] = [
 
 export const systemItem: NavItem = { title: "System", path: "/system", icon: SettingsIcon };
 
+/** Our own profile, reached from the account menu rather than the navigation */
+export const profileItem: NavItem = {
+  title: "Your profile",
+  path: "/profile",
+  icon: CircleUserIcon
+};
+
 /** The tabs of the System area, in order */
 export const systemTabs = [
   { tab: "info", title: "Info" },
@@ -56,7 +72,9 @@ export const systemTabs = [
 
 /** The navigation item a route is under: `/searches/<id>` is under Search */
 export const navCurrent = (path: string): NavItem | undefined =>
-  [...navItems, systemItem].find((item) => path === item.path || path.startsWith(`${item.path}/`));
+  [...navItems, systemItem, profileItem].find(
+    (item) => path === item.path || path.startsWith(`${item.path}/`)
+  );
 
 /** The document title for a route, innermost first: "Settings - System - reseek" */
 export const title = (path: string): string => {
