@@ -15,17 +15,13 @@ use soulfind::{PASSWORD, Soulfind};
 use soulseek_client::{ClientOptions, Event};
 use tokio::sync::broadcast;
 
-/// The Soulseek server the network tests run against, from the client's test harness.
-#[path = "../../../soulseek-client/tests/support/soulfind.rs"]
-pub mod soulfind;
+/// The client's test harness: the Soulseek server the network tests run against, a scripted
+/// server and scripted peers for what a real one never does, and files to send.
+#[path = "../../../soulseek-client/tests/support/mod.rs"]
+pub mod client;
 
-/// A scripted peer, from the client's test harness, for what a real client never does.
-#[path = "../../../soulseek-client/tests/support/peer.rs"]
-pub mod peer;
-
-/// Files to send and an uploader that queues every request, from the client's test harness.
-#[path = "../../../soulseek-client/tests/support/transfers.rs"]
-pub mod transfers;
+#[allow(unused_imports, reason = "each test binary uses a part of it")]
+pub use client::{peer, soulfind, transfers};
 
 /// How long a test waits for something that should happen promptly.
 pub const PATIENCE: Duration = Duration::from_secs(20);
@@ -220,4 +216,32 @@ pub fn quiet() -> ClientOptions {
 /// Whether the daemon is logged in to the server.
 pub fn logged_in(state: &State) -> bool {
   state.server.is_logged_in
+}
+
+/// The daemon in `dir` logged in to the client harness's scripted server as its user, with the
+/// server's end of the connection for the test to read and answer.
+pub async fn scripted(dir: &Path) -> (Daemon, Client, client::ServerSide) {
+  let fake = client::FakeServer::start().await;
+  let port = fake.address().port().to_string();
+  let listen = free_port().to_string();
+  let args = [
+    "--slsk-address",
+    "127.0.0.1",
+    "--slsk-port",
+    &port,
+    "--slsk-username",
+    client::USERNAME,
+    "--slsk-password",
+    client::PASSWORD,
+    "--slsk-listen-ip-address",
+    "127.0.0.1",
+    "--slsk-listen-port",
+    &listen,
+  ];
+  let running = Daemon::start(dir, &args, &ACCOUNT);
+  let mut server = fake.accept().await;
+  server.accept_login().await;
+  let api = signed_in(&running).await;
+  until(&api, "logged in", logged_in).await;
+  (running, api, server)
 }
