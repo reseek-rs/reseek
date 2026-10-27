@@ -1,8 +1,11 @@
 import { api, onUnauthorized, type Schemas } from "#lib/api/client.js";
 import { live } from "#lib/live/live.svelte.js";
+import { player } from "#lib/player.svelte.js";
 import { call } from "#lib/request.js";
+import { searches } from "#lib/search/searches.svelte.js";
 import { session } from "#lib/session.svelte.js";
 import { toast } from "#lib/toast.svelte.js";
+import { downloads, uploads } from "#lib/transfers/transfers.svelte.js";
 import { users } from "#lib/users.svelte.js";
 
 export type AppState = Schemas["State"];
@@ -81,6 +84,10 @@ class App {
     live.stop();
     session.clear();
     users.clear();
+    searches.clear();
+    downloads.clear();
+    uploads.clear();
+    player.close();
     this.state = null;
     this.options = null;
     this.metrics = null;
