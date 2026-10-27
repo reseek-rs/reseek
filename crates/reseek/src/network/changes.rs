@@ -1,8 +1,9 @@
 //! Following the options while running: a change to the search request filters compiles them
 //! again, a change to the Soulseek, upload or download options or to whether we take private
-//! room invitations patches the client, a change that takes effect only on a new session is
-//! flagged while connected, a change to how we reach the server starts the watchdog over, and
-//! rooms added to the configuration are joined.
+//! room invitations patches the client, a change to the listener or to port mapping moves the
+//! mapping on the router, a change that takes effect only on a new session is flagged while
+//! connected, a change to how we reach the server starts the watchdog over, and rooms added to
+//! the configuration are joined.
 
 use std::sync::Arc;
 
@@ -86,6 +87,13 @@ async fn apply(app: &AppState, applied: &Options, current: &Arc<Loaded<Options>>
       );
     }
   }
+  let (was, now) = (&applied.soulseek, &values.soulseek);
+  if was.listen_ip_address != now.listen_ip_address
+    || was.listen_port != now.listen_port
+    || was.port_mapping != now.port_mapping
+  {
+    network.listening_changed(now.port_mapping);
+  }
   if network.watchdog().is_enabled() && reaches_differently(applied, values) {
     info!("Options changed, restarting (re)connection process...");
     network.watchdog().restart();
@@ -112,6 +120,7 @@ fn reaches_differently(previous: &Options, current: &Options) -> bool {
 mod tests {
   use std::time::Duration;
 
+  use api_types::state::Reachable;
   use serde_json::json;
 
   use crate::testing::{app, request};
@@ -142,5 +151,39 @@ mod tests {
     assert_eq!(client.options().maximum_concurrent_uploads, 3);
     assert!(!client.options().accept_private_room_invitations);
     assert!(!app.state.state.current().pending_reconnect);
+  }
+
+  #[tokio::test]
+  async fn a_new_listening_port_is_shown_and_judged_anew() {
+    let app = app(
+      "remote_configuration = true\n[web.authentication]\n\
+       trusted_networks = [\"127.0.0.0/8\"]\n",
+      &[],
+    )
+    .await;
+    let network = &app.state.network;
+    let state = &app.state.state;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let waiting = |what: &str, ready: &dyn Fn(&api_types::state::ListenState) -> bool| {
+      assert!(tokio::time::Instant::now() < deadline, "never {what}");
+      !ready(&state.current().server.listen)
+    };
+    network.reachability.logged_in();
+    for token in 0..5 {
+      network.reachability.search_answered(token);
+    }
+    while waiting("unreachable", &|listen| listen.reachable == Reachable::No) {
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let change = json!({ "set": { "soulseek.listen_port": 50311 } });
+    let answer = app
+      .send(request("PATCH", "/api/v0/options", Some(change)))
+      .await;
+    assert_eq!(answer.status, 200, "{:?}", answer.body);
+    while waiting("judged anew on the new port", &|listen| {
+      listen.port == 50311 && listen.reachable == Reachable::Unknown
+    }) {
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
   }
 }
