@@ -20,18 +20,12 @@
   import {
     type ChipId,
     type Direction,
+    rowActions,
     STATE_CHIPS,
     type Transfer
   } from "#lib/transfers/states.js";
   import { downloads, uploads } from "#lib/transfers/transfers.svelte.js";
-  import {
-    type Group,
-    inStates,
-    type Item,
-    layout,
-    sortTransfers,
-    textFilter
-  } from "#lib/transfers/view.js";
+  import { inStates, type Item, layout, sortTransfers, textFilter } from "#lib/transfers/view.js";
   import { users } from "#lib/users.svelte.js";
 
   import AddDownload from "./AddDownload.svelte";
@@ -58,13 +52,13 @@
   let working = $state(false);
   let adding = $state(false);
   let detailId = $state<string | null>(null);
-  let anchor: string | null = null;
   const folded = new SvelteSet<string>();
   const selected = new SvelteSet<string>();
   let confirm = $state<{ title: string; body: string; label: string; run: () => void } | null>(
     null
   );
   let confirmOpen = $state(false);
+  let table = $state<TransferTable | null>(null);
 
   $effect(() => {
     const value = typed;
@@ -116,11 +110,24 @@
     for (const name of new Set(rows.slice(0, 200).map((t) => t.username))) void users.load(name);
   });
 
+  /** the control in the table a confirm was opened from, which its close returns focus to */
+  let opener: Element | null = null;
+
   /** Asks first when `when` holds, then runs */
   const ask = (when: boolean, title: string, body: string, label: string, run: () => void) => {
     if (!when) return run();
+    opener = table?.has(document.activeElement) ? document.activeElement : null;
     confirm = { title, body, label, run };
     confirmOpen = true;
+  };
+
+  /** A confirm closing onto a control whose row left the list gives focus to the table */
+  const closeFocus = (e: Event) => {
+    if (opener && !opener.isConnected) {
+      e.preventDefault();
+      table?.focus();
+    }
+    opener = null;
   };
 
   const runBulk = async (action: BulkAction, transfers: Transfer[]) => {
@@ -198,28 +205,9 @@
             ))
     );
 
-  const select = (t: Transfer, range: boolean) => {
-    if (range && anchor) {
-      const from = rows.findIndex((r) => r.id === anchor);
-      const to = rows.findIndex((r) => r.id === t.id);
-      if (from !== -1 && to !== -1) {
-        for (const r of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) selected.add(r.id);
-        return;
-      }
-    }
-    anchor = t.id;
-    if (selected.has(t.id)) selected.delete(t.id);
-    else selected.add(t.id);
-  };
-
-  const selectGroup = (group: Group, on: boolean) => {
-    for (const t of group.transfers) {
-      if (on) selected.add(t.id);
-      else selected.delete(t.id);
-    }
-  };
-
+  /** A row key, only where the row's own buttons and menu offer the same */
   const onkey = (key: "retry" | "cancel" | "open", t: Transfer) => {
+    if (!rowActions(t, direction)[key]) return;
     if (key === "open") return void open(t);
     void runBulk(key, [t]);
   };
@@ -256,20 +244,20 @@
     title={direction === "download" ? "No downloads to display" : "No uploads to display"} />
 {:else}
   <TransferTable
+    bind:this={table}
     {items}
     {store}
     {direction}
     {view}
     {folded}
     {selected}
-    onselect={select}
-    onselectgroup={selectGroup}
     ondetails={(t) => (detailId = t.id)}
     onremove={remove}
     ondelete={(transfers) => remove(transfers, 1)}
     oncancel={cancel}
     onblock={blockUser}
-    {onkey} />
+    {onkey}
+    drawerOpen={!!detail} />
 {/if}
 
 {#if selected.size}
@@ -327,5 +315,6 @@
     body={confirm.body}
     confirm={confirm.label}
     danger
-    onconfirm={confirm.run} />
+    onconfirm={confirm.run}
+    onclosefocus={closeFocus} />
 {/if}

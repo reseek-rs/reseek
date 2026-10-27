@@ -6,6 +6,7 @@
   import { app } from "#lib/app.svelte.js";
   import { parseDuration } from "#lib/format.js";
   import { freezesWhileUsed } from "#lib/interaction.svelte.js";
+  import { ListControl } from "#lib/list.svelte.js";
   import { session } from "#lib/session.svelte.js";
   import { fields } from "#lib/stored.svelte.js";
   import { COLUMNS, type ColumnId } from "#lib/transfers/columns.js";
@@ -23,10 +24,8 @@
     direction: Direction;
     view: ViewSettings;
     folded: SvelteSet<string>;
+    /** the selected transfers' ids, which the page acts on */
     selected: SvelteSet<string>;
-    /** ticks a row; with `range` every row from the last ticked one to it */
-    onselect: (t: Transfer, range: boolean) => void;
-    onselectgroup: (group: Group, on: boolean) => void;
     ondetails: (t: Transfer) => void;
     onremove: (transfers: Transfer[]) => void;
     /** removes with the Delete key, which asks first for more than one */
@@ -35,6 +34,8 @@
     onblock: (username: string, deny: boolean) => void;
     /** a key the row with focus acts on: retry, cancel, open */
     onkey: (key: "retry" | "cancel" | "open", t: Transfer) => void;
+    /** the details drawer is open, so Escape is the drawer's */
+    drawerOpen: boolean;
   };
 
   let {
@@ -44,14 +45,13 @@
     view,
     folded,
     selected,
-    onselect,
-    onselectgroup,
     ondetails,
     onremove,
     ondelete,
     oncancel,
     onblock,
-    onkey
+    onkey,
+    drawerOpen
   }: Props = $props();
 
   /** lines drawn beyond the visible ones, above and below */
@@ -59,7 +59,9 @@
 
   let scrollTop = $state(0);
   let height = $state(600);
-  let focused = $state<string | null>(null);
+  let grid = $state<HTMLDivElement | null>(null);
+  /** where the rows start in the scrolled content, under the column header */
+  let rowsTop = $state(0);
   let resizing: { id: ColumnId; x: number; width: number } | null = null;
 
   const row = $derived(view.density === "compact" ? 28 : 36);
@@ -79,17 +81,18 @@
   );
   const start = $derived(Math.max(0, Math.floor(scrollTop / row) - OVERSCAN));
   const end = $derived(Math.min(items.length, Math.ceil((scrollTop + height) / row) + OVERSCAN));
-  // the header of the group the top line belongs to stays at the top while its rows scroll
+  // the header of the group the top line belongs to stays at the top while its rows scroll:
+  // from when its own header starts to go under the column header
   const sticky = $derived.by(() => {
-    const top = Math.floor(scrollTop / row);
-    for (let i = Math.min(top, items.length - 1); i >= 0; i--) {
+    const top = Math.min(Math.floor(scrollTop / row), items.length - 1);
+    for (let i = top; i >= 0; i--) {
       const item = items[i];
-      if (item.type === "group" && item.group.depth === 0) return i < top ? item : null;
+      if (item.type === "group" && item.group.depth === 0) return i * row < scrollTop ? item : null;
     }
     return null;
   });
-  const rows = $derived(items.flatMap((i) => (i.type === "row" ? [i.transfer] : [])));
   const flat = $derived(view.groupBy === "flat" || view.groupBy === "batch");
+  const ids = (group: Group) => group.transfers.map((t) => t.id);
   const ticked = (group: Group) => group.transfers.filter((t) => selected.has(t.id)).length;
   const label = (id: ColumnId) => COLUMNS.find((c) => c.id === id)?.label ?? id;
 
@@ -133,40 +136,52 @@
     view.sort = { id: key, dir: view.sort.id === key && view.sort.dir === "asc" ? "desc" : "asc" };
   };
 
-  const keydown = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement).closest("input,button,[role=menuitem]") && e.key !== "Escape")
-      return;
-    const at = rows.findIndex((t) => t.id === focused);
-    const current = rows[at];
-    const move = (to: number) => {
-      const next = rows[Math.max(0, Math.min(rows.length - 1, to))];
-      if (!next) return;
-      focused = next.id;
-      const index = items.findIndex((i) => i.key === next.id);
-      const scroller = e.currentTarget as HTMLElement;
-      if (index * row < scroller.scrollTop) scroller.scrollTop = index * row;
-      else if ((index + 1) * row > scroller.scrollTop + height)
-        scroller.scrollTop = (index + 1) * row - height;
-    };
-    if (e.key === "ArrowDown") move(at + 1);
-    else if (e.key === "ArrowUp") move(at === -1 ? 0 : at - 1);
-    else if (e.key === "Escape") selected.clear();
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
-      const group = items.find((i) => i.type === "row" && i.transfer.id === focused);
-      const within = group?.type === "row" && group.group ? group.group.transfers : rows;
-      for (const t of within) selected.add(t.id);
-    } else if (!current) return;
-    else if (e.key === " ") onselect(current, false);
-    else if (e.key === "Enter") ondetails(current);
-    else if (!session.can("ReadWrite") && ["Delete", "r", "R", "c", "C"].includes(e.key)) return;
-    else if (e.key === "Delete")
-      ondelete(selected.size > 1 ? rows.filter((t) => selected.has(t.id)) : [current]);
-    else if (e.key === "r" || e.key === "R") onkey("retry", current);
-    else if (e.key === "c" || e.key === "C") onkey("cancel", current);
-    else if (e.key === "o" || e.key === "O") onkey("open", current);
-    else return;
-    e.preventDefault();
-  };
+  const list = new ListControl<Item>({
+    lines: () => items,
+    key: (item) => item.key,
+    id: (item) => (item.type === "row" ? item.transfer.id : null),
+    group: (item) => item.group?.transfers.map((t) => t.id) ?? null,
+    onopen: (item) => {
+      if (item.type === "row") ondetails(item.transfer);
+    },
+    onkey: (e, item) => {
+      if (item.type !== "row") return false;
+      const t = item.transfer;
+      const key = e.key.toLowerCase();
+      if (!session.can("ReadWrite") && ["delete", "r", "c"].includes(key)) return false;
+      if (key === "delete") {
+        ondelete(selected.size > 1 ? store.list.rows.filter((r) => selected.has(r.id)) : [t]);
+      } else if (key === "r") onkey("retry", t);
+      else if (key === "c") onkey("cancel", t);
+      else if (key === "o") onkey("open", t);
+      else return false;
+      return true;
+    },
+    layer: () => drawerOpen,
+    // the pinned copy of a group header is rendered only while its group is the pinned one
+    rendered: (index, element) =>
+      element?.dataset.pinned ? sticky?.key === items[index]?.key : index >= start && index < end,
+    // scrolled into view under the column header and the pinned group header
+    reveal: (index) => {
+      if (!grid) return;
+      const top = rowsTop + index * row;
+      const pinned = view.groupBy === "flat" ? 0 : row;
+      if (top < grid.scrollTop + rowsTop + pinned) grid.scrollTop = top - rowsTop - pinned;
+      else if (top + row > grid.scrollTop + height) grid.scrollTop = top + row - height;
+    },
+    // svelte-ignore state_referenced_locally
+    selected
+  });
+
+  /** Gives the grid DOM focus, without scrolling */
+  export const focus = list.focus;
+
+  /** Whether `element` is inside the table */
+  export const has = list.has;
+
+  const activeId = $derived(
+    sticky && list.focusedKey === sticky.key ? `${list.uid}-pinned` : list.activeId
+  );
 </script>
 
 <div
@@ -175,11 +190,17 @@
   role="grid"
   aria-label={direction === "download" ? "Downloads" : "Uploads"}
   aria-rowcount={items.length}
+  aria-multiselectable="true"
+  aria-activedescendant={activeId}
   tabindex="0"
+  bind:this={grid}
   bind:clientHeight={height}
-  onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
-  onkeydown={keydown}>
-  <div class="sticky top-0 z-10" style:min-width={`${width}px`}>
+  onscroll={(e) => {
+    scrollTop = e.currentTarget.scrollTop;
+    list.scrolled();
+  }}
+  {@attach list.attach}>
+  <div class="sticky top-0 z-10" style:min-width={`${width}px`} bind:offsetHeight={rowsTop}>
     <div
       role="row"
       class="grid h-9 items-center border-b bg-surface-muted text-xs font-medium text-fg-muted"
@@ -225,7 +246,15 @@
       {/each}
     </div>
     {#if sticky?.type === "group"}
-      <div class="absolute inset-x-0 top-full" style:height={`${row}px`}>
+      <div
+        class={[
+          "absolute inset-x-0 top-full",
+          list.focusedKey === sticky.key && "ring-1 ring-accent ring-inset"
+        ]}
+        id={`${list.uid}-pinned`}
+        style:height={`${row}px`}
+        data-line={sticky.key}
+        data-pinned="true">
         <GroupHeader
           group={sticky.group}
           {store}
@@ -234,7 +263,7 @@
           ticked={ticked(sticky.group)}
           ontoggle={() =>
             folded.has(sticky.key) ? folded.delete(sticky.key) : folded.add(sticky.key)}
-          onselect={(on) => onselectgroup(sticky.group, on)}
+          onselect={(on) => list.setAll(ids(sticky.group), on)}
           onremove={() => onremove(sticky.group.transfers)}
           oncancel={() => oncancel(sticky.group.transfers)}
           onblock={(deny) => onblock(sticky.group.username, deny)} />
@@ -251,6 +280,7 @@
       <div
         class={[
           "absolute inset-x-0",
+          list.isFocused(item) && "ring-1 ring-accent ring-inset",
           item.type === "row" && [
             "group grid items-center border-b hover:bg-hover",
             item.transfer.state.startsWith("Completed, ") &&
@@ -258,7 +288,6 @@
               item.transfer.state !== "Completed, Cancelled" &&
               "bg-danger-soft/40",
             selected.has(item.transfer.id) && "bg-accent-soft/60",
-            focused === item.transfer.id && "ring-1 ring-accent ring-inset",
             store.list.removed.has(item.transfer.id) && "opacity-40"
           ]
         ]}
@@ -266,8 +295,8 @@
         style:height={`${row}px`}
         style:grid-template-columns={item.type === "row" ? template : undefined}
         role="row"
-        data-id={item.key}
-        onfocusin={() => item.type === "row" && (focused = item.transfer.id)}>
+        {...list.line(item, start + i)}
+        data-id={item.key}>
         {#if item.type === "group"}
           <GroupHeader
             group={item.group}
@@ -276,7 +305,7 @@
             folded={folded.has(item.key)}
             ticked={ticked(item.group)}
             ontoggle={() => (folded.has(item.key) ? folded.delete(item.key) : folded.add(item.key))}
-            onselect={(on) => onselectgroup(item.group, on)}
+            onselect={(on) => list.setAll(ids(item.group), on)}
             onremove={() => onremove(item.group.transfers)}
             oncancel={() => oncancel(item.group.transfers)}
             onblock={(deny) => onblock(item.group.username, deny)} />
@@ -289,7 +318,7 @@
             selected={selected.has(item.transfer.id)}
             speeds={store.speeds.get(item.transfer.id) ?? []}
             around={item.group?.transfers ?? [item.transfer]}
-            onselect={(range) => onselect(item.transfer, range)}
+            onselect={(range) => list.tick(item.transfer.id, range)}
             ondetails={() => ondetails(item.transfer)}
             onremove={() => onremove([item.transfer])}
             onblock={(deny) => onblock(item.transfer.username, deny)} />
