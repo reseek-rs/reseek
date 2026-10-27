@@ -18,7 +18,7 @@ use std::time::Duration;
 use api_types::live::LiveFrame;
 use api_types::search::{
   Search, SearchListQuery, SearchRequest, SearchResponse, SearchScope, SearchScopeType,
-  SearchStates, SearchTimeout,
+  SearchStates,
 };
 use async_trait::async_trait;
 use cascade::Watcher;
@@ -97,15 +97,6 @@ fn client_scope(scope: &SearchScope) -> soulseek_client::SearchScope {
         .cloned()
         .expect("the API takes a room search only with its one room"),
     ),
-  }
-}
-
-/// How long a search with `timeout` waits for another response.
-fn timeout(timeout: &SearchTimeout) -> Result<Duration, ApiError> {
-  match timeout {
-    SearchTimeout::Milliseconds(millis) => Ok(Duration::from_millis(*millis)),
-    SearchTimeout::Text(text) => humantime::parse_duration(text)
-      .map_err(|e| ApiError::bad_request(format!("searchTimeout: {e}"))),
   }
 }
 
@@ -228,9 +219,13 @@ impl Searches {
     self.db.read(move |conn| store::text(conn, id)).await
   }
 
-  /// Waits, at shutdown and once the client is stopped, for the searches the disconnect ended
-  /// to write how they ended.
+  /// Ends every running search as cancelled at shutdown, before the client is stopped, and
+  /// waits for each to write how it ended.
   pub async fn stop(&self) {
+    for running in self.running().values() {
+      running.cancelled.store(true, Ordering::Relaxed);
+      running.cancel.cancel();
+    }
     self.tasks.close();
     if tokio::time::timeout(STOPPING, self.tasks.wait())
       .await
@@ -279,12 +274,14 @@ impl Searches {
 
 #[async_trait]
 impl SearchService for Searches {
-  async fn start(&self, request: SearchRequest) -> Result<Search, ApiError> {
+  async fn start(
+    &self,
+    request: SearchRequest,
+    search_timeout: Duration,
+  ) -> Result<Search, ApiError> {
     let Ok(_starting) = self.starting.try_lock() else {
       return Err(ApiError::too_many(ONE_AT_A_TIME));
     };
-    // checked before anything is written, so a bad timeout leaves no record
-    let search_timeout = timeout(&request.search_timeout)?;
     let client = self.network.client().clone();
     let id = request.id.unwrap_or_else(Uuid::new_v4);
     let record = Search {
