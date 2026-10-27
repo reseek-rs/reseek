@@ -249,8 +249,9 @@ impl Client {
     self.inner.check_not_disposed()
   }
 
-  /// our username, which `verb` needs; fails while not logged in
-  pub(crate) fn own_username(&self, verb: &str) -> Result<String, ClientError> {
+  /// Our username, for the operation `verb` that needs it; fails with `InvalidOperation`
+  /// naming `verb` while not logged in.
+  pub fn own_username(&self, verb: &str) -> Result<String, ClientError> {
     self.username().ok_or_else(|| {
       ClientError::InvalidOperation(format!(
         "The server connection must be connected and logged in to {verb} (currently: {})",
@@ -359,7 +360,7 @@ impl Inner {
   /// transitions and their events in one order.
   fn transition(
     &self,
-    _session: &mut Session,
+    session: &mut Session,
     next: ClientState,
     message: String,
     error: Option<ClientError>,
@@ -375,7 +376,11 @@ impl Inner {
     if next == ClientState::CONNECTED {
       self.emit(Event::Connected);
     } else if next == ClientState::READY {
-      self.emit(Event::LoggedIn);
+      let username = session
+        .username
+        .clone()
+        .expect("a login names the session before it is ready");
+      self.emit(Event::LoggedIn { username });
     } else if next == ClientState::DISCONNECTED {
       self.emit(Event::Disconnected { message, error });
     }
