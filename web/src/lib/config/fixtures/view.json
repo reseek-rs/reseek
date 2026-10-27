@@ -14,6 +14,8 @@
       ]
     },
     "chat": {
+      "accept_private_room_invitations": true,
+      "highlight_words": [],
       "max_message_length": 2000,
       "notifications": {
         "enabled": true,
@@ -77,6 +79,13 @@
       },
       "enabled": false,
       "url": "/metrics"
+    },
+    "notifications": {
+      "transfers": {
+        "batch_finished": true,
+        "download_finished": true,
+        "upload_queued": false
+      }
     },
     "paths": {
       "cache": null,
@@ -440,6 +449,38 @@
         "messages",
         "rooms"
       ],
+      "apply": "live",
+      "secret": false,
+      "notApplied": null
+    },
+    "chat.accept_private_room_invitations": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": "RESEEK_CHAT_ACCEPT_PRIVATE_ROOM_INVITATIONS",
+      "cliFlag": null,
+      "kind": "bool",
+      "doc": "Takes invitations to other users' private rooms; when off the server is told we take none.",
+      "choices": null,
+      "default": true,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null
+    },
+    "chat.highlight_words": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": "RESEEK_CHAT_HIGHLIGHT_WORDS",
+      "cliFlag": null,
+      "kind": {
+        "list": "string"
+      },
+      "doc": "Words and phrases that make a room message count as mentioning us, matched in any case as whole words.",
+      "choices": null,
+      "default": [],
       "apply": "live",
       "secret": false,
       "notApplied": null
@@ -1066,6 +1107,51 @@
       "choices": null,
       "default": "/metrics",
       "apply": "restart",
+      "secret": false,
+      "notApplied": null
+    },
+    "notifications.transfers.batch_finished": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": "RESEEK_NOTIFICATIONS_TRANSFERS_BATCH_FINISHED",
+      "cliFlag": null,
+      "kind": "bool",
+      "doc": "Notifies when every download of a batch, such as an album, has finished.",
+      "choices": null,
+      "default": true,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null
+    },
+    "notifications.transfers.download_finished": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": "RESEEK_NOTIFICATIONS_TRANSFERS_DOWNLOAD_FINISHED",
+      "cliFlag": null,
+      "kind": "bool",
+      "doc": "Notifies of each download that finished.",
+      "choices": null,
+      "default": true,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null
+    },
+    "notifications.transfers.upload_queued": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": "RESEEK_NOTIFICATIONS_TRANSFERS_UPLOAD_QUEUED",
+      "cliFlag": null,
+      "kind": "bool",
+      "doc": "Notifies when another user queues an upload from us.",
+      "choices": null,
+      "default": false,
+      "apply": "live",
       "secret": false,
       "notApplied": null
     },
