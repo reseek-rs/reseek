@@ -3407,7 +3407,7 @@
         "tags": [
           "options"
         ],
-        "summary": "Sets and removes runtime overrides. They last across restarts until they expire, are\nremoved, or the files change the value under them.",
+        "summary": "Sets and removes runtime overrides. They last across restarts until they expire, are\nremoved, or the files change the value under them; with `expiresIn` `restart` they are kept\nin memory only and end when the daemon stops.",
         "operationId": "patch_options",
         "requestBody": {
           "content": {
@@ -16083,6 +16083,7 @@
           "source",
           "kind",
           "doc",
+          "default",
           "apply",
           "secret"
         ],
@@ -16091,6 +16092,23 @@
             "$ref": "#/components/schemas/Apply",
             "description": "when a change to the value takes effect"
           },
+          "choices": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "the names an option that is one of a fixed set takes, such as the log levels; null for\nany other option",
+            "example": [
+              "error",
+              "warn",
+              "info",
+              "debug",
+              "trace"
+            ]
+          },
           "cliFlag": {
             "type": [
               "string",
@@ -16098,6 +16116,10 @@
             ],
             "description": "the long command-line flag that sets the key",
             "example": "--slsk-username"
+          },
+          "default": {
+            "type": "object",
+            "description": "the value when nothing sets the key, null for none; `*****` for a secret that has one"
           },
           "doc": {
             "type": "string",
@@ -18395,6 +18417,7 @@
             "type": "object",
             "description": "a runtime override",
             "required": [
+              "untilRestart",
               "setBy",
               "setAt",
               "layer"
@@ -18422,6 +18445,10 @@
               "setBy": {
                 "type": "string",
                 "description": "who set it"
+              },
+              "untilRestart": {
+                "type": "boolean",
+                "description": "the override ends when the daemon stops"
               }
             }
           }
@@ -18473,7 +18500,7 @@
               "string",
               "null"
             ],
-            "description": "how long the overrides set last, such as `\"2h\"`; null for until removed",
+            "description": "how long the overrides set last, such as `\"2h\"`; `\"restart\"` for until the daemon stops,\nnever written to disk; null for until removed",
             "example": "2h"
           },
           "set": {
@@ -18494,6 +18521,7 @@
         "description": "A runtime override in effect.",
         "required": [
           "value",
+          "untilRestart",
           "setBy",
           "setAt"
         ],
@@ -18514,6 +18542,10 @@
           "setBy": {
             "type": "string",
             "description": "who set it"
+          },
+          "untilRestart": {
+            "type": "boolean",
+            "description": "it is kept in memory only and ends when the daemon stops"
           },
           "value": {
             "type": "object",
@@ -21831,6 +21863,14 @@
           "priority"
         ],
         "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the colour the group is shown in, a CSS colour name such as `violet`; null for none",
+            "example": "violet"
+          },
           "name": {
             "type": "string",
             "description": "the group's name",
@@ -22163,6 +22203,13 @@
                 "description": "transfers with the user that are queued or moving",
                 "minimum": 0
               },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "the first three lines of the description in the last info fetched, null when never\nfetched"
+              },
               "figures": {
                 "$ref": "#/components/schemas/SummaryFigures",
                 "description": "what we did with the user"
@@ -22177,6 +22224,13 @@
                     "description": "the last info fetched without the description, null when never"
                   }
                 ]
+              },
+              "notes": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "the first two lines of our private notes about the user, null when there are none"
               },
               "unreadMessages": {
                 "type": "integer",

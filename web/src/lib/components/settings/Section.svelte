@@ -99,7 +99,7 @@
         field,
         controls[field.key],
         draft[field.key],
-        view.fields[field.key].kind
+        view.fields[field.key]
       );
       if ("error" in parsed) found[field.key] = parsed.error;
       else out.push({ field, ...parsed });
@@ -180,8 +180,12 @@
       return { ok: true as const, data: null };
     });
 
-  /** How long a runtime change lasts: an expiry for `expiresIn`, null for until removed */
+  /**
+   * How long a runtime change lasts: an expiry for `expiresIn`, "restart" for until reseek stops,
+   * null for until removed. Until restart comes first, as the change the read-only notices describe
+   */
   const EXPIRIES = [
+    { label: "Until restart", value: "restart", words: "until restart" },
     { label: "For an hour", value: "1h", words: "for an hour" },
     { label: "For a day", value: "1d", words: "for a day" },
     { label: "Until removed", value: null, words: "until removed" }
@@ -230,7 +234,7 @@
   let nix = $state<string | null>(null);
   const copyNix = async () => {
     const entries = fields.flatMap((f): [string, unknown][] => {
-      const parsed = fromDraft(f, controls[f.key], draft[f.key], view.fields[f.key].kind);
+      const parsed = fromDraft(f, controls[f.key], draft[f.key], view.fields[f.key]);
       if (!("set" in parsed) || parsed.set === REDACTED || parsed.set === null) return [];
       return [[f.key, parsed.set]];
     });

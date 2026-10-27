@@ -56,6 +56,11 @@ pub struct FieldView {
   pub kind: Kind,
   /// the key's help text
   pub doc: String,
+  /// the names the value is one of, `None` when it is not one of a fixed set
+  pub choices: Option<Vec<String>>,
+  /// the value when no layer sets the key, null for none; `*****` for a secret that has one
+  #[cfg_attr(feature = "utoipa", schema(value_type = Object))]
+  pub default: Value,
   /// when a change to the value takes effect
   pub apply: Apply,
   /// whether the value is shown as `*****`
@@ -92,6 +97,8 @@ pub struct OverrideView {
   pub value: Value,
   /// when it ends on its own, `None` for never
   pub expires_at: Option<DateTime<Utc>>,
+  /// it ends with the process
+  pub until_restart: bool,
   /// who set it
   pub set_by: String,
   /// when it was set
@@ -117,6 +124,8 @@ impl ConfigView {
           cli_flag: field.cli.clone(),
           kind: field.kind.clone(),
           doc: field.doc.clone(),
+          choices: field.choices.clone(),
+          default: schema.redact_value(&field.key, &field.default),
           apply: field.apply,
           secret: field.secret,
           not_applied: loaded.not_applied.get(&field.key).map(|n| NotApplied {
@@ -148,6 +157,7 @@ impl ConfigView {
         let view = OverrideView {
           value: schema.redact_value(key, &o.value),
           expires_at: o.expires_at,
+          until_restart: o.until_restart,
           set_by: o.set_by.clone(),
           set_at: o.set_at,
         };
@@ -171,6 +181,7 @@ impl ConfigView {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::Lasts;
   use crate::testing::{example_layers, pairs, values, watched, write};
   use serde_json::json;
 
@@ -189,7 +200,7 @@ mod tests {
         values(&[("server.address", json!("runtime"))]),
         vec![],
         "admin",
-        None,
+        Lasts::UntilRemoved,
       )
       .await
       .unwrap();
@@ -211,6 +222,8 @@ mod tests {
         "cliFlag": "--password",
         "kind": "string",
         "doc": "The password to log in with.",
+        "choices": null,
+        "default": null,
         "apply": "reconnect",
         "secret": true,
         "notApplied": null,
@@ -243,6 +256,16 @@ mod tests {
       json!({ "list": "table" })
     );
     assert_eq!(view["fields"]["server.buffer"]["kind"], json!("size"));
+    assert_eq!(
+      view["fields"]["shares.cache.mode"]["choices"],
+      json!(["memory", "disk"])
+    );
+    assert_eq!(
+      view["fields"]["shares.cache.mode"]["default"],
+      json!("memory")
+    );
+    assert_eq!(view["fields"]["server.timeout"]["choices"], json!(null));
+    assert_eq!(view["fields"]["server.timeout"]["default"], json!("5s"));
     assert_eq!(
       view["overrides"]["server.address"]["value"],
       json!("runtime")
@@ -288,6 +311,7 @@ mod tests {
         set_by: "admin".into(),
         set_at: chrono::Utc::now(),
         expires_at: None,
+        until_restart: false,
       },
     );
     loaded.not_applied.insert(
