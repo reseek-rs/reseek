@@ -4,6 +4,7 @@ import { api, byUser, type Schemas } from "#lib/api/client.js";
 import { Keyed } from "#lib/keyed.svelte.js";
 import { live } from "#lib/live/live.svelte.js";
 import { call, type Outcome } from "#lib/request.js";
+import { toast } from "#lib/toast.svelte.js";
 
 import { type BulkAction, summary } from "./bulk";
 import type { Direction, Transfer } from "./states";
@@ -22,8 +23,11 @@ export class Transfers {
   readonly direction: Direction;
   list = new Keyed<Transfer>((t) => t.id);
   loaded = $state(false);
+  /** why the last load failed, empty once one succeeds */
   error = $state("");
   speeds = new SvelteMap<string, number[]>();
+  /** why the last ask for a download's place in the queue failed, by transfer id */
+  queueErrors = new SvelteMap<string, string>();
 
   constructor(direction: Direction) {
     this.direction = direction;
@@ -43,6 +47,7 @@ export class Transfers {
       if (!mine(t)) return;
       this.list.remove(t.id);
       this.speeds.delete(t.id);
+      this.queueErrors.delete(t.id);
     });
   }
 
@@ -52,6 +57,8 @@ export class Transfers {
         ? await call(() => api.GET("/api/v0/transfers/downloads"))
         : await call(() => api.GET("/api/v0/transfers/uploads"));
     if (!outcome.ok) {
+      // a failed first load is the page's to show; a failed reload says so once per outage
+      if (this.loaded && !this.error) toast(outcome.error, "error");
       this.error = outcome.error;
       return;
     }
@@ -85,6 +92,8 @@ export class Transfers {
     );
     const row = this.list.get(t.id);
     if (outcome.ok && row) row.placeInQueue = outcome.data;
+    if (outcome.ok) this.queueErrors.delete(t.id);
+    else this.queueErrors.set(t.id, outcome.error);
     return outcome;
   };
 
@@ -105,6 +114,7 @@ export class Transfers {
   clear() {
     this.list.clear();
     this.speeds.clear();
+    this.queueErrors.clear();
     this.loaded = false;
   }
 }
