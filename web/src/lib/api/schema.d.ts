@@ -642,7 +642,8 @@ export interface paths {
         head?: never;
         /**
          * Sets and removes runtime overrides. They last across restarts until they expire, are
-         *     removed, or the files change the value under them.
+         *     removed, or the files change the value under them; with `expiresIn` `restart` they are kept
+         *     in memory only and end when the daemon stops.
          */
         patch: operations["patch_options"];
         trace?: never;
@@ -3852,10 +3853,24 @@ export interface components {
             /** @description when a change to the value takes effect */
             apply: components["schemas"]["Apply"];
             /**
+             * @description the names an option that is one of a fixed set takes, such as the log levels; null for
+             *     any other option
+             * @example [
+             *       "error",
+             *       "warn",
+             *       "info",
+             *       "debug",
+             *       "trace"
+             *     ]
+             */
+            choices?: string[] | null;
+            /**
              * @description the long command-line flag that sets the key
              * @example --slsk-username
              */
             cliFlag?: string | null;
+            /** @description the value when nothing sets the key, null for none; `*****` for a secret that has one */
+            default: Record<string, unknown>;
             /** @description the key's help text */
             doc: string;
             /**
@@ -4773,6 +4788,8 @@ export interface components {
             setAt: string;
             /** @description who set it */
             setBy: string;
+            /** @description the override ends when the daemon stops */
+            untilRestart: boolean;
         };
         /** @description What a change to the configuration did, by when each changed key takes effect. */
         OptionsChanged: {
@@ -4794,7 +4811,8 @@ export interface components {
          */
         OptionsPatch: {
             /**
-             * @description how long the overrides set last, such as `"2h"`; null for until removed
+             * @description how long the overrides set last, such as `"2h"`; `"restart"` for until the daemon stops,
+             *     never written to disk; null for until removed
              * @example 2h
              */
             expiresIn?: string | null;
@@ -4817,6 +4835,8 @@ export interface components {
             setAt: string;
             /** @description who set it */
             setBy: string;
+            /** @description it is kept in memory only and ends when the daemon stops */
+            untilRestart: boolean;
             /** @description its value, `*****` for a secret */
             value: Record<string, unknown>;
         };
@@ -6612,6 +6632,11 @@ export interface components {
         /** @description The upload group a user is in. */
         UserGroup: {
             /**
+             * @description the colour the group is shown in, a CSS colour name such as `violet`; null for none
+             * @example violet
+             */
+            color?: string | null;
+            /**
              * @description the group's name
              * @example default
              */
@@ -6765,9 +6790,16 @@ export interface components {
              * @description transfers with the user that are queued or moving
              */
             activeTransfers: number;
+            /**
+             * @description the first three lines of the description in the last info fetched, null when never
+             *     fetched
+             */
+            description?: string | null;
             /** @description what we did with the user */
             figures: components["schemas"]["SummaryFigures"];
             info?: null | components["schemas"]["StoredInfoSummary"];
+            /** @description the first two lines of our private notes about the user, null when there are none */
+            notes?: string | null;
             /**
              * Format: int32
              * @description private messages from the user not acknowledged
