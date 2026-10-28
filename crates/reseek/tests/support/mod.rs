@@ -23,7 +23,10 @@ use tokio::sync::broadcast;
 pub mod client;
 
 #[allow(unused_imports, reason = "each test binary uses a part of it")]
-pub use client::{free_port, peer, soulfind, transfers};
+pub use client::{free_port, peer, soulfind, soulseek_rs, transfers};
+
+/// The smoke run through the API, shared with the smoke program.
+pub mod smoke;
 
 /// How long a test waits for something that should happen promptly.
 pub const PATIENCE: Duration = Duration::from_secs(20);
@@ -64,8 +67,9 @@ pub async fn events(api: &Client, kind: &str, count: usize) -> Vec<serde_json::V
   }
 }
 
-/// The headless daemon program.
-pub const PROGRAM: &str = env!("CARGO_BIN_EXE_reseek-headless");
+/// The daemon program. Tests run it with its UI: the API's password login, which every test
+/// signs in with, is refused under `--headless`.
+pub const PROGRAM: &str = env!("CARGO_BIN_EXE_reseek");
 
 /// The raw answer to a body-less request.
 pub fn send(port: u16, method: &str, path: &str) -> Option<String> {
