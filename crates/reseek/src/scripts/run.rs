@@ -47,7 +47,7 @@ pub struct Job {
   /// the script's name
   pub name: String,
   /// what it runs
-  pub script: Script,
+  pub script: Box<Script>,
   /// the event it runs for
   pub record: Arc<EventRecord>,
 }
@@ -87,7 +87,7 @@ impl Ended {
 }
 
 /// `value` when it holds more than blanks.
-fn given(value: &Option<String>) -> Option<&str> {
+pub(super) fn given(value: &Option<String>) -> Option<&str> {
   value.as_deref().filter(|v| !v.trim().is_empty())
 }
 
@@ -98,6 +98,7 @@ impl Invocation {
     const NO_SHELL: &str =
       "no program to run: the script names no executable and $SHELL is missing or blank";
     if let Some(command) = given(&run.command) {
+      let command = command.trim();
       let shell = shell.ok_or(NO_SHELL)?;
       let line = if command.starts_with(shell.prefix) {
         command.to_string()
@@ -189,7 +190,8 @@ fn variables(
 }
 
 /// The event as a script reads it, and the file it is in when it is too large for the
-/// environment, where the variable then holds only its envelope.
+/// environment, where the variable then holds the record with only the data's version and a
+/// truncated mark.
 async fn data(
   record: &EventRecord,
   directory: &Path,
@@ -211,8 +213,7 @@ async fn data(
     "id": json["id"],
     "timestamp": json["timestamp"],
     "type": json["type"],
-    "version": json["data"]["version"],
-    "truncated": true,
+    "data": { "version": json["data"]["version"], "truncated": true },
   });
   Ok((envelope.to_string(), Some(file)))
 }
@@ -454,6 +455,11 @@ mod tests {
     assert_eq!(
       line("-c 'echo hi'").arguments,
       Arguments::Line("-c 'echo hi'".into())
+    );
+    assert_eq!(
+      line("  -c 'echo hi' ").arguments,
+      Arguments::Line("-c 'echo hi'".into()),
+      "blanks around it do not hide the switch"
     );
     assert_eq!(line("echo hi").program, "/bin/sh");
     let listed =
