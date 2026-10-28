@@ -1,14 +1,34 @@
+<script module lang="ts">
+  /**
+   * what was sent from each pane last, which Up in an empty box brings back, kept while the page
+   * is open; read only when the key is pressed, so it needn't be reactive
+   */
+  const recall = new Map<string, string>();
+</script>
+
 <script lang="ts">
+  import { goto } from "$app/navigation";
+  import ClipboardPasteIcon from "@lucide/svelte/icons/clipboard-paste";
   import SendIcon from "@lucide/svelte/icons/send";
+  import XIcon from "@lucide/svelte/icons/x";
   import { untrack } from "svelte";
 
   import { api, byUser } from "#lib/api/client.js";
   import { app } from "#lib/app.svelte.js";
+  import { chat, paneKey } from "#lib/chat/chat.svelte.js";
+  import { COMMANDS, commandsFor, parseCommand } from "#lib/chat/commands.js";
+  import { emojiFor } from "#lib/chat/emoji.js";
+  import type { Message } from "#lib/chat/messages.js";
   import type { MessagePane } from "#lib/chat/pane.svelte.js";
-  import { roomDrafts } from "#lib/chat/prefs.svelte.js";
+  import { chatLayout, roomDrafts } from "#lib/chat/prefs.svelte.js";
   import Button from "#lib/components/ui/Button.svelte";
   import Textarea from "#lib/components/ui/Textarea.svelte";
+  import { links } from "#lib/components/users/actions.js";
+  import { blocking } from "#lib/components/users/block.svelte.js";
+  import { plural } from "#lib/format.js";
+  import { chatHref, href, roomHref, userHref } from "#lib/nav.js";
   import { call } from "#lib/request.js";
+  import { searches } from "#lib/search/searches.svelte.js";
   import { fields } from "#lib/stored.svelte.js";
   import { toast } from "#lib/toast.svelte.js";
 
@@ -24,10 +44,15 @@
 
   /** how often a conversation's draft is saved to the daemon while typing, at most */
   const DRAFT_MS = 2_000;
-  /** how many completions show for an `@` */
+  /** how many completions show at once */
   const SUGGESTIONS = 6;
+  /** a paste this long, in characters or lines, gets a note with its size */
+  const LONG_PASTE = { chars: 300, lines: 4 };
+  /** how much of a message a quote keeps */
+  const QUOTED = 100;
 
   const target = $derived(pane.target);
+  const key = $derived(paneKey(target.kind, target.name));
   const max = $derived.by(() => {
     const configured = fields(fields(app.options).chat).max_message_length;
     return typeof configured === "number" && configured > 0 ? configured : 2000;
@@ -37,6 +62,10 @@
   let field = $state<HTMLTextAreaElement | null>(null);
   let caret = $state(0);
   let choice = $state(0);
+  /** what the last command said: an error, or the list `/help` asked for */
+  let said = $state<{ kind: "error"; text: string } | { kind: "help" } | null>(null);
+  /** the size of a long paste, until the text is sent or emptied */
+  let pasted = $state<{ chars: number; lines: number } | null>(null);
   let restored = false;
 
   // the saved draft comes back: a room's from this browser, a conversation's from the daemon
@@ -73,33 +102,124 @@
     return () => clearTimeout(timer);
   });
 
-  // the word being typed at the caret, when it starts with @
+  type Suggestion = { key: string; label: string; detail?: string; insert: string };
+
+  // what is being typed at the caret: a name after @, an emoji name after :, or a command
   const word = $derived.by(() => {
     const before = text.slice(0, caret);
-    const match = /(?:^|\s)@([^\s@]*)$/.exec(before);
-    return match ? { start: caret - match[1].length - 1, prefix: match[1].toLowerCase() } : null;
+    const command = /^\/(\w*)$/.exec(before);
+    if (command) return { kind: "command" as const, start: 0, typed: command[1] };
+    const name = /(?:^|\s)@([^\s@]*)$/.exec(before);
+    if (name) return { kind: "name" as const, start: caret - name[1].length - 1, typed: name[1] };
+    const emoji = chatLayout.emoji ? /(?:^|\s):([a-z0-9_]{2,})$/i.exec(before) : null;
+    if (emoji) {
+      return { kind: "emoji" as const, start: caret - emoji[1].length - 1, typed: emoji[1] };
+    }
+    return null;
   });
-  const suggestions = $derived(
-    word
-      ? names()
-          .filter((n) => n.toLowerCase().startsWith(word.prefix))
-          .slice(0, SUGGESTIONS)
-      : []
-  );
+  const suggestions = $derived.by((): Suggestion[] => {
+    if (!word) return [];
+    if (word.kind === "command") {
+      return commandsFor(word.typed, target.kind).map((c) => ({
+        key: c.name,
+        label: `/${c.name}`,
+        detail: c.args,
+        insert: `/${c.name} `
+      }));
+    }
+    if (word.kind === "emoji") {
+      return emojiFor(word.typed, SUGGESTIONS).map((e) => ({
+        key: e.name,
+        label: `${e.emoji} :${e.name}:`,
+        insert: `${e.emoji} `
+      }));
+    }
+    const prefix = word.typed.toLowerCase();
+    return names()
+      .filter((n) => n.toLowerCase().startsWith(prefix))
+      .slice(0, SUGGESTIONS)
+      .map((n) => ({ key: n, label: n, insert: `@${n} ` }));
+  });
 
-  const complete = (name: string) => {
+  const complete = (s: Suggestion) => {
     if (!word) return;
-    text = `${text.slice(0, word.start)}@${name} ${text.slice(caret)}`;
-    caret = word.start + name.length + 2;
+    text = `${text.slice(0, word.start)}${s.insert}${text.slice(caret)}`;
+    caret = word.start + s.insert.length;
     queueMicrotask(() => field?.setSelectionRange(caret, caret));
   };
 
-  const send = async () => {
-    const message = text.trim();
-    if (!message || disabled || [...message].length > max) return;
+  /** Puts a quote of `message` before what is being written, and the caret after it */
+  export const quote = (message: Message) => {
+    const line = message.text.replace(/\s+/g, " ").trim();
+    const short = line.length > QUOTED ? `${line.slice(0, QUOTED)}…` : line;
+    const head = `[${message.author}] ${short} --> `;
+    text = `${head}${text}`;
+    caret = head.length;
+    queueMicrotask(() => {
+      field?.focus();
+      field?.setSelectionRange(caret, caret);
+    });
+  };
+
+  const sendText = async (message: string) => {
+    if ([...message].length > max) return;
     text = "";
+    pasted = null;
+    recall.set(key, message);
     const outcome = await pane.send(message);
     if (!outcome.ok) toast(outcome.error, "error");
+  };
+
+  /** Runs a command; what it couldn't do is said under the box */
+  const run = async (name: string, who: string, rest: string) => {
+    const fail = (why: string) => void (said = { kind: "error", text: why });
+    if (name === "help") return void (said = { kind: "help" });
+    if (name === "clear") return pane.clearView();
+    if (name === "join") {
+      const outcome = await chat.join(who, false);
+      if (!outcome.ok) return fail(outcome.error);
+      return void goto(roomHref(who));
+    }
+    if (name === "leave") {
+      const room = who || target.name;
+      const outcome = await chat.leave(room);
+      return outcome.ok ? void toast(`Left ${room}`) : fail(outcome.error);
+    }
+    if (name === "msg") {
+      const outcome = await call(() =>
+        api.POST("/api/v0/conversations/{username}", { params: byUser(who), body: rest })
+      );
+      if (!outcome.ok) return fail(outcome.error);
+      toast(`Sent to ${who}`, "info", {
+        action: { label: "Open", run: () => void goto(chatHref(who)) }
+      });
+      return;
+    }
+    if (name === "browse") return void goto(links(who).browse);
+    if (name === "whois") return void goto(userHref(who));
+    if (name === "block") return blocking.ask(who);
+    if (name === "search" || name === "rsearch") {
+      const scope =
+        name === "rsearch" ? { type: "room" as const, subjects: [target.name] } : undefined;
+      const { id, done } = searches.start(rest, scope);
+      void goto(href(`/searches/${id}`));
+      void done.then((outcome) => !outcome.ok && toast(outcome.error, "error"));
+    }
+  };
+
+  const send = async () => {
+    if (disabled) return;
+    const parsed = parseCommand(text, target.kind);
+    if (parsed.kind === "text") {
+      said = null;
+      if (parsed.text) await sendText(parsed.text);
+      return;
+    }
+    if (parsed.kind === "error") return void (said = { kind: "error", text: parsed.message });
+    said = null;
+    text = "";
+    pasted = null;
+    await run(parsed.name, parsed.target, parsed.text);
   };
 
   const keydown = (e: KeyboardEvent) => {
@@ -110,11 +230,23 @@
         choice = (choice + step + suggestions.length) % suggestions.length;
         return;
       }
-      if (e.key === "Tab" || e.key === "Enter") {
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
         e.preventDefault();
         complete(suggestions[Math.min(choice, suggestions.length - 1)]);
         return;
       }
+    }
+    if (e.key === "Escape" && said) {
+      e.preventDefault();
+      said = null;
+      return;
+    }
+    // Up in an empty box brings back the last message sent here, to correct and send again
+    if (e.key === "ArrowUp" && !text && !e.altKey && recall.get(key)) {
+      e.preventDefault();
+      text = recall.get(key)!;
+      caret = text.length;
+      return;
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -122,38 +254,82 @@
     }
   };
 
+  const paste = (e: ClipboardEvent) => {
+    const clip = e.clipboardData?.getData("text") ?? "";
+    const lines = clip.split("\n").length;
+    if (clip.length >= LONG_PASTE.chars || lines >= LONG_PASTE.lines) {
+      pasted = { chars: [...clip].length, lines };
+    }
+  };
+
   const length = $derived([...text].length);
 </script>
 
-<div class="relative flex flex-col gap-1 border-t p-2">
+<div class="relative flex flex-col gap-1 border-t bg-surface p-2">
   {#if suggestions.length}
     <ul
       role="listbox"
-      aria-label="Names"
-      class="absolute bottom-full left-2 mb-1 rounded-control border bg-overlay p-1 text-sm shadow-raised">
-      {#each suggestions as name, i (name)}
+      aria-label={word?.kind === "command"
+        ? "Commands"
+        : word?.kind === "emoji"
+          ? "Emoji"
+          : "Names"}
+      class="absolute bottom-full left-2 z-20 mb-1 min-w-48 rounded-control border bg-overlay p-1 text-sm shadow-raised">
+      {#each suggestions as s, i (s.key)}
         <li
           role="option"
           aria-selected={i === choice}
           class="cursor-pointer rounded-badge px-2 py-0.5 aria-selected:bg-hover">
-          <button type="button" class="w-full text-left" onclick={() => complete(name)}
-            >{name}</button>
+          <button type="button" class="flex w-full gap-2 text-left" onclick={() => complete(s)}>
+            <span>{s.label}</span>
+            {#if s.detail}<span class="text-fg-muted">{s.detail}</span>{/if}
+          </button>
         </li>
       {/each}
+      {#if word?.kind === "emoji"}
+        <li class="mt-1 border-t px-2 pt-1 text-xs text-fg-muted">
+          <button type="button" class="hover:text-fg" onclick={() => (chatLayout.emoji = false)}
+            >Turn off emoji suggestions</button>
+        </li>
+      {/if}
     </ul>
+  {/if}
+  {#if said?.kind === "help"}
+    <div
+      role="dialog"
+      aria-label="Chat commands"
+      class="absolute bottom-full left-2 z-20 mb-1 w-[min(28rem,calc(100%-1rem))] rounded-card border bg-overlay p-3 text-sm shadow-raised">
+      <div class="mb-2 flex items-center justify-between">
+        <span class="font-medium">Commands</span>
+        <Button variant="ghost" size="icon-sm" aria-label="Close" onclick={() => (said = null)}
+          ><XIcon /></Button>
+      </div>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        {#each COMMANDS.filter((c) => !c.roomOnly || target.kind === "room") as c (c.name)}
+          <dt class="font-mono text-xs whitespace-nowrap">/{c.name} {c.args}</dt>
+          <dd class="text-xs text-fg-muted">{c.about}</dd>
+        {/each}
+      </dl>
+      <p class="mt-2 text-xs text-fg-subtle">Start a message with // to send a leading /.</p>
+    </div>
   {/if}
   <div class="flex items-end gap-2">
     <Textarea
       bind:ref={field}
       class="field-sizing-content max-h-48 min-h-10 flex-1 text-sm"
-      placeholder={disabled ?? `Message ${target.name}`}
+      placeholder={disabled ??
+        `Message ${target.kind === "room" ? `#${target.name}` : target.name}`}
       aria-label="Message"
       bind:value={text}
       disabled={!!disabled}
       onkeydown={keydown}
+      onpaste={paste}
       oninput={(e) => {
         caret = e.currentTarget.selectionStart ?? text.length;
         choice = 0;
+        if (said?.kind === "error") said = null;
+        // the note about a paste goes once the box is emptied
+        if (!text) pasted = null;
       }}
       onclick={(e) => (caret = e.currentTarget.selectionStart ?? 0)} />
     <Button
@@ -162,9 +338,25 @@
       disabled={!!disabled || !text.trim() || length > max}
       onclick={() => void send()}><SendIcon /></Button>
   </div>
-  {#if length > max * 0.9}
-    <p class={["text-right text-xs tabular-nums", length > max ? "text-danger" : "text-fg-muted"]}>
-      {length}/{max}
-    </p>
+  {#if said?.kind === "error" || pasted || length > max * 0.9}
+    <div class="flex items-center gap-3 px-1 text-xs">
+      {#if said?.kind === "error"}
+        <span class="text-danger" role="alert">{said.text}</span>
+      {:else if pasted}
+        <span class="flex items-center gap-1 text-fg-muted">
+          <ClipboardPasteIcon class="size-3.5" />
+          Pasted {pasted.chars.toLocaleString()} characters on {plural(
+            pasted.lines,
+            "line",
+            "lines"
+          )}
+        </span>
+      {/if}
+      {#if length > max * 0.9}
+        <span class={["ml-auto tabular-nums", length > max ? "text-danger" : "text-fg-muted"]}>
+          {length.toLocaleString()}/{max.toLocaleString()}
+        </span>
+      {/if}
+    </div>
   {/if}
 </div>
