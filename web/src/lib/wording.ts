@@ -9,3 +9,14 @@ export const GAP_REASONS = {
   daemonDown: "(reseek was not running)",
   disconnected: "(disconnected from Soulseek)"
 } as const;
+
+/**
+ * The words for pinning a user, which keeps them first in lists and is the buddy list; the
+ * owner's to word
+ */
+export const BUDDY = {
+  add: "Add buddy",
+  remove: "Remove buddy",
+  badge: "buddy",
+  plural: "Buddies"
+} as const;

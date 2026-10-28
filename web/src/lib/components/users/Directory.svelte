@@ -8,6 +8,8 @@
   import MessageSquareIcon from "@lucide/svelte/icons/message-square";
   import SearchIcon from "@lucide/svelte/icons/search";
   import ShieldCheckIcon from "@lucide/svelte/icons/shield-check";
+  import UserCheckIcon from "@lucide/svelte/icons/user-check";
+  import UserPlusIcon from "@lucide/svelte/icons/user-plus";
   import UsersIcon from "@lucide/svelte/icons/users";
   import XIcon from "@lucide/svelte/icons/x";
   import { untrack } from "svelte";
@@ -35,6 +37,7 @@
   import { session } from "#lib/session.svelte.js";
   import { toast } from "#lib/toast.svelte.js";
   import { type UserSummary, users as usersStore } from "#lib/users.svelte.js";
+  import { BUDDY } from "#lib/wording.js";
 
   import { links, pin, userGroups } from "./actions";
   import Avatar from "./Avatar.svelte";
@@ -47,9 +50,11 @@
   type Props = {
     /** the tag the list starts filtered by, from the link that opened it */
     tag?: string | null;
+    /** the list starts with the users we transferred with, from the link that opened it */
+    withTransfers?: boolean;
   };
 
-  let { tag: startTag = null }: Props = $props();
+  let { tag: startTag = null, withTransfers = false }: Props = $props();
 
   const PAGE = 50;
   const BUILTIN_GROUPS = ["privileged", "default", "leechers"];
@@ -66,7 +71,8 @@
   let q = $state("");
   let blocked = $state(false);
   let pinned = $state(false);
-  let hasTransfers = $state(false);
+  // svelte-ignore state_referenced_locally
+  let hasTransfers = $state(withTransfers);
   let presence = $state<Schemas["UserPresence"] | "">("");
   let group = $state("");
   // svelte-ignore state_referenced_locally
@@ -210,7 +216,7 @@
     aria-label="Search users"
     bind:value={typed} />
   <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Filters">
-    {#each [{ label: "Blocked", on: blocked, set: (v: boolean) => (blocked = v) }, { label: "Pinned", on: pinned, set: (v: boolean) => (pinned = v) }, { label: "Has transfers", on: hasTransfers, set: (v: boolean) => (hasTransfers = v) }] as chip (chip.label)}
+    {#each [{ label: "Blocked", on: blocked, set: (v: boolean) => (blocked = v) }, { label: BUDDY.plural, on: pinned, set: (v: boolean) => (pinned = v) }, { label: "Has transfers", on: hasTransfers, set: (v: boolean) => (hasTransfers = v) }] as chip (chip.label)}
       <Button
         size="sm"
         variant={chip.on ? "secondary" : "outline"}
@@ -321,7 +327,7 @@
           <span role="gridcell" class="flex min-w-0 items-center gap-2">
             <Avatar name={u.username} pictureUrl={u.info?.pictureUrl} class="size-7 text-xs" />
             <Username name={u.username} />
-            {#if u.pinned}<Badge tone="info">pinned</Badge>{/if}
+            {#if u.pinned}<Badge tone="info">{BUDDY.badge}</Badge>{/if}
             {#if u.block}<Badge tone="danger">blocked</Badge>{/if}
           </span>
           <span role="gridcell" class="flex items-center gap-1.5 text-xs">
@@ -359,6 +365,17 @@
               <Button
                 variant="ghost"
                 size="icon-sm"
+                aria-label={u.pinned ? BUDDY.remove : BUDDY.add}
+                title={u.pinned ? BUDDY.remove : BUDDY.add}
+                aria-pressed={u.pinned}
+                onclick={() => void togglePin(u)}>
+                {#if u.pinned}<UserCheckIcon class="text-accent" />{:else}<UserPlusIcon />{/if}
+              </Button>
+            {/if}
+            {#if write}
+              <Button
+                variant="ghost"
+                size="icon-sm"
                 aria-label={u.block ? "Unblock" : "Block"}
                 onclick={() => (u.block ? void unblock(u.username) : blocking.ask(u.username))}>
                 {#if u.block}<ShieldCheckIcon />{:else}<BanIcon />{/if}
@@ -378,11 +395,6 @@
               </Menu.Trigger>
               <Menu.Content align="end">
                 <Menu.Item onSelect={() => goto(userHref(u.username))}>View profile</Menu.Item>
-                {#if write}
-                  <Menu.Item onSelect={() => void togglePin(u)}>
-                    {u.pinned ? "Unpin" : "Pin"}
-                  </Menu.Item>
-                {/if}
                 <Menu.Item onSelect={() => void copyText(u.username)}>Copy username</Menu.Item>
               </Menu.Content>
             </Menu.Root>
