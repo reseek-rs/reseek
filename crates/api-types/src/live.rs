@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+use crate::activity::ActivityEntry;
 use crate::analysis::AnalysisCompleted;
 use crate::auth::PrincipalSummary;
 use crate::chat::{ChatUnread, ServerMessage};
@@ -13,7 +14,7 @@ use crate::events::EventRecord;
 use crate::logs::LogRecord;
 use crate::options::OptionsDocument;
 use crate::rooms::{
-  HistoryGap, JoinedRoom, Room, RoomMessageReceived, RoomUserJoined, RoomUserLeft,
+  HistoryGap, JoinedRoom, Room, RoomMessageReceived, RoomUserJoined, RoomUserLeft, RoomUserStatus,
 };
 use crate::search::{Search, SearchResponseReceived};
 use crate::state::{State, VersionInfo};
@@ -105,6 +106,9 @@ pub enum LiveFrame {
   /// a user left a room we are in
   #[serde(rename = "rooms.user_left")]
   RoomsUserLeft(RoomUserLeft),
+  /// a member of a room we are in went away or came back
+  #[serde(rename = "rooms.user_status")]
+  RoomsUserStatus(RoomUserStatus),
   /// room history has a gap, from a time reseek was not connected
   #[serde(rename = "rooms.gap")]
   RoomsGap(HistoryGap),
@@ -127,6 +131,12 @@ pub enum LiveFrame {
   /// an event was raised
   #[serde(rename = "events.raised")]
   EventsRaised(Box<EventRecord>),
+  /// the activity log's entries, oldest first, on open
+  #[serde(rename = "activity.buffer")]
+  ActivityBuffer(Vec<ActivityEntry>),
+  /// a new activity entry, or one that grew
+  #[serde(rename = "activity.entry")]
+  ActivityEntry(ActivityEntry),
 }
 
 /// The query of `GET /live`, which opens the event stream.
@@ -134,8 +144,8 @@ pub enum LiveFrame {
 #[into_params(parameter_in = Query)]
 pub struct LiveQuery {
   /// the topics to follow, comma-separated: `application`, `logs`, `metrics`, `search`,
-  /// `search:<id>`, `transfers`, `conversations`, `rooms`, `users`, `events`; `application`
-  /// when left out
+  /// `search:<id>`, `transfers`, `conversations`, `rooms`, `users`, `events`, `activity`;
+  /// `application` when left out
   #[param(example = "application,transfers")]
   pub topics: Option<String>,
   /// an API token or a configuration API key, for clients that can not set an
@@ -217,6 +227,7 @@ mod tests {
     "rooms.message",
     "rooms.user_joined",
     "rooms.user_left",
+    "rooms.user_status",
     "rooms.gap",
     "users.status",
     "users.browse_progress",
@@ -224,6 +235,8 @@ mod tests {
     "users.removed",
     "chat.unread",
     "events.raised",
+    "activity.buffer",
+    "activity.entry",
   ];
 
   #[test]
