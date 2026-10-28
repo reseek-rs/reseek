@@ -1,21 +1,24 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
+  import { goto, onNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import { onMount, untrack } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
 
   import { app } from "#lib/app.svelte.js";
   import { chat } from "#lib/chat/chat.svelte.js";
   import ConfirmHost from "#lib/components/ConfirmHost.svelte";
   import ErrorSegment from "#lib/components/ErrorSegment.svelte";
   import PlayerBar from "#lib/components/player/PlayerBar.svelte";
+  import CommandPalette from "#lib/components/shell/CommandPalette.svelte";
   import Footer from "#lib/components/shell/Footer.svelte";
   import Header from "#lib/components/shell/Header.svelte";
   import LostBanner from "#lib/components/shell/LostBanner.svelte";
   import Sidebar from "#lib/components/shell/Sidebar.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import BlockDialog from "#lib/components/users/BlockDialog.svelte";
+  import { trail } from "#lib/crumbs.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
-  import { href, redirectFor, route, title } from "#lib/nav.js";
+  import { baseCrumbs, href, redirectFor, route, titleOf } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
 
   let { children } = $props();
@@ -23,6 +26,20 @@
   const at = $derived(route(page.url));
 
   onMount(() => void app.bootstrap());
+
+  // moving to another screen cross-fades the page; a new query on the same screen changes in place
+  onNavigate((navigation) => {
+    if (prefersReducedMotion.current || typeof document.startViewTransition !== "function") return;
+    const from = navigation.from ? route(navigation.from.url).path : null;
+    const to = navigation.to ? route(navigation.to.url).path : null;
+    if (from === to) return;
+    return new Promise((ready) => {
+      document.startViewTransition(async () => {
+        ready();
+        await navigation.complete;
+      });
+    });
+  });
 
   // a session that is gone goes to the login, which comes back here afterwards
   $effect(() => {
@@ -65,7 +82,11 @@
 </script>
 
 <svelte:head>
-  <title>{chat.total ? `(${chat.total}) ` : ""}{title(at.path)}</title>
+  <title
+    >{chat.total ? `(${chat.total}) ` : ""}{titleOf([
+      ...baseCrumbs(at.path),
+      ...trail.page
+    ])}</title>
 </svelte:head>
 
 <svelte:document onvisibilitychange={() => session.visibility(document.hidden)} />
@@ -77,6 +98,7 @@
       <Header />
       <LostBanner />
       <main
+        style:view-transition-name="page"
         class="mx-auto flex w-full max-w-page min-w-0 flex-1 flex-col gap-section p-gutter pb-16">
         <svelte:boundary>
           {@render children()}
@@ -94,6 +116,7 @@
   <Footer />
   <BlockDialog />
   <ConfirmHost />
+  <CommandPalette />
 {:else if app.phase === "lost"}
   <div class="flex min-h-svh items-center justify-center p-6">
     <ErrorSegment

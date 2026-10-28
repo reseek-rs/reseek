@@ -65,6 +65,7 @@
   --container-page: 88rem;
 
   --motion-fast: 150ms;
+  --motion-slow: 250ms;
   --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
   --animate-popover-in: popover-in var(--motion-fast) var(--ease-out-soft);
   --animate-popover-out: popover-out var(--motion-fast) var(--ease-out-soft) forwards;
@@ -80,6 +81,17 @@
     to {
       opacity: 0;
       scale: 0.96;
+    }
+  }
+
+  --animate-row-in: row-in var(--motion-slow) var(--ease-out-soft);
+
+  /* a row that just arrived: in from a little above, its tint fading */
+  @keyframes row-in {
+    from {
+      opacity: 0;
+      translate: 0 -0.25rem;
+      background-color: var(--color-accent-soft);
     }
   }
 
@@ -252,6 +264,32 @@
     margin: 0;
   }
 
+  /* search boxes have their own clear button, Input.svelte's */
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+  }
+
+  /* labels, chips, counts and controls are clicked and dragged near, never copied, so a press or
+     a drag across them selects nothing */
+  :where(
+    label,
+    button,
+    th,
+    summary,
+    [role="button"],
+    [role="tab"],
+    [role="columnheader"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="menuitemcheckbox"],
+    [role="option"],
+    [role="radio"],
+    [role="switch"],
+    [data-label]
+  ) {
+    user-select: none;
+  }
+
   /* 0.01ms rather than 0 so animationend still fires, bits-ui waits on it before unmounting */
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -261,6 +299,35 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+  }
+}
+
+/* moving between screens: the page fades and rises a little, the shell around it stays */
+::view-transition-group(*) {
+  animation-duration: var(--motion-slow);
+  animation-timing-function: var(--ease-out-soft);
+}
+
+::view-transition-old(page) {
+  animation: var(--animate-fade-out);
+}
+
+::view-transition-new(page) {
+  animation: page-in var(--motion-slow) var(--ease-out-soft);
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 0.375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 
