@@ -14,7 +14,7 @@
 
 use tracing::{Instrument, debug, info, info_span, warn};
 
-use super::AppState;
+use super::{AppState, figures};
 use crate::clock::Every;
 use crate::config::enums::RelayMode;
 use crate::network;
@@ -70,6 +70,20 @@ async fn run(app: AppState) {
     .every(Every::FiveSeconds, "transfer figures", move |_| {
       network::observe_transfers(&counted);
       async {}
+    });
+  let pushed = app.clone();
+  app
+    .clock
+    .every(Every::Second, "transfer figures pushed", move |_| {
+      figures::push_transfers(&pushed);
+      async {}
+    });
+  let sampled = app.clone();
+  app
+    .clock
+    .every(Every::ThirtySeconds, "health sample", move |_| {
+      let app = sampled.clone();
+      async move { figures::sample_health(&app).await }
     });
   let pruned = app.clone();
   app
