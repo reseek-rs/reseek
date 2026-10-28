@@ -6,7 +6,7 @@ use std::path::Path;
 
 use flacenc::component::BitRepr;
 use flacenc::error::Verify;
-use mp3lame_encoder::{Bitrate, Builder, DualPcm, FlushNoGap};
+use mp3lame_encoder::{Bitrate, Builder, DualPcm, FlushNoGap, Quality};
 use realfft::RealFftPlanner;
 use realfft::num_complex::Complex;
 
@@ -59,6 +59,32 @@ pub fn tone(hz: f64, seconds: usize) -> Audio {
   audio
 }
 
+/// [`SECONDS`] of a tone at `hz` with its harmonics up to `top`, the k-th at 1/k^`fall`: a
+/// sawtooth with `fall` 1, as a synth or a bowed string has, or a pulse with 0. One channel at
+/// 44.1 kHz at -15 dBFS.
+pub fn harmonics(hz: f64, top: f64, fall: f64) -> Audio {
+  let rate = 44_100u32;
+  let length = SECONDS * rate as usize;
+  let inverse = RealFftPlanner::<f32>::new().plan_fft_inverse(length);
+  let mut spectrum = inverse.make_input_vec();
+  // a whole number of cycles in the file puts every harmonic on a bin of its own
+  let bin_hz = f64::from(rate) / length as f64;
+  let mut harmonic = 1.0;
+  while hz * harmonic < top {
+    let bin = (hz * harmonic / bin_hz).round() as usize;
+    spectrum[bin] = Complex::new(0.0, -1.0 / harmonic.powf(fall) as f32);
+    harmonic += 1.0;
+  }
+  let mut channel = inverse.make_output_vec();
+  inverse.process(&mut spectrum, &mut channel).unwrap();
+  let mut audio = Audio {
+    rate,
+    channels: vec![channel],
+  };
+  audio.set_level(-15.0);
+  audio
+}
+
 /// Music's spectrum, roughly: power falling 3 dB an octave, from 20 Hz up.
 pub fn pink(hz: f64) -> f64 {
   if hz < 20.0 { 0.0 } else { (100.0 / hz).sqrt() }
@@ -69,14 +95,35 @@ pub fn cut_at(hz: f64) -> impl Fn(f64) -> f64 + Copy {
   move |f| if f < hz { pink(f) } else { 0.0 }
 }
 
-/// [`pink`] with a comb of gaps 40 Hz wide every 80 Hz between 16 and 20 kHz, as a lossy
-/// encoder leaves in its top band when it drops coefficients there.
+/// [`pink`] with a comb of gaps 40 Hz wide every 80 Hz between 16 and 20 kHz: what the gap
+/// measure counts.
 pub fn combed(hz: f64) -> f64 {
   if (16_000.0..20_000.0).contains(&hz) && (hz % 80.0) < 40.0 {
     0.0
   } else {
     pink(hz)
   }
+}
+
+/// `seconds` of orchestral-like stereo at 44.1 kHz: falling 6 dB an octave from 2 kHz and
+/// 36 dB an octave from 15 kHz, notes every 3 s decaying over 2.5 s, phrases swelling from -45
+/// to -15 dBFS over 40 s, so its tails sit near the quantisation noise.
+pub fn classical(seconds: usize) -> Audio {
+  let rate = 44_100u32;
+  let spectrum =
+    |hz: f64| pink(hz) / (1.0 + hz / 2_000.0).sqrt() / (1.0 + (hz / 15_000.0).powi(6)).sqrt();
+  let mut audio = music_for(seconds, 21, rate, spectrum);
+  for channel in &mut audio.channels {
+    for (i, sample) in channel.iter_mut().enumerate() {
+      let t = i as f64 / f64::from(rate);
+      let phrase = 0.5 + 0.5 * (t / 20.0 * std::f64::consts::PI).sin();
+      let level = 10f64.powf((-45.0 + 30.0 * phrase) / 20.0);
+      let decay = (-(t % 3.0) / 2.5 * 3.0).exp().max(0.02);
+      *sample *= (level * decay) as f32;
+    }
+  }
+  audio.set_level(-24.0);
+  audio
 }
 
 /// [`pink`] rolling off gently from 3.5 kHz, 24 dB an octave, as a lo-fi recording does.
@@ -303,9 +350,14 @@ pub fn write_flac(audio: &Audio, bits: u32, padded: bool, path: &Path) {
 
 /// Writes `audio`, two channels at 44.1 kHz, as a constant-bitrate MP3 at `path`.
 pub fn write_mp3(audio: &Audio, bitrate: Bitrate, path: &Path) {
-  let planes = audio.quantised(16, 11);
-  let left: Vec<i16> = planes[0].iter().map(|s| *s as i16).collect();
-  let right: Vec<i16> = planes[1].iter().map(|s| *s as i16).collect();
+  // rounded to 16 bits without dither
+  let rounded = |channel: &Vec<f32>| -> Vec<i16> {
+    channel
+      .iter()
+      .map(|s| (f64::from(*s) * 32768.0).round().clamp(-32768.0, 32767.0) as i16)
+      .collect()
+  };
+  let (left, right) = (rounded(&audio.channels[0]), rounded(&audio.channels[1]));
   let mut encoder = Builder::new()
     .unwrap()
     .with_num_channels(2)
@@ -313,6 +365,8 @@ pub fn write_mp3(audio: &Audio, bitrate: Bitrate, path: &Path) {
     .with_sample_rate(audio.rate)
     .unwrap()
     .with_brate(bitrate)
+    .unwrap()
+    .with_quality(Quality::Good)
     .unwrap()
     .build()
     .unwrap();
@@ -330,6 +384,28 @@ pub fn write_mp3(audio: &Audio, bitrate: Bitrate, path: &Path) {
   bytes.reserve(7200);
   encoder.flush_to_vec::<FlushNoGap>(&mut bytes).unwrap();
   std::fs::write(path, bytes).unwrap();
+}
+
+/// Puts an ID3v2.3 tag holding a cover picture of `bytes` bytes in front of the MP3 at `path`,
+/// as a tagger embeds album art.
+pub fn add_cover(path: &Path, bytes: usize) {
+  let mut picture = vec![0u8; bytes];
+  picture[..4].copy_from_slice(&[0xff, 0xd8, 0xff, 0xe0]);
+  let mut frame = vec![0u8];
+  frame.extend_from_slice(b"image/jpeg\0\x03\0");
+  frame.extend_from_slice(&picture);
+  let mut tag = b"APIC".to_vec();
+  tag.extend_from_slice(&(frame.len() as u32).to_be_bytes());
+  tag.extend_from_slice(&[0, 0]);
+  tag.extend_from_slice(&frame);
+  // the tag's size is written seven bits to a byte
+  let size = tag.len() as u32;
+  let synchsafe = [size >> 21, size >> 14, size >> 7, size].map(|part| (part & 0x7f) as u8);
+  let mut file = b"ID3\x03\0\0".to_vec();
+  file.extend_from_slice(&synchsafe);
+  file.extend_from_slice(&tag);
+  file.extend_from_slice(&std::fs::read(path).unwrap());
+  std::fs::write(path, file).unwrap();
 }
 
 /// The audio of the file at `path`, decoded whole.
