@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::files::FileRoot;
+
 /// The analyser's reading of whether the audio matches the format the file claims.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -52,6 +54,12 @@ pub enum Judgement {
 pub struct AudioAnalysis {
   /// the file's local path
   pub path: String,
+  /// the directory the file is under, as the files endpoints name it
+  pub root: FileRoot,
+  /// the file's path under its root, `/`-separated, as the files endpoints take it
+  pub relative_path: String,
+  /// the download the file belongs to, null when it is no download's
+  pub transfer_id: Option<Uuid>,
   /// the file's size in bytes when it was analysed
   pub size: u64,
   /// when the analysis finished
@@ -336,14 +344,18 @@ pub enum AnalysisJobState {
 }
 
 /// A file waiting for or under analysis, an entry of `GET /analysis/jobs`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalysisJob {
   /// the job's id
   pub id: Uuid,
   /// the file's local path
   pub path: String,
-  /// the download the file belongs to, null when it was queued by path
+  /// the directory the file is under, as the files endpoints name it
+  pub root: FileRoot,
+  /// the file's path under its root, `/`-separated, as the files endpoints take it
+  pub relative_path: String,
+  /// the download the file belongs to, null when it is no download's
   pub transfer_id: Option<Uuid>,
   /// where the job is
   pub state: AnalysisJobState,
@@ -351,6 +363,22 @@ pub struct AnalysisJob {
   pub queued_at: DateTime<Utc>,
   /// when the worker took it, null while queued
   pub started_at: Option<DateTime<Utc>>,
+  /// how far the worker is through the file, from 0 to 1; null while queued
+  pub progress: Option<f64>,
+}
+
+/// The spectrum of one analysed window, as `GET .../analysis/windows/{index}` answers it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowSpectrum {
+  /// the window's position in the report's windows
+  pub index: u32,
+  /// where the window starts, in seconds from the start of the file
+  pub t: f64,
+  /// the frequency of each point, in Hz, highest first: the middle of each spectrogram row
+  pub hz: Vec<f64>,
+  /// the level at each point, in dB relative to a full-scale sine, at least -160
+  pub db: Vec<f64>,
 }
 
 /// The data of a `files.analysis` frame: a report finished.
