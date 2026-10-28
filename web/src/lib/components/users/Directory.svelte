@@ -38,7 +38,7 @@
 
   import { links, pin, userGroups } from "./actions";
   import Avatar from "./Avatar.svelte";
-  import { blocking, unblock } from "./block.svelte";
+  import { blocking, unblock, unblockMany } from "./block.svelte";
   import GroupBadge from "./GroupBadge.svelte";
   import GroupDialog from "./GroupDialog.svelte";
   import Presence from "./Presence.svelte";
@@ -185,11 +185,8 @@
     const outcome = await pin(u.username, !u.pinned);
     if (!outcome.ok) toast(outcome.error, "error");
   };
-  const unblockAll = async (names: string[]) => {
-    for (const name of names) {
-      if ((rows.get(name) ?? usersStore.get(name))?.block) await unblock(name);
-    }
-  };
+  const unblockAll = (names: string[]) =>
+    unblockMany(names.filter((name) => (rows.get(name) ?? usersStore.get(name))?.block));
 
   const COLUMNS = "2rem minmax(11rem,1fr) 5rem 8rem 9rem 7rem 6rem 6rem 4rem 7.5rem";
 </script>
@@ -205,15 +202,13 @@
 {/snippet}
 
 <div class="flex flex-wrap items-center gap-inline">
-  <div class="relative w-full max-w-xs">
-    <SearchIcon class="pointer-events-none absolute top-2.5 left-2.5 size-4 text-fg-muted" />
-    <Input
-      class="pl-8"
-      type="search"
-      placeholder="Username, tag or note"
-      aria-label="Search users"
-      bind:value={typed} />
-  </div>
+  <Input
+    icon={SearchIcon}
+    wrapperClass="w-full max-w-xs"
+    type="search"
+    placeholder="Username, tag or note"
+    aria-label="Search users"
+    bind:value={typed} />
   <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Filters">
     {#each [{ label: "Blocked", on: blocked, set: (v: boolean) => (blocked = v) }, { label: "Pinned", on: pinned, set: (v: boolean) => (pinned = v) }, { label: "Has transfers", on: hasTransfers, set: (v: boolean) => (hasTransfers = v) }] as chip (chip.label)}
       <Button

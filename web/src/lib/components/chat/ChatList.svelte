@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import BellOffIcon from "@lucide/svelte/icons/bell-off";
+  import CheckCheckIcon from "@lucide/svelte/icons/check-check";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
@@ -11,8 +12,10 @@
   import { SvelteSet } from "svelte/reactivity";
 
   import { chat, paneKey, paneOf } from "#lib/chat/chat.svelte.js";
+  import { sortedConversations, sortedRooms } from "#lib/chat/order.js";
   import type { Target } from "#lib/chat/pane.svelte.js";
   import { clock } from "#lib/clock.svelte.js";
+  import { nameColour } from "#lib/colours.js";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Input from "#lib/components/ui/Input.svelte";
@@ -49,29 +52,9 @@
   /** the row whose menu is open, from its button or a right click */
   let menuFor = $state<string | null>(null);
 
-  const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
   const filter = $derived(typed.trim().toLowerCase());
-  const matches = (name: string) => !filter || name.toLowerCase().includes(filter);
-
-  const rooms = $derived(
-    chat.rooms.rows
-      .filter((r) => matches(r.name))
-      .toSorted(
-        (a, b) => time(b.lastMessageAt) - time(a.lastMessageAt) || a.name.localeCompare(b.name)
-      )
-  );
-  // pinned first, then the newest message first: local ids grow in the order messages were
-  // stored, so a replayed message dated long ago still counts as new
-  const conversations = $derived(
-    chat.conversations.rows
-      .filter((c) => matches(c.username))
-      .toSorted(
-        (a, b) =>
-          Number(!!users.get(b.username)?.pinned) - Number(!!users.get(a.username)?.pinned) ||
-          (b.lastMessage?.localId ?? 0) - (a.lastMessage?.localId ?? 0) ||
-          a.username.localeCompare(b.username)
-      )
-  );
+  const rooms = $derived(sortedRooms(filter));
+  const conversations = $derived(sortedConversations(filter));
 
   // the list holds still while the pointer is on it, a text is selected in it or a row's menu
   // is open, so a row never moves away from a click
@@ -106,9 +89,6 @@
       )
     ]);
   });
-  /** the panes in the order they are listed, for moving between them */
-  export const order = () => lines.flatMap((l) => (l.kind === "row" ? [l.target] : []));
-
   // focus stays on the list, so the arrows go on from the chat just opened
   const open = (target: Target) =>
     void goto(target.kind === "user" ? chatHref(target.name) : roomHref(target.name), {
@@ -145,6 +125,26 @@
     list.clear();
   };
 
+  /** every conversation and room with something unread */
+  const unreadChats = $derived([
+    ...chat.conversations.rows
+      .filter((c) => chat.unreadOf(c.username) > 0)
+      .map((c): Target => ({ kind: "user", name: c.username })),
+    ...chat.rooms.rows
+      .filter((r) => chat.roomUnread(r.name).unread > 0)
+      .map((r): Target => ({ kind: "room", name: r.name }))
+  ]);
+  const markAllRead = async () => {
+    const targets = unreadChats;
+    let failed = 0;
+    for (const t of targets) {
+      const outcome =
+        t.kind === "user" ? await chat.acknowledge(t.name) : await chat.markRoomReadNewest(t.name);
+      if (!outcome.ok) failed += 1;
+    }
+    if (failed) toast(`${plural(failed, "chat", "chats")} couldn't be marked read`, "error");
+  };
+
   const offer = (e: KeyboardEvent) => {
     if (e.key !== "Enter" || !filter) return;
     const first = lines.find((l) => l.kind === "row");
@@ -153,17 +153,23 @@
 </script>
 
 <div class="flex min-h-0 flex-col gap-2 p-2">
-  <div class="relative">
-    <SearchIcon class="pointer-events-none absolute top-2.5 left-2.5 size-4 text-fg-muted" />
-    <Input
-      bind:ref={search}
-      class="pl-8"
-      type="search"
-      placeholder="Search chats"
-      aria-label="Search chats"
-      bind:value={typed}
-      onkeydown={offer} />
-  </div>
+  <Input
+    bind:ref={search}
+    icon={SearchIcon}
+    type="search"
+    placeholder="Search chats"
+    aria-label="Search chats"
+    bind:value={typed}
+    onkeydown={offer} />
+  {#if write && unreadChats.length}
+    <Button
+      variant="ghost"
+      size="sm"
+      class="self-end text-xs text-fg-muted"
+      onclick={() => void markAllRead()}>
+      <CheckCheckIcon />Mark all read
+    </Button>
+  {/if}
   {#if chat.error}
     <Notice kind="error">
       {chat.error}
@@ -247,7 +253,9 @@
           {/if}
           <span role="gridcell" class="flex min-w-0 flex-1 flex-col">
             <span class="flex items-center gap-1">
-              <span class="truncate text-sm font-medium">{t.name}</span>
+              <span
+                class="truncate text-sm font-medium"
+                style:color={t.kind === "user" ? nameColour(t.name) : undefined}>{t.name}</span>
               {#if notify === "none" || summary?.muted}<BellOffIcon
                   class="size-3 shrink-0 text-fg-subtle"
                   aria-label="muted" />{/if}
