@@ -20,6 +20,8 @@
   import { live } from "#lib/live/live.svelte.js";
   import { baseCrumbs, href, redirectFor, route, titleOf } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
+  // listens for transfer frames from the start, so its notifications follow every screen
+  import "#lib/transfers/notices.svelte.js";
 
   let { children } = $props();
 
@@ -69,6 +71,12 @@
     if (app.phase !== "app" || app.mode === "agent") return;
     untrack(() => chat.start());
     return () => untrack(() => chat.stop());
+  });
+
+  // transfers are followed on every screen, for the navigation's badges and their notifications
+  $effect(() => {
+    if (app.phase !== "app" || app.mode === "agent") return;
+    return untrack(() => live.retain("transfers"));
   });
 
   // the state document by polling while frames don't keep it current

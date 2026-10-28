@@ -46,7 +46,7 @@ describe("the file explorer", () => {
       props: { root: "downloads", path: "Album" }
     });
     await flush();
-    const grid = document.querySelector("[role=grid]")!;
+    const grid = document.querySelector("[role=treegrid]")!;
     press(grid, "ArrowDown");
     expect(active(grid)).toBe("..");
     press(grid, "ArrowDown");
@@ -56,8 +56,77 @@ describe("the file explorer", () => {
     press(grid, " ");
     press(grid, "ArrowDown");
     press(grid, " ");
-    expect(ticked()).toEqual(["f:a.flac", "f:b.flac"]);
+    expect(ticked()).toEqual(["f:Album/a.flac", "f:Album/b.flac"]);
     press(grid, "Delete");
     expect(confirmation.question?.body).toBe("Delete 2 items? This cannot be undone.");
+  });
+
+  it("opens a folder in place, reading it, and closes it with the keys", async () => {
+    const listings: Record<string, unknown> = {
+      "Album": {
+        name: "Album",
+        fullName: "",
+        directories: [{ name: "CD1", fullName: "CD1", modifiedAt: "2026-10-26T10:00:00Z" }],
+        files: []
+      },
+      "Album/CD1": {
+        name: "CD1",
+        fullName: "",
+        directories: [],
+        files: [
+          { name: "1.flac", fullName: "1.flac", length: 3, modifiedAt: "2026-10-26T10:00:00Z" }
+        ]
+      }
+    };
+    const net = fakeNetwork((url) => {
+      const encoded = url.pathname.split("/directories/")[1];
+      const path = new TextDecoder().decode(
+        Uint8Array.from(atob(encoded.replaceAll("-", "+").replaceAll("_", "/")), (c) =>
+          c.charCodeAt(0)
+        )
+      );
+      return listings[path];
+    });
+    component = mount(Files, {
+      target: document.body,
+      props: { root: "downloads", path: "Album" }
+    });
+    await flush();
+    const grid = document.querySelector("[role=treegrid]")!;
+    const rows = () =>
+      [...grid.querySelectorAll("[role=row][data-line]")].map((r) => r.getAttribute("data-line"));
+    expect(rows()).toEqual(["..", "folder:Album/CD1"]);
+    press(grid, "ArrowDown");
+    press(grid, "ArrowDown");
+    press(grid, "ArrowRight");
+    await flush();
+    expect(rows()).toEqual(["..", "folder:Album/CD1", "f:Album/CD1/1.flac"]);
+    // every row has its cells, and a folder its level and whether it is open
+    for (const row of grid.querySelectorAll("[role=row][data-line]")) {
+      expect(row.querySelector("[role=gridcell]")).not.toBeNull();
+    }
+    const folder = grid.querySelector('[data-line="folder:Album/CD1"]')!;
+    expect([folder.getAttribute("aria-level"), folder.getAttribute("aria-expanded")]).toEqual([
+      "1",
+      "true"
+    ]);
+    expect(grid.querySelector('[data-line="f:Album/CD1/1.flac"]')!.getAttribute("aria-level")).toBe(
+      "2"
+    );
+    expect(net.requests).toHaveLength(2);
+    press(grid, "ArrowLeft");
+    expect(rows()).toEqual(["..", "folder:Album/CD1"]);
+  });
+
+  it("says a subfolder holding nothing is empty, its way up shown", async () => {
+    fakeNetwork(() => ({ name: "Empty", fullName: "", directories: [], files: [] }));
+    component = mount(Files, {
+      target: document.body,
+      props: { root: "downloads", path: "Album/Empty" }
+    });
+    await flush();
+    const rows = [...document.querySelectorAll("[role=row][data-line]")];
+    expect(rows.map((r) => r.getAttribute("data-line"))).toEqual([".."]);
+    expect(document.body.textContent).toContain("This folder is empty.");
   });
 });
