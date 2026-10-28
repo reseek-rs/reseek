@@ -19,7 +19,7 @@ mod sessions;
 mod unread;
 
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use api_types::chat::NotifyLevel;
@@ -39,6 +39,7 @@ use crate::events::EventBus;
 use crate::live::Live;
 use crate::network::Network;
 use crate::state::StateOwner;
+use crate::sync::lock;
 use crate::users::Directory;
 use rooms::Rooms;
 
@@ -86,11 +87,6 @@ fn notify_level(text: &str) -> rusqlite::Result<NotifyLevel> {
   }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-  // every change under these locks is made whole before the lock is let go
-  mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// The messaging engine.
 pub struct Messaging {
   this: Weak<Messaging>,
@@ -119,6 +115,8 @@ pub struct Messaging {
   session_user: Mutex<Option<String>>,
   /// the work started on the way, so the stop waits for it
   tasks: TaskTracker,
+  /// what a message search is tried against before it runs
+  probe: search::Probe,
   /// cancelled when the daemon shuts down
   shutdown: CancellationToken,
 }
@@ -142,6 +140,7 @@ impl Messaging {
     shutdown: CancellationToken,
   ) -> Result<Arc<Self>, DbError> {
     let active = db.read(conversations::store::active).await?;
+    let probe = db.read(search::Probe::of).await?;
     db.write(sessions::close_crashed).await?;
     let (intake, receiver) = mpsc::channel(INTAKE);
     let messaging = Arc::new_cyclic(|this| Self {
@@ -162,6 +161,7 @@ impl Messaging {
       session: Mutex::new(None),
       session_user: Mutex::new(None),
       tasks: TaskTracker::new(),
+      probe,
       shutdown,
     });
     let worker = tokio::spawn(
