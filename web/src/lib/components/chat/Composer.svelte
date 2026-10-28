@@ -21,6 +21,7 @@
   import type { Message } from "#lib/chat/messages.js";
   import type { MessagePane } from "#lib/chat/pane.svelte.js";
   import { chatLayout, roomDrafts } from "#lib/chat/prefs.svelte.js";
+  import { actionOf } from "#lib/chat/rich.js";
   import Button from "#lib/components/ui/Button.svelte";
   import Textarea from "#lib/components/ui/Textarea.svelte";
   import { links } from "#lib/components/users/actions.js";
@@ -143,14 +144,18 @@
 
   const complete = (s: Suggestion) => {
     if (!word) return;
-    text = `${text.slice(0, word.start)}${s.insert}${text.slice(caret)}`;
-    caret = word.start + s.insert.length;
+    // the word is read before the text changes: it is derived from the text, and an emoji put in
+    // its place no longer reads as one
+    const start = word.start;
+    text = `${text.slice(0, start)}${s.insert}${text.slice(caret)}`;
+    caret = start + s.insert.length;
     queueMicrotask(() => field?.setSelectionRange(caret, caret));
   };
 
   /** Puts a quote of `message` before what is being written, and the caret after it */
   export const quote = (message: Message) => {
-    const line = message.text.replace(/\s+/g, " ").trim();
+    // an action is quoted as what was done, without the `/me` it was sent with
+    const line = (actionOf(message.text) ?? message.text).replace(/\s+/g, " ").trim();
     const short = line.length > QUOTED ? `${line.slice(0, QUOTED)}…` : line;
     const head = `[${message.author}] ${short} --> `;
     text = `${head}${text}`;
@@ -230,9 +235,14 @@
         choice = (choice + step + suggestions.length) % suggestions.length;
         return;
       }
-      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+      const picked = suggestions[Math.min(choice, suggestions.length - 1)];
+      // Enter on a command already typed in full, such as `/help`, sends it; a name or an emoji
+      // typed in full is still completed, and Tab always completes
+      const whole =
+        word?.kind === "command" && picked.key.toLowerCase() === word.typed.toLowerCase();
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !whole)) {
         e.preventDefault();
-        complete(suggestions[Math.min(choice, suggestions.length - 1)]);
+        complete(picked);
         return;
       }
     }
