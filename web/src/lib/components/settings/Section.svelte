@@ -28,10 +28,10 @@
   import { href } from "#lib/nav.js";
   import { call } from "#lib/request.js";
   import { toast } from "#lib/toast.svelte.js";
+  import { UNTIL_RESTART } from "#lib/wording.js";
 
   import FieldRow from "./FieldRow.svelte";
   import OidcTest from "./OidcTest.svelte";
-  import PortMapping from "./PortMapping.svelte";
 
   type Props = {
     section: Section;
@@ -187,7 +187,11 @@
    * null for until removed. Until restart comes first, as the change the read-only notices describe
    */
   const EXPIRIES = [
-    { label: "Until restart", value: "restart", words: "until restart" },
+    {
+      label: UNTIL_RESTART[0].toUpperCase() + UNTIL_RESTART.slice(1),
+      value: "restart",
+      words: UNTIL_RESTART
+    },
     { label: "For an hour", value: "1h", words: "for an hour" },
     { label: "For a day", value: "1d", words: "for a day" },
     { label: "Until removed", value: null, words: "until removed" }
@@ -252,7 +256,7 @@
       {copying.copied ? "Copied" : "Copy as Nix"}
     </Button>
   {/snippet}
-  {#if section.id === "soulseek"}<PortMapping />{/if}
+  {#if section.extra}<section.extra />{/if}
   {#if nix}
     <div class="flex flex-col gap-1">
       <p class="text-xs text-fg-muted">
