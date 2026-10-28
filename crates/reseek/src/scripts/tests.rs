@@ -171,7 +171,10 @@ async fn an_event_too_large_for_the_environment_is_handed_over_in_a_file() {
   assert_eq!(envelope["id"], id.to_string());
   assert_eq!(envelope["type"], "DownloadFileFailed");
   assert_eq!(
-    (envelope["version"].clone(), envelope["truncated"].clone()),
+    (
+      envelope["data"]["version"].clone(),
+      envelope["data"]["truncated"].clone()
+    ),
     (0.into(), true.into())
   );
   let size: usize = lines.next().unwrap().trim().parse().unwrap();
@@ -208,25 +211,113 @@ async fn a_script_that_cannot_start_is_recorded_with_why() {
   assert!(runs.try_recv().is_err(), "its own record runs no script");
 }
 
-#[test]
-fn a_full_queue_drops_the_oldest_run() {
-  let queue = Queue::default();
-  let record = |n: u32| {
-    Arc::new(EventRecord {
+/// A run of nothing for the event numbered `n`.
+fn job(n: u32) -> Job {
+  Job {
+    name: "busy".into(),
+    script: Box::default(),
+    record: Arc::new(EventRecord {
       id: uuid::Uuid::from_u128(n.into()),
       timestamp: chrono::Utc::now(),
       event: Event::Noop(api_types::events::NoFields { version: 0 }),
-    })
-  };
-  for n in 0..=WAITING as u32 {
-    queue.push(Job {
-      name: "busy".into(),
-      script: crate::config::Script::default(),
-      record: record(n),
-    });
+    }),
   }
-  let jobs = lock(&queue.jobs);
-  assert_eq!(jobs.len(), WAITING);
-  assert_eq!(jobs.front().unwrap().record.id, uuid::Uuid::from_u128(1));
+}
+
+#[test]
+fn a_full_queue_drops_the_oldest_run() {
+  let queue = Queue::default();
+  for n in 0..=WAITING as u32 {
+    assert!(queue.push(job(n)).is_ok());
+  }
+  let waiting = lock(&queue.waiting);
+  assert_eq!(waiting.jobs.len(), WAITING);
+  assert_eq!(
+    waiting.jobs.front().unwrap().record.id,
+    uuid::Uuid::from_u128(1)
+  );
   assert_eq!(queue.dropped.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn a_closed_queue_takes_its_script_back_until_its_task_ends() {
+  let queue = Queue::holding(job(1));
+  queue.close();
+  assert!(
+    queue.push(job(2)).is_ok(),
+    "added back before its task ended"
+  );
+  for n in [1, 2] {
+    assert!(matches!(queue.next(), Next::Run(job) if job.record.id == uuid::Uuid::from_u128(n)));
+  }
+  assert!(
+    matches!(queue.next(), Next::Wait),
+    "open again, so its task waits"
+  );
+  queue.close();
+  assert!(matches!(queue.next(), Next::End));
+  assert!(queue.ended());
+  assert!(
+    queue.push(job(3)).is_err(),
+    "a queue whose task ended takes no run"
+  );
+}
+
+#[tokio::test]
+async fn a_run_the_shutdown_kills_is_in_the_event_log() {
+  let command = "echo started; touch running; sleep 30";
+  let (app, _runs) = with_scripts(&script("slow", r#""Noop""#, command, "")).await;
+  let id = raise(&app, "Noop", "").await;
+  let running = app.state.paths.scripts.join("running");
+  let started = std::time::Instant::now();
+  while !running.exists() {
+    assert!(
+      started.elapsed() < Duration::from_secs(20),
+      "the script never started"
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+  app.state.shutdown.cancel();
+  app.state.stop().await;
+  let query: api_types::events::EventsQuery =
+    serde_json::from_value(serde_json::json!({ "type": "ScriptRunCompleted" })).unwrap();
+  let logged = app.state.services.events.list(query).await.unwrap().items;
+  let [record] = &logged[..] else {
+    panic!("one run recorded: {logged:?}");
+  };
+  let Event::ScriptRunCompleted(run) = &record.event else {
+    unreachable!("the query asked for script runs");
+  };
+  assert_eq!(run.event_id, id);
+  assert!(!run.succeeded && !run.timed_out && run.exit_code.is_none());
+  assert_eq!(run.error.as_deref(), Some("stopped with the daemon"));
+  assert_eq!(run.output, "started");
+}
+
+#[tokio::test]
+async fn a_script_taken_out_of_the_options_lets_its_task_end_at_once() {
+  let (app, mut runs) = with_scripts(&script("gone", r#""Noop""#, "true", "")).await;
+  raise(&app, "Noop", "").await;
+  next(&mut runs).await;
+  std::fs::write(
+    app.dir.path().join("config.toml"),
+    "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n",
+  )
+  .unwrap();
+  app.state.config.reload().await.unwrap();
+  let started = std::time::Instant::now();
+  // no event comes after the change, so only the options' own change can close the queue
+  loop {
+    let ended = lock(&app.state.scripts.queues)
+      .get("gone")
+      .is_none_or(|queue| queue.ended());
+    if ended {
+      break;
+    }
+    assert!(
+      started.elapsed() < Duration::from_secs(10),
+      "its task still waits"
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
 }

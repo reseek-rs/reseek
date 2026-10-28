@@ -13,14 +13,16 @@ mod run;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use api_types::events::{Event, EventRecord, EventType};
 use cascade::Watcher;
 use soulseek_client::LogLimiter;
 use tokio::sync::Notify;
+use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use tracing::{Instrument, info, info_span, warn};
 
 pub use run::Shell;
@@ -83,6 +85,8 @@ pub struct Scripts {
   queues: Mutex<HashMap<String, Arc<Queue>>>,
   /// the scripts told once that an argument list is the safer form
   advised: Mutex<HashSet<String>>,
+  /// the queues' tasks and the one following the options
+  tasks: TaskTracker,
   shutdown: CancellationToken,
 }
 
@@ -96,55 +100,80 @@ impl Scripts {
     directory: PathBuf,
     shell: Option<Shell>,
     shutdown: CancellationToken,
-  ) {
+  ) -> Arc<Self> {
     let scripts = Arc::new(Self {
       config,
       events: events.clone(),
       context: Arc::new(Context { directory, shell }),
       queues: Mutex::new(HashMap::new()),
       advised: Mutex::new(HashSet::new()),
+      tasks: TaskTracker::new(),
       shutdown,
     });
+    let taker = scripts.clone();
     events.subscribe("scripts", None, move |record| {
-      scripts.take(record);
+      taker.take(record);
       async { Ok(()) }
+    });
+    scripts
+      .tasks
+      .spawn(follow_options(scripts.clone()).instrument(info_span!("script_options")));
+    scripts
+  }
+
+  /// Waits, at shutdown, until every script's task has ended: a run under way is killed by the
+  /// shutdown, and its `ScriptRunCompleted` raised before its task ends.
+  pub async fn stop(&self) {
+    self.tasks.close();
+    self.tasks.wait().await;
+  }
+
+  /// Closes the queues of the scripts no longer in the options, so their tasks end once what
+  /// they hold has run, and forgets the queues whose tasks have ended. A queue is kept until its
+  /// task ends, so a script added back meanwhile still runs one at a time.
+  fn close_removed(&self, queues: &mut HashMap<String, Arc<Queue>>) {
+    let options = self.config.current();
+    let scripts = &options.values.integrations.scripts;
+    queues.retain(|name, queue| {
+      if !scripts.contains_key(name) {
+        queue.close();
+      }
+      !queue.ended()
     });
   }
 
-  /// Queues a run of every script `record` is for. A script no longer in the options gets no
-  /// more runs; those it has waiting still run.
+  /// Queues a run of every script `record` is for.
   fn take(&self, record: Arc<EventRecord>) {
     let kind = record.event.event_type();
     let options = self.config.current();
     let scripts = &options.values.integrations.scripts;
     let mut queues = lock(&self.queues);
-    queues.retain(|name, queue| {
-      let kept = scripts.contains_key(name);
-      if !kept {
-        queue.close();
-      }
-      kept
-    });
+    self.close_removed(&mut queues);
     for (name, script) in scripts {
       if !runs_on(&script.on, kind) {
         continue;
       }
       self.advise(name, &script.run);
-      let queue = queues
-        .entry(name.clone())
-        .or_insert_with(|| self.queue(name));
-      queue.push(Job {
+      let job = Job {
         name: name.clone(),
-        script: script.clone(),
+        script: Box::new(script.clone()),
         record: record.clone(),
-      });
+      };
+      let refused = match queues.get(name) {
+        Some(queue) => queue.push(job),
+        None => Err(job),
+      };
+      // none yet, or the task of one closed and emptied ended since it was last looked at
+      if let Err(job) = refused {
+        queues.insert(name.clone(), self.run_queue(name, Queue::holding(job)));
+      }
     }
   }
 
-  /// A new queue for the script `name`, with the task that runs what it holds.
-  fn queue(&self, name: &str) -> Arc<Queue> {
-    let queue = Arc::new(Queue::default());
-    tokio::spawn(
+  /// `queue`, of the script `name`, with the task that runs what it holds.
+  fn run_queue(&self, name: &str, queue: Queue) -> Arc<Queue> {
+    let queue = Arc::new(queue);
+    self.tasks.spawn(
       work(
         queue.clone(),
         self.context.clone(),
@@ -159,7 +188,9 @@ impl Scripts {
   /// Says once per script that one passing its arguments as a string would be better off with
   /// a list.
   fn advise(&self, name: &str, run: &ScriptRun) {
-    if run.arglist.is_some() || !lock(&self.advised).insert(name.to_string()) {
+    let one_string = run::given(&run.command).is_some()
+      || (run.arglist.is_none() && run::given(&run.args).is_some());
+    if !one_string || !lock(&self.advised).insert(name.to_string()) {
       return;
     }
     info!(
@@ -173,20 +204,49 @@ impl Scripts {
 /// One script's runs waiting their turn.
 #[derive(Default)]
 struct Queue {
-  jobs: Mutex<VecDeque<Job>>,
+  waiting: Mutex<Waiting>,
   /// a run was added or the queue closed
   ready: Notify,
-  /// the script left the options; its task ends once the queue is empty
-  closed: AtomicBool,
   /// runs dropped because too many waited
   dropped: AtomicU64,
   crowded: LogLimiter,
 }
 
+/// The runs waiting, and where the queue's task stands, changed together.
+#[derive(Default)]
+struct Waiting {
+  jobs: VecDeque<Job>,
+  stage: Stage,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Stage {
+  /// the script is in the options
+  #[default]
+  Open,
+  /// the script left the options; the task ends once the queue is empty
+  Closed,
+  /// the task ended; the queue takes no more runs
+  Ended,
+}
+
 impl Queue {
-  /// Adds a run, dropping the oldest waiting one when too many wait.
-  fn push(&self, job: Job) {
-    let mut jobs = lock(&self.jobs);
+  /// A queue holding `job`.
+  fn holding(job: Job) -> Self {
+    let queue = Self::default();
+    lock(&queue.waiting).jobs.push_back(job);
+    queue
+  }
+
+  /// Adds a run, opening the queue again when it was closed and dropping the oldest waiting run
+  /// when too many wait; gives the run back when the queue's task has ended.
+  fn push(&self, job: Job) -> Result<(), Job> {
+    let mut waiting = lock(&self.waiting);
+    if waiting.stage == Stage::Ended {
+      return Err(job);
+    }
+    waiting.stage = Stage::Open;
+    let jobs = &mut waiting.jobs;
     if jobs.len() >= WAITING
       && let Some(oldest) = jobs.pop_front()
     {
@@ -203,14 +263,62 @@ impl Queue {
       }
     }
     jobs.push_back(job);
-    drop(jobs);
+    drop(waiting);
     self.ready.notify_one();
+    Ok(())
   }
 
   fn close(&self) {
-    self.closed.store(true, Ordering::Release);
+    let mut waiting = lock(&self.waiting);
+    if waiting.stage == Stage::Open {
+      waiting.stage = Stage::Closed;
+    }
+    drop(waiting);
     self.ready.notify_one();
   }
+
+  fn ended(&self) -> bool {
+    lock(&self.waiting).stage == Stage::Ended
+  }
+
+  /// What the queue's task does next; ending marks the queue so it takes no more runs.
+  fn next(&self) -> Next {
+    let mut waiting = lock(&self.waiting);
+    match waiting.jobs.pop_front() {
+      Some(job) => Next::Run(job),
+      None if waiting.stage == Stage::Closed => {
+        waiting.stage = Stage::Ended;
+        Next::End
+      }
+      None => Next::Wait,
+    }
+  }
+}
+
+/// Closes the queues of removed scripts as soon as the options change, until the daemon stops.
+async fn follow_options(scripts: Arc<Scripts>) {
+  let mut changes = scripts.config.changes();
+  loop {
+    let change = tokio::select! {
+      () = scripts.shutdown.cancelled() => return,
+      change = changes.recv() => change,
+    };
+    match change {
+      // a missed change is caught up by reading the options in effect
+      Ok(_) | Err(RecvError::Lagged(_)) => scripts.close_removed(&mut lock(&scripts.queues)),
+      Err(RecvError::Closed) => return,
+    }
+  }
+}
+
+/// What a queue's task does next.
+enum Next {
+  /// runs this
+  Run(Job),
+  /// waits for a run
+  Wait,
+  /// ends: the script left the options and nothing waits
+  End,
 }
 
 /// Runs what `queue` holds, one run at a time, raising `ScriptRunCompleted` after each, until
@@ -222,17 +330,16 @@ async fn work(
   shutdown: CancellationToken,
 ) {
   while !shutdown.is_cancelled() {
-    let job = lock(&queue.jobs).pop_front();
-    match job {
-      Some(job) => {
+    match queue.next() {
+      Next::Run(job) => {
         let completed = run::run(&job, &context, &shutdown).await;
         events.raise(Event::ScriptRunCompleted(completed));
       }
-      None if queue.closed.load(Ordering::Acquire) => return,
-      None => tokio::select! {
+      Next::Wait => tokio::select! {
         () = queue.ready.notified() => {}
         () = shutdown.cancelled() => return,
       },
+      Next::End => return,
     }
   }
 }
