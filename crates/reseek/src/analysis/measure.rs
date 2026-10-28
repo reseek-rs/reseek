@@ -10,8 +10,8 @@ use realfft::num_complex::Complex;
 use realfft::{RealFftPlanner, RealToComplex};
 
 use super::thresholds::{
-  CUTOFF_RANGE_DB, FULL_BAND, HOLE_DEPTH_DB, HOLES_FROM_HZ, HOLES_TO_HZ, INNER_SHELF_FROM_HZ,
-  SHELF_GAP_HZ, SHELF_SPAN_HZ, SILENCE_DBFS,
+  CUTOFF_RANGE_DB, FLOOR_MARGIN_DB, FULL_BAND, HOLE_DEPTH_DB, HOLES_FROM_HZ, HOLES_TO_HZ,
+  INNER_SHELF_FROM_HZ, SHARP_SHELF_DB, SHELF_GAP_HZ, SHELF_SPAN_HZ, SILENCE_DBFS,
 };
 use super::totals::Totals;
 
@@ -74,11 +74,26 @@ impl Scale {
   }
 }
 
+/// A step down in level inside a band that reaches the top.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Step {
+  /// where it is, in Hz
+  pub hz: f64,
+  /// how much quieter the band above it is than the band below, in dB
+  pub drop: f64,
+  /// how far the band above it is over the cutoff line (the loudest band less
+  /// [`CUTOFF_RANGE_DB`], or the quantisation noise plus [`FLOOR_MARGIN_DB`] when that is
+  /// higher), in dB: a few dB is a noise floor that only just reaches the line
+  pub clearance: f64,
+}
+
 /// What one window measured.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Window {
   /// where the window starts, in seconds
   pub t: f64,
+  /// how long it is, in seconds: 1 but for a shorter last window
+  pub seconds: f64,
   /// its loudness over every analysed channel, in dBFS
   pub rms_dbfs: f64,
   /// the highest frequency within the measured range of the loudest band, in Hz; `None` for a
@@ -89,8 +104,8 @@ pub(super) struct Window {
   pub shelf_db: Option<f64>,
   /// how many bins in the upper band below the cutoff are empty per populated bin
   pub holes: Option<f64>,
-  /// the steepest step inside a band that reaches the top: its frequency and depth in dB
-  pub inner_shelf: Option<(f64, f64)>,
+  /// the steepest step inside a band that reaches the top
+  pub inner_shelf: Option<Step>,
   /// how strongly the noise repeats at a lossy codec's frame length, from 0 to 1
   pub frame_score: Option<f64>,
   /// the power above half the band, and in the whole band
@@ -101,6 +116,12 @@ pub(super) struct Window {
 }
 
 impl Window {
+  /// Whether the window stops with an encoder's low-pass rather than a natural roll-off: its
+  /// shelf drops by [`SHARP_SHELF_DB`] or more.
+  pub fn sharp(&self) -> bool {
+    self.shelf_db.is_some_and(|shelf| shelf >= SHARP_SHELF_DB)
+  }
+
   /// Whether the window is too quiet to measure a spectrum in.
   pub fn silent(&self) -> bool {
     self.rms_dbfs < SILENCE_DBFS
@@ -122,11 +143,14 @@ pub(super) struct Analyser {
   rows: Vec<(usize, usize)>,
   /// scratch spectra: per frame, the power of every bin over the channels
   frames: Vec<Vec<f64>>,
+  /// the level of one bin of the quantisation noise integer samples carry, when they are
+  /// integers
+  quantisation_db: Option<f64>,
 }
 
 impl Analyser {
   /// An analyser for audio at `rate` samples per second, drawing columns on `scale`.
-  pub fn new(rate: u32, scale: Scale) -> Self {
+  pub fn new(rate: u32, scale: Scale, bits: Option<u32>) -> Self {
     let fft = RealFftPlanner::<f32>::new().plan_fft_forward(FFT_SIZE);
     let hann = (0..FFT_SIZE)
       .map(|i| {
@@ -166,6 +190,7 @@ impl Analyser {
       bin_hz,
       rows,
       frames: Vec::new(),
+      quantisation_db: bits.map(quantisation_db),
     }
   }
 
@@ -186,6 +211,7 @@ impl Analyser {
     let column = self.column(spectrum.as_deref());
     let mut window = Window {
       t,
+      seconds: length as f64 / self.rate,
       rms_dbfs,
       cutoff_hz: None,
       shelf_db: None,
@@ -205,17 +231,25 @@ impl Analyser {
     }
     let smoothed = smooth_db(&power, (SMOOTH_HZ / self.bin_hz).round() as usize);
     let peak = smoothed[1..].iter().copied().fold(FLOOR_DB, f64::max);
+    // in a quiet passage the range would reach the quantisation noise, which is no content
+    let line = self
+      .quantisation_db
+      .map_or(peak - CUTOFF_RANGE_DB, |floor| {
+        (peak - CUTOFF_RANGE_DB).max(floor + FLOOR_MARGIN_DB)
+      });
     let top = smoothed
       .iter()
-      .rposition(|level| *level >= peak - CUTOFF_RANGE_DB)
+      .rposition(|level| *level >= line)
       .unwrap_or(0);
     let cutoff = top as f64 * self.bin_hz;
     window.cutoff_hz = Some(cutoff);
-    window.shelf_db = self.step(&smoothed, cutoff);
+    window.shelf_db = self
+      .step(&smoothed, cutoff)
+      .map(|(below, above)| below - above);
     window.holes = self.holes(cutoff);
     window.frame_score = frame_score;
     if cutoff >= FULL_BAND * self.rate / 2.0 {
-      window.inner_shelf = self.inner_shelf(&smoothed, cutoff);
+      window.inner_shelf = self.inner_shelf(&smoothed, cutoff, line);
     }
     window
   }
@@ -293,10 +327,10 @@ impl Analyser {
     (count > 0).then(|| smoothed[range].iter().sum::<f64>() / count as f64)
   }
 
-  /// The drop in level across `hz`: the band below it less the band above it, each
+  /// The levels either side of `hz`: of the band below it and of the band above it, each
   /// [`SHELF_SPAN_HZ`] wide and [`SHELF_GAP_HZ`] away; `None` when the band above passes the
   /// top of the spectrum.
-  fn step(&self, smoothed: &[f64], hz: f64) -> Option<f64> {
+  fn step(&self, smoothed: &[f64], hz: f64) -> Option<(f64, f64)> {
     let nyquist = self.rate / 2.0;
     if hz + SHELF_GAP_HZ + SHELF_SPAN_HZ > nyquist || hz < SHELF_GAP_HZ + SHELF_SPAN_HZ {
       return None;
@@ -311,19 +345,23 @@ impl Analyser {
       hz + SHELF_GAP_HZ,
       hz + SHELF_GAP_HZ + SHELF_SPAN_HZ,
     )?;
-    Some(below - above)
+    Some((below, above))
   }
 
   /// The steepest step in the upper band of a window whose content reaches `cutoff` near the
-  /// top: where it is and how deep, searched every 100 Hz.
-  fn inner_shelf(&self, smoothed: &[f64], cutoff: f64) -> Option<(f64, f64)> {
-    let mut best: Option<(f64, f64)> = None;
+  /// top, searched every 100 Hz, with how far the band above it is over `line`.
+  fn inner_shelf(&self, smoothed: &[f64], cutoff: f64, line: f64) -> Option<Step> {
+    let mut best: Option<Step> = None;
     let mut hz = INNER_SHELF_FROM_HZ;
     while hz + SHELF_GAP_HZ + SHELF_SPAN_HZ <= cutoff {
-      if let Some(drop) = self.step(smoothed, hz)
-        && best.is_none_or(|(_, deepest)| drop > deepest)
+      if let Some((below, above)) = self.step(smoothed, hz)
+        && best.is_none_or(|deepest| below - above > deepest.drop)
       {
-        best = Some((hz, drop));
+        best = Some(Step {
+          hz,
+          drop: below - above,
+          clearance: above - line,
+        });
       }
       hz += 100.0;
     }
@@ -355,6 +393,14 @@ impl Analyser {
     }
     Some(ratios / self.frames.len() as f64)
   }
+}
+
+/// The level of one bin of the noise `bits`-bit samples carry, on the scale a full-scale sine
+/// reads 0 dB: dithered quantisation adds a quarter of a step squared per sample, and the
+/// windowed transform puts 6 / [`FFT_SIZE`] of a sample's noise power in each bin.
+fn quantisation_db(bits: u32) -> f64 {
+  let step = 2f64.powi(1 - bits.clamp(2, 32) as i32);
+  10.0 * (step * step / 4.0 * 6.0 / FFT_SIZE as f64).log10()
 }
 
 /// A power as dB, no lower than [`FLOOR_DB`].

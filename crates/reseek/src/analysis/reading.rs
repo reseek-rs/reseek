@@ -4,21 +4,20 @@
 //! reading works from the spread over windows, not an average, so a band-limited minority of
 //! the time or of the band reads as mixed sources rather than as a transcode.
 
-use std::collections::BTreeMap;
-
 use api_types::analysis::{AnalysisFlag, AnalysisMeasures, AnalysisVerdict, EncoderGuess};
 
+use super::aggregate::{measures, middle, percentile, upsample_ratio};
 use super::engine::Measured;
 use super::flags::findings;
-use super::measure::Window;
+use super::measure::{Step, Window};
 use super::thresholds::{
-  CLUSTER_HZ, CONFIDENCE_CAP, CONSISTENT_SHARE, FEW_WINDOWS, FRAME_ARTEFACTS_PRESENT, FULL_BAND,
-  HIGH_BITRATE_KBPS, HOLES_PRESENT, INNER_SHELF_DB, MIN_SECONDS, MIN_WINDOWS, MIXED_SHARE,
-  NATURAL_LIMIT, Profile, QUIET_DBFS, SHARP_SHELF_DB, TRANSCODE_SHARE, profile_at,
+  CLEAR_DB, CLUSTER_HZ, CONFIDENCE_CAP, CONSISTENT_SHARE, FEW_SECONDS, FULL_BAND,
+  HIGH_BITRATE_KBPS, HIGH_STEP_DB, INNER_SHELF_DB, MIN_SECONDS, MIN_WINDOWS, MIXED_SHARE,
+  NATURAL_LIMIT, OTHER_RATE_EDGES, Profile, QUIET_DBFS, TRANSCODE_SHARE, profile_at,
 };
 
-/// The width of a cutoff histogram bucket, in Hz.
-const HISTOGRAM_HZ: f64 = 500.0;
+/// The top of the band of a 48 kHz recording; a file whose band goes past it is hi-res.
+const HI_RES_TOP_HZ: f64 = 24_000.0;
 
 /// What the analyser makes of a file.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,40 +50,105 @@ struct Verdict {
   cutoff_hz: Option<f64>,
 }
 
-/// The measures of the windows that are not near-silent.
-struct Heard<'a> {
-  windows: Vec<&'a Window>,
+/// A window that is not near-silent, as the reading counts it.
+#[derive(Clone, Copy, Debug)]
+struct Seen {
+  cutoff_hz: Option<f64>,
+  /// it stops with an encoder's low-pass rather than a natural roll-off
+  sharp: bool,
+  seconds: f64,
+  inner_shelf: Option<Step>,
+  rms_dbfs: f64,
+}
+
+impl Seen {
+  /// `window` as the reading counts it against a band ending at `top`. A window whose band
+  /// reaches the top only through a floor that just clears the cutoff line, above a step at an
+  /// encoder's cutoff, stops at that step: hiss or dither over a filtered recording is not
+  /// full-band content.
+  fn of(window: &Window, top: f64) -> Self {
+    let floor = window.inner_shelf.filter(|step| {
+      window.cutoff_hz.is_some_and(|c| c >= FULL_BAND * top)
+        && step.drop >= INNER_SHELF_DB
+        && profile_at(step.hz).is_some()
+        && step.clearance < CLEAR_DB
+    });
+    match floor {
+      Some(step) => Self {
+        cutoff_hz: Some(step.hz),
+        // a drop of this size to the floor within a few hundred hertz is a wall, not a
+        // roll-off, whatever the floor's level makes the number
+        sharp: true,
+        inner_shelf: None,
+        rms_dbfs: window.rms_dbfs,
+        seconds: window.seconds,
+      },
+      None => Self {
+        cutoff_hz: window.cutoff_hz,
+        sharp: window.sharp(),
+        inner_shelf: window.inner_shelf,
+        rms_dbfs: window.rms_dbfs,
+        seconds: window.seconds,
+      },
+    }
+  }
+}
+
+/// The windows that are not near-silent, as the reading counts them.
+struct Heard {
+  windows: Vec<Seen>,
   /// the top of the band the content is judged against, in Hz
   top: f64,
 }
 
-impl Heard<'_> {
-  fn share(&self, keep: impl Fn(&Window) -> bool) -> f64 {
+impl Heard {
+  /// How many seconds of audio the windows hold, a short last one by its length.
+  fn seconds(&self) -> f64 {
+    self.windows.iter().map(|w| w.seconds).sum()
+  }
+
+  fn share(&self, keep: impl Fn(&Seen) -> bool) -> f64 {
     let kept = self.windows.iter().filter(|w| keep(w)).count();
     kept as f64 / self.windows.len().max(1) as f64
   }
 
-  fn full(&self, window: &Window) -> bool {
+  fn full(&self, window: &Seen) -> bool {
     window.cutoff_hz.is_some_and(|c| c >= FULL_BAND * self.top)
   }
 
   /// A window that stops short of the top at an encoder's cutoff, with a sharp shelf.
-  fn limited(&self, window: &Window) -> Option<&'static Profile> {
+  fn limited(&self, window: &Seen) -> Option<&'static Profile> {
     let cutoff = window.cutoff_hz?;
-    (!self.full(window) && sharp(window))
-      .then(|| profile_at(cutoff))
+    (!self.full(window) && window.sharp)
+      .then(|| lower_profile_at(cutoff))
       .flatten()
   }
 
+  /// Where a full-band window has a step of `depth` dB or more under its top.
+  fn stepped(&self, window: &Seen, depth: f64) -> Option<f64> {
+    let step = window.inner_shelf?;
+    (self.full(window) && step.drop >= depth).then_some(step.hz)
+  }
+
   /// A full-band window with a band-limited layer under it at an encoder's cutoff.
-  fn layered(&self, window: &Window) -> Option<f64> {
-    let (hz, drop) = window.inner_shelf?;
-    (self.full(window) && drop >= INNER_SHELF_DB && profile_at(hz).is_some()).then_some(hz)
+  fn layered(&self, window: &Seen) -> Option<f64> {
+    self
+      .stepped(window, INNER_SHELF_DB)
+      .filter(|hz| lower_profile_at(*hz).is_some())
   }
 }
 
-fn sharp(window: &Window) -> bool {
-  window.shelf_db.is_some_and(|s| s >= SHARP_SHELF_DB)
+/// The limitation of a cut where the highest bitrates cut.
+fn filtered_at_20_khz() -> String {
+  "Some recordings are filtered at 20 kHz when they are made or mastered, which looks the \
+   same as a high-bitrate encoder's cutoff."
+    .to_string()
+}
+
+/// The profile at `hz` when it is one below the highest bitrates: a cut where those cut is
+/// also where recordings are filtered, so it is no sign of a lossy part in a mix either.
+fn lower_profile_at(hz: f64) -> Option<&'static Profile> {
+  profile_at(hz).filter(|p| p.kbps < HIGH_BITRATE_KBPS)
 }
 
 /// Reads what `measured` found.
@@ -113,6 +177,9 @@ pub(super) fn read(measured: &Measured) -> Reading {
   let found_beside = findings(claimed, &windows, median, &measures);
   // an upsampled file is judged against the band of the rate it was made at
   let top = found_beside.source_edge.unwrap_or(nyquist);
+  let windows: Vec<Seen> = windows.iter().map(|w| Seen::of(w, top)).collect();
+  let cutoffs: Vec<f64> = windows.iter().filter_map(|w| w.cutoff_hz).collect();
+  let median = (!cutoffs.is_empty()).then(|| middle(&cutoffs));
   let heard = Heard { windows, top };
   let mut limitations = measured.problems.clone();
   if measured.sampled {
@@ -127,23 +194,25 @@ pub(super) fn read(measured: &Measured) -> Reading {
       claimed.channels
     ));
   }
-  let mut found = verdict(
-    &heard,
-    median,
-    &measures,
-    claimed.lossless,
-    measured.bitrate_kbps,
-  );
-  if heard.windows.len() < FEW_WINDOWS {
-    limitations.push("Short or mostly quiet audio gives few windows to judge from.".to_string());
+  let mut found = verdict(&heard, median, claimed.lossless, measured.bitrate_kbps);
+  let heard_seconds = heard.seconds();
+  if heard_seconds < FEW_SECONDS {
+    limitations.push(format!(
+      "Only {heard_seconds:.1} s of the audio is above silence, which leaves little to judge \
+       from."
+    ));
   }
   if quiet(&heard) {
     limitations
       .push("The audio is quiet, which makes the upper band harder to measure.".to_string());
   }
+  // a lossy file read as consistent with its own bitrate stops where its own encoder cuts,
+  // which needs no other explanation
+  let own_cutoff = !claimed.lossless && found.verdict == AnalysisVerdict::Consistent;
   if let Some(edge) = found_beside.source_edge
     && let Some(profile) = profile_at(edge)
     && found.verdict != AnalysisVerdict::MixedSources
+    && !own_cutoff
   {
     // the edge of the lower rate is also where an encoder cuts: either could be the source
     found = Verdict {
@@ -154,14 +223,30 @@ pub(super) fn read(measured: &Measured) -> Reading {
         confidence: 0.4,
       }),
       summary: format!(
-        "The content stops at {}, the top of the band a lower sample rate holds and also \
-         where an encoder at {} cuts off; the analyser can not tell which made it.",
+        "The content stops sharply at {}: the top of what a {} kHz recording holds, and also \
+         where an encoder at {} cuts off. Either it was made at that rate and converted up, \
+         or it is a transcode from that encoder; the analyser can not tell which.",
         khz(edge),
+        format!("{:.2}", edge * 2.0 / 1000.0)
+          .trim_end_matches('0')
+          .trim_end_matches('.'),
         profile.name
       ),
       limitations: Vec::new(),
       cutoff_hz: Some(edge),
     };
+  }
+  if found.verdict != AnalysisVerdict::Consistent
+    && let Some(cut) = found.cutoff_hz
+    && let Some((edge, rate)) = OTHER_RATE_EDGES
+      .iter()
+      .find(|(edge, _)| (cut - edge).abs() <= CLUSTER_HZ)
+  {
+    limitations.push(format!(
+      "Audio recorded at {rate} and converted to this rate stops with the same sharp cliff, \
+       at {}.",
+      khz(*edge)
+    ));
   }
   limitations.extend(found.limitations);
   Reading {
@@ -180,15 +265,9 @@ pub(super) fn read(measured: &Measured) -> Reading {
 }
 
 /// Reads the cutoff of the non-silent windows, whose median cutoff is `median`.
-fn verdict(
-  heard: &Heard<'_>,
-  median: Option<f64>,
-  measures: &AnalysisMeasures,
-  lossless: bool,
-  bitrate: Option<u32>,
-) -> Verdict {
+fn verdict(heard: &Heard, median: Option<f64>, lossless: bool, bitrate: Option<u32>) -> Verdict {
   let count = heard.windows.len();
-  let seconds = count as f64;
+  let seconds = heard.seconds();
   let mut reading = Verdict {
     verdict: AnalysisVerdict::Inconclusive,
     confidence: 0.3,
@@ -200,20 +279,16 @@ fn verdict(
   let Some(median) = median.filter(|_| count >= MIN_WINDOWS && seconds >= MIN_SECONDS) else {
     reading.confidence = 0.2;
     reading.summary = format!(
-      "Only {seconds:.0} s of the audio is above silence; a reading needs at least {MIN_SECONDS:.0} s."
+      "Only {seconds:.1} s of the audio is above silence; a reading needs at least {MIN_SECONDS:.0} s."
     );
     return reading;
   };
-  let artefacts = measures
-    .frame_artefact_score
-    .is_some_and(|s| s >= FRAME_ARTEFACTS_PRESENT);
-  let holes = measures.sfb21_holes.is_some_and(|h| h >= HOLES_PRESENT);
   let clustered = heard.share(|w| {
     w.cutoff_hz
       .is_some_and(|c| (c - median).abs() <= CLUSTER_HZ)
   });
   let sharp_share = heard.share(|w| {
-    sharp(w)
+    w.sharp
       && w
         .cutoff_hz
         .is_some_and(|c| (c - median).abs() <= CLUSTER_HZ)
@@ -222,25 +297,15 @@ fn verdict(
   let below_claim =
     |profile: &Profile| lossless || bitrate.is_some_and(|kbps| profile.kbps * 3 / 2 <= kbps);
 
-  // a cutoff where the highest bitrates cut is also where some recordings are filtered
-  let high = |profile: &Profile| profile.kbps >= HIGH_BITRATE_KBPS;
-  if let Some(profile) = profile_at(median).filter(|p| below_claim(p))
+  // a cutoff where the highest bitrates cut is also where some recordings are filtered, and
+  // no measure tells the two apart
+  if let Some(profile) = lower_profile_at(median).filter(|p| below_claim(p))
     && clustered >= TRANSCODE_SHARE
-    && (sharp_share >= 0.5 || artefacts)
-    && (!high(profile) || artefacts || holes)
+    && sharp_share >= 0.5
   {
-    let evidence = 0.5 * ((clustered - TRANSCODE_SHARE) / (1.0 - TRANSCODE_SHARE)).clamp(0.0, 1.0)
-      + 0.25 * sharp_share
-      + if artefacts || holes { 0.25 } else { 0.0 };
-    let mut confidence = 0.6 + 0.38 * evidence;
-    if high(profile) {
-      confidence = confidence.min(0.75);
-      reading.limitations.push(
-        "A transcode from a high bitrate is the hardest case: the reading rests on frame \
-         artefacts and gaps in the upper band and is less sure."
-          .to_string(),
-      );
-    }
+    let evidence = 0.6 * ((clustered - TRANSCODE_SHARE) / (1.0 - TRANSCODE_SHARE)).clamp(0.0, 1.0)
+      + 0.4 * sharp_share;
+    let confidence = 0.6 + 0.38 * evidence;
     reading
       .limitations
       .push("Two or more lossy generations show as the lowest cutoff among them.".to_string());
@@ -252,15 +317,10 @@ fn verdict(
     });
     reading.cutoff_hz = Some(median);
     reading.summary = format!(
-      "{} of the time stops at {} with a sharp shelf, where an encoder at {} cuts off{}.",
+      "{} of the time stops at {} with a sharp shelf, where an encoder at {} cuts off.",
       percent(clustered),
       khz(median),
-      profile.name,
-      if artefacts {
-        ", and the noise repeats at a lossy codec's frame length"
-      } else {
-        ""
-      }
+      profile.name
     );
     return reading;
   }
@@ -282,21 +342,16 @@ fn verdict(
       );
       return reading;
     }
-    // past the transcode rule, this is a sharp cutoff where the highest bitrates cut, without
-    // other signs
+    // past the transcode rule, this is a sharp cutoff where the highest bitrates cut
     reading.encoder_guess = Some(EncoderGuess {
       profile: profile.name.to_string(),
       confidence: 0.4,
     });
-    reading.limitations.push(
-      "Some recordings are filtered at 20 kHz when they are made or mastered, which looks \
-       the same as a high-bitrate encoder's cutoff."
-        .to_string(),
-    );
+    reading.limitations.push(filtered_at_20_khz());
     reading.summary = format!(
-      "{} of the time stops at {} with a sharp shelf, where an encoder at {} cuts off, but \
-       without frame artefacts or gaps in the upper band to tell a transcode from a \
-       recording filtered there.",
+      "{} of the time stops at {} with a sharp shelf, where an encoder at {} cuts off; a \
+       recording filtered there when it was made looks the same, and the analyser can not \
+       tell the two apart.",
       percent(clustered),
       khz(median),
       profile.name
@@ -353,9 +408,36 @@ fn verdict(
     );
     return reading;
   }
+  // a step where the highest bitrates cut, under a band that reaches the top: a high-bitrate
+  // layer, or a recording filtered at 20 kHz with something above it
+  let high_steps: Vec<f64> = heard
+    .windows
+    .iter()
+    .filter_map(|w| heard.stepped(w, HIGH_STEP_DB))
+    .filter(|hz| profile_at(*hz).is_some_and(|p| p.kbps >= HIGH_BITRATE_KBPS))
+    .collect();
+  if high_steps.len() as f64 / count as f64 >= MIXED_SHARE {
+    let at = middle(&high_steps);
+    // every step here is at a profile
+    let profile = profile_at(at).map_or("a high bitrate", |p| p.name);
+    reading.encoder_guess = Some(EncoderGuess {
+      profile: profile.to_string(),
+      confidence: 0.4,
+    });
+    reading.cutoff_hz = Some(at);
+    reading.limitations.push(filtered_at_20_khz());
+    reading.summary = format!(
+      "The content reaches the top of the band, but {} of the time shows a sharp step at {} \
+       under it, where an encoder at {profile} cuts off; a layer at that bitrate and a \
+       recording filtered there with something above it look the same.",
+      percent(high_steps.len() as f64 / count as f64),
+      khz(at)
+    );
+    return reading;
+  }
 
-  let open = heard.share(|w| heard.full(w) || !sharp(w));
-  if open >= CONSISTENT_SHARE && !artefacts {
+  let open = heard.share(|w| heard.full(w) || !w.sharp);
+  if open >= CONSISTENT_SHARE {
     if full >= CONSISTENT_SHARE {
       let windows = ((count - MIN_WINDOWS) as f64 / 100.0).min(1.0);
       let mut confidence = 0.7 + 0.25 * windows;
@@ -364,11 +446,21 @@ fn verdict(
       }
       reading.verdict = AnalysisVerdict::Consistent;
       reading.confidence = confidence.min(CONFIDENCE_CAP);
+      // a step that is no encoder's cutoff can still lie under the band
+      let stepped = heard
+        .windows
+        .iter()
+        .any(|w| heard.stepped(w, HIGH_STEP_DB).is_some());
       reading.summary = format!(
-        "{} of the time reaches {}, near the top of the {} band, with no encoder's shelf.",
+        "{} of the time reaches {}, near the top of the {} band{}.",
         percent(full),
         khz(median),
-        khz(heard.top)
+        khz(heard.top),
+        if stepped {
+          ""
+        } else {
+          ", with no encoder's shelf"
+        }
       );
       return reading;
     }
@@ -387,18 +479,20 @@ fn verdict(
       return reading;
     }
     reading.confidence = 0.4;
+    // a band above what a 48 kHz recording holds is mostly empty in honest hi-res audio too
+    let like = if heard.top > HI_RES_TOP_HZ {
+      "as many hi-res recordings do, whose microphones and instruments give little above 20 kHz"
+    } else {
+      "as test tones, speech, old masters and lo-fi recordings do"
+    };
     reading.summary = format!(
       "The content stops at about {}, well below the top of the band, without an encoder's \
-       sharp shelf, as test tones, speech, old masters and lo-fi recordings do.",
+       sharp shelf, {like}.",
       khz(median)
     );
     return reading;
   }
-  reading.summary = if artefacts && full >= CONSISTENT_SHARE {
-    "The content reaches the top of the band, but its noise repeats at a lossy codec's frame \
-     length."
-      .to_string()
-  } else if sharp_share >= 0.5 && clustered >= TRANSCODE_SHARE {
+  reading.summary = if sharp_share >= 0.5 && clustered >= TRANSCODE_SHARE {
     format!(
       "The content stops at {} with a sharp shelf, which is not where common encoders cut off.",
       khz(median)
@@ -409,68 +503,10 @@ fn verdict(
   reading
 }
 
-/// The aggregate measures over the non-silent `windows`.
-fn measures(
-  measured: &Measured,
-  windows: &[&Window],
-  upsample_ratio: Option<f64>,
-) -> AnalysisMeasures {
-  let mut histogram: BTreeMap<u32, u32> = BTreeMap::new();
-  for cutoff in windows.iter().filter_map(|w| w.cutoff_hz) {
-    let bucket = ((cutoff / HISTOGRAM_HZ).round() * HISTOGRAM_HZ) as u32;
-    *histogram.entry(bucket).or_default() += 1;
-  }
-  let cutoffs: Vec<f64> = windows.iter().filter_map(|w| w.cutoff_hz).collect();
-  let shelves: Vec<f64> = windows.iter().filter_map(|w| w.shelf_db).collect();
-  let holes: Vec<f64> = windows.iter().filter_map(|w| w.holes).collect();
-  let scores: Vec<f64> = windows.iter().filter_map(|w| w.frame_score).collect();
-  let claimed_bits = measured.claimed.as_ref().and_then(|c| c.bit_depth);
-  AnalysisMeasures {
-    cutoff_hz_histogram: histogram.into_iter().map(|(hz, n)| [hz, n]).collect(),
-    cutoff_median_hz: (!cutoffs.is_empty()).then(|| middle(&cutoffs).round() as u32),
-    shelf_sharpness_db_p95: percentile(&shelves, 0.95),
-    sfb21_holes: percentile(&holes, 0.5),
-    frame_artefact_score: percentile(&scores, 0.5),
-    upsample_ratio,
-    bit_depth_effective: measured
-      .bits_used
-      .map(|used| claimed_bits.map_or(used, |claimed| used.min(claimed))),
-    noise_floor_dbfs: measured.totals.noise_floor_dbfs(),
-    stereo_correlation: measured.totals.stereo_correlation(),
-    side_energy_db: measured.totals.side_energy_db(),
-    dc_offset: measured.totals.dc_offset(),
-    clipped_samples_pct: measured.totals.clipped_pct(),
-  }
-}
-
-/// The share of the energy of `windows` above half the band.
-fn upsample_ratio(windows: &[&Window]) -> f64 {
-  let (high, total) = windows
-    .iter()
-    .fold((0.0, 0.0), |(h, t), w| (h + w.energy.0, t + w.energy.1));
-  if total > 0.0 { high / total } else { 0.0 }
-}
-
 /// Whether the middle window is quiet.
-fn quiet(heard: &Heard<'_>) -> bool {
+fn quiet(heard: &Heard) -> bool {
   let levels: Vec<f64> = heard.windows.iter().map(|w| w.rms_dbfs).collect();
   percentile(&levels, 0.5).is_some_and(|level| level < QUIET_DBFS)
-}
-
-/// The median of `values`, 0 for none.
-fn middle(values: &[f64]) -> f64 {
-  percentile(values, 0.5).unwrap_or(0.0)
-}
-
-/// The value `fraction` of the way through `values` in order, by nearest rank.
-fn percentile(values: &[f64], fraction: f64) -> Option<f64> {
-  if values.is_empty() {
-    return None;
-  }
-  let mut sorted = values.to_vec();
-  sorted.sort_by(f64::total_cmp);
-  let rank = ((fraction * sorted.len() as f64).ceil() as usize).clamp(1, sorted.len());
-  Some(sorted[rank - 1])
 }
 
 /// A frequency as kHz to one decimal, without a trailing `.0`.
