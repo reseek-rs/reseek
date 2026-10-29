@@ -11,25 +11,27 @@ test("shows search results as cards and as dense rows walked by key", async ({ p
   await expect(crumbs).toContainText("Search");
   await expect(crumbs).toContainText("album");
 
-  // cards: one per user, folders as a tree under the chain they share
-  const alice = page.locator('section[data-key="0:alice"]');
-  await expect(alice.getByRole("button", { name: "Close @@a\\Music" })).toBeVisible();
-  await expect(alice.getByText("01 One.flac")).toBeVisible();
+  // one tree: a line per user, their folders under the chain they share
+  const tree = page.getByRole("treegrid", { name: "Search results" });
+  const user = (name: string) => tree.locator(`[data-line="folder:user:0:${name}"]`);
+  await expect(user("alice")).toBeVisible();
+  await expect(tree.getByRole("button", { name: "Close @@a\\Music" })).toBeVisible();
+  await expect(tree.getByText("01 One.flac")).toBeVisible();
 
   // a filter token keeps only what it matches, and the clear button empties the box
   const filter = page.getByLabel("Filter", { exact: true });
   await filter.fill("type:mp3");
-  await expect(alice.getByText("03 Three.mp3")).toBeVisible();
+  await expect(tree.getByText("03 Three.mp3")).toBeVisible();
   // a result's row acts on a click and shows it; the count above them is plain text
-  await expect(alice.locator("[role=row][data-line]").last()).toHaveCSS("cursor", "pointer");
+  await expect(tree.locator("[role=row][aria-selected]").last()).toHaveCSS("cursor", "pointer");
   await expect(page.getByRole("status").filter({ hasText: "files from" })).toHaveCSS(
     "cursor",
     "default"
   );
-  await expect(page.locator('section[data-key="0:bob"]')).toHaveCount(0);
+  await expect(user("bob")).toHaveCount(0);
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(filter).toHaveValue("");
-  await expect(page.locator('section[data-key="0:bob"]')).toBeVisible();
+  await expect(user("bob")).toBeVisible();
 
   // the dense view: one row per file, walked with the keys
   await page.getByRole("radio", { name: "Dense" }).click();
@@ -75,25 +77,21 @@ test("browses a user, finds a folder by typing and shows where it is", async ({ 
   await login(page, "/browse");
   await page.getByLabel("Username").fill("carol");
   await page.getByLabel("Username").press("Enter");
-  const tree = page.getByRole("tree", { name: "Shared folders" });
-  await expect(tree.getByText("Bootlegs")).toBeVisible();
-  // a folder is a pointer target, not text to select
-  await expect(tree.getByRole("treeitem", { name: /Bootlegs/ })).toHaveCSS("cursor", "pointer");
+  const tree = page.getByRole("treegrid", { name: "Shared folders" });
+  const bootlegs = tree.locator('[data-line$="Bootlegs"]');
+  await expect(bootlegs).toBeVisible();
+  // a folder line is a pointer target, which opens it, not text to select
+  await expect(bootlegs).toHaveCSS("cursor", "pointer");
   await tree.focus();
   await page.keyboard.type("bo");
-  await expect(tree.getByRole("treeitem", { name: /Bootlegs/ })).toHaveAttribute(
-    "aria-selected",
-    "true"
-  );
+  await expect(bootlegs).toHaveAttribute("data-focused", "true");
   const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
   await expect(crumbs).toContainText("carol");
   await expect(crumbs).toContainText("Bootlegs");
-  await expect(page.getByRole("button", { name: /Download this folder/ })).toBeVisible();
-  // a step back up opens that folder
+  // a step back up goes to that folder's line
   await crumbs.getByRole("button", { name: "Music" }).click();
-  const chosen = tree.locator('[role=treeitem][aria-selected="true"]');
-  await expect(chosen).toContainText("Music");
-  await expect(chosen).not.toContainText("Bootlegs");
+  const active = await tree.getAttribute("aria-activedescendant");
+  await expect(page.locator(`#${active}`)).toHaveAttribute("data-line", "folder:@@c\\Music");
   // carol is remembered on the start screen
   await page.getByRole("button", { name: "Clear" }).first().click();
   await expect(
@@ -118,7 +116,7 @@ test("keeps a compact row's controls between its dividers", async ({ page }) => 
   await manyDownloads(page, 30);
   await login(page, "/downloads");
   await page.getByRole("radio", { name: "Compact" }).click();
-  const grid = page.getByRole("grid", { name: "Downloads" });
+  const grid = page.getByRole("treegrid", { name: "Downloads" });
   const row = grid.locator("[role=row]").filter({ hasText: "00002 Track.flac" });
   const header = grid.locator("[role=row]").filter({ hasText: "Album 0" }).first();
   for (const line of [row, header]) {

@@ -5,14 +5,14 @@
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
   import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
   import LinkIcon from "@lucide/svelte/icons/link";
-  import ListIcon from "@lucide/svelte/icons/list";
   import PlayIcon from "@lucide/svelte/icons/play";
   import SaveIcon from "@lucide/svelte/icons/save";
   import type { Snippet } from "svelte";
 
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
-  import { isAudio, remoteFolder } from "#lib/files/links.js";
+  import { isAudio } from "#lib/files/kinds.js";
+  import { remoteFolder } from "#lib/files/links.js";
   import { slskLink } from "#lib/files/slsk.js";
 
   type Props = {
@@ -41,7 +41,6 @@
       <Menu.Item onSelect={ondownload}><DownloadIcon />Download</Menu.Item>
     {/if}
     {#if folder}
-      <Menu.Item onSelect={() => goto(folder.flat)}><ListIcon />View folder</Menu.Item>
       <Menu.Item onSelect={() => goto(folder.browse)}><FolderOpenIcon />Browse folder</Menu.Item>
     {/if}
     <Menu.Item onSelect={() => void copyText(path)}><CopyIcon />Copy path</Menu.Item>
