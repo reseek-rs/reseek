@@ -1,15 +1,18 @@
 <script lang="ts">
+  import LocateFixedIcon from "@lucide/svelte/icons/locate-fixed";
+  import LocateOffIcon from "@lucide/svelte/icons/locate-off";
   import Maximize2Icon from "@lucide/svelte/icons/maximize-2";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import PlayIcon from "@lucide/svelte/icons/play";
   import ScanIcon from "@lucide/svelte/icons/scan";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
   import ZoomOutIcon from "@lucide/svelte/icons/zoom-out";
-  import type { Component } from "svelte";
+  import { type Component, untrack } from "svelte";
 
   import { DISCLAIMER, SCALES } from "#lib/analysis/analysis.js";
   import { guideColor, guideKey } from "#lib/analysis/draw.js";
   import { formatHz } from "#lib/analysis/frequency.js";
+  import { ScaleMotion } from "#lib/analysis/scalemotion.svelte.js";
   import type { Scope } from "#lib/analysis/scope.svelte.js";
   import { formatTime, MIN_SPAN, showsAll } from "#lib/analysis/timeview.js";
   import { spectrogramView } from "#lib/analysis/view.svelte.js";
@@ -39,6 +42,10 @@
 
   const layout = $derived(scope.layout);
   const scale = $derived(spectrogramView.scale ?? layout.scale);
+  // the plots move to a new scale together; the choice itself is saved at the click
+  const motion = new ScaleMotion(untrack(() => scale));
+  $effect(() => motion.to(scale));
+  $effect(() => () => motion.stop());
   const canPlay = $derived(!!track && playable(track.filename));
   const loaded = $derived(!!track && player.holds(track.key));
   const playing = $derived(loaded && player.playing);
@@ -80,6 +87,19 @@
   $effect(() => () => clearTimeout(hintTimer));
 
   const all = $derived(showsAll(scope.view, scope.duration));
+  /** the mouse and keyboard controls, shown under the graph; the drawer zooms on Ctrl+scroll */
+  const controls = $derived([
+    ["Click", "place the cursor"],
+    ["Drag line", "move the cursor"],
+    ["Drag", "pan"],
+    [large ? "Scroll" : "Ctrl+scroll", "zoom"],
+    ["Shift+scroll", "pan"],
+    ["+ / −", "zoom"],
+    ["← / →", "step a window"],
+    ["Shift+← / →", "step ten"],
+    ["Home / End", "first / last"],
+    ...(canPlay ? [["Space", "play / pause"]] : [])
+  ]);
   const deepest = $derived(scope.view.span <= Math.min(MIN_SPAN, scope.duration) + 1e-9);
 </script>
 
@@ -99,6 +119,19 @@
         <Button variant="outline" size="sm" aria-pressed={playing} onclick={toggle}>
           {#if playing}<PauseIcon />Pause{:else}<PlayIcon />Play{/if}
         </Button>
+        <Tooltip text={scope.following ? "Following the playhead" : "Not following the playhead"}>
+          {#snippet child({ props })}
+            <Button
+              {...props}
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Follow the playhead"
+              aria-pressed={scope.following}
+              onclick={() => scope.setFollowing(!scope.following)}>
+              {#if scope.following}<LocateFixedIcon />{:else}<LocateOffIcon />{/if}
+            </Button>
+          {/snippet}
+        </Tooltip>
       {/if}
       <div
         class="inline-flex rounded-control border p-0.5"
@@ -153,13 +186,13 @@
     {:else}
       <Timeline
         {scope}
-        {scale}
+        {motion}
         {large}
         {readout}
         onseek={seek}
         ontoggle={toggle}
         onwheelhint={showHint} />
-      <Minimap {scope} {scale} />
+      <Minimap {scope} {motion} />
       {#if scope.pictures.lost}
         <p class="text-xs text-fg-muted" role="status">
           Part of the spectrogram couldn't be loaded, so it shows less detail: {sentence(
@@ -181,15 +214,25 @@
       {/if}
     {/if}
   </div>
-  <WindowSpectrum {scope} {scale} />
+  <WindowSpectrum {scope} curve={motion.curve} />
   <div class={["flex flex-col gap-2", large && "xl:col-span-2"]}>
-    <p class="text-xs text-fg-muted">
-      Drag the line or click to move the cursor; the arrow keys step it a window at a time, with
-      Shift ten. The lines mark where common encoder settings cut off by default; other encoders and
-      settings cut elsewhere.{layout.sampled
-        ? ` The file is long, so ${scope.starts.length} one-second samples spread over its ${formatDuration(layout.durationSeconds)} were analyzed; the hatched stretches between them were not read.`
-        : ""}
-    </p>
+    <dl
+      class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fg-muted"
+      aria-label="Mouse and keyboard">
+      {#each controls as [keys, action] (keys)}
+        <div class="flex items-center gap-1">
+          <dt><kbd class="rounded-badge border px-1 font-sans">{keys}</kbd></dt>
+          <dd>{action}</dd>
+        </div>
+      {/each}
+    </dl>
+    {#if layout.sampled}
+      <p class="text-xs text-fg-muted">
+        The file is long, so {scope.starts.length} one-second samples spread over its {formatDuration(
+          layout.durationSeconds
+        )} were analyzed; the hatched stretches between them were not read.
+      </p>
+    {/if}
     <p
       class="rounded-control border border-warning/40 bg-warning-soft p-2 text-sm text-warning-soft-fg">
       {DISCLAIMER}
