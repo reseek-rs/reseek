@@ -4,7 +4,7 @@ import { newId } from "../src/lib/ids";
 import { layout, spectra, spectrogram, waveform } from "./pictures";
 
 /** A time on the evening the fakes take place */
-export const at = (minute: number, second = 0) =>
+const at = (minute: number, second = 0) =>
   new Date(Date.UTC(2026, 9, 27, 18, minute, second)).toISOString();
 
 /** One event stream frame as the daemon writes it */
