@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import type { Scale } from "#lib/analysis/analysis.js";
   import {
     acrossRect,
     drawTimeline,
@@ -12,6 +11,7 @@
     wantsDetail
   } from "#lib/analysis/draw.js";
   import { type Palette, readPalette } from "#lib/analysis/paint.js";
+  import type { ScaleMotion } from "#lib/analysis/scalemotion.svelte.js";
   import type { Scope } from "#lib/analysis/scope.svelte.js";
   import { acrossOf, formatTime, showsAll, timeAt } from "#lib/analysis/timeview.js";
 
@@ -22,7 +22,8 @@
   // pointer, and the arrow keys step the cursor a window at a time
   type Props = {
     scope: Scope;
-    scale: Scale;
+    /** the frequency axis, drawn where it is at each frame's time */
+    motion: ScaleMotion;
     /** the large view: taller plots, and the plain wheel zooms as nothing scrolls under it */
     large?: boolean;
     /** what the cursor reads as, for assistive technology */
@@ -35,7 +36,7 @@
     onwheelhint?: () => void;
   };
 
-  let { scope, scale, large = false, readout, onseek, ontoggle, onwheelhint }: Props = $props();
+  let { scope, motion, large = false, readout, onseek, ontoggle, onwheelhint }: Props = $props();
 
   let canvas = $state<HTMLCanvasElement | null>(null);
   let width = $state(0);
@@ -62,17 +63,19 @@
   });
 
   let frame = 0;
-  const draw = () => {
+  const draw = (now: number) => {
     frame = 0;
     const context = canvas?.getContext("2d");
     if (!context || !palette || !width) return;
+    // a moving axis draws again next frame
+    if (motion.moving(now)) frame = requestAnimationFrame(draw);
     drawTimeline(
       context,
       stage,
       {
         pictures: scope.pictures,
         view: scope.view,
-        scale,
+        curve: motion.at(now),
         cursor: scope.cursor,
         hidden: scope.hidden,
         palette,
@@ -83,7 +86,7 @@
   };
   // everything drawn is read here, so any change draws again, once a frame
   $effect(() => {
-    void [stage, scale, palette, hover, scope.view, scope.cursor, scope.pictures.version];
+    void [stage, motion.target, palette, hover, scope.view, scope.cursor, scope.pictures.version];
     void [...scope.hidden];
     if (!frame) frame = requestAnimationFrame(draw);
   });
@@ -120,6 +123,23 @@
     | { kind: "cursor" }
     | { kind: "pan"; x: number; start: typeof scope.view };
   let press: Press | null = null;
+  /**
+   * The mouse cursor over the canvas: arrows both ways on the cursor line, which drags; a hand
+   * over a zoomed plot, which pans; the arrow elsewhere
+   */
+  let pointerStyle = $state("default");
+  const nearCursor = (x: number) =>
+    Math.abs(
+      x - (stage.spectrogram.x + acrossOf(scope.view, scope.cursor) * stage.spectrogram.width)
+    ) <=
+    0.5 * stage.rem;
+  const styleAt = (p: { x: number; y: number }) => {
+    if (press?.kind === "cursor") return "ew-resize";
+    if (press?.kind === "pan") return "grabbing";
+    if (!plots(p.x, p.y)) return "default";
+    if (nearCursor(p.x)) return "ew-resize";
+    return showsAll(scope.view, scope.duration) ? "default" : "grab";
+  };
   /** the pointers down, for a pinch */
   const pointers = new Map<number, { x: number; y: number }>();
   let pinch: { distance: number; span: number } | null = null;
@@ -148,26 +168,25 @@
       return;
     }
     if (!plots(p.x, p.y)) return;
-    const cursorX =
-      stage.spectrogram.x + acrossOf(scope.view, scope.cursor) * stage.spectrogram.width;
     // the line is easy to grab: half a rem either side of it
-    press =
-      Math.abs(p.x - cursorX) <= 0.5 * stage.rem
-        ? { kind: "cursor" }
-        : { kind: "pending", x: p.x, y: p.y, start: scope.view };
+    press = nearCursor(p.x)
+      ? { kind: "cursor" }
+      : { kind: "pending", x: p.x, y: p.y, start: scope.view };
     scope.dragging = press.kind === "cursor";
+    pointerStyle = styleAt(p);
   };
 
   const move = (e: PointerEvent) => {
     const p = at(e);
     hover = plots(p.x, p.y) ? p : null;
+    pointerStyle = styleAt(p);
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, p);
     if (pinch && pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       const distance = Math.hypot(a.x - b.x, a.y - b.y);
       const middle = acrossRect(stage.spectrogram, (a.x + b.x) / 2);
-      scope.zoom((scope.view.span / pinch.span) * (distance / pinch.distance), middle);
+      scope.zoom((scope.view.span / pinch.span) * (distance / pinch.distance), middle, false);
       return;
     }
     if (!press) return;
@@ -200,6 +219,7 @@
     }
     press = null;
     scope.dragging = false;
+    pointerStyle = styleAt(p);
   };
 
   const wheel = (e: WheelEvent) => {
@@ -254,6 +274,7 @@
     bind:this={canvas}
     class="block w-full touch-pan-y rounded-control bg-plot focus-visible:outline-2 focus-visible:outline-accent"
     style:height={`${stage.height / dpr}px`}
+    style:cursor={pointerStyle}
     width={stage.width}
     height={stage.height}
     tabindex="0"
