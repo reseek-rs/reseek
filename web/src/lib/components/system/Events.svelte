@@ -19,15 +19,14 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Username from "#lib/components/users/Username.svelte";
   import { dateTime, plural } from "#lib/format.js";
-  import { freezesWhileUsed } from "#lib/interaction.svelte.js";
-  import { Keyed } from "#lib/keyed.svelte.js";
-  import { ListControl } from "#lib/list.svelte.js";
+  import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
+  import { Keyed } from "#lib/lists/keyed.svelte.js";
+  import { ListControl } from "#lib/lists/list.svelte.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
   import { href } from "#lib/nav.js";
   import { reason, UNREACHABLE } from "#lib/request.js";
-
-  import { EVENT_TYPES } from "./events";
+  import { EVENT_TYPES } from "#lib/system/events.js";
 
   // the event log, newest first, a page at a time, with its type filter and page size in the URL
   type Props = { page: number; perPage: number; types: string[] };

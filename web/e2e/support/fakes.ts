@@ -1,0 +1,650 @@
+import type { Page } from "@playwright/test";
+
+import { newId } from "../../src/lib/ids";
+import { layout, spectra, spectrogram, waveform } from "./pictures";
+
+/** A time on the evening the fakes take place */
+const at = (minute: number, second = 0) =>
+  new Date(Date.UTC(2026, 9, 27, 18, minute, second)).toISOString();
+
+/** One event stream frame as the daemon writes it */
+export const frame = (id: number, event: string, data: unknown) =>
+  `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+/** The first frame of a live stream over `topics`, for the built-in administrator */
+export const helloFrame = (topics: string[]) =>
+  frame(1, "hello", {
+    principal: { name: "reseek", role: "Administrator" },
+    resumed: false,
+    serverTime: at(30),
+    topics,
+    version: { current: "0.0.0", full: "0.0.0", latest: null, isUpdateAvailable: false }
+  });
+
+const MEMBERS = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi"];
+
+/** Answers the chat calls with one room, "indie", and one conversation, with "alice" */
+export const fakeChat = async (page: Page) => {
+  const said: [string, string][] = [
+    ["alice", "anyone have the new boards of canada rip?"],
+    ["bob", "yes, slsk://bob/Music/Boards%20of%20Canada/Tomorrow's%20Harvest/ in flac"],
+    ["bob", "320 too if you want it smaller"],
+    ["carol", "/me waves at everyone"],
+    ["reseek", "thanks bob, grabbing it now"],
+    ["dave", "reseek: did you see https://example.com/review ?"]
+  ];
+  const roomMessages = said.map(([username, message], n) => ({
+    localId: n + 1,
+    timestamp: at(n),
+    username,
+    message,
+    roomName: "indie",
+    self: username === "reseek",
+    isMention: message.includes("reseek"),
+    hidden: false
+  }));
+  const joined = [
+    {
+      name: "indie",
+      unread: 0,
+      mentions: 0,
+      notify: "mentions",
+      userCount: MEMBERS.length,
+      lastMessageAt: at(5),
+      lastReadId: 6
+    }
+  ];
+  await page.route("**/api/v0/rooms/joined", (route) => route.fulfill({ json: joined }));
+  // a pane opened before the joined rooms are read asks the history for the same page
+  await page.route("**/api/v0/rooms/history/indie/messages**", (route) =>
+    route.fulfill({ json: { messages: roomMessages, hasMore: false, gaps: [] } })
+  );
+  await page.route("**/api/v0/rooms/joined/indie**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/messages")) {
+      return route.fulfill({ json: { messages: roomMessages, hasMore: false, gaps: [] } });
+    }
+    return route.fulfill({
+      json: {
+        name: "indie",
+        isPrivate: false,
+        users: MEMBERS.map((username, n) => ({
+          username,
+          status: n % 3 === 2 ? "Away" : "Online",
+          averageSpeed: 400_000 * (n + 1),
+          uploadCount: n,
+          fileCount: 1000 * (n + 1),
+          directoryCount: 40,
+          countryCode: ["NL", "DE", "US", "FR"][n % 4],
+          slotsFull: false,
+          self: false
+        })),
+        tickers: [
+          { username: "alice", ticker: "listening to Geogaddi" },
+          { username: "bob", ticker: "sharing the whole BoC catalog" }
+        ],
+        messages: null
+      }
+    });
+  });
+  const conversation = {
+    username: "alice",
+    isActive: true,
+    isServerNotice: false,
+    unAcknowledgedMessageCount: 0,
+    hasUnAcknowledgedMessages: false,
+    notify: "all",
+    draft: "",
+    lastMessage: null,
+    messages: null
+  };
+  await page.route("**/api/v0/conversations**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/api/v0/conversations"))
+      return route.fulfill({ json: [conversation] });
+    if (url.pathname.endsWith("/messages")) {
+      return route.fulfill({
+        json: [
+          ["In", "hey, are you still sharing the warp records stuff?"],
+          ["Out", "yes, browse away"],
+          ["In", "thanks!"]
+        ].map(([direction, message], n) => ({
+          localId: n + 1,
+          id: n + 1,
+          timestamp: at(10 + n),
+          username: "alice",
+          direction,
+          message,
+          isAcknowledged: true,
+          wasReplayed: false
+        }))
+      });
+    }
+    return route.fulfill({ json: conversation });
+  });
+};
+
+/** The id of the finished search `fakeSearch` answers for */
+export const SEARCH_ID = "6f1c9a52-0d1e-4c43-9d55-3a1f0b6e7a10";
+
+/** A shared file as a search response or a browse lists it */
+export const file = (filename: string, size = 4_000_000) => ({
+  filename,
+  size,
+  code: 1,
+  extension: filename.split(".").pop(),
+  isLocked: false,
+  attributeCount: 0,
+  attributes: [],
+  bitRate: 320,
+  length: 200
+});
+
+const response = (username: string, speed: number, files: string[], size?: number) => ({
+  username,
+  country: "NL",
+  token: 1,
+  hasFreeUploadSlot: true,
+  uploadSpeed: speed,
+  queueLength: 0,
+  fileCount: files.length,
+  files: files.map((f) => file(f, size)),
+  lockedFileCount: 0,
+  lockedFiles: []
+});
+
+/** Answers the search page's calls with one finished search and its responses */
+export const fakeSearch = async (page: Page) => {
+  const responses = [
+    response("alice", 3_000_000, [
+      "@@a\\Music\\Album\\01 One.flac",
+      "@@a\\Music\\Album\\02 Two.flac",
+      "@@a\\Music\\Other\\03 Three.mp3"
+    ]),
+    // the widest speed and size the formatters write, which their columns must hold
+    response("bob", 1023.9 * 1024, ["music/x/1.flac", "music/x/2.flac"], 1023.99 * 1024 ** 3)
+  ];
+  await page.route(`**/api/v0/searches/${SEARCH_ID}**`, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/responses")) return route.fulfill({ json: responses });
+    return route.fulfill({
+      json: {
+        id: SEARCH_ID,
+        searchText: "album",
+        token: 1,
+        state: "Completed, TimedOut",
+        isComplete: true,
+        startedAt: "2026-10-26T10:00:00Z",
+        endedAt: "2026-10-26T10:00:15Z",
+        responseCount: 2,
+        fileCount: 5,
+        lockedFileCount: 0,
+        responseBytes: 0,
+        responses: null,
+        scope: { type: "network", subjects: [] }
+      }
+    });
+  });
+};
+
+const summary = (count: number) => ({
+  count,
+  totalBytes: count * 40_000_000,
+  distinctUsers: 3,
+  averageSpeed: 900_000,
+  averageWait: 4,
+  averageDuration: 30
+});
+
+/**
+ * Answers the dashboard's reports with a week of transfers, a leaderboard with a long name, a
+ * long folder and a long error, the widths a narrow screen has to hold
+ */
+export const fakeReports = async (page: Page) => {
+  const long = "a_rather_long_username_from_somewhere";
+  await page.route("**/api/v0/telemetry/reports/transfers/**", (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.split("/").pop();
+    const direction = url.searchParams.get("direction") ?? "Download";
+    if (path === "summary") {
+      return route.fulfill({
+        json: {
+          Download: { Succeeded: summary(40), Errored: summary(3) },
+          Upload: { Succeeded: summary(25), TimedOut: summary(1) },
+          distinctUsers: 9
+        }
+      });
+    }
+    if (path === "histogram") {
+      return route.fulfill({
+        json: Object.fromEntries(
+          Array.from({ length: 24 }, (_, n) => [
+            new Date(Date.UTC(2026, 9, 27, n)).toISOString(),
+            { Download: { Succeeded: summary(n) }, Upload: { Succeeded: summary(24 - n) } }
+          ])
+        )
+      });
+    }
+    if (path === "leaderboard") {
+      return route.fulfill({
+        json: [long, "alice", "bob"].map((username, n) => ({
+          username,
+          ...summary(30 - n),
+          // the first row's figures are the widest the formatters write
+          ...(n === 0 ? { totalBytes: 1023.99 * 1024 ** 3, averageSpeed: 1023.9 * 1024 ** 2 } : {})
+        }))
+      });
+    }
+    if (path === "directories") {
+      return route.fulfill({
+        json: [
+          {
+            directory: "@@a\\Music\\Some Artist\\A Very Long Album Title (Deluxe Edition)",
+            count: 12,
+            distinctUsers: 4
+          }
+        ]
+      });
+    }
+    const error = "Remote connection closed before the transfer finished, and it was not retried";
+    if (path === "pareto") {
+      return route.fulfill({
+        json: [{ exception: error, count: 4, distinctUsers: 2 }]
+      });
+    }
+    return route.fulfill({
+      json: [
+        {
+          id:
+            direction === "Upload"
+              ? "0b3c6f9e-1d1e-4c43-9d55-3a1f0b6e7a11"
+              : "0b3c6f9e-1d1e-4c43-9d55-3a1f0b6e7a10",
+          username: long,
+          direction,
+          filename: "@@a\\Music\\Some Artist\\A Very Long Album Title\\01 A Long Track Name.flac",
+          size: 40_000_000,
+          bytesTransferred: 1_000_000,
+          state: "Completed, Errored",
+          requestedAt: at(0),
+          enqueuedAt: at(1),
+          startedAt: at(2),
+          endedAt: at(3),
+          averageSpeed: 100_000,
+          exception: error
+        }
+      ]
+    });
+  });
+};
+
+const dir = (name: string, files: string[]) => ({
+  name,
+  fileCount: files.length,
+  files: files.map((f) => file(f))
+});
+
+/**
+ * Answers a browse of carol's shares with three folders, never asking the daemon, so no other
+ * test sees her
+ */
+export const fakeBrowse = async (page: Page) => {
+  await page.route(
+    (url) => url.pathname.includes("/api/v0/users/carol/"),
+    (route) =>
+      !new URL(route.request().url()).pathname.endsWith("/carol/browse")
+        ? route.fulfill({ status: 404, json: { error: "not found" } })
+        : route.fulfill({
+            json: {
+              directories: [
+                dir("@@c\\Music", []),
+                dir("@@c\\Music\\Albums", ["1.flac"]),
+                dir("@@c\\Music\\Bootlegs", ["2.flac"])
+              ],
+              directoryCount: 3,
+              lockedDirectories: [],
+              lockedDirectoryCount: 0
+            }
+          })
+  );
+};
+
+/** Answers alice's whole folder, asked from a search result, with its files and a subfolder */
+export const fakeFolder = async (page: Page) => {
+  await page.route("**/api/v0/users/alice/directory**", (route) =>
+    route.fulfill({
+      json: [
+        dir("@@a\\Music\\Album", ["01 One.flac", "02 Two.flac", "04 A Long Track Name.flac"]),
+        dir("@@a\\Music\\Album\\Bonus", ["05 Demo.flac"])
+      ]
+    })
+  );
+};
+
+/** Answers the downloads folder's listing on the Files screen with two folders and a file */
+export const fakeFiles = async (page: Page) => {
+  const at = "2026-10-27T18:00:00Z";
+  const folder = (name: string) => ({
+    attributes: "Directory",
+    createdAt: at,
+    modifiedAt: at,
+    fullName: `/downloads/${name}`,
+    name,
+    directories: null,
+    files: null
+  });
+  await page.route("**/api/v0/files/downloads/directories", (route) =>
+    route.fulfill({
+      json: {
+        ...folder(""),
+        directories: [folder("In Rainbows"), folder("Kid A (Collector's Edition)")],
+        files: [
+          {
+            attributes: "Normal",
+            createdAt: at,
+            modifiedAt: at,
+            fullName: "/downloads/notes.txt",
+            name: "notes.txt",
+            length: 1_234_567
+          }
+        ]
+      }
+    })
+  );
+};
+
+/** A download of `filename` from `username`, finished unless `state` says otherwise */
+export const transfer = (
+  filename: string,
+  state = "Completed, Succeeded",
+  size = 1000,
+  username = "alice"
+) => ({
+  id: newId(),
+  username,
+  direction: "Download",
+  filename,
+  size,
+  state,
+  requestedAt: "2026-10-26T10:00:00Z",
+  bytesTransferred: state === "InProgress" ? size * 0.4 : size,
+  bytesRemaining: 0,
+  averageSpeed: state === "InProgress" ? 100 : 0,
+  percentComplete: state === "InProgress" ? 40 : 100,
+  attempts: 1,
+  removed: false
+});
+
+/** The finished download of alice's 2.flac, which `fakeAnalysis` has a report of */
+export const ANALYZED_DOWNLOAD = "2f1ac000-0000-4000-8000-000000000002";
+
+/**
+ * Answers the downloads list with alice's two folders, one download running and one done, and
+ * one of bob's as large as a size gets
+ */
+export const fakeDownloads = async (page: Page) => {
+  const files = [
+    transfer("@@a\\Music\\One\\1.flac", "InProgress"),
+    {
+      ...transfer("@@a\\Music\\Two\\2.flac"),
+      id: ANALYZED_DOWNLOAD,
+      localPath: "/downloads/alice/Two/2.flac"
+    }
+  ];
+  const large = [transfer("@@b\\Big\\3.flac", "Completed, Succeeded", 1023.99 * 1024 ** 3, "bob")];
+  await page.route(
+    (url) => url.pathname.endsWith("/api/v0/transfers/downloads"),
+    (route) =>
+      route.fulfill({
+        json: [
+          { username: "alice", directories: [{ directory: "d", fileCount: 2, files }] },
+          { username: "bob", directories: [{ directory: "b", fileCount: 1, files: large }] }
+        ]
+      })
+  );
+};
+
+/** `n` downloads from users of a hundred files each, ten to a folder, every one finished */
+export const manyDownloads = async (page: Page, n: number) => {
+  const users = Array.from({ length: Math.ceil(n / 100) }, (_, u) => ({
+    username: `user${String(u).padStart(3, "0")}`,
+    directories: Array.from({ length: 10 }, (_, d) => ({
+      directory: `Album ${d}`,
+      fileCount: 10,
+      files: Array.from({ length: 10 }, (_, f) => {
+        const k = u * 100 + d * 10 + f;
+        return {
+          ...transfer(`@@u${u}\\Music\\Album ${d}\\${String(k).padStart(5, "0")} Track.flac`),
+          id: `00000000-0000-4000-8000-${String(k).padStart(12, "0")}`,
+          username: `user${String(u).padStart(3, "0")}`
+        };
+      })
+    }))
+  }));
+  await page.route(
+    (url) => url.pathname.endsWith("/api/v0/transfers/downloads"),
+    (route) => route.fulfill({ json: users })
+  );
+};
+
+/** The search `fakeSearch` answers for, with `n` files from ten to a user */
+export const manyResults = async (page: Page, n: number) => {
+  const responses = Array.from({ length: n / 10 }, (_, r) =>
+    response(
+      `peer${String(r).padStart(4, "0")}`,
+      100_000 + r,
+      Array.from(
+        { length: 10 },
+        (_, f) => `@@p${r}\\Music\\${String(r * 10 + f).padStart(5, "0")} Song.flac`
+      )
+    )
+  );
+  await page.route(`**/api/v0/searches/${SEARCH_ID}**`, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/responses")) return route.fulfill({ json: responses });
+    return route.fulfill({
+      json: {
+        id: SEARCH_ID,
+        searchText: "song",
+        token: 1,
+        state: "Completed, TimedOut",
+        isComplete: true,
+        startedAt: "2026-10-26T10:00:00Z",
+        endedAt: "2026-10-26T10:00:15Z",
+        responseCount: responses.length,
+        fileCount: n,
+        lockedFileCount: 0,
+        responseBytes: 0,
+        responses: null,
+        scope: { type: "network", subjects: [] }
+      }
+    });
+  });
+};
+
+/** A browse of carol's shares with `n` folders, fifty to an artist */
+export const wideBrowse = async (page: Page, n: number) => {
+  const directories = [dir("@@c\\Music", [])];
+  for (let a = 0; directories.length < n; a++) {
+    directories.push(dir(`@@c\\Music\\Artist ${String(a).padStart(3, "0")}`, []));
+    for (let b = 0; b < 49 && directories.length < n; b++) {
+      directories.push(
+        dir(
+          `@@c\\Music\\Artist ${String(a).padStart(3, "0")}\\Album ${String(b).padStart(2, "0")}`,
+          ["1.flac"]
+        )
+      );
+    }
+  }
+  await page.route(
+    (url) => url.pathname.includes("/api/v0/users/carol/"),
+    (route) =>
+      !new URL(route.request().url()).pathname.endsWith("/carol/browse")
+        ? route.fulfill({ status: 404, json: { error: "not found" } })
+        : route.fulfill({
+            json: {
+              directories,
+              directoryCount: directories.length,
+              lockedDirectories: [],
+              lockedDirectoryCount: 0
+            }
+          })
+  );
+};
+
+/** Room "indie" with `n` messages in its history, all in one page */
+export const longRoom = async (page: Page, n: number) => {
+  const messages = Array.from({ length: n }, (_, k) => ({
+    localId: k + 1,
+    timestamp: new Date(Date.UTC(2026, 9, 27, 10) + k * 37_000).toISOString(),
+    username: MEMBERS[k % 5],
+    message: k % 9 === 0 ? `a longer message, number ${k}, `.repeat(6) : `message number ${k}`,
+    roomName: "indie",
+    self: false,
+    isMention: false,
+    hidden: false
+  }));
+  const history = { messages, hasMore: false, gaps: [] };
+  await page.route("**/api/v0/rooms/joined", (route) =>
+    route.fulfill({
+      json: [
+        {
+          name: "indie",
+          unread: 0,
+          mentions: 0,
+          notify: "mentions",
+          userCount: 5,
+          lastMessageAt: messages.at(-1)!.timestamp,
+          lastReadId: n
+        }
+      ]
+    })
+  );
+  await page.route("**/api/v0/rooms/history/indie/messages**", (route) =>
+    route.fulfill({ json: history })
+  );
+  await page.route("**/api/v0/rooms/joined/indie**", (route) =>
+    new URL(route.request().url()).pathname.endsWith("/messages")
+      ? route.fulfill({ json: history })
+      : route.fulfill({
+          json: { name: "indie", isPrivate: false, users: [], tickers: [], messages: null }
+        })
+  );
+  await page.route("**/api/v0/conversations**", (route) => route.fulfill({ json: [] }));
+};
+
+/** A report of a 128 kbps transcode `duration` seconds long, with the judgment `override` */
+const report = (
+  override: unknown,
+  file = { relativePath: "alice/Two/2.flac", transferId: ANALYZED_DOWNLOAD as string | null },
+  scale = "linear",
+  duration = 30.5
+) => ({
+  path: `/downloads/${file.relativePath}`,
+  root: "downloads",
+  ...file,
+  size: 1000,
+  analyzedAt: "2026-10-28T12:00:00Z",
+  durationSeconds: duration,
+  claimed: { codec: "flac", sampleRate: 44100, bitDepth: 16, channels: 2, bitrateKbps: null },
+  verdict: "likely_transcode",
+  confidence: 0.89,
+  flags: [],
+  encoderGuess: { profile: "mp3 ~128 kbps", confidence: 0.95 },
+  summary:
+    "100% of the time stops at 16.8 kHz with a sharp shelf, where an encoder at mp3 ~128 kbps cuts off.",
+  measures: {
+    cutoffHzHistogram: [[17000, 30]],
+    cutoffMedianHz: 16774,
+    shelfSharpnessDbP95: 61.8,
+    sfb21Holes: null,
+    frameArtifactScore: 0.02,
+    upsampleRatio: null,
+    bitDepthEffective: 16,
+    noiseFloorDbfs: -25,
+    stereoCorrelation: 0.6,
+    sideEnergyDb: -6,
+    dcOffset: 0,
+    clippedSamplesPct: 0
+  },
+  windows: Array.from({ length: Math.floor(duration) }, (_, t) => ({
+    t,
+    cutoffHz: 16774,
+    shelfDb: 61.8,
+    rmsDbfs: -20
+  })),
+  spectrogramUrl: "/api/v0/files/downloads/files/x/analysis/spectrogram",
+  spectrogram: layout(duration, scale),
+  override,
+  limitations: ["Two or more lossy generations show as the lowest cutoff among them."],
+  stale: false
+});
+
+/**
+ * Answers every file's and download's analysis with the report of a transcode `duration` seconds
+ * long, its spectrogram, waveform and window spectra and an empty queue, and the list of reports
+ * with 2.flac's and track.flac's; a judgment put is kept and read back. With `stale`, a file's
+ * report is one an older version made
+ */
+export const fakeAnalysis = async (page: Page, { stale = false, duration = 30.5 } = {}) => {
+  let override: unknown = null;
+  await page.route(
+    (url) => /\/analysis(\/|$)/.test(url.pathname),
+    (route) => {
+      const { pathname } = new URL(route.request().url());
+      const method = route.request().method();
+      if (pathname.endsWith("/analysis/jobs")) return route.fulfill({ json: [] });
+      // the list the chips and filters read: the download's report, and one of a file in Files
+      if (pathname.endsWith("/api/v0/analysis")) {
+        return route.fulfill({
+          json: [
+            { ...report(override), windows: null },
+            { ...report(null, { relativePath: "track.flac", transferId: null }), windows: null }
+          ]
+        });
+      }
+      const tile = new URL(route.request().url()).searchParams.get("tile");
+      const piece = {
+        tile: tile === null ? null : Number(tile),
+        contentType: "application/octet-stream"
+      };
+      if (pathname.endsWith("/analysis/spectrogram")) {
+        return route.fulfill({
+          body: spectrogram(duration, piece.tile),
+          contentType: piece.contentType
+        });
+      }
+      if (pathname.endsWith("/analysis/waveform")) {
+        return route.fulfill({
+          body: waveform(duration, piece.tile),
+          contentType: piece.contentType
+        });
+      }
+      if (pathname.endsWith("/analysis/spectra")) {
+        return route.fulfill({
+          body: spectra(Math.floor(duration)),
+          contentType: piece.contentType
+        });
+      }
+      if (pathname.endsWith("/override")) {
+        if (method === "PUT") {
+          const body = route.request().postDataJSON() as { verdict: string; note: string | null };
+          override = { ...body, by: "local:reseek", at: "2026-10-28T12:05:00Z" };
+        } else {
+          override = null;
+        }
+        return route.fulfill({ status: 204 });
+      }
+      if (method === "POST") {
+        return route.fulfill({
+          status: 409,
+          json: { error: "the file has been analyzed already" }
+        });
+      }
+      const json = report(override, undefined, "linear", duration);
+      // an older version's report: the file, the reading and the judgment, nothing to draw
+      if (stale)
+        return route.fulfill({ json: { ...json, stale, spectrogram: null, windows: null } });
+      return route.fulfill({ json });
+    }
+  );
+};

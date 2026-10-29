@@ -10,21 +10,21 @@
 
   import { api } from "#lib/api/client.js";
   import { app } from "#lib/app.svelte.js";
-  import { Busy } from "#lib/busy.svelte.js";
-  import { CopyButton, copyText } from "#lib/clipboard.svelte.js";
-  import { clock } from "#lib/clock.svelte.js";
   import Button from "#lib/components/ui/Button.svelte";
   import Card from "#lib/components/ui/Card.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
-  import { confirmation } from "#lib/confirm.svelte.js";
+  import { Busy } from "#lib/feedback/busy.svelte.js";
+  import { CopyButton, copyText } from "#lib/feedback/clipboard.svelte.js";
+  import { confirmation } from "#lib/feedback/confirm.svelte.js";
+  import { toast } from "#lib/feedback/toast.svelte.js";
   import { ago, formatBytes, formatDuration, formatSpeed, plural } from "#lib/format.js";
   import { serverStateText } from "#lib/reachability.js";
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
-  import { toast } from "#lib/toast.svelte.js";
+  import { diagnostics, latestProblems } from "#lib/system/diagnostics.js";
+  import { clock } from "#lib/ui/clock.svelte.js";
   import { RESTART } from "#lib/wording.js";
 
-  import { diagnostics, latestProblems } from "./diagnostics";
   import Uptime from "./Uptime.svelte";
 
   // the daemon's state at a glance, its whole state document, and the process controls

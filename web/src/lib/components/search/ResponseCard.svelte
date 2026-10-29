@@ -20,8 +20,9 @@
   import Checkbox from "#lib/components/ui/Checkbox.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import Username from "#lib/components/users/Username.svelte";
-  import { asItem, type Enqueued, enqueue } from "#lib/downloads.js";
-  import { fetchFolder } from "#lib/folders.js";
+  import { toast } from "#lib/feedback/toast.svelte.js";
+  import { asItem, type Enqueued, enqueue } from "#lib/files/downloads.js";
+  import { fetchFolder } from "#lib/files/remote.js";
   import {
     columnWidth,
     formatAttributes,
@@ -33,12 +34,11 @@
   } from "#lib/format.js";
   import { href } from "#lib/nav.js";
   import { type Result, type ResultFile, resultFiles } from "#lib/search/results.js";
-  import { toast } from "#lib/toast.svelte.js";
   import { Expansion } from "#lib/tree/expansion.svelte.js";
   import { type FolderNode, folderTree, treeLines } from "#lib/tree/folders.js";
   import { TICK_REM } from "#lib/tree/indent.js";
-  import { users } from "#lib/users.svelte.js";
-  import { viewport } from "#lib/viewport.svelte.js";
+  import { viewport } from "#lib/ui/viewport.svelte.js";
+  import { users } from "#lib/users/users.svelte.js";
 
   import Country from "./Country.svelte";
 
