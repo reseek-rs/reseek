@@ -12,17 +12,23 @@
   import ConfirmDialog from "#lib/components/ui/ConfirmDialog.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
-  import { blocking } from "#lib/components/users/block.svelte.js";
-  import { useCrumbs } from "#lib/crumbs.svelte.js";
+  import { toast } from "#lib/feedback/toast.svelte.js";
   import { formatBytes, getDirectoryName, getFileName, plural } from "#lib/format.js";
-  import { heldOrder } from "#lib/interaction.svelte.js";
+  import { heldOrder } from "#lib/lists/interaction.svelte.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { session } from "#lib/session.svelte.js";
-  import { toast } from "#lib/toast.svelte.js";
+  import { useCrumbs } from "#lib/shell/crumbs.svelte.js";
   import { act, denyAndBlock, exportJson, open, openFolder } from "#lib/transfers/actions.js";
   import { activeAmong, type BulkAction, bulkRequest } from "#lib/transfers/bulk.js";
-  import { transferGrid } from "#lib/transfers/grid.svelte.js";
-  import { views } from "#lib/transfers/settings.svelte.js";
+  import { transferGrid } from "#lib/transfers/grid/grid.svelte.js";
+  import { views } from "#lib/transfers/grid/settings.svelte.js";
+  import {
+    inStates,
+    type Item,
+    layout,
+    type MarkLookup,
+    textFilter
+  } from "#lib/transfers/grid/view.js";
   import {
     type ChipId,
     type Direction,
@@ -32,9 +38,9 @@
   } from "#lib/transfers/states.js";
   import { downloads, uploads } from "#lib/transfers/transfers.svelte.js";
   import { unseen } from "#lib/transfers/unseen.svelte.js";
-  import { inStates, type Item, layout, type MarkLookup, textFilter } from "#lib/transfers/view.js";
   import { Expansion } from "#lib/tree/expansion.svelte.js";
-  import { users } from "#lib/users.svelte.js";
+  import { blocking } from "#lib/users/block.svelte.js";
+  import { users } from "#lib/users/users.svelte.js";
 
   import AddDownload from "./AddDownload.svelte";
   import DetailsDrawer from "./DetailsDrawer.svelte";

@@ -7,8 +7,6 @@
 
   import { api, type Schemas } from "#lib/api/client.js";
   import { app } from "#lib/app.svelte.js";
-  import { Busy } from "#lib/busy.svelte.js";
-  import { copyText } from "#lib/clipboard.svelte.js";
   import LoadError from "#lib/components/LoadError.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Card from "#lib/components/ui/Card.svelte";
@@ -16,17 +14,18 @@
   import Notice from "#lib/components/ui/Notice.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
+  import { Busy } from "#lib/feedback/busy.svelte.js";
+  import { copyText } from "#lib/feedback/clipboard.svelte.js";
   import { plural } from "#lib/format.js";
-  import { freezesWhileUsed } from "#lib/interaction.svelte.js";
-  import { Keyed } from "#lib/keyed.svelte.js";
-  import { ListControl } from "#lib/list.svelte.js";
+  import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
+  import { Keyed } from "#lib/lists/keyed.svelte.js";
+  import { ListControl } from "#lib/lists/list.svelte.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { Loader } from "#lib/loader.svelte.js";
   import { href } from "#lib/nav.js";
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
-
-  import { contentsText } from "./shares";
+  import { contentsText } from "#lib/system/shares.js";
 
   // the shared directories by host, the exclusions, and the scan that counts them
   type Row = Schemas["Share"] & { host: string };

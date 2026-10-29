@@ -10,11 +10,10 @@
   import SaveIcon from "@lucide/svelte/icons/save";
   import type { Snippet } from "svelte";
 
-  import { copyText } from "#lib/clipboard.svelte.js";
   import * as Menu from "#lib/components/ui/menu/menu.js";
-  import { slskLink } from "#lib/slsk.js";
-
-  import { isAudio, remoteFolder } from "./links";
+  import { copyText } from "#lib/feedback/clipboard.svelte.js";
+  import { isAudio, remoteFolder } from "#lib/files/links.js";
+  import { slskLink } from "#lib/files/slsk.js";
 
   type Props = {
     /** the file's path as it is shared, and whose share it is in */

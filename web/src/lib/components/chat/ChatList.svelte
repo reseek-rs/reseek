@@ -12,24 +12,24 @@
   import { SvelteSet } from "svelte/reactivity";
 
   import { chat, paneKey, paneOf } from "#lib/chat/chat.svelte.js";
-  import { sortedConversations, sortedRooms } from "#lib/chat/order.js";
+  import { actionOf } from "#lib/chat/messages/rich.js";
   import type { Target } from "#lib/chat/pane.svelte.js";
-  import { actionOf } from "#lib/chat/rich.js";
-  import { clock } from "#lib/clock.svelte.js";
-  import { nameColor } from "#lib/colors.js";
+  import { sortedConversations, sortedRooms } from "#lib/chat/rooms/order.js";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Avatar from "#lib/components/users/Avatar.svelte";
+  import { toast } from "#lib/feedback/toast.svelte.js";
   import { ago, plural } from "#lib/format.js";
-  import { freezesWhileUsed, heldOrder, interaction } from "#lib/interaction.svelte.js";
-  import { ListControl } from "#lib/list.svelte.js";
+  import { freezesWhileUsed, heldOrder, interaction } from "#lib/lists/interaction.svelte.js";
+  import { ListControl } from "#lib/lists/list.svelte.js";
   import { chatHref, roomHref } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
-  import { toast } from "#lib/toast.svelte.js";
-  import { users } from "#lib/users.svelte.js";
+  import { clock } from "#lib/ui/clock.svelte.js";
+  import { nameColor } from "#lib/users/colors.js";
+  import { users } from "#lib/users/users.svelte.js";
 
   import ChatMenuItems from "./ChatMenuItems.svelte";
 

@@ -2,18 +2,18 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Schemas } from "#lib/api/client.js";
-import { interaction } from "#lib/interaction.svelte.js";
+import { toasts } from "#lib/feedback/toast.svelte.js";
+import { UNDO_MS } from "#lib/feedback/undo.js";
+import { interaction } from "#lib/lists/interaction.svelte.js";
 import { live } from "#lib/live/live.svelte.js";
 import { session } from "#lib/session.svelte.js";
 import { transfer } from "#lib/testing/fixtures.js";
 import { flushFaked } from "#lib/testing/flush.js";
 import { press, ticked } from "#lib/testing/keys.js";
 import { fakeNetwork } from "#lib/testing/network.js";
-import { toasts } from "#lib/toast.svelte.js";
-import { defaults, views } from "#lib/transfers/settings.svelte.js";
+import { defaults, views } from "#lib/transfers/grid/settings.svelte.js";
 import type { Transfer } from "#lib/transfers/states.js";
 import { downloads } from "#lib/transfers/transfers.svelte.js";
-import { UNDO_MS } from "#lib/undo.js";
 
 import TransfersPage from "./TransfersPage.svelte";
 

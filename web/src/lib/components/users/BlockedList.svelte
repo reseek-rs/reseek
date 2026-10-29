@@ -4,7 +4,6 @@
   import UploadIcon from "@lucide/svelte/icons/upload";
 
   import { api, root, type Schemas } from "#lib/api/client.js";
-  import { clock } from "#lib/clock.svelte.js";
   import LoadError from "#lib/components/LoadError.svelte";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
@@ -14,17 +13,18 @@
   import Notice from "#lib/components/ui/Notice.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Textarea from "#lib/components/ui/Textarea.svelte";
+  import { toast } from "#lib/feedback/toast.svelte.js";
   import { ago, dateTime, listText, plural } from "#lib/format.js";
-  import { freezesWhileUsed } from "#lib/interaction.svelte.js";
-  import { ListControl } from "#lib/list.svelte.js";
+  import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
+  import { ListControl } from "#lib/lists/list.svelte.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
   import { Loader } from "#lib/loader.svelte.js";
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
-  import { toast } from "#lib/toast.svelte.js";
+  import { clock } from "#lib/ui/clock.svelte.js";
+  import { unblock, unblockMany } from "#lib/users/block.svelte.js";
 
-  import { unblock, unblockMany } from "./block.svelte";
   import Username from "./Username.svelte";
 
   // the blocks in force: ours, and the configuration's, which only the configuration lifts

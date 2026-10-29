@@ -23,11 +23,9 @@
   import { analyzable, analyzerOffered, marks } from "#lib/analysis/marks.svelte.js";
   import { api, type Schemas } from "#lib/api/client.js";
   import { app } from "#lib/app.svelte.js";
-  import { copyText } from "#lib/clipboard.svelte.js";
   import AnalysisDrawer from "#lib/components/analysis/AnalysisDrawer.svelte";
   import AnalysisJobs from "#lib/components/analysis/AnalysisJobs.svelte";
   import AnalysisMark from "#lib/components/analysis/AnalysisMark.svelte";
-  import { isAudio } from "#lib/components/files/links.js";
   import FolderTree from "#lib/components/tree/FolderTree.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Checkbox from "#lib/components/ui/Checkbox.svelte";
@@ -36,23 +34,24 @@
   import Select from "#lib/components/ui/Select.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
-  import { confirmation } from "#lib/confirm.svelte.js";
+  import { copyText } from "#lib/feedback/clipboard.svelte.js";
+  import { confirmation } from "#lib/feedback/confirm.svelte.js";
+  import { toast } from "#lib/feedback/toast.svelte.js";
+  import { isAudio } from "#lib/files/links.js";
+  import { player } from "#lib/files/player.svelte.js";
   import { dateTime, formatBytes, plural } from "#lib/format.js";
-  import { shiftHeld } from "#lib/keys.js";
-  import { archiveUrl, fileTrack, fileUrl, joinPath, type Root } from "#lib/localfiles.js";
   import { href } from "#lib/nav.js";
-  import { player } from "#lib/player.svelte.js";
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
   import { fields } from "#lib/stored.svelte.js";
-  import { toast } from "#lib/toast.svelte.js";
+  import { type Entry, entries, type SortBy } from "#lib/system/explorer.js";
+  import { archiveUrl, fileTrack, fileUrl, joinPath, type Root } from "#lib/system/localfiles.js";
   import { encodePath } from "#lib/transfers/content.js";
   import { Expansion } from "#lib/tree/expansion.svelte.js";
   import { type FolderNode, type TreeLine, treeLines } from "#lib/tree/folders.js";
   import { TICK_REM } from "#lib/tree/indent.js";
-  import { viewport } from "#lib/viewport.svelte.js";
-
-  import { type Entry, entries, type SortBy } from "./explorer";
+  import { shiftHeld } from "#lib/ui/keys.js";
+  import { viewport } from "#lib/ui/viewport.svelte.js";
 
   // the downloads or incomplete directory as a file explorer: browse, open, play, delete
   let { root, path }: { root: Root; path: string } = $props();

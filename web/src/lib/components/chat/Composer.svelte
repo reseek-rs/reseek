@@ -18,20 +18,20 @@
   import { chat, paneKey } from "#lib/chat/chat.svelte.js";
   import { COMMANDS, commandsFor, parseCommand } from "#lib/chat/commands.js";
   import { emojiFor } from "#lib/chat/emoji.js";
-  import type { Message } from "#lib/chat/messages.js";
+  import type { Message } from "#lib/chat/messages/messages.js";
+  import { actionOf } from "#lib/chat/messages/rich.js";
   import type { MessagePane } from "#lib/chat/pane.svelte.js";
   import { chatLayout, roomDrafts } from "#lib/chat/prefs.svelte.js";
-  import { actionOf } from "#lib/chat/rich.js";
   import Button from "#lib/components/ui/Button.svelte";
   import Textarea from "#lib/components/ui/Textarea.svelte";
-  import { links } from "#lib/components/users/actions.js";
-  import { blocking } from "#lib/components/users/block.svelte.js";
+  import { toast } from "#lib/feedback/toast.svelte.js";
   import { plural } from "#lib/format.js";
   import { chatHref, href, roomHref, userHref } from "#lib/nav.js";
   import { call } from "#lib/request.js";
   import { searches } from "#lib/search/searches.svelte.js";
   import { fields } from "#lib/stored.svelte.js";
-  import { toast } from "#lib/toast.svelte.js";
+  import { links } from "#lib/users/actions.js";
+  import { blocking } from "#lib/users/block.svelte.js";
 
   type Props = {
     pane: MessagePane;

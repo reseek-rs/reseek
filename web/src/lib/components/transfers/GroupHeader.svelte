@@ -16,25 +16,25 @@
   import { analyzableDownload, analyzeBatch, downloadCandidate } from "#lib/analysis/batch.js";
   import { analyzerOffered } from "#lib/analysis/marks.svelte.js";
   import { root } from "#lib/api/client.js";
-  import { folderLinks, remoteFolder } from "#lib/components/files/links.js";
   import TreeToggle from "#lib/components/tree/TreeToggle.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Checkbox from "#lib/components/ui/Checkbox.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Username from "#lib/components/users/Username.svelte";
+  import { toast } from "#lib/feedback/toast.svelte.js";
+  import { folderLinks, remoteFolder } from "#lib/files/links.js";
   import { formatBytes, formatDuration, plural } from "#lib/format.js";
   import { session } from "#lib/session.svelte.js";
-  import { toast } from "#lib/toast.svelte.js";
   import { act, folderOf, openFolder } from "#lib/transfers/actions.js";
   import { encodePath } from "#lib/transfers/content.js";
-  import { groupProgress } from "#lib/transfers/progress.js";
+  import { groupProgress } from "#lib/transfers/grid/progress.js";
+  import type { Group } from "#lib/transfers/grid/view.js";
   import { isCancelable, isRetryable, isSucceeded, type Direction } from "#lib/transfers/states.js";
   import type { Transfers } from "#lib/transfers/transfers.svelte.js";
-  import type { Group } from "#lib/transfers/view.js";
   import { quota, waits } from "#lib/transfers/why.svelte.js";
   import type { Expansion } from "#lib/tree/expansion.svelte.js";
   import { GAP_REM, lineStart } from "#lib/tree/indent.js";
-  import { viewport } from "#lib/viewport.svelte.js";
+  import { viewport } from "#lib/ui/viewport.svelte.js";
 
   type Props = {
     group: Group;

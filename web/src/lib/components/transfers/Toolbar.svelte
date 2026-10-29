@@ -19,11 +19,11 @@
   import { formatBytes, formatSpeed } from "#lib/format.js";
   import { session } from "#lib/session.svelte.js";
   import { type BulkAction, SCOPES } from "#lib/transfers/bulk.js";
-  import { COLUMNS, columnsFor } from "#lib/transfers/columns.js";
-  import { defaults, type ViewSettings } from "#lib/transfers/settings.svelte.js";
+  import { COLUMNS, columnsFor } from "#lib/transfers/grid/columns.js";
+  import { defaults, type ViewSettings } from "#lib/transfers/grid/settings.svelte.js";
+  import type { GroupBy, SortKey } from "#lib/transfers/grid/view.js";
   import { type ChipId, type Direction, isSucceeded, STATE_CHIPS } from "#lib/transfers/states.js";
-  import type { GroupBy, SortKey } from "#lib/transfers/view.js";
-  import { viewport } from "#lib/viewport.svelte.js";
+  import { viewport } from "#lib/ui/viewport.svelte.js";
 
   type Props = {
     direction: Direction;
