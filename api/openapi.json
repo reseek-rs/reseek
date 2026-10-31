@@ -1127,7 +1127,7 @@
         "tags": [
           "conversations"
         ],
-        "summary": "Sends a private message, the body a JSON string. The server keeps it for a user who is\noffline.",
+        "summary": "Sends a private message, the body a JSON string. The server keeps it for a user who is\noffline. Line breaks become spaces, as the server drops a message holding one.",
         "operationId": "send",
         "parameters": [
           {
@@ -1518,6 +1518,16 @@
             "name": "before",
             "in": "query",
             "description": "only messages stored before the one with this `localId`, the newest when left out",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "only messages stored after the one with this `localId`, the page then holding the oldest\nof them",
             "required": false,
             "schema": {
               "type": "integer",
@@ -5691,6 +5701,16 @@
             }
           },
           {
+            "name": "after",
+            "in": "query",
+            "description": "only messages after the one with this `localId`, the page then holding the oldest of them",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "how many messages to return, at most 500",
@@ -6252,6 +6272,16 @@
             "name": "before",
             "in": "query",
             "description": "only messages before the one with this `localId`, the newest when left out",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "only messages after the one with this `localId`, the page then holding the oldest of them",
             "required": false,
             "schema": {
               "type": "integer",
@@ -21395,7 +21425,7 @@
           },
           "hasMore": {
             "type": "boolean",
-            "description": "older messages exist"
+            "description": "older messages exist, or with `after` newer ones"
           },
           "messages": {
             "type": "array",
