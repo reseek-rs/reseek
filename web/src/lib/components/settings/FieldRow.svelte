@@ -63,12 +63,16 @@
   const shown = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
   const entry = $derived(field.derived?.entry(values) ?? null);
   const notApplied = $derived(info.notApplied);
+  /** a table takes the row's whole width, and says what is wrong by its rows */
+  const tabular = $derived(control === "map" || control === "table-list");
 </script>
 
-<!-- one setting: what it is on the left, its control on the right, stacked on phones -->
+<!-- one setting: what it is on the left, its control on the right, stacked on phones, and a table
+     under what it is at any width -->
 <div
   class={[
-    "grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-2 px-5 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-start",
+    "grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-2 px-5 py-4 md:items-start",
+    !tabular && "md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]",
     unused && "opacity-60"
   ]}>
   <div class="flex min-w-0 flex-col gap-1 md:pt-1.5">
@@ -82,12 +86,15 @@
         <button
           type="button"
           class="flex items-center gap-1 rounded-badge border border-dashed border-accent/50 px-1.5 text-xs text-accent-soft-fg hover:bg-accent-soft"
-          title={`Changed from the default (${shown(info.default)}). Click to restore it.`}
+          title={tabular
+            ? "Changed from the default. Click to restore it."
+            : `Changed from the default (${shown(info.default)}). Click to restore it.`}
           onclick={ondefault}>
           <RotateCcwIcon class="size-3" />default
         </button>
       {:else if custom}
-        <Badge tone="outline" title={`The default is ${shown(info.default)}`}>not default</Badge>
+        <Badge tone="outline" title={tabular ? undefined : `The default is ${shown(info.default)}`}
+          >not default</Badge>
       {/if}
       <SourceBadge source={info.source} />
       {#if info.apply !== "live"}<Badge tone="warning">{info.apply}</Badge>{/if}
@@ -96,7 +103,7 @@
       {#each helpParts(info.doc) as part, i (i)}{#if part.code}<code class="font-mono wrap-anywhere"
             >{part.text}</code
           >{:else}{part.text}{/if}{/each}
-      {#if info.default !== null && info.default !== undefined && !(Array.isArray(info.default) && !info.default.length)}
+      {#if !tabular && info.default !== null && info.default !== undefined && !(Array.isArray(info.default) && !info.default.length)}
         <span class="text-fg-subtle"
           >Default <code class="font-mono wrap-anywhere">{shown(info.default)}</code>.</span>
       {/if}
@@ -144,16 +151,17 @@
         {field}
         {control}
         choices={info.choices ?? []}
+        entries={info.entries}
         bind:draft
         disabled={edit.mode === "locked" || unused}
         described={help}
-        invalid={!!error} />
+        {error} />
     {/key}
     {#if entry}
       <p class="font-mono text-xs wrap-anywhere text-fg-subtle">{entry}</p>
       <p class="text-xs text-fg-subtle">{field.derived?.note}</p>
     {/if}
-    {#if error}<p class="text-xs text-danger" role="alert">{error}</p>{/if}
+    {#if error && !tabular}<p class="text-xs text-danger" role="alert">{error}</p>{/if}
     {#if edit.notice}<p class="text-xs text-fg-muted">{edit.notice}</p>{/if}
     {#if notApplied}
       <p class="text-xs text-danger">
