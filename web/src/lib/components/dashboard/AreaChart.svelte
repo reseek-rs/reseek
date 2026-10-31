@@ -77,7 +77,8 @@
       yNice
       {padding}
       tooltipContext={{ mode: "bisect-x" }}>
-      <Svg>
+      <!-- the marks tween to a new size, the box does not, so they are cut at its edge -->
+      <Svg clip>
         <Grid y class="stroke-border" style="stroke-dasharray: 3 3" />
         <Axis placement="left" {format} tickSpacing={rem.px * 3} tickLabelProps={tickLabel} />
         <Axis

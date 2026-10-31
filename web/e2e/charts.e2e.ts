@@ -50,6 +50,38 @@ for (const [width, height] of [
   }
 }
 
+test("a chart cuts its marks at its box while the window narrows", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await fakeReports(page);
+  await login(page, "/dashboard");
+  for (const name of ["Transfers over time", "Transfer outcomes"]) {
+    const chart = page.getByRole("img", { name }).first();
+    await chart.scrollIntoViewIfNeeded();
+    await expect(chart.locator("svg").first()).toBeVisible();
+    await page.waitForTimeout(700); // the marks have grown in
+    // the furthest the svg, which cuts what it draws, reaches past the box on any frame
+    const sampled = chart.evaluate((box) => {
+      const svg = box.querySelector("svg")!;
+      const end = performance.now() + 500;
+      let furthest = -Infinity;
+      return new Promise<{ furthest: number; overflow: string }>((done) => {
+        const frame = () => {
+          const past = svg.getBoundingClientRect().right - box.getBoundingClientRect().right;
+          furthest = Math.max(furthest, past);
+          if (performance.now() < end) requestAnimationFrame(frame);
+          else done({ furthest, overflow: getComputedStyle(svg).overflow });
+        };
+        frame();
+      });
+    });
+    await page.setViewportSize({ width: 900, height: 800 });
+    const { furthest, overflow } = await sampled;
+    expect(overflow, name).toBe("hidden");
+    expect(furthest, name).toBeLessThan(1);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  }
+});
+
 /** The alpha of a computed color, as `rgba(r, g, b, a)` or `oklch(l c h / a)` writes it */
 const alpha = (color: string) => {
   const slash = color.match(/\/\s*([\d.]+)(%?)\s*\)$/);
