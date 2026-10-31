@@ -15,7 +15,6 @@
   import Footer from "#lib/components/shell/Footer.svelte";
   import Header from "#lib/components/shell/Header.svelte";
   import LostBanner from "#lib/components/shell/LostBanner.svelte";
-  import PlayerBar from "#lib/components/shell/PlayerBar.svelte";
   import Sidebar from "#lib/components/shell/Sidebar.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import BlockDialog from "#lib/components/users/BlockDialog.svelte";
@@ -151,8 +150,8 @@
 <svelte:window onkeydown={keydown} />
 
 {#if app.phase === "app"}
-  <!-- the window never scrolls: the content area does, and the activity log under it, the
-       player and the footer take their room from it rather than covering it -->
+  <!-- the window never scrolls: the content area does, and the activity log under it and the
+       footer take their room from it rather than covering it -->
   <div class="grid h-svh grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
     <div class="flex min-h-0">
       <Sidebar />
@@ -197,7 +196,6 @@
       </div>
     </div>
     <div bind:clientHeight={bottomHeight}>
-      <PlayerBar />
       <Footer />
     </div>
   </div>

@@ -21,8 +21,11 @@ enum Change<'a> {
 /// The lists as stored.
 fn stored(conn: &Connection) -> rusqlite::Result<Interests> {
   let mut interests = Interests::default();
-  let mut statement = conn.prepare_cached("SELECT interest, liked FROM interests ORDER BY rowid")?;
-  let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)))?;
+  let mut statement =
+    conn.prepare_cached("SELECT interest, liked FROM interests ORDER BY rowid")?;
+  let rows = statement.query_map([], |row| {
+    Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?))
+  })?;
   for row in rows {
     let (interest, liked) = row?;
     let list = if liked {
@@ -100,11 +103,7 @@ async fn send(client: &Client, change: Change<'_>) {
 impl Directory {
   /// What we like and hate.
   pub async fn interests(&self) -> Result<Interests, ApiError> {
-    self
-      .db
-      .read(|conn| stored(conn))
-      .await
-      .map_err(ApiError::internal)
+    self.db.read(stored).await.map_err(ApiError::internal)
   }
 
   /// Makes the lists `new` and tells the server what changed when logged in. An interest is in
