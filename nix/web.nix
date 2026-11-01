@@ -3,7 +3,7 @@
 {
   lib,
   stdenvNoCC,
-  nodejs_24,
+  nodejs_26,
   pnpm,
   fetchPnpmDeps,
   pnpmConfigHook,
@@ -48,11 +48,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       ];
     };
     fetcherVersion = 4;
-    hash = "sha256-Qwrr1ORlNXlwnlN3OlEjSccMeegfg1XprgoIjYHFChA=";
+    hash = "sha256-joCRscwYpRKY9LTxnQDyXC0Lc16nTuWc8zU671mvfFQ=";
   };
 
   nativeBuildInputs = [
-    nodejs_24
+    nodejs_26
     pnpm
     pnpmConfigHook
   ];
