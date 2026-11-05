@@ -30,11 +30,17 @@ let
     if aliased == null then bare else builtins.head aliased;
   isExclusion = entry: lib.hasPrefix "!" entry;
 
-  # the options of one daemon; `name` is its unit, user and directory name
+  # the options of one daemon; `name` is its unit, user and directory name, `enabled` whether
+  # it runs unless `enable` says otherwise
   instanceOptions =
-    { name }:
     {
-      enable = mkEnableOption "the reseek Soulseek daemon";
+      name,
+      enabled ? false,
+    }:
+    {
+      enable = mkEnableOption "the reseek Soulseek daemon" // {
+        default = enabled;
+      };
 
       package = mkOption {
         type = types.package;
@@ -314,6 +320,16 @@ let
 
   configFileOf = instance: settingsFormat.generate "${instance.unit}.toml" (settingsOf instance);
 
+  # the name a drop-in file is laid in config.d under: its own, without the hash of a file in the
+  # store. An attribute name cannot hold the path's store reference, which `source` keeps
+  dropInName =
+    file:
+    let
+      path = toString file;
+      base = builtins.unsafeDiscardStringContext (baseNameOf path);
+    in
+    if lib.isStorePath path then builtins.substring 33 (builtins.stringLength base) base else base;
+
   # the directories the daemon writes outside its data directory
   writablePaths =
     instance:
@@ -383,8 +399,10 @@ let
         ProtectHome = "read-only";
         PrivateTmp = true;
         NoNewPrivileges = true;
-        ReadWritePaths = writable;
-        ReadOnlyPaths = readOnly;
+        # a path that does not exist yet, such as a disk not mounted, is left out rather than
+        # failing the unit, so the daemon starts and says what is missing
+        ReadWritePaths = map (path: "-${path}") writable;
+        ReadOnlyPaths = map (path: "-${path}") readOnly;
         # netlink is how the daemon finds the default gateway to ask it for a port mapping
         RestrictAddressFamilies = [
           "AF_INET"
@@ -466,8 +484,10 @@ in
         types.submodule (
           { name, ... }:
           {
-            options = instanceOptions { name = "reseek-${name}"; };
-            config.enable = lib.mkDefault true;
+            options = instanceOptions {
+              name = "reseek-${name}";
+              enabled = true;
+            };
           }
         )
       );
@@ -486,11 +506,9 @@ in
         ]
         ++ lib.imap1 (
           index: file:
-          lib.nameValuePair
-            "${instance.unit}/config.d/${lib.fixedWidthNumber 2 index}-${baseNameOf (toString file)}"
-            {
-              source = file;
-            }
+          lib.nameValuePair "${instance.unit}/config.d/${lib.fixedWidthNumber 2 index}-${dropInName file}" {
+            source = file;
+          }
         ) instance.extraConfigFiles
       ) instances
     );
