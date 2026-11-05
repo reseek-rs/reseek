@@ -1,6 +1,6 @@
 import type { Schemas } from "#lib/api/client.js";
 import { filterResponse, type Filters } from "#lib/files/filters.js";
-import type { ResultSort } from "#lib/settings.svelte.js";
+import { HIDE_DEFAULTS, LONG_QUEUE, type ResultSort } from "#lib/settings.svelte.js";
 
 export type SearchResponse = Schemas["SearchResponse"];
 export type SearchFile = Schemas["File"];
@@ -22,6 +22,29 @@ export class ResultKeys {
     return { key: `${n}:${response.username}`, response };
   }
 }
+
+/** A toggle that hides results */
+export type HideKey = keyof typeof HIDE_DEFAULTS;
+
+/**
+ * The toggles that hide results, each with its chip's name beside the others under "Hide", its
+ * name alone in the line of filters on, and what its chip says on hover
+ */
+export const HIDING: { key: HideKey; chip: string; label: string; hint?: string }[] = [
+  { key: "hideLocked", chip: "Locked files", label: "Locked files hidden" },
+  { key: "hideNoFreeSlots", chip: "No free slot", label: "Users with no free slot hidden" },
+  {
+    key: "hideOffline",
+    chip: "Offline users",
+    label: "Offline users hidden",
+    hint: "Users who were offline when last seen"
+  },
+  {
+    key: "hideLongQueues",
+    chip: `Queues over ${LONG_QUEUE}`,
+    label: `Queues over ${LONG_QUEUE} hidden`
+  }
+];
 
 export type ResultOptions = {
   /** users whose cards were dismissed, and users who are blocked unless shown */
