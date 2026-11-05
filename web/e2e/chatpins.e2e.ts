@@ -53,6 +53,10 @@ const pinned = async (page: Page) => {
 const setPins = (page: Page, data: { kind: string; name: string }[]) =>
   page.request.put("api/v0/chat/pins", { data, headers: { origin: new URL(page.url()).origin } });
 
+/** The daemon's pins, without their revision */
+const daemonPins = async (page: Page) =>
+  (await (await page.request.get("api/v0/chat/pins")).json()).pins;
+
 const pin = async (page: Page, key: string, name: string) => {
   await line(page, key).hover();
   await line(page, key)
@@ -143,7 +147,7 @@ test("pins hold their place through a drag, the keys and a reload", async ({ pag
   );
 
   await expect
-    .poll(async () => (await page.request.get("api/v0/chat/pins")).json())
+    .poll(() => daemonPins(page))
     .toEqual([
       { kind: "room", name: "jazz" },
       { kind: "room", name: "ambient" },
@@ -161,6 +165,14 @@ test("pins hold their place through a drag, the keys and a reload", async ({ pag
   await expect(page.locator("body")).toHaveCSS("pointer-events", "auto");
   await pin(page, "room:ambient", "ambient");
   await expect.poll(() => pinned(page)).toEqual(["room:jazz", "user:alice", "room:ambient"]);
+  // the daemon holds the last write before the reset after the test
+  await expect
+    .poll(() => daemonPins(page))
+    .toEqual([
+      { kind: "room", name: "jazz" },
+      { kind: "user", name: "alice" },
+      { kind: "room", name: "ambient" }
+    ]);
 });
 
 test("other tabs are told of the pins, on open and on a change", async ({ page }) => {
@@ -173,7 +185,7 @@ test("other tabs are told of the pins, on open and on a change", async ({ page }
     while (!text.includes("event: chat.pins")) text += (await reader.read()).value;
     return reader;
   });
-  expect((await setPins(page, [{ kind: "room", name: "jazz" }])).status()).toBe(204);
+  expect((await setPins(page, [{ kind: "room", name: "jazz" }])).status()).toBe(200);
   const heard = await stream.evaluate(async (reader) => {
     let text = "";
     while (!text.includes('"jazz"')) text += (await reader.read()).value;
@@ -227,5 +239,12 @@ test.describe("on a phone", () => {
     await swipe(client, row, { x: row.x, y: row.y - 200 });
     await expect.poll(() => box.evaluate((e) => e.scrollTop)).toBeGreaterThan(50);
     await expect.poll(() => pinned(page)).toEqual(["room:indie", "user:person1", "room:jazz"]);
+    await expect
+      .poll(() => daemonPins(page))
+      .toEqual([
+        { kind: "room", name: "indie" },
+        { kind: "user", name: "person1" },
+        { kind: "room", name: "jazz" }
+      ]);
   });
 });
