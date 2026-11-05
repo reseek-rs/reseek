@@ -25,6 +25,7 @@ use std::time::Duration;
 
 use api_types::messaging::NotifyLevel;
 use cascade::Watcher;
+use chrono::Utc;
 use soulseek_client::{Client, ClientState, Event};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -105,8 +106,9 @@ pub struct Messaging {
   worker: Mutex<Option<JoinHandle<()>>>,
   /// tells that task to end once it handled every event taken so far
   drained: CancellationToken,
-  /// the peers of the open conversations
-  active: Mutex<HashSet<String>>,
+  /// the peers of the open conversations, changed only in the database write that opens or
+  /// closes one, so the two never disagree
+  active: Arc<Mutex<HashSet<String>>>,
   /// the rooms we are in and the private rooms we belong to
   rooms: Rooms,
   /// asks for the unread counts to be pushed
@@ -157,7 +159,7 @@ impl Messaging {
       intake,
       worker: Mutex::new(None),
       drained: CancellationToken::new(),
-      active: Mutex::new(active.into_iter().collect()),
+      active: Arc::new(Mutex::new(active.into_iter().collect())),
       rooms: Rooms::default(),
       unread: unread::Unread::default(),
       session: Mutex::new(None),
@@ -252,9 +254,9 @@ impl Messaging {
   async fn handle(&self, event: Event) {
     match event {
       Event::PrivateMessageReceived(message) => self.received(message).await,
-      Event::LoggedIn { username } => self.session_started(username).await,
-      Event::Disconnected { .. } => {
-        self.session_ended().await;
+      Event::LoggedIn { username, .. } => self.session_started(username).await,
+      Event::Disconnected { at, .. } => {
+        self.session_ended(at.into()).await;
         self.rooms_disconnected();
       }
       other => {
@@ -274,7 +276,7 @@ impl Messaging {
     {
       warn!(error = %e, "the messaging task ended badly");
     }
-    self.session_ended().await;
+    self.session_ended(Utc::now()).await;
     self.tasks.close();
     if tokio::time::timeout(STOPPING, self.tasks.wait())
       .await
