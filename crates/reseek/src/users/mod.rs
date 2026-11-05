@@ -49,7 +49,7 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
 pub use network::Users;
-pub(crate) use service::picture_response;
+pub(crate) use service::{picture_response, picture_tag};
 pub use touch::{PeerInfo, Touch};
 
 use crate::config::{Options, RETENTION_SWEEP};
@@ -93,6 +93,9 @@ pub struct Directory {
   summaries: Mutex<HashMap<String, (Instant, UserSummary)>>,
   /// who has a row, with their country
   known: Known,
+  /// held while our interests are read or written and then sent, so a login's send and a
+  /// change made during it cannot interleave
+  interests_sending: tokio::sync::Mutex<()>,
 }
 
 impl Directory {
@@ -149,6 +152,7 @@ impl Directory {
       figures: FigureCache::default(),
       summaries: Mutex::new(HashMap::new()),
       known,
+      interests_sending: tokio::sync::Mutex::new(()),
     });
     tokio::spawn(
       directory

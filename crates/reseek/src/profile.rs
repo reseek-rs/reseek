@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageFormat, ImageReader, Limits, Rgb, RgbImage};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgb, RgbImage};
 use soulseek_client::LogLimiter;
 use tracing::warn;
 
@@ -28,37 +28,23 @@ pub struct LocalInfo {
 
 /// The profile text and picture of `options`; the picture is read each time.
 pub async fn local_info(options: &Options) -> LocalInfo {
-  let soulseek = &options.soulseek;
-  let picture = match &soulseek.picture {
-    Some(path) => match tokio::fs::read(path).await {
-      Ok(bytes) => Some(bytes),
-      Err(e) => {
-        if let Some(suppressed) = PICTURE_UNREAD.allow() {
-          warn!(path = %path.display(), error = %e, suppressed, "profile picture not read");
-        }
-        None
-      }
-    },
-    None => None,
-  };
   LocalInfo {
-    description: soulseek.description.clone(),
-    picture,
+    description: options.soulseek.description.clone(),
+    picture: picture(options).await,
   }
 }
 
-/// Whether `soulseek.picture` of `options` names a file, found without reading it.
-pub async fn has_picture(options: &Options) -> bool {
-  let Some(path) = &options.soulseek.picture else {
-    return false;
-  };
-  match tokio::fs::metadata(path).await {
-    Ok(metadata) => metadata.is_file(),
+/// The bytes of the profile picture `options` names, `None` without one or when it could not be
+/// read.
+pub async fn picture(options: &Options) -> Option<Vec<u8>> {
+  let path = options.soulseek.picture.as_ref()?;
+  match tokio::fs::read(path).await {
+    Ok(bytes) => Some(bytes),
     Err(e) => {
       if let Some(suppressed) = PICTURE_UNREAD.allow() {
-        warn!(path = %path.display(), error = %e, suppressed, "profile picture not found");
+        warn!(path = %path.display(), error = %e, suppressed, "profile picture not read");
       }
-      false
+      None
     }
   }
 }
@@ -81,8 +67,9 @@ const QUALITY: u8 = 85;
 /// The largest width or height an upload may decode to: a small file can describe a huge image,
 /// which would take gigabytes to decode.
 const MAX_DECODED_SIDE: u32 = 10_000;
-/// The most memory decoding one upload may take.
-const MAX_DECODE_ALLOCATION: u64 = 256 * 1024 * 1024;
+/// The most memory the decoded image may take, the decoder's own working buffers not counted:
+/// 4096 by 4096 pixels with transparency, more than a 1 MiB upload needs.
+const MAX_DECODE_ALLOCATION: u64 = 64 * 1024 * 1024;
 
 /// Where the picture is kept, under the data directory `data`.
 pub fn stored_path(data: &Path) -> PathBuf {
@@ -101,8 +88,9 @@ pub enum PictureError {
 }
 
 /// `bytes`, a JPEG, PNG, GIF, WebP or BMP image, as a JPEG at most [`LONGEST_SIDE`] pixels on its
-/// longest side. Transparent parts are made white, since a JPEG has no transparency; a GIF
-/// gives its first frame. Decoding and encoding take a while, so this is run off the runtime.
+/// longest side, turned upright as its orientation tag says. Transparent parts are made white,
+/// since a JPEG has no transparency; a GIF gives its first frame. Decoding and encoding take a
+/// while, so this is run off the runtime.
 pub fn reencode(bytes: &[u8]) -> Result<Vec<u8>, PictureError> {
   let mut reader = ImageReader::new(Cursor::new(bytes))
     .with_guessed_format()
@@ -121,8 +109,15 @@ pub fn reencode(bytes: &[u8]) -> Result<Vec<u8>, PictureError> {
   limits.max_image_width = Some(MAX_DECODED_SIDE);
   limits.max_image_height = Some(MAX_DECODED_SIDE);
   limits.max_alloc = Some(MAX_DECODE_ALLOCATION);
-  reader.limits(limits);
-  let image = reader.decode()?;
+  reader.limits(limits.clone());
+  let mut decoder = reader.into_decoder()?;
+  // the decoded image counts against the cap, and what is left of it is the decoder's
+  limits.reserve(decoder.total_bytes())?;
+  decoder.set_limits(limits)?;
+  // a phone stores a photo as the sensor saw it, with a tag saying how to turn it to show it
+  let orientation = decoder.orientation()?;
+  let mut image = DynamicImage::from_decoder(decoder)?;
+  image.apply_orientation(orientation);
   let image = if image.width().max(image.height()) > LONGEST_SIDE {
     image.resize(LONGEST_SIDE, LONGEST_SIDE, FilterType::Lanczos3)
   } else {
@@ -178,6 +173,25 @@ mod tests {
     source.write_to(&mut bmp, ImageFormat::Bmp).unwrap();
     let picture = decoded(&reencode(bmp.get_ref()).unwrap());
     assert_eq!((picture.width(), picture.height()), (16, 8));
+  }
+
+  #[test]
+  fn a_photo_tagged_as_turned_is_kept_upright() {
+    // a big-endian TIFF block with one entry: orientation 6, turn a quarter clockwise to show
+    let exif = [
+      b"MM\0\x2a\0\0\0\x08".as_slice(),
+      &[0, 1],
+      &[0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0],
+      &[0, 0, 0, 0],
+    ]
+    .concat();
+    let stored = RgbImage::from_pixel(40, 20, Rgb([200, 30, 30]));
+    let mut jpeg = Vec::new();
+    let mut encoder = JpegEncoder::new(&mut jpeg);
+    image::ImageEncoder::set_exif_metadata(&mut encoder, exif).unwrap();
+    encoder.encode_image(&stored).unwrap();
+    let picture = decoded(&reencode(&jpeg).unwrap());
+    assert_eq!((picture.width(), picture.height()), (20, 40));
   }
 
   #[test]
