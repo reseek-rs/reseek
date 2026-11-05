@@ -5,13 +5,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use api_types::shares::ShareVisibility;
 use cascade::{Change, Watcher};
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
 use super::scanner::{self, Settings};
-use super::{Shares, repository, share, storage};
+use super::{Shares, View, repository, share, storage};
 use crate::lock;
 use crate::options::{self, StorageMode};
 
@@ -153,10 +154,11 @@ impl Shares {
     if recorded != settings.snapshot.get("content").cloned() {
       return Err("Share options changed since previous scan".into());
     }
-    let totals = self
+    let counted = self
       .count_shares(&settings.shares)
       .await
       .map_err(|e| e.to_string())?;
+    let totals = counted.total();
     *lock(&self.covered) = Some(settings.clone());
     self.publish(|status| {
       status.scanning = false;
@@ -173,10 +175,11 @@ impl Shares {
       files = totals.files,
       "Share cache loaded from disk successfully"
     );
-    *lock(&self.local_counts) = totals;
-    self.counts.send_replace(self.with_agents(totals));
+    *lock(&self.local_counts) = counted;
+    self.counts.send_replace(self.server_counts());
     self.changed.send_modify(|n| *n += 1);
-    super::browse::refresh(&self.databases(), &self.browse_cache()).await;
+    self.check_unmatched();
+    self.refresh_browse_caches().await;
     Ok(settings)
   }
 
@@ -282,6 +285,22 @@ impl Shares {
       );
       pending = true;
     }
+    if previous.buddies_only != current.buddies_only
+      || previous.trusted_only != current.trusted_only
+    {
+      info!("Share visibility changed");
+      self.recount_for_server();
+      // a view no audience has any more is not rewritten again; its file goes at the next start
+      let views: Vec<View> = [
+        ShareVisibility::Everyone,
+        ShareVisibility::Buddies,
+        ShareVisibility::Trusted,
+      ]
+      .into_iter()
+      .map(|sees| View::of(current, sees))
+      .collect();
+      lock(&self.browse_views).retain(|view| views.contains(view));
+    }
     if previous.follow_symlinks != current.follow_symlinks {
       info!(
         "Link following configuration changed.  Shares must be re-scanned for changes to take effect."
@@ -291,5 +310,6 @@ impl Shares {
     if pending {
       self.publish(|status| status.scan_pending = true);
     }
+    self.check_unmatched();
   }
 }
