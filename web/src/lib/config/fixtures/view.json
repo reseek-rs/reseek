@@ -101,8 +101,7 @@
     },
     "notifications": {
       "transfers": {
-        "batch_finished": "both",
-        "download_finished": "off",
+        "job_finished": "both",
         "upload_queued": "off"
       }
     },
@@ -1388,15 +1387,15 @@
       "notApplied": null,
       "entries": []
     },
-    "notifications.transfers.batch_finished": {
+    "notifications.transfers.job_finished": {
       "source": {
         "layer": "default"
       },
       "file": "config.toml",
-      "envVar": "RESEEK_NOTIFICATIONS_TRANSFERS_BATCH_FINISHED",
+      "envVar": "RESEEK_NOTIFICATIONS_TRANSFERS_JOB_FINISHED",
       "cliFlag": null,
       "kind": "string",
-      "doc": "How the end of a batch of downloads, such as an album, is announced.",
+      "doc": "How the end of a download job is announced: everything queued in one go, such as a file, a folder or an album, told of once when all of it has finished.",
       "choices": [
         "off",
         "sound",
@@ -1404,27 +1403,6 @@
         "both"
       ],
       "default": "both",
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "notifications.transfers.download_finished": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": "RESEEK_NOTIFICATIONS_TRANSFERS_DOWNLOAD_FINISHED",
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "How a finished download is announced.",
-      "choices": [
-        "off",
-        "sound",
-        "desktop",
-        "both"
-      ],
-      "default": "off",
       "apply": "live",
       "secret": false,
       "notApplied": null,
