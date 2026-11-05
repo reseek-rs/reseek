@@ -28,12 +28,14 @@ export class RoomMembers {
   readonly users = new Keyed<RoomUser>((u) => u.username);
   /** the room as last read or pushed: owner, operators, tickers */
   room = $state.raw<Schemas["Room"] | null>(null);
-  /** why the last read failed, empty when it didn't */
+  /** why the last read failed, empty when it didn't or a push brought the whole room since */
   error = $state("");
   /** what happened to the members since the pane opened, folded into bursts, oldest first */
   bursts = $state<Burst[]>([]);
   /** the members' tickers, the latest change first */
   wall = $state.raw<WallLine[]>([]);
+  /** counts the pushes of the whole room, each newer than any read already on its way */
+  #pushes = 0;
 
   constructor(name: string) {
     this.name = name;
@@ -43,7 +45,10 @@ export class RoomMembers {
   follow() {
     $effect(() =>
       live.on("rooms.update", (room) => {
-        if (room.name === this.name) this.#take(room, true);
+        if (room.name !== this.name) return;
+        this.#pushes += 1;
+        this.error = "";
+        this.#take(room, true);
       })
     );
     $effect(() =>
@@ -68,7 +73,7 @@ export class RoomMembers {
         const user = this.users.get(username);
         if (!user || user.status === status) return;
         const was = user.status;
-        user.status = status;
+        this.users.assign(username, { status });
         if (status === "Away" && was === "Online") this.#note("away", username);
         else if (status === "Online" && was === "Away") this.#note("returned", username);
       })
@@ -77,12 +82,20 @@ export class RoomMembers {
 
   /** Reads the room and its users */
   load = async () => {
+    const turn = this.users.reading();
+    const pushes = this.#pushes;
     const outcome = await call(() =>
       api.GET("/api/v0/rooms/joined/{roomName}", { params: byRoom(this.name) })
     );
-    if (!outcome.ok) return void (this.error = outcome.error);
+    // a later read, or a push of the whole room, is newer than this answer
+    if (this.#pushes !== pushes || !this.users.latest(turn)) return void this.users.abandon(turn);
+    if (!outcome.ok) {
+      this.users.abandon(turn);
+      this.error = outcome.error;
+      return;
+    }
     this.error = "";
-    this.#take(outcome.data, false);
+    this.#take(outcome.data, false, turn);
   };
 
   /** The owner and operators of a private room */
@@ -162,16 +175,17 @@ export class RoomMembers {
 
   /**
    * Takes the room as read or pushed. A pushed one also says what changed in a private room's
-   * members and operators; a read one only replaces what is shown
+   * members and operators; a read one only replaces what is shown, and is the answer of the
+   * reload with `turn`
    */
-  #take(room: Schemas["Room"], pushed: boolean) {
+  #take(room: Schemas["Room"], pushed: boolean, turn?: number) {
     const before = this.room;
     if (pushed && before?.isPrivate && room.isPrivate) {
       this.#diff(before.members ?? [], room.members ?? [], "added", "removed");
       this.#diff(before.operators ?? [], room.operators ?? [], "operator", "notOperator");
     }
     this.room = room;
-    this.users.reconcile(room.users);
+    this.users.reconcile(room.users, turn);
     this.#wall(room.tickers);
   }
 
