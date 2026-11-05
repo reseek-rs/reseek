@@ -77,7 +77,8 @@ fn timeout(timeout: &SearchTimeout) -> Result<Duration, ApiError> {
 }
 
 /// Refuses a search with no text, with only excluded terms, with only terms of one character,
-/// or with a scope that names the wrong number of users or rooms.
+/// or with a scope that names the wrong number of users or rooms. Whom a rooms or buddies scope
+/// reaches is the search engine's to work out.
 fn search_request(request: &SearchRequest) -> Result<(), ApiError> {
   if request.search_text.trim().is_empty() {
     return Err(ApiError::bad_request(
