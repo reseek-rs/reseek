@@ -3,12 +3,13 @@
 default:
     @just --list
 
-# the daemon without its built-in ui, restarted on change, plus the vite ui with proxy
+# the daemon without its built-in ui, restarted on change, plus the vite ui with proxy; the
+# daemon's flags are in crates/reseek-bin/dev-flags, which the cli tests start it with
 dev: web-install
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'kill 0' EXIT
-    watchexec --restart --watch crates --exts rs,toml -- cargo run -p reseek-bin -- --web-ui=false --http-ip-address 127.0.0.1,::1 &
+    watchexec --restart --watch crates --exts rs,toml -- cargo run -p reseek-bin -- $(cat crates/reseek-bin/dev-flags) &
     pnpm --dir web dev
 
 # pnpm build, then cargo build --release (cargo never runs pnpm)
@@ -66,7 +67,10 @@ docker-smoke: docker
     "$runtime" volume create "$name" > /dev/null
     trap '"$runtime" rm -f "$name" "$name-open" > /dev/null; "$runtime" volume rm "$name" > /dev/null' EXIT
     flags=(-v "$name:/app" -e RESEEK_NO_CONNECT=true -e RESEEK_NO_VERSION_CHECK=true)
-    if "$runtime" run --name "$name-open" "${flags[@]}" reseek > /dev/null 2>&1; then
+    # a refusal exits at once; still running after the timeout (124) means it started
+    status=0
+    timeout 60 "$runtime" run --name "$name-open" "${flags[@]}" reseek > /dev/null 2>&1 || status=$?
+    if [ "$status" = 0 ] || [ "$status" = 124 ]; then
       echo "the image started with the default password" >&2
       exit 1
     fi
