@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ConfigView } from "#lib/config/fields.js";
+import { type ConfigView, controlOf } from "#lib/config/fields.js";
 import fixture from "#lib/config/fixtures/view.json";
 import { helpParts } from "#lib/config/help.js";
 import { sections } from "#lib/config/sections.js";
@@ -32,8 +32,15 @@ describe("a settings section", () => {
   it("renders a row for every option of every section, with its help and control", () => {
     for (const section of sections) {
       const target = render(section);
+      // a label names its control, but for a group of controls, which carries the name itself
       const labels = [...target.querySelectorAll("label")].map((l) => l.getAttribute("for"));
-      expect(labels).toEqual(section.fields.map((f) => f.key));
+      expect(labels).toEqual(
+        section.fields.map((f) =>
+          ["map", "table-list", "notify-mode"].includes(controlOf(f, view.fields[f.key]))
+            ? null
+            : f.key
+        )
+      );
       for (const field of section.fields) {
         // the help reads as written, with what is between backticks set as code
         const parts = helpParts(view.fields[field.key].doc);
@@ -233,14 +240,16 @@ describe("a settings section", () => {
       sections.find((s) => s.id === "web")!,
       v
     );
-    const row = web.querySelector('[id="web.port-help"]')!.parentElement!;
-    const reset = [...row.querySelectorAll("button")].find((b) =>
-      b.title.startsWith("Changed from the default")
-    )!;
+    // the help sits in the row's first part, the restore button after the control
+    const row = (key: string) =>
+      web.querySelector(`[id="${key}-help"]`)!.parentElement!.parentElement!;
+    const restore = (key: string) =>
+      [...row(key).querySelectorAll("button")].find((b) =>
+        b.title.startsWith("Changed from the default")
+      );
+    const reset = restore("web.port")!;
     // a field already at its default has no marker
-    expect(web.querySelector('[id="web.ui-help"]')!.parentElement!.textContent).not.toContain(
-      "default\n"
-    );
+    expect(restore("web.ui")).toBeUndefined();
     reset.click();
     flushSync();
     expect(web.querySelector<HTMLInputElement>('[id="web.port"]')!.value).toBe("5030");
