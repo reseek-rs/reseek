@@ -111,6 +111,12 @@ async fn a_download_is_analyzed_reported_drawn_and_announced_once() {
   let (status, _) = app.call("POST", &route("Album/01.flac"), None).await;
   assert_eq!(status, 409, "queued, running or analyzed already");
   let frames = stream.until("files.analysis").await;
+  let queued = frames
+    .iter()
+    .find(|frame| frame.event == "files.analysis_queued")
+    .unwrap_or_else(|| panic!("no frame said the file was queued: {frames:?}"));
+  assert_eq!(queued.data["id"], created["jobId"]);
+  assert_eq!(queued.data["relativePath"], "Album/01.flac");
   let frame = &frames.last().unwrap().data;
   assert_eq!(frame["transferId"], json!(id));
   assert_eq!(frame["verdict"], "consistent");
@@ -662,6 +668,56 @@ async fn an_upload_stops_at_its_limit_and_leaves_nothing() {
 
   let (status, body) = upload(&app, "", Body::from(vec![0; 10])).await;
   assert_eq!(status, 400, "{body}");
+}
+
+#[tokio::test]
+async fn an_upload_too_long_to_name_is_named_as_it_can_be_created() {
+  let app = app(TRUSTED, &[]).await;
+  // 270 bytes of UTF-8 before the extension
+  let long = format!("{}.flac", "曲".repeat(90));
+  let query: String = url::form_urlencoded::byte_serialize(long.as_bytes()).collect();
+  let (status, answer) = upload(&app, &query, Body::from(vec![0; 10])).await;
+  assert_eq!(status, 201, "{answer}");
+  let name = answer["path"].as_str().unwrap().split('/').nth(1).unwrap();
+  assert!(name.len() <= 255, "{name}");
+  assert!(name.ends_with(".flac"), "{name}");
+}
+
+#[tokio::test]
+async fn a_principal_uploads_one_file_at_a_time() {
+  let app = app(TRUSTED, &[]).await;
+  // a body that ends when its sender is dropped
+  let (sender, receiver) = tokio::sync::mpsc::channel::<Result<Vec<u8>, std::io::Error>>(1);
+  let body = futures_util::stream::unfold(receiver, |mut receiver| async move {
+    receiver.recv().await.map(|piece| (piece, receiver))
+  });
+  let first = upload(&app, "a.flac", Body::from_stream(body));
+  let second = async {
+    // the first upload's folder is made once it holds the slot
+    uploads_settle(&app, 1).await;
+    let answer = upload(&app, "b.flac", Body::from(vec![0; 10])).await;
+    drop(sender);
+    answer
+  };
+  let ((status, first), (refused, second)) = tokio::join!(first, second);
+  assert_eq!(refused, 429, "{second}");
+  assert_eq!(status, 201, "{first}");
+  let (status, answer) = upload(&app, "c.flac", Body::from(vec![0; 10])).await;
+  assert_eq!(
+    status, 201,
+    "the slot is free once the first ends: {answer}"
+  );
+}
+
+// paused time moves on to the end of the wait whenever every task waits
+#[tokio::test(start_paused = true)]
+async fn an_upload_that_stops_sending_ends_and_frees_its_slot() {
+  let app = app(TRUSTED, &[]).await;
+  let stalled = futures_util::stream::pending::<Result<Vec<u8>, std::io::Error>>();
+  let (status, answer) = upload(&app, "a.flac", Body::from_stream(stalled)).await;
+  assert_eq!(status, 408, "{answer}");
+  let (status, answer) = upload(&app, "b.flac", Body::from(vec![0; 10])).await;
+  assert_eq!(status, 201, "{answer}");
 }
 
 #[tokio::test]
