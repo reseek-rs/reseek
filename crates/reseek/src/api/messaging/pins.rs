@@ -2,44 +2,49 @@
 
 use std::collections::HashSet;
 
-use api_types::messaging::{ChatKind, ChatPin};
+use api_types::messaging::{ChatKind, ChatPin, ChatPins};
 use axum::extract::State;
-use axum::http::StatusCode;
 use soulseek_proto::SERVER_USERNAME;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::Json;
+use crate::api::validate::USERNAME_CHARS;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+
+/// The most chats that can be pinned.
+const PINS: usize = 100;
 
 /// The pinned chats route.
 pub fn routes() -> OpenApiRouter<AppState> {
   OpenApiRouter::new().routes(routes!(pins, set_pins))
 }
 
-/// The pinned chats in the user's order, those of a room left or a conversation closed included.
+/// The pinned chats in the user's order, those of a room left or a conversation closed included,
+/// with the list's revision.
 #[utoipa::path(
   get, path = "/chat/pins", tag = "chat",
   responses(
-    (status = 200, body = Vec<ChatPin>), (status = 401, body = api_types::ErrorBody),
+    (status = 200, body = ChatPins), (status = 401, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
   )
 )]
 async fn pins(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-) -> Result<Json<Vec<ChatPin>>, ApiError> {
+) -> Result<Json<ChatPins>, ApiError> {
   app.services.messaging.pins().await.map(Json)
 }
 
-/// Replaces the pinned chats with the list given, in its order. The server's notices cannot be
-/// pinned, and a chat is named once.
+/// Replaces the pinned chats with the list given, in its order, and answers the list with the
+/// revision the change made. The server's notices cannot be pinned, a chat is named once, and
+/// at most 100 chats are pinned.
 #[utoipa::path(
   put, path = "/chat/pins", tag = "chat", request_body = Vec<ChatPin>,
   responses(
-    (status = 204, description = "set"), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = ChatPins), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
   )
@@ -48,11 +53,21 @@ async fn set_pins(
   State(app): State<AppState>,
   _caller: Authorized<ReadWrite>,
   Json(pins): Json<Vec<ChatPin>>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Json<ChatPins>, ApiError> {
+  if pins.len() > PINS {
+    return Err(ApiError::bad_request(format!(
+      "At most {PINS} chats can be pinned"
+    )));
+  }
   let mut seen = HashSet::new();
   for pin in &pins {
     if pin.name.is_empty() {
       return Err(ApiError::bad_request("A pinned chat has no name"));
+    }
+    if pin.name.chars().count() > USERNAME_CHARS {
+      return Err(ApiError::bad_request(format!(
+        "A pinned chat's name has at most {USERNAME_CHARS} characters"
+      )));
     }
     if pin.kind == ChatKind::User && pin.name == SERVER_USERNAME {
       return Err(ApiError::bad_request(
@@ -66,6 +81,5 @@ async fn set_pins(
       )));
     }
   }
-  app.services.messaging.set_pins(pins).await?;
-  Ok(StatusCode::NO_CONTENT)
+  app.services.messaging.set_pins(pins).await.map(Json)
 }
