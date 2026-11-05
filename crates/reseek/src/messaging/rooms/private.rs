@@ -1,6 +1,7 @@
 //! Changing a private room: adding and removing members and operators, and giving up our
-//! membership or our ownership. The server says yes by announcing the change. A change it does
-//! not announce in time may still have been made.
+//! membership or our ownership. The server says yes by announcing the change, and a change it
+//! does not announce in time may still have been made. Giving up ownership it does not answer
+//! at all.
 
 use soulseek_client::ClientError;
 use tracing::{debug, warn};
@@ -107,22 +108,45 @@ impl Messaging {
     Ok(())
   }
 
+  /// Gives up our private room `room` and leaves it, since the server makes it a public room
+  /// without an owner and keeps us in a room we no longer own. Only a join says who owns a room,
+  /// so one not joined as its owner is refused.
   pub(in crate::messaging) async fn drop_ownership(&self, room: &str) -> Result<(), ApiError> {
     self.belongs(room)?;
-    self
-      .client()
+    let client = self.client();
+    let us = client
+      .own_username(&format!("give up private room {room}"))
+      .map_err(unsent)?;
+    let owner = self
+      .rooms
+      .tracker()
+      .private(room)
+      .and_then(|p| p.owner.clone());
+    if owner.as_deref() != Some(us.as_str()) {
+      return Err(ApiError::forbidden(format!(
+        "The room {room} is not ours to give up"
+      )));
+    }
+    client
       .drop_private_room_ownership(room)
       .await
-      .map_err(|e| unconfirmed(room, "drop ownership", e))?;
+      .map_err(unsent)?;
+    let joined = self.rooms.tracker().get(room).is_some_and(|r| r.joined);
+    // ownership is given up either way; a leave that fails leaves the server with us in a public
+    // room we no longer show, which the next join of it leaves and joins again
+    if joined && let Err(e) = client.leave_room(room).await {
+      warn!(room, error = %e, "room given up but not left");
+    }
     self.dropped(room).await;
     Ok(())
   }
 
-  /// We no longer belong to the private room `room`, so we are not in it and it is not joined
-  /// again after a start.
+  /// We no longer belong to the private room `room`, so we are not in it, it is not joined
+  /// again after a start, and the server's room list is asked for anew.
   pub(super) async fn dropped(&self, room: &str) {
     self.rooms.tracker().drop_private(room);
     self.rooms_changed();
+    self.forget_room_list().await;
     self.note_left(room).await;
     self.push_rooms().await;
   }
