@@ -112,7 +112,8 @@ export interface paths {
         /**
          * Takes a file from the caller's machine into the analysis cache, to analyze and play under the
          *     `temporary` root. It leaves no report, mark or judgment and goes when the cache needs the room
-         *     or the daemon restarts.
+         *     or the daemon restarts. A principal uploads one file at a time, and a body that stops coming
+         *     for a minute is given up.
          */
         post: operations["upload_for_analysis"];
         delete?: never;
@@ -3220,7 +3221,9 @@ export interface components {
             noiseFloorDbfs?: number | null;
             /**
              * Format: double
-             * @description the loudest sample in dBFS; null in a report made before it was measured and for silence
+             * @description the loudest sample of the analyzed audio in dBFS, on either channel; for a sampled read,
+             *     the loudest in the windows read. Null for silence and in a report made before it was
+             *     measured
              */
             peakDbfs?: number | null;
             /**
@@ -5098,6 +5101,11 @@ export interface components {
             data: components["schemas"]["TransferRemoved"];
             /** @enum {string} */
             type: "transfers.removed";
+        } | {
+            /** @description a file was queued for audio analysis, by anyone */
+            data: components["schemas"]["AnalysisJob"];
+            /** @enum {string} */
+            type: "files.analysis_queued";
         } | {
             /** @description a file's audio analysis finished */
             data: components["schemas"]["AnalysisCompleted"];
@@ -8311,7 +8319,23 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

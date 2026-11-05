@@ -386,7 +386,7 @@
         "tags": [
           "analysis"
         ],
-        "summary": "Takes a file from the caller's machine into the analysis cache, to analyze and play under the\n`temporary` root. It leaves no report, mark or judgment and goes when the cache needs the room\nor the daemon restarts.",
+        "summary": "Takes a file from the caller's machine into the analysis cache, to analyze and play under the\n`temporary` root. It leaves no report, mark or judgment and goes when the cache needs the room\nor the daemon restarts. A principal uploads one file at a time, and a body that stops coming\nfor a minute is given up.",
         "operationId": "upload_for_analysis",
         "parameters": [
           {
@@ -455,7 +455,27 @@
               }
             }
           },
+          "408": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
             "description": "",
             "content": {
               "application/json": {
@@ -16210,7 +16230,7 @@
               "null"
             ],
             "format": "double",
-            "description": "the loudest sample in dBFS; null in a report made before it was measured and for silence"
+            "description": "the loudest sample of the analyzed audio in dBFS, on either channel; for a sampled read,\nthe loudest in the windows read. Null for silence and in a report made before it was\nmeasured"
           },
           "sfb21Holes": {
             "type": [
@@ -20363,6 +20383,26 @@
                 "type": "string",
                 "enum": [
                   "transfers.removed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "a file was queued for audio analysis, by anyone",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/AnalysisJob",
+                "description": "a file was queued for audio analysis, by anyone"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "files.analysis_queued"
                 ]
               }
             }
