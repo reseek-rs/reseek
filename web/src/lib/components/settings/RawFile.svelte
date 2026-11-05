@@ -32,11 +32,20 @@
   let loadError = $state("");
   let validation = $state.raw<Schemas["Validation"] | null>(null);
   let validating = $state(false);
-  let saving = $state(false);
-  let saveError = $state("");
-  let stale = $state(false);
-  let saved = $state.raw<Schemas["FileWritten"] | null>(null);
+  /**
+   * the last save: running, or what it came to, `idle` when there is nothing to say; a refusal is
+   * `stale` when the file changed on disk
+   */
+  type LastSave =
+    | { kind: "idle" }
+    | { kind: "running" }
+    | { kind: "written"; written: Schemas["FileWritten"] }
+    | { kind: "failed"; error: string; stale: boolean };
+  let lastSave = $state.raw<LastSave>({ kind: "idle" });
+  const running = $derived(lastSave.kind === "running");
   let debugText = $state<string | null>(null);
+  /** why the debug view could not be read */
+  let debugError = $state("");
 
   const remote = $derived(valueAt(view.values, "remote_configuration") === true);
   const debug = $derived(valueAt(view.values, "debug") === true);
@@ -53,7 +62,7 @@
     file = outcome.data;
     text = outcome.data.text ?? "";
     validation = null;
-    stale = false;
+    lastSave = { kind: "idle" };
   };
   $effect(() => {
     void name;
@@ -89,27 +98,29 @@
     return () => clearTimeout(timer);
   });
 
+  /** Saves the text as it is now; what is typed while it runs stays a change to save */
   const save = async () => {
-    saving = true;
-    saveError = "";
-    const checked = await validate(text);
+    const sent = text;
+    const at = name;
+    const revision = file?.revision ?? null;
+    lastSave = { kind: "running" };
+    const checked = await validate(sent);
+    // another file was opened meanwhile, which starts its own state
+    if (at !== name) return;
     if (!checked?.valid) {
-      saving = false;
+      lastSave = { kind: "idle" };
       return;
     }
     const outcome = await call(() =>
-      api.PUT("/api/v0/options/file", {
-        body: { text, revision: file?.revision ?? null, file: name }
-      })
+      api.PUT("/api/v0/options/file", { body: { text: sent, revision, file: at } })
     );
-    saving = false;
+    if (at !== name) return;
     if (!outcome.ok) {
-      if (outcome.status === 409) stale = true;
-      saveError = outcome.error;
+      lastSave = { kind: "failed", error: outcome.error, stale: outcome.status === 409 };
       return;
     }
-    saved = outcome.data;
-    file = file && { ...file, text, revision: outcome.data.revision };
+    lastSave = { kind: "written", written: outcome.data };
+    file = file && { ...file, text: sent, revision: outcome.data.revision };
   };
 
   const discard = () =>
@@ -135,8 +146,8 @@
 
   const openDebug = async () => {
     const outcome = await call(() => api.GET("/api/v0/options/debug"));
+    debugError = outcome.ok ? "" : outcome.error;
     if (outcome.ok) debugText = outcome.data;
-    else saveError = outcome.error;
   };
 </script>
 
@@ -157,6 +168,8 @@
     {/if}
   </div>
 </div>
+
+{#if debugError}<Notice kind="error">Could not read the debug view: {debugError}</Notice>{/if}
 
 {#if !remote}
   <Notice kind="info">
@@ -190,9 +203,9 @@
     {/if}
     {#if writable}
       <div class="ml-auto flex gap-inline">
-        <Button variant="ghost" disabled={!dirty || saving} onclick={discard}>Discard</Button>
+        <Button variant="ghost" disabled={!dirty || running} onclick={discard}>Discard</Button>
         <Button
-          disabled={!dirty || saving || validating || validation?.valid === false}
+          disabled={!dirty || running || validating || validation?.valid === false}
           onclick={() => void save()}>Save</Button>
       </div>
     {/if}
@@ -216,17 +229,21 @@
       </ul>
     </Notice>
   {/if}
-  {#if saveError}
+  {#if lastSave.kind === "failed"}
+    {@const failed = lastSave}
     <Notice kind="error">
-      {stale ? `${name} changed on disk. Reload it, then make the changes again.` : saveError}
+      {failed.stale
+        ? `${name} changed on disk. Reload it, then make the changes again.`
+        : failed.error}
       {#snippet action()}
-        {#if stale}<Button variant="outline" size="sm" onclick={() => void load()}>Reload</Button
+        {#if failed.stale}<Button variant="outline" size="sm" onclick={() => void load()}
+            >Reload</Button
           >{/if}
       {/snippet}
     </Notice>
   {/if}
-  {#if saved}
-    {@const s = saved}
+  {#if lastSave.kind === "written"}
+    {@const s = lastSave.written}
     <Notice kind="info">
       Saved.
       {#if s.applied.length}{plural(s.applied.length, "setting", "settings")} applied live.{/if}
@@ -241,7 +258,8 @@
         )}.
       {/if}
       {#snippet action()}
-        <Button variant="ghost" size="sm" onclick={() => (saved = null)}>Dismiss</Button>
+        <Button variant="ghost" size="sm" onclick={() => (lastSave = { kind: "idle" })}
+          >Dismiss</Button>
       {/snippet}
     </Notice>
   {/if}
