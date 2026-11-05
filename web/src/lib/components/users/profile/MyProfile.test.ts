@@ -140,13 +140,40 @@ describe("your own profile page", () => {
     expect(saveButton().disabled).toBe(false);
   });
 
+  it("sends again only what failed to save", async () => {
+    const view = asAdmin();
+    let refuse = true;
+    const net = fakeNetwork((url, method) => {
+      if (url.pathname.endsWith("/api/v0/options/view")) return view;
+      if (url.pathname.endsWith("/api/v0/interests")) return interests;
+      if (url.pathname.endsWith("/api/v0/profile") && method === "GET") return own;
+      if (url.pathname.endsWith("/api/v0/profile") && refuse)
+        return { status: 409, body: { error: "The configuration file changed on disk" } };
+      if (method === "PUT") return { status: 204 };
+      return undefined;
+    });
+    component = mount(MyProfile, { target: document.body });
+    await flush();
+    type("plays the tuba");
+    pickPicture();
+    saveButton().click();
+    await flush();
+    expect(document.body.textContent).toContain("The configuration file changed on disk");
+
+    refuse = false;
+    saveButton().click();
+    await flush();
+    const puts = net.requests.filter((r) => r.method === "PUT").map((r) => r.url.pathname);
+    expect(puts).toEqual(["/api/v0/profile/picture", "/api/v0/profile", "/api/v0/profile"]);
+  });
+
   it("saves interests as they change, each on one list only", async () => {
     session.principal = { name: "me", role: "Administrator" } as never;
     app.state = { user: { username: "me" }, server: { isLoggedIn: true } } as never;
-    const net = fakeNetwork((url, method) => {
+    const net = fakeNetwork((url, method, body) => {
       if (url.pathname.endsWith("/api/v0/options/view")) return fixture;
       if (url.pathname.endsWith("/api/v0/profile") && method === "GET") return own;
-      if (url.pathname.endsWith("/api/v0/interests")) return interests;
+      if (url.pathname.endsWith("/api/v0/interests")) return method === "PUT" ? body : interests;
       return undefined;
     });
     component = mount(MyProfile, { target: document.body });
@@ -162,5 +189,13 @@ describe("your own profile page", () => {
     expect(puts.map((r) => r.body)).toEqual([{ liked: ["dub"], hated: ["polka", "jazz"] }]);
     expect(dislike.value).toBe("");
     expect(document.querySelector('[aria-label="Remove jazz"]')).not.toBeNull();
+
+    // focus stays in the list a chip is taken off, and goes to its box once the list is empty
+    document.querySelector<HTMLButtonElement>('[aria-label="Remove polka"]')!.click();
+    await flush();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove jazz");
+    document.querySelector<HTMLButtonElement>('[aria-label="Remove jazz"]')!.click();
+    await flush();
+    expect(document.activeElement).toBe(dislike);
   });
 });

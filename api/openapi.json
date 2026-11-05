@@ -5214,6 +5214,11 @@
         "requestBody": {
           "description": "the image",
           "content": {
+            "image/bmp": {
+              "schema": {
+                "$ref": "#/components/schemas/FileContent"
+              }
+            },
             "image/gif": {
               "schema": {
                 "$ref": "#/components/schemas/FileContent"
@@ -21477,8 +21482,8 @@
               "string",
               "null"
             ],
-            "description": "where the picture is fetched, null without one",
-            "example": "/api/v0/profile/picture"
+            "description": "where the picture is fetched, a URL that changes whenever the picture does; null without one",
+            "example": "/api/v0/profile/picture?v=2cea274d0bedc39ec4ab6ba9e59ec889e3ed6fb56a1cf088a64d9b383378dc97"
           },
           "queueLength": {
             "type": "integer",
