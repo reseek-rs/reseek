@@ -6,9 +6,6 @@ export const TOGGLE_REM = 1.25;
 /** The gap between the parts of a tree line: its tick, its toggle, its icon and its name, in rem */
 export const GAP_REM = 0.375;
 
-/** A folder line's height in rem, which pinned folder lines stack by */
-export const FOLDER_LINE_REM = 2.25;
-
 /** A tick, a 1rem checkbox, and the gap after it, in rem */
 export const TICK_REM = 1 + GAP_REM;
 
@@ -17,3 +14,9 @@ export const TICK_REM = 1 + GAP_REM;
  * margin, the step shorter on a phone so a deep name keeps its room
  */
 export const lineStart = (depth: number) => 0.5 + depth * (viewport.phone ? 0.75 : 1.25);
+
+/**
+ * Where an item at `depth` starts in, in rem: past the toggle and the gap that start a folder line
+ * at its depth, so its cells line up under the folder line's content
+ */
+export const itemStart = (depth: number) => lineStart(depth) + TOGGLE_REM + GAP_REM;
