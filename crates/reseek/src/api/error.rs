@@ -169,6 +169,20 @@ impl ApiError {
   pub fn detail(&self) -> Option<&str> {
     self.detail.as_deref()
   }
+
+  /// The full reason of a 500, which is logged and never sent.
+  pub fn reason(&self) -> Option<&str> {
+    self.internal.as_deref()
+  }
+
+  /// The body that answers the error, for an error sent as part of a larger answer; whoever
+  /// sends it logs it.
+  pub fn into_body(self) -> ErrorBody {
+    ErrorBody {
+      error: self.error,
+      detail: self.detail,
+    }
+  }
 }
 
 impl IntoResponse for ApiError {
@@ -182,12 +196,9 @@ impl IntoResponse for ApiError {
         tracing::debug!(%status, error = self.error, detail = self.detail, "request refused");
       }
     }
-    let body = ErrorBody {
-      error: self.error,
-      detail: self.detail,
-    };
-    let mut response = (status, Json(body)).into_response();
-    if let Some(seconds) = self.retry_after {
+    let retry_after = self.retry_after;
+    let mut response = (status, Json(self.into_body())).into_response();
+    if let Some(seconds) = retry_after {
       response
         .headers_mut()
         .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
