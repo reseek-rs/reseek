@@ -499,3 +499,58 @@ async fn forgetting_a_user_drops_their_block_and_purges_their_transfers() {
   assert_eq!(status, 200, "offline, nothing could be asked");
   assert_eq!(body["known"], false);
 }
+
+#[tokio::test]
+async fn a_picture_has_a_url_only_while_it_is_stored_under_it() {
+  let sent = |picture: &[u8]| info::PeerInfo {
+    description: String::new(),
+    picture: Some(picture.to_vec()),
+    upload_slots: 1,
+    queue_length: 0,
+    has_free_slot: true,
+  };
+  let profile_info = async |app: &crate::testing::TestApp, name: &str| {
+    let path = format!("/api/v0/users/{name}/profile");
+    let (_, profile) = app.call("GET", &path, None).await;
+    (
+      profile["info"]["hasPicture"].clone(),
+      profile["info"]["pictureUrl"].clone(),
+    )
+  };
+  let app = app(
+    &format!("{CONFIG}[users]\npicture_max_bytes = \"8B\"\n"),
+    &[],
+  )
+  .await;
+  app.state.users.store_info("alice", sent(b"GIF89a")).await;
+  let (_, url) = profile_info(&app, "alice").await;
+  let served = app.send(request("GET", url.as_str().unwrap(), None)).await;
+  assert_eq!(
+    (served.status.as_u16(), &served.body[..]),
+    (200, &b"GIF89a"[..])
+  );
+
+  app
+    .state
+    .users
+    .store_info("bob", sent(b"GIF89a, too large"))
+    .await;
+  assert_eq!(
+    profile_info(&app, "bob").await,
+    (json!(true), Value::Null),
+    "a picture too large is not kept"
+  );
+
+  let unkept =
+    crate::testing::app(&format!("{CONFIG}[users]\ncache_pictures = false\n"), &[]).await;
+  unkept
+    .state
+    .users
+    .store_info("alice", sent(b"GIF89a"))
+    .await;
+  assert_eq!(
+    profile_info(&unkept, "alice").await,
+    (json!(true), Value::Null),
+    "pictures are not kept"
+  );
+}

@@ -13,6 +13,7 @@ mod blocklist;
 mod browse;
 mod group_cache;
 mod groups;
+mod info;
 mod interests;
 mod known;
 mod listing;
@@ -29,7 +30,7 @@ mod transfers;
 pub use blocking::reason_fits;
 pub use groups::{DEFAULT as DEFAULT_GROUP, LEECHERS, PRIVILEGED};
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -50,7 +51,7 @@ use tracing::{Instrument, debug, error, info, info_span, warn};
 
 pub use network::Users;
 pub(crate) use service::{picture_response, picture_tag};
-pub use touch::{PeerInfo, Touch};
+pub use touch::Touch;
 
 use crate::config::{Options, RETENTION_SWEEP};
 use crate::db::{Database, DbError, Location};
@@ -268,25 +269,30 @@ impl Directory {
 
   /// Marks that we dealt with `username` for the reason `touch` gives, storing what came with
   /// it; makes the user's row when there is none, except for a room message. The write
-  /// happens within a second. A picture is kept only while `users.cache_pictures` is on and
-  /// it is no larger than `users.picture_max_bytes`.
+  /// happens within a second.
   pub async fn touch(&self, username: &str, touch: Touch) {
-    let touch = match touch {
-      Touch::Info(mut info) => {
-        let users = &self.config.current().values.users;
-        let fits = info
-          .picture
-          .as_ref()
-          .is_some_and(|p| p.len() as u64 <= users.picture_max_bytes.as_u64());
-        if !(users.cache_pictures && fits) {
-          info.picture = None;
-        }
-        Touch::Info(info)
-      }
-      other => other,
-    };
     // a touch dropped for a full channel is logged where it is dropped
     self.toucher.send(username, touch).await;
+  }
+
+  /// Marks that we dealt with `username` for each of `touches` and writes them before
+  /// returning, for a caller that answers from the row; pushes their summary when the row
+  /// changed.
+  async fn touch_now(&self, username: &str, touches: Vec<Touch>) {
+    let now = Utc::now();
+    let mut pending = touch::Pending::default();
+    for touch in touches {
+      pending.fold(touch, now);
+    }
+    let batch = BTreeMap::from([(username.to_string(), pending)]);
+    match self.db.write(move |conn| touch::write(conn, &batch)).await {
+      Ok(changed) => {
+        for username in changed {
+          self.changed(&username).await;
+        }
+      }
+      Err(e) => warn!(username, error = %e, "user touches not written"),
+    }
   }
 
   /// Whether `username`, connecting from `ip` when known, is blocked from `scope`, by our
