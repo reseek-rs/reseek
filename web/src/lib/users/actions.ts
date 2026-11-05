@@ -3,7 +3,7 @@ import MessageSquareIcon from "@lucide/svelte/icons/message-square";
 import SearchIcon from "@lucide/svelte/icons/search";
 import UserIcon from "@lucide/svelte/icons/user";
 
-import { api, byUser } from "#lib/api/client.js";
+import { api, byUser, type Schemas } from "#lib/api/client.js";
 import { app } from "#lib/app.svelte.js";
 import { SERVER } from "#lib/chat/notices.js";
 import { chatHref, href, sharesHref, userHref } from "#lib/nav.js";
@@ -47,6 +47,9 @@ export const links = (username: string, folder?: string) => ({
   )
 });
 
+/** Our Soulseek name: the one logged in, or the configured one while disconnected, when the state names none */
+const ownName = () => app.state?.user.username ?? fields(fields(app.options).soulseek).username;
+
 /**
  * The ways to reach `username` this session has, `only` narrowing them. Messaging and searching
  * take ReadWrite, nobody messages themselves, and `server` is no user, so it has none
@@ -60,7 +63,7 @@ export const reach = (
   const write = session.can("ReadWrite");
   const open = {
     profile: to.profile,
-    message: write && app.state?.user.username !== username ? to.message : null,
+    message: write && !!app.state && ownName() !== username ? to.message : null,
     shares: to.browse,
     search: write ? to.search : null
   };
@@ -72,10 +75,15 @@ export const reach = (
 
 /**
  * Whether this session can make `username` a buddy or block them: it takes ReadWrite, nobody does
- * either to themselves, and `server` is no user
+ * either to themselves, and `server` is no user. False until the daemon's state arrives, since
+ * before it nobody can tell whether `username` is ours
  */
 export const canManage = (username: string) =>
-  session.can("ReadWrite") && username !== SERVER && app.state?.user.username !== username;
+  session.can("ReadWrite") && username !== SERVER && !!app.state && ownName() !== username;
+
+/** Whether `block` comes from the configuration, which the API cannot lift */
+export const configBlocked = (block: Schemas["Block"] | null | undefined) =>
+  block?.source === "config";
 
 /** A user's profile as stored, or with `refresh` after asking the network about them */
 export const profileOf = (username: string, refresh: boolean) =>
