@@ -3,6 +3,12 @@
 # npm once it passes. The web hash follows the lockfile, which dependabot cannot change, so the
 # test job works it out and the merge job commits it. An action's bump is left for review: its
 # code runs where the release signing key is.
+#
+# The test builds the pull request's head, and dependabot rebases it only on a conflict or at its
+# weekly run; it has no setting to rebase when main has merely moved. So a merge can land a tree
+# no job built, and the squash, pushed with this workflow's token, starts no ci run of its own.
+# The next push to main runs ci on it. For a repository with one committer that is accepted
+# rather than holding every bump for a manual rebase.
 name: deps
 
 on: pull_request
@@ -33,17 +39,17 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      # purging old caches needs `actions: write`
       - uses: ./.github/actions/setup-nix
-        with:
-          purge: "false"
       # the hash of the web dependencies follows the lockfile; nix reports it when it is empty
       - name: Update the web dependency hash
         id: hash
         if: steps.bump.outputs.package-ecosystem == 'npm_and_yarn'
         run: |
           sed -i 's|hash = "sha256-[^"]*"|hash = ""|' nix/web.nix
-          hash=$(nix build .#packages.x86_64-linux.web 2>&1 | sed -n 's/.*got: *\(sha256-[^ ]*\).*/\1/p' | head -1)
+          # with the hash blank the build always fails, and its error carries the hash; whether the
+          # step goes on is decided by the test below, not by the build's exit status
+          hash=$( { nix build .#packages.x86_64-linux.web 2>&1 || true; } \
+            | sed -n '/got: *sha256-/{s/.*got: *\(sha256-[^ ]*\).*/\1/p;q;}')
           test -n "$hash"
           sed -i "s|hash = \"\"|hash = \"$hash\"|" nix/web.nix
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
@@ -79,10 +85,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "chore(deps): update the web hash"
           git push
+      # the title names what was bumped, and the release notes take it from the subject
       - name: Merge
         run: |
           gh pr merge "$PR" --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)" \
-            --subject "chore(deps): bump minor and patch versions" --body ""
+            --subject "$TITLE" --body ""
         env:
           PR: ${{ github.event.pull_request.html_url }}
+          TITLE: ${{ github.event.pull_request.title }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
