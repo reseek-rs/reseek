@@ -22015,13 +22015,13 @@
           },
           "wasReplayed": {
             "type": "boolean",
-            "description": "inbound: the server delivered it again because it was not acknowledged before; outbound:\nalways false"
+            "description": "inbound: first delivered from the server's offline store, so it was sent while we were not\nlogged in; outbound: always false"
           }
         }
       },
       "PrivateMessageReceived": {
         "type": "object",
-        "description": "The data of `PrivateMessageReceived`.",
+        "description": "The data of `PrivateMessageReceived`, raised again at each login until the message is read;\na repeat carries the first one's `localId`.",
         "required": [
           "version",
           "message"

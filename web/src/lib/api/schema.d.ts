@@ -5790,12 +5790,15 @@ export interface components {
              */
             username: string;
             /**
-             * @description inbound: the server delivered it again because it was not acknowledged before; outbound:
-             *     always false
+             * @description inbound: first delivered from the server's offline store, so it was sent while we were not
+             *     logged in; outbound: always false
              */
             wasReplayed: boolean;
         };
-        /** @description The data of `PrivateMessageReceived`. */
+        /**
+         * @description The data of `PrivateMessageReceived`, raised again at each login until the message is read;
+         *     a repeat carries the first one's `localId`.
+         */
         PrivateMessageReceived: {
             /** @description the message as stored */
             message: components["schemas"]["PrivateMessage"];
