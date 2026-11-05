@@ -751,8 +751,9 @@ export interface paths {
         /** What we like and hate. */
         get: operations["get_interests"];
         /**
-         * Replaces what we like and hate and answers with the lists kept, trimmed and without repeats.
-         *     The server is told what changed, now when logged in and at the next login otherwise.
+         * Replaces what we like and hate and answers with the lists kept, trimmed, lowercased and
+         *     without repeats. The server is told what changed, now when logged in and at the next login
+         *     otherwise.
          */
         put: operations["put_interests"];
         post?: never;
@@ -1513,7 +1514,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Gives up our ownership of a private room. */
+        /**
+         * Gives up our ownership of a private room and leaves it.
+         * @description The room becomes public without an owner, and its members lose access without being told.
+         */
         delete: operations["drop_ownership"];
         options?: never;
         head?: never;
@@ -13761,7 +13765,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description ownership given up */
+            /** @description ownership given up and the room left */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -13793,14 +13797,6 @@ export interface operations {
                 };
             };
             503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            504: {
                 headers: {
                     [name: string]: unknown;
                 };

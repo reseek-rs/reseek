@@ -4086,7 +4086,7 @@
         "tags": [
           "profile"
         ],
-        "summary": "Replaces what we like and hate and answers with the lists kept, trimmed and without repeats.\nThe server is told what changed, now when logged in and at the next login otherwise.",
+        "summary": "Replaces what we like and hate and answers with the lists kept, trimmed, lowercased and\nwithout repeats. The server is told what changed, now when logged in and at the next login\notherwise.",
         "operationId": "put_interests",
         "requestBody": {
           "content": {
@@ -7791,7 +7791,8 @@
         "tags": [
           "rooms"
         ],
-        "summary": "Gives up our ownership of a private room.",
+        "summary": "Gives up our ownership of a private room and leaves it.",
+        "description": "The room becomes public without an owner, and its members lose access without being told.",
         "operationId": "drop_ownership",
         "parameters": [
           {
@@ -7815,7 +7816,7 @@
         ],
         "responses": {
           "204": {
-            "description": "ownership given up"
+            "description": "ownership given up and the room left"
           },
           "401": {
             "description": "",
@@ -7848,16 +7849,6 @@
             }
           },
           "503": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "504": {
             "description": "",
             "content": {
               "application/json": {
