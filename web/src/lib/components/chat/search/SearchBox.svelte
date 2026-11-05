@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import MessageSquarePlusIcon from "@lucide/svelte/icons/message-square-plus";
   import SearchIcon from "@lucide/svelte/icons/search";
   import UsersRoundIcon from "@lucide/svelte/icons/users-round";
@@ -11,8 +12,7 @@
     type HardResult,
     hitTarget,
     MAX_TEXT,
-    type MessageHit,
-    type SearchKind
+    type MessageHit
   } from "#lib/chat/search/match.js";
   import { ChatSearch } from "#lib/chat/search/search.svelte.js";
   import Marked from "#lib/components/ui/Marked.svelte";
@@ -23,19 +23,18 @@
   import { session } from "#lib/session.svelte.js";
   import { snippetParts } from "#lib/text.js";
   import { clock } from "#lib/ui/clock.svelte.js";
+  import { TYPING_PAUSE } from "#lib/ui/keys.js";
 
   import RoomFound from "./RoomFound.svelte";
 
   type Props = {
     /** the search the address holds, which the box shows */
     q: string;
-    /** the messages the address searches */
-    kind: SearchKind;
     onjoin: (name: string) => void;
     onnew: (username: string) => void;
   };
 
-  let { q, kind, onjoin, onnew }: Props = $props();
+  let { q, onjoin, onnew }: Props = $props();
 
   /** how many messages are read for each text, the best of them are listed */
   const HITS_READ = 20;
@@ -66,11 +65,12 @@
   /** the hard result when there is one, else every result */
   const first = $derived(listed.hard ? hardValue(listed.hard) : ALL);
 
+  // the text is read once typing pauses
   $effect(() => {
     void text;
     const timer = setTimeout(() => {
       if (!box.current) void box.read();
-    }, 200);
+    }, TYPING_PAUSE);
     return () => clearTimeout(timer);
   });
 
@@ -83,8 +83,12 @@
   const choose = (value: string) => {
     const hit = listed.hits.find((h) => hitValue(h) === value);
     if (hit) void goto(foundHref(hitTarget(hit), text, "all", hit.localId));
-    else if (value === ALL) void goto(resultsHref(text, kind));
-    else if (value === NEW) onnew(text);
+    // every message, as the dropdown showed; which of them the results show is the viewer's filter
+    else if (value === ALL) {
+      const to = resultsHref(text);
+      // the results already on screen take no second step in the history
+      void goto(to, { replaceState: to === page.url.hash });
+    } else if (value === NEW) onnew(text);
     else if (value === JOIN) onjoin(text);
     else if (value.startsWith("room:")) openChat(roomHref(value.slice(5)));
     else if (value.startsWith("user:")) openChat(chatHref(value.slice(5)));
