@@ -28,6 +28,7 @@
   import Button from "#lib/components/ui/Button.svelte";
   import Checkbox from "#lib/components/ui/Checkbox.svelte";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Select from "#lib/components/ui/Select.svelte";
@@ -39,6 +40,7 @@
   import { folderCaption } from "#lib/files/summary.js";
   import { dateTime, formatBytes, plural } from "#lib/format.js";
   import { inspector, useInspector } from "#lib/inspector/inspector.svelte.js";
+  import type { ActiveFilter } from "#lib/lists/filtered.js";
   import { href } from "#lib/nav.js";
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
@@ -113,35 +115,48 @@
     });
   });
 
-  /** a folder as a node of the tree, its contents once it has been read */
-  const nodeOf = (folder: Entry): FolderNode<Entry> => {
-    const read = listings.get(folder.path);
-    const inside = read ? entries(read, folder.path.split("/"), sort.by, sort.dir) : [];
-    const children = inside.filter((e) => e.kind === "directory").map(nodeOf);
-    const items = inside.filter((e) => e.kind === "file" && shows(e));
-    const at = { key: folder.path, path: folder.path, label: folder.name };
-    return folderNode(at, items, children, (e) => e.size ?? 0);
-  };
+  /** which files the list shows by their analysis, every file when null */
+  let only = $state<MarkFilter | null>(null);
+  const shows = (e: Entry) =>
+    e.kind !== "file" || !only || passes(only, marks.file(root, e.path), analyzable(e.name));
   const top = $derived(listing ? entries(listing, parts, sort.by, sort.dir) : []);
-  const roots = $derived(top.filter((e) => e.kind === "directory").map(nodeOf));
-  /** the shown folder itself, which its own files and the way up belong to */
-  const here = $derived(
-    folderNode(
+  /**
+   * The tree's lines with the files `keep` lets through: the way up, the folders, open ones with
+   * what they hold once read, then the shown folder's own files
+   */
+  const linesOf = (keep: (e: Entry) => boolean): TreeLine<Entry>[] => {
+    const nodeOf = (folder: Entry): FolderNode<Entry> => {
+      const read = listings.get(folder.path);
+      const inside = read ? entries(read, folder.path.split("/"), sort.by, sort.dir) : [];
+      const children = inside.filter((e) => e.kind === "directory").map(nodeOf);
+      const items = inside.filter((e) => e.kind === "file" && keep(e));
+      const at = { key: folder.path, path: folder.path, label: folder.name };
+      return folderNode(at, items, children, (e) => e.size ?? 0);
+    };
+    const roots = top.filter((e) => e.kind === "directory").map(nodeOf);
+    // the shown folder itself, which its own files and the way up belong to
+    const here = folderNode(
       { key: path, path, label: parts.at(-1) ?? root },
-      top.filter((e) => e.kind !== "directory" && shows(e)),
+      top.filter((e) => e.kind !== "directory" && keep(e)),
       roots,
       (e) => e.size ?? 0
-    )
-  );
-  const lines = $derived<TreeLine<Entry>[]>([
-    ...top
-      .filter((e) => e.kind === "up")
-      .map((e) => ({ kind: "item" as const, key: e.key, item: e, depth: 0, folder: here })),
-    ...treeLines(roots, expansion.isOpen, (e) => e.key),
-    ...top
-      .filter((e) => e.kind === "file" && shows(e))
-      .map((e) => ({ kind: "item" as const, key: e.key, item: e, depth: 0, folder: here }))
-  ]);
+    );
+    return [
+      ...top
+        .filter((e) => e.kind === "up")
+        .map((e) => ({ kind: "item" as const, key: e.key, item: e, depth: 0, folder: here })),
+      ...treeLines(roots, expansion.isOpen, (e) => e.key),
+      ...top
+        .filter((e) => e.kind === "file" && keep(e))
+        .map((e) => ({ kind: "item" as const, key: e.key, item: e, depth: 0, folder: here }))
+    ];
+  };
+  const lines = $derived(linesOf(shows));
+  const fileCount = (all: TreeLine<Entry>[]) =>
+    all.filter((l) => l.kind === "item" && l.item.kind === "file").length;
+  const shownFiles = $derived(fileCount(lines));
+  /** the files the tree would show without the filter, which the shown ones are counted out of */
+  const allFiles = $derived(only ? fileCount(linesOf(() => true)) : shownFiles);
   /** every entry read so far, by key, for the selection */
   const byKey = $derived.by(() => {
     const map = new Map<string, Entry>();
@@ -153,11 +168,14 @@
     return map;
   });
   const managed = $derived(fields(app.options).remote_file_management === true);
-  /** which files the list shows by their analysis, every file when null */
-  let only = $state<MarkFilter | null>(null);
-  const shows = (e: Entry) =>
-    e.kind !== "file" || !only || passes(only, marks.file(root, e.path), analyzable(e.name));
   $effect(() => marks.retain());
+  const filters = $derived<ActiveFilter[]>(
+    FILE_FILTERS.filter((f) => f.id === only).map((f) => ({
+      id: f.id,
+      label: f.label,
+      clear: () => (only = null)
+    }))
+  );
   /** the key of the file the inspector shows, which follows focus in the tree */
   let shownKey = $state<string | null>(null);
   const shown = $derived(shownKey === null ? undefined : byKey.get(shownKey));
@@ -345,7 +363,7 @@
       <Select
         bind:value={only}
         aria-label="Show"
-        class="h-control-sm w-52 max-w-full"
+        class={["h-control-sm w-52 max-w-full", only && Filter.FILTERING]}
         options={[
           { value: null, label: "All files" },
           ...FILE_FILTERS.map((f) => ({ value: f.id, label: f.label }))
@@ -356,6 +374,13 @@
     <InspectorToggle />
   </div>
 </div>
+
+<Filter.Summary
+  {filters}
+  shown={shownFiles}
+  total={allFiles}
+  noun={["file", "files"]}
+  refocus={() => tree?.focus()} />
 
 {#snippet menu(e: Entry)}
   <Menu.Root>
@@ -421,6 +446,16 @@
     {/each}
   </div>
 {:else}
+  <!-- folders stay in view while the filter hides every file, and the tree below them fills the
+       screen, so the way back goes above it -->
+  {#if only && allFiles && !shownFiles}
+    <Filter.Empty
+      {filters}
+      total={allFiles}
+      noun={["file", "files"]}
+      refocus={() => tree?.focus()}
+      class="py-4" />
+  {/if}
   <FileTree
     bind:this={tree}
     class={["shadow-card", loading && "opacity-60"]}
@@ -515,12 +550,8 @@
       {/snippet}
     </SelectionBar>
   {/if}
-  {#if lines.every((l) => l.kind === "item" && l.item.kind === "up")}
+  {#if lines.every((l) => l.kind === "item" && l.item.kind === "up") && !allFiles}
     <EmptyRow
-      text={only
-        ? "No files here match the filter"
-        : root === "downloads" && !path
-          ? "No finished downloads yet"
-          : "This folder is empty"} />
+      text={root === "downloads" && !path ? "No finished downloads yet" : "This folder is empty"} />
   {/if}
 {/if}

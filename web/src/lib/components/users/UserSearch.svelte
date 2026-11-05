@@ -1,6 +1,7 @@
 <script lang="ts">
   import SearchIcon from "@lucide/svelte/icons/search";
 
+  import { FILTERING } from "#lib/components/ui/filter/filter.js";
   import * as Suggest from "#lib/components/ui/suggest/suggest.js";
   import { UserFinder } from "#lib/users/finder.svelte.js";
 
@@ -9,11 +10,12 @@
   type Props = {
     /** the text a moment after typing stops, which the list under the box filters by */
     onsearch: (text: string) => void;
+    /** what is typed in the box */
+    typed?: string;
   };
 
-  let { onsearch }: Props = $props();
+  let { onsearch, typed = $bindable("") }: Props = $props();
 
-  let typed = $state("");
   let open = $state(false);
 
   const text = $derived(typed.trim());
@@ -37,6 +39,7 @@
   type="search"
   autocomplete="off"
   placeholder="Username, tag or note"
-  aria-label="Search users">
+  aria-label="Search users"
+  class={[text && FILTERING]}>
   <UserEntries {finder} {text} />
 </Suggest.Box>
