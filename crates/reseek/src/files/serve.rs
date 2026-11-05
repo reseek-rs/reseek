@@ -189,6 +189,14 @@ fn not_modified(headers: &HeaderMap, etag: &str) -> bool {
     .any(|tag| tag == "*" || tag == etag)
 }
 
+/// Whether a range may be sent under `If-Range`: when there is none, or it names `etag`. A weak
+/// tag or a date never matches, since only a strong tag says the bytes are the same.
+fn range_applies(headers: &HeaderMap, etag: &str) -> bool {
+  headers
+    .get(header::IF_RANGE)
+    .is_none_or(|value| value.to_str().is_ok_and(|tag| tag.trim() == etag))
+}
+
 /// The `Content-Disposition` for a file named `name`: the asked disposition for a type that may
 /// be shown, attachment for any other, with the name made safe and percent-encoded.
 fn disposition(request: &ContentRequest, own_name: &str, content_type: &str) -> String {
@@ -299,7 +307,8 @@ pub(super) fn ranged(entity: &Entity, request: &ContentRequest) -> Ranged {
   let range = request
     .headers
     .get(header::RANGE)
-    .and_then(|v| v.to_str().ok());
+    .and_then(|v| v.to_str().ok())
+    .filter(|_| range_applies(&request.headers, &entity.etag));
   let size = entity.size;
   let (status, start, length) = match wanted(range, size) {
     Wanted::Whole => (StatusCode::OK, 0, size),
@@ -352,10 +361,7 @@ pub(super) async fn body(
 ) -> Result<Body, ApiError> {
   let mut opened = tokio::fs::File::open(path)
     .await
-    .map_err(|e| match e.kind() {
-      std::io::ErrorKind::NotFound => ApiError::not_found("The file no longer exists"),
-      _ => ApiError::internal(format!("{} not opened: {e}", path.display())),
-    })?;
+    .map_err(|e| not_opened(path, e))?;
   opened
     .seek(std::io::SeekFrom::Start(start))
     .await
@@ -397,6 +403,15 @@ pub(super) async fn body(
     },
   );
   Ok(Body::from_stream(chunks))
+}
+
+/// What a request for the file at `path` is answered when the file cannot be opened: it is
+/// gone, since it was found when the request was read, or it cannot be read.
+pub(super) fn not_opened(path: &Path, e: std::io::Error) -> ApiError {
+  match e.kind() {
+    std::io::ErrorKind::NotFound => ApiError::not_found("The file no longer exists"),
+    _ => ApiError::internal(format!("{} not opened: {e}", path.display())),
+  }
 }
 
 #[cfg(test)]

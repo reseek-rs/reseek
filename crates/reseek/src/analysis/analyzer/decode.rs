@@ -15,7 +15,7 @@ use symphonia::core::codecs::audio::well_known::{
 use symphonia::core::codecs::audio::{
   AudioCodecId, AudioCodecParameters, AudioDecoder, AudioDecoderOptions,
 };
-use symphonia::core::errors::Error;
+use symphonia::core::errors::{Error, SeekErrorKind};
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
@@ -79,6 +79,8 @@ pub(crate) struct Decoder {
   densest: Option<(u64, u64)>,
   /// packets the decoder could not read and skipped
   pub skipped: u32,
+  /// why the last packet skipped could not be read
+  pub last_skipped: Option<String>,
   /// why decoding stopped before the end of the file, when it did
   pub stopped: Option<String>,
 }
@@ -93,12 +95,8 @@ pub(in crate::analysis) enum Filled {
 }
 
 impl Decoder {
-  /// Opens the file at `path`, finding its container from its contents and its extension.
-  pub fn open(path: &Path) -> Result<Self, String> {
-    Self::open_through(path, |file| Box::new(file))
-  }
-
-  /// [`Decoder::open`], reading the file's bytes through the source `through` makes of it.
+  /// Opens the file at `path`, finding its container from its contents and its extension, and
+  /// reads its bytes through the source `through` makes of it.
   pub fn open_through(
     path: &Path,
     through: impl FnOnce(File) -> Box<dyn MediaSource>,
@@ -180,6 +178,7 @@ impl Decoder {
       file_bytes,
       densest: None,
       skipped: 0,
+      last_skipped: None,
       stopped: None,
     })
   }
@@ -256,24 +255,29 @@ impl Decoder {
     Ok(())
   }
 
-  /// Moves to the packet holding sample frame `frame`.
-  pub fn seek_frame(&mut self, frame: u64) -> Result<(), String> {
+  /// Moves to the packet holding sample frame `frame`; false when the container cannot place the
+  /// frame among the packets it indexes, which is also so when another track of the file ends
+  /// before it, since every track is moved. The container may then not read on.
+  pub fn seek_frame(&mut self, frame: u64) -> Result<bool, String> {
     let (numer, denom) = self.ticks();
     let rate = u128::from(self.claimed.sample_rate);
     let ticks = u128::from(frame) * denom / (numer * rate);
     let ts = i64::try_from(ticks).map_err(|_| "the position is out of range")?;
-    self
-      .format
-      .seek(
-        SeekMode::Accurate,
-        SeekTo::Timestamp {
-          ts: Timestamp::new(ts),
-          track_id: self.track,
-        },
-      )
-      .map_err(|e| format!("seeking failed: {e}"))?;
-    self.decoder.reset();
-    Ok(())
+    let sought = self.format.seek(
+      SeekMode::Accurate,
+      SeekTo::Timestamp {
+        ts: Timestamp::new(ts),
+        track_id: self.track,
+      },
+    );
+    match sought {
+      Ok(_) => {
+        self.decoder.reset();
+        Ok(true)
+      }
+      Err(Error::SeekError(SeekErrorKind::OutOfRange)) => Ok(false),
+      Err(e) => Err(format!("seeking failed: {e}")),
+    }
   }
 
   /// Decodes the next packet into `samples`, interleaved over every channel with each sample at
@@ -283,8 +287,16 @@ impl Decoder {
     let pts = self.step()?;
     self.decoder.last_decoded().copy_to_vec_interleaved(samples);
     let (numer, denom) = self.ticks();
-    let frame = u128::try_from(pts).unwrap_or(0) * numer * u128::from(self.claimed.sample_rate);
-    Some(u64::try_from(frame / denom).unwrap_or(u64::MAX))
+    let rate = u128::from(self.claimed.sample_rate);
+    // a timestamp is below 2^63 and the other two below 2^32, so the product fits
+    let frame = u128::try_from(pts)
+      .ok()
+      .and_then(|pts| u64::try_from(pts * numer * rate / denom).ok());
+    if frame.is_none() {
+      debug!(pts, "a packet's timestamp is out of range");
+      self.stopped = Some("the file's timing is out of range".to_string());
+    }
+    frame
   }
 
   /// A timestamp tick as a fraction of a second; one sample frame when the container gives none.
@@ -351,14 +363,14 @@ impl Decoder {
         Ok(decoded) => decoded,
         Err(Error::DecodeError(reason)) => {
           trace!(reason, "audio packet skipped");
-          if self.skip() {
+          if self.skip(reason.to_string()) {
             return None;
           }
           continue;
         }
         Err(Error::IoError(e)) => {
           trace!(error = %e, "audio packet skipped");
-          if self.skip() {
+          if self.skip(e.to_string()) {
             return None;
           }
           continue;
@@ -384,10 +396,11 @@ impl Decoder {
     }
   }
 
-  /// Counts a packet skipped; true, with the reason in `stopped`, once so many were skipped
-  /// that reading on is not worth it.
-  fn skip(&mut self) -> bool {
+  /// Counts a packet skipped because of `reason`; true, with the reason in `stopped`, once so
+  /// many were skipped that reading on is not worth it.
+  fn skip(&mut self, reason: String) -> bool {
     self.skipped += 1;
+    self.last_skipped = Some(reason);
     if self.skipped < MAX_SKIPPED {
       return false;
     }
