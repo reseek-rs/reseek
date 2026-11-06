@@ -11,6 +11,7 @@ pub mod tracker;
 
 pub use events::room_of;
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -19,6 +20,7 @@ use api_types::messaging::NotifyLevel;
 use api_types::messaging::rooms::{
   JoinRoom, JoinedRoom, Room, RoomInfo, RoomMessagesQuery, RoomTicker, RoomUser,
 };
+use api_types::users::blocking::BlockScope;
 use chrono::Utc;
 use soulseek_client::{ClientError, RoomErrorKind};
 use soulseek_proto::RoomType;
@@ -146,7 +148,8 @@ impl Messaging {
         tracker.joined(&data, &us);
         tracker.room(name).expect("the room was just tracked")
       })
-    };
+    }
+    .map(|room| self.marked(room));
     let Some(room) = room else {
       debug!(
         room = name,
@@ -359,19 +362,40 @@ impl Messaging {
       .map_err(unsent)
   }
 
+  /// Of the users with `tickers`, those whose room messages are hidden.
+  pub(super) fn hidden_of<'a>(
+    &self,
+    tickers: impl IntoIterator<Item = &'a String>,
+  ) -> BTreeSet<String> {
+    tickers
+      .into_iter()
+      .filter(|username| self.users.is_blocked(username, None, BlockScope::Rooms))
+      .cloned()
+      .collect()
+  }
+
+  /// `room` with the tickers of users whose room messages are hidden marked hidden, as it is
+  /// handed out; the room keeps who was marked, so a block that changes nothing pushes nothing.
+  pub(super) fn marked(&self, mut room: Room) -> Room {
+    let hidden = self.hidden_of(room.tickers.iter().map(|ticker| &ticker.username));
+    for ticker in &mut room.tickers {
+      ticker.hidden = hidden.contains(&ticker.username);
+    }
+    self.rooms.tracker().handed_out_hidden(&room.name, hidden);
+    room
+  }
+
   pub(super) fn tickers(&self, room: &str) -> Result<Vec<RoomTicker>, ApiError> {
-    let tracker = self.rooms.tracker();
-    tracker
-      .room(room)
-      .map(|room| room.tickers)
+    let tracked = self.rooms.tracker().room(room);
+    tracked
+      .map(|room| self.marked(room).tickers)
       .ok_or_else(|| not_in(room))
   }
 
   pub(super) async fn room(&self, name: &str) -> Result<Room, ApiError> {
-    let mut room = self
-      .rooms
-      .tracker()
-      .room(name)
+    let tracked = self.rooms.tracker().room(name);
+    let mut room = tracked
+      .map(|room| self.marked(room))
       .ok_or_else(|| not_in(name))?;
     let query = RoomMessagesQuery {
       before: None,
