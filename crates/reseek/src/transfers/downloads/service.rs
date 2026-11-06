@@ -19,7 +19,7 @@ use super::{Downloads, FileRequest, Group, internal};
 use crate::api::error::ApiError;
 use crate::services::TransferService;
 use crate::transfers::categories::UNFINISHED;
-use crate::transfers::{COLUMNS, Record, listing, removal, store};
+use crate::transfers::{ASKED_ORDER, COLUMNS, Record, listing, removal, store};
 
 /// What a refused enqueue call is told when every one allowed at once runs already.
 const BUSY: &str =
@@ -68,7 +68,7 @@ impl Downloads {
       .into_iter()
       .map(|retried| (retried.group, retried.records))
       .unzip();
-    let (job, outcomes) = self.enqueue_new(JobStarter::you(), asked).await;
+    let (job, outcomes) = self.enqueue_new(JobStarter::you(), asked, false).await;
     for (records, outcome) in retried.into_iter().zip(outcomes) {
       match outcome {
         Ok(enqueued) => {
@@ -105,7 +105,7 @@ impl Downloads {
       .read(move |conn| {
         let mut statement = conn.prepare(&format!(
           "SELECT {COLUMNS} FROM Transfers WHERE JobId = ?1 AND Removed = 0 \
-           AND NOT {UNFINISHED} AND State <> 48 ORDER BY RequestedAt, Id"
+           AND NOT {UNFINISHED} AND State <> 48 ORDER BY {ASKED_ORDER}"
         ))?;
         statement
           .query_map([job.to_string()], Record::read)?
@@ -248,7 +248,7 @@ impl TransferService for Downloads {
     let _call = self.enqueue_call()?;
     let groups: Vec<Group> = request.groups.into_iter().map(group).collect();
     let usernames: Vec<String> = groups.iter().map(|g| g.username.clone()).collect();
-    let (job, outcomes) = self.enqueue_new(JobStarter::you(), groups).await;
+    let (job, outcomes) = self.enqueue_new(JobStarter::you(), groups, true).await;
     let groups = usernames
       .into_iter()
       .zip(outcomes)
