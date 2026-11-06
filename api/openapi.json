@@ -11891,6 +11891,86 @@
         }
       }
     },
+    "/api/v0/transfers/downloads/queue": {
+      "get": {
+        "tags": [
+          "transfers"
+        ],
+        "summary": "The downloads waiting in the local queue, in the order they start.",
+        "operationId": "queue_order",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadQueue"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "summary": "Moves waiting downloads in the local queue, in the order given, to just before another\nwaiting download or to the end; downloads not waiting are left where they are. Answers with\nthe new order, which a `transfers.queue` frame also carries.",
+        "operationId": "move_queued",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveQueuedDownloads"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadQueue"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v0/transfers/downloads/{username}": {
       "get": {
         "tags": [
@@ -13892,6 +13972,76 @@
             }
           },
           "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "summary": "Sends files we share to a user who did not ask for them: each is queued as an upload under\nthe usual queue and limits, as one the user asked for would be, and offered to them when its\nturn comes; their client decides whether to take it. A file not shared with the user is\nrefused.",
+        "operationId": "send_files",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "description": "the user to send the files to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendFilesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
             "description": "",
             "content": {
               "application/json": {
@@ -19292,6 +19442,23 @@
           }
         }
       },
+      "DownloadQueue": {
+        "type": "object",
+        "description": "The downloads waiting in the local queue, in the order they start, as\n`GET /transfers/downloads/queue` answers and a `transfers.queue` frame carries them.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "the waiting downloads' ids, first to start first"
+          }
+        }
+      },
       "EncoderGuess": {
         "type": "object",
         "description": "An encoder profile the measured cutoff matches.",
@@ -22148,6 +22315,26 @@
           },
           {
             "type": "object",
+            "description": "the order of the downloads waiting in the local queue changed",
+            "required": [
+              "data",
+              "type"
+            ],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/DownloadQueue",
+                "description": "the order of the downloads waiting in the local queue changed"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "transfers.queue"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "every download queued in one go has ended; sent once per job",
             "required": [
               "data",
@@ -22993,6 +23180,31 @@
           "summary",
           "untyped"
         ]
+      },
+      "MoveQueuedDownloads": {
+        "type": "object",
+        "description": "Moves waiting downloads in the local queue, as `POST /transfers/downloads/queue` takes it.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "the waiting download they go just before; null for the end of the queue"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "the downloads to move, in the order they are to start"
+          }
+        }
       },
       "NoFields": {
         "type": "object",
@@ -25317,6 +25529,49 @@
           }
         ],
         "description": "How long a search waits for another response: a number of milliseconds, or a duration such\nas `\"15s\"` or `\"1m 30s\"`."
+      },
+      "SendFilesRequest": {
+        "type": "object",
+        "description": "Files of ours to send to a user who did not ask for them, as `POST /transfers/uploads/{u}`\ntakes them.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the files, by the names other users see them under",
+            "example": [
+              "@@abcde\\Music\\Artist\\Album\\01 - Track.flac"
+            ]
+          }
+        }
+      },
+      "SendFilesResponse": {
+        "type": "object",
+        "description": "What sending files to a user did.",
+        "required": [
+          "queued",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnqueueFailure"
+            },
+            "description": "the files not queued, and why"
+          },
+          "queued": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the files queued to be offered to the user"
+          }
+        }
       },
       "ServerConnectionState": {
         "type": "string",

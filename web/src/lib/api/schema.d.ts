@@ -2461,6 +2461,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/transfers/downloads/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The downloads waiting in the local queue, in the order they start. */
+        get: operations["queue_order"];
+        put?: never;
+        /**
+         * Moves waiting downloads in the local queue, in the order given, to just before another
+         *     waiting download or to the end; downloads not waiting are left where they are. Answers with
+         *     the new order, which a `transfers.queue` frame also carries.
+         */
+        post: operations["move_queued"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v0/transfers/downloads/{username}": {
         parameters: {
             query?: never;
@@ -2751,7 +2773,13 @@ export interface paths {
         /** The uploads to one user, grouped by remote directory; no directories when there are none. */
         get: operations["user_uploads"];
         put?: never;
-        post?: never;
+        /**
+         * Sends files we share to a user who did not ask for them: each is queued as an upload under
+         *     the usual queue and limits, as one the user asked for would be, and offered to them when its
+         *     turn comes; their client decides whether to take it. A file not shared with the user is
+         *     refused.
+         */
+        post: operations["send_files"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4598,6 +4626,14 @@ export interface components {
             /** @description the users the files came from, in the order they were asked of */
             usernames: string[];
         };
+        /**
+         * @description The downloads waiting in the local queue, in the order they start, as
+         *     `GET /transfers/downloads/queue` answers and a `transfers.queue` frame carries them.
+         */
+        DownloadQueue: {
+            /** @description the waiting downloads' ids, first to start first */
+            ids: string[];
+        };
         /** @description An encoder profile the measured cutoff matches. */
         EncoderGuess: {
             /**
@@ -5789,6 +5825,11 @@ export interface components {
             /** @enum {string} */
             type: "transfers.removed";
         } | {
+            /** @description the order of the downloads waiting in the local queue changed */
+            data: components["schemas"]["DownloadQueue"];
+            /** @enum {string} */
+            type: "transfers.queue";
+        } | {
             /** @description every download queued in one go has ended; sent once per job */
             data: components["schemas"]["DownloadJobFinished"];
             /** @enum {string} */
@@ -6090,6 +6131,16 @@ export interface components {
          * @enum {string}
          */
         MetricType: "counter" | "gauge" | "histogram" | "summary" | "untyped";
+        /** @description Moves waiting downloads in the local queue, as `POST /transfers/downloads/queue` takes it. */
+        MoveQueuedDownloads: {
+            /**
+             * Format: uuid
+             * @description the waiting download they go just before; null for the end of the queue
+             */
+            before?: string | null;
+            /** @description the downloads to move, in the order they are to start */
+            ids: string[];
+        };
         /** @description The data of an event that has no fields of its own. */
         NoFields: {
             /**
@@ -7291,6 +7342,26 @@ export interface components {
          *     as `"15s"` or `"1m 30s"`.
          */
         SearchTimeout: number | string;
+        /**
+         * @description Files of ours to send to a user who did not ask for them, as `POST /transfers/uploads/{u}`
+         *     takes them.
+         */
+        SendFilesRequest: {
+            /**
+             * @description the files, by the names other users see them under
+             * @example [
+             *       "@@abcde\\Music\\Artist\\Album\\01 - Track.flac"
+             *     ]
+             */
+            files: string[];
+        };
+        /** @description What sending files to a user did. */
+        SendFilesResponse: {
+            /** @description the files not queued, and why */
+            failed: components["schemas"]["EnqueueFailure"][];
+            /** @description the files queued to be offered to the user */
+            queued: string[];
+        };
         /**
          * @description the names of the set flags joined by ", "
          * @example Connected, LoggedIn
@@ -17523,6 +17594,72 @@ export interface operations {
             };
         };
     };
+    queue_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadQueue"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    move_queued: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveQueuedDownloads"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadQueue"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     user_downloads: {
         parameters: {
             query?: never;
@@ -18935,6 +19072,56 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    send_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the user to send the files to */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendFilesRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendFilesResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
