@@ -21,6 +21,8 @@ pub struct Tracked {
   pub users: BTreeMap<String, RoomUser>,
   /// the users' tickers, by username
   pub tickers: BTreeMap<String, String>,
+  /// the users whose tickers were last handed out hidden
+  pub hidden: BTreeSet<String>,
 }
 
 /// A private room we belong to, whether we are in it now or not.
@@ -109,6 +111,7 @@ impl Tracker {
         joined: true,
         users,
         tickers: BTreeMap::new(),
+        hidden: BTreeSet::new(),
       }),
     }
     if let Some(private) = &data.private {
@@ -209,6 +212,13 @@ impl Tracker {
     }
   }
 
+  /// Takes `hidden` as the users whose tickers in `room` were last handed out hidden.
+  pub fn handed_out_hidden(&mut self, room: &str, hidden: BTreeSet<String>) {
+    if let Some(tracked) = self.get_mut(room) {
+      tracked.hidden = hidden;
+    }
+  }
+
   /// The private room `name`, when we belong to it.
   pub fn private(&self, name: &str) -> Option<&PrivateRoom> {
     self.private.get(name)
@@ -225,7 +235,8 @@ impl Tracker {
     self.private.remove(name).is_some() || left
   }
 
-  /// The room `name` as the API shows it, without its messages.
+  /// The room `name` as the API shows it, without its messages and with no ticker marked
+  /// hidden; the messaging engine marks them.
   pub fn room(&self, name: &str) -> Option<Room> {
     let tracked = self.get(name)?;
     let private = self.private.get(name);
@@ -251,6 +262,7 @@ impl Tracker {
         .map(|(username, ticker)| RoomTicker {
           username: username.clone(),
           ticker: ticker.clone(),
+          hidden: false,
         })
         .collect(),
       messages: None,

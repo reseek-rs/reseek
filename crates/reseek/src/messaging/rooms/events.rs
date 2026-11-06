@@ -1,11 +1,11 @@
 //! What the server tells us about rooms: who joins and leaves, what is said, the tickers, and
 //! the private rooms we belong to. A message is stored before anyone is told of it; one for a
 //! room we are not in is dropped, and one from a user blocked for rooms is stored hidden and
-//! told to no one.
+//! told to no one. A change of a block pushes again the rooms whose tickers it hides or shows.
 
 use std::collections::BTreeMap;
 
-use api_types::events::{Event as BusEvent, RoomMessageReceivedEvent};
+use api_types::events::{Event as BusEvent, EventType, RoomMessageReceivedEvent};
 use api_types::live::LiveFrame;
 use api_types::messaging::rooms::{
   RoomMessageReceived, RoomUserJoined, RoomUserLeft, RoomUserStatus,
@@ -147,10 +147,48 @@ impl Messaging {
     }
   }
 
+  /// Pushes the rooms whose tickers a block now hides or shows whenever a block is made,
+  /// changed or ends, so their walls follow at once. Every room is checked, not only those the
+  /// user is in, since a block naming addresses can hide any member.
+  pub(in crate::messaging) fn follow_blocks(&self) {
+    for kind in [EventType::UserBlocked, EventType::UserUnblocked] {
+      let messaging = self.this.clone();
+      self.events.subscribe("rooms", Some(kind), move |_| {
+        // the engine is dropped only as the daemon ends
+        if let Some(messaging) = messaging.upgrade() {
+          messaging.push_rooms_again();
+        }
+        async { Ok(()) }
+      });
+    }
+  }
+
+  /// Pushes the rooms we are in whose tickers would be marked otherwise than when they were
+  /// last handed out.
+  fn push_rooms_again(&self) {
+    let moved: Vec<String> = {
+      let tracker = self.rooms.tracker();
+      tracker
+        .rooms()
+        .iter()
+        .filter(|room| self.hidden_of(room.tickers.keys()) != room.hidden)
+        .map(|room| room.name.clone())
+        .collect()
+    };
+    if moved.is_empty() {
+      return;
+    }
+    debug!(rooms = ?moved, "rooms whose tickers a block hides or shows pushed again");
+    for name in &moved {
+      self.push_room(name);
+    }
+  }
+
   /// Pushes the room `name` as it is now, when it is tracked.
   fn push_room(&self, name: &str) {
     let room = self.rooms.tracker().room(name);
     if let Some(room) = room {
+      let room = self.marked(room);
       self.live.publish(LiveFrame::RoomsUpdate(Box::new(room)));
     }
   }
@@ -378,6 +416,144 @@ mod tests {
       .unwrap();
     let mentions: Vec<_> = stored.iter().map(|m| m.is_mention).collect();
     assert_eq!(mentions, [true, false]);
+  }
+
+  #[tokio::test]
+  async fn the_ticker_of_a_user_hidden_in_rooms_is_marked_hidden() {
+    let app = app(
+      "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n",
+      &[],
+    )
+    .await;
+    let block = serde_json::json!({ "scopes": ["rooms"] });
+    let answer = app
+      .send(crate::testing::request(
+        "PUT",
+        "/api/v0/users/mallory/block",
+        Some(block),
+      ))
+      .await;
+    assert_eq!(answer.status, 200);
+    let messaging = &app.state.messaging;
+    let data = RoomData {
+      name: "indie".into(),
+      users: Vec::new(),
+      private: None,
+    };
+    messaging.rooms.tracker().joined(&data, "me");
+    for username in ["mallory", "bob"] {
+      let set = Event::RoomTickerAdded {
+        room_name: "indie".into(),
+        ticker: soulseek_proto::server::RoomTicker {
+          username: username.into(),
+          message: "listening".into(),
+        },
+      };
+      messaging.room_event(set).await;
+    }
+    let tickers = messaging.tickers("indie").unwrap();
+    let hidden: Vec<_> = tickers
+      .iter()
+      .map(|t| (t.username.as_str(), t.hidden))
+      .collect();
+    assert_eq!(hidden, [("bob", false), ("mallory", true)]);
+  }
+
+  #[tokio::test]
+  async fn a_block_and_its_end_reach_an_open_wall_at_once() {
+    let app = app(
+      "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n",
+      &[],
+    )
+    .await;
+    let messaging = &app.state.messaging;
+    let data = RoomData {
+      name: "indie".into(),
+      users: Vec::new(),
+      private: None,
+    };
+    messaging.rooms.tracker().joined(&data, "me");
+    let set = Event::RoomTickerAdded {
+      room_name: "indie".into(),
+      ticker: soulseek_proto::server::RoomTicker {
+        username: "mallory".into(),
+        message: "listening".into(),
+      },
+    };
+    messaging.room_event(set).await;
+    let mut stream = app
+      .stream_from(
+        "127.0.0.1:40000",
+        crate::testing::request("GET", "/api/v0/live?topics=rooms", None),
+      )
+      .await;
+    stream.until("hello").await;
+    // each change of the block pushes the room, its ticker marked as the block now says
+    let mut wall_says = async |hidden: bool| loop {
+      let frame = stream.until("rooms.update").await.pop().unwrap();
+      if frame.data["tickers"][0]["hidden"] == hidden {
+        return;
+      }
+    };
+    let block = serde_json::json!({ "scopes": ["rooms"] });
+    let path = "/api/v0/users/mallory/block";
+    let answer = app
+      .send(crate::testing::request("PUT", path, Some(block)))
+      .await;
+    assert_eq!(answer.status, 200);
+    wall_says(true).await;
+    let answer = app
+      .send(crate::testing::request("DELETE", path, None))
+      .await;
+    assert_eq!(answer.status, 204);
+    wall_says(false).await;
+  }
+
+  #[tokio::test]
+  async fn a_block_that_hides_no_ticker_pushes_no_room() {
+    let app = app(
+      "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n",
+      &[],
+    )
+    .await;
+    let messaging = &app.state.messaging;
+    let data = RoomData {
+      name: "indie".into(),
+      users: Vec::new(),
+      private: None,
+    };
+    messaging.rooms.tracker().joined(&data, "me");
+    let set = Event::RoomTickerAdded {
+      room_name: "indie".into(),
+      ticker: soulseek_proto::server::RoomTicker {
+        username: "mallory".into(),
+        message: "listening".into(),
+      },
+    };
+    messaging.room_event(set).await;
+    let mut stream = app
+      .stream_from(
+        "127.0.0.1:40000",
+        crate::testing::request("GET", "/api/v0/live?topics=rooms", None),
+      )
+      .await;
+    stream.until("hello").await;
+    // eve has no ticker and mallory's block is only for uploads, so neither changes the wall;
+    // the blocks are handled in order, so the first room pushed is the one mallory's hides
+    let blocks = [
+      ("eve", serde_json::json!({ "scopes": ["rooms"] })),
+      ("mallory", serde_json::json!({ "scopes": ["uploads"] })),
+      ("mallory", serde_json::json!({ "scopes": ["rooms"] })),
+    ];
+    for (username, block) in blocks {
+      let path = format!("/api/v0/users/{username}/block");
+      let answer = app
+        .send(crate::testing::request("PUT", &path, Some(block)))
+        .await;
+      assert_eq!(answer.status, 200);
+    }
+    let frame = stream.until("rooms.update").await.pop().unwrap();
+    assert_eq!(frame.data["tickers"][0]["hidden"], true);
   }
 
   #[tokio::test]
