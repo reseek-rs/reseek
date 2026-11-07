@@ -194,3 +194,38 @@ test("a file's row fills as it downloads, then flashes and shows it done", async
   await expect(row.locator("[data-fill]")).toHaveCount(0);
   await expect(row.getByLabel("Downloaded")).toBeVisible();
 });
+
+test("Ctrl-click on a folder's arrow opens or closes every folder inside it too", async ({
+  page
+}) => {
+  const tree = await browseCarol(page);
+  const track = fileLine(tree, "\\Deep\\CD1\\D01.flac");
+  await tree.getByRole("button", { name: "Open Deep" }).click({ modifiers: ["Control"] });
+  await expect(track).toBeVisible();
+  await tree.getByRole("button", { name: "Close Deep" }).click({ modifiers: ["Control"] });
+  await expect(folder(tree, "\\Deep\\CD1")).toHaveCount(0);
+  // a plain click opens Deep alone, its CD1 closed with it
+  await tree.getByRole("button", { name: "Open Deep" }).click();
+  await expect(folder(tree, "\\Deep\\CD1")).toBeVisible();
+  await expect(track).toHaveCount(0);
+});
+
+test("the breadcrumb hands over between a user's tabs and leaves no steps behind", async ({
+  page
+}) => {
+  await fakeShare(page);
+  await login(page, "/users/carol");
+  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("listitem");
+  await expect(crumbs).toHaveText(["Users", "carol"]);
+  // the user's step stays put as the Shares tab takes the breadcrumb over
+  const user = crumbs.nth(1);
+  await user.evaluate((li) => li.setAttribute("data-kept", ""));
+  await page.getByRole("link", { name: "Shares", exact: true }).last().click();
+  const tree = page.getByRole("treegrid", { name: "Shared folders" });
+  await folder(tree, "\\Deep").click();
+  await folder(tree, "\\Deep\\CD1").click();
+  await expect(crumbs).toHaveText(["Users", "carol", "Shares", "@@c", "Music", "Deep", "CD1"]);
+  await expect(crumbs.nth(1)).toHaveAttribute("data-kept", "");
+  await page.getByRole("link", { name: "Downloads" }).first().click();
+  await expect(crumbs).toHaveText(["Downloads"]);
+});

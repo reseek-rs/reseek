@@ -6,11 +6,13 @@
 
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import { Arrivals } from "#lib/lists/arrivals.svelte.js";
+  import { LINE_REM } from "#lib/lists/density.js";
   import { freezesWhileUsed, interaction } from "#lib/lists/interaction.svelte.js";
   import { type AllTick, ListControl } from "#lib/lists/list.svelte.js";
   import { ListWindow } from "#lib/lists/virtual.svelte.js";
-  import { type Expansion, withSiblings } from "#lib/tree/expansion.svelte.js";
-  import { type FolderNode, itemsUnder, type TreeLine } from "#lib/tree/folders.js";
+  import { settings } from "#lib/settings.svelte.js";
+  import { type Expansion, withInside, withSiblings } from "#lib/tree/expansion.svelte.js";
+  import { type FolderNode, foldersUnder, itemsUnder, type TreeLine } from "#lib/tree/folders.js";
   import { GAP_REM, itemStart, lineStart } from "#lib/tree/indent.js";
   import { nesting, pins } from "#lib/tree/pins.js";
   import { inControl } from "#lib/ui/keys.js";
@@ -68,8 +70,13 @@
      * Shift+F10
      */
     menu?: Snippet<[TreeLine<T>]>;
-    /** a line's height in rem, on a wider screen and on a phone; every line has the same */
-    lineRem?: { wide: number; phone: number };
+    /** whether a line has anything in its menu; a line without opens none */
+    menuable?: (line: TreeLine<T>) => boolean;
+    /**
+     * The lines keep a wider screen's height on a phone, for a list whose phone lines stay one line
+     * and scroll sideways. Every line has the same height, which the density setting picks
+     */
+    oneLine?: boolean;
     /**
      * The pinned folder lines' slot for a depth, counted in lines from the top: a line per level
      * by default, so a folder's chain stacks in order, and on a phone one, the innermost folder's
@@ -113,7 +120,8 @@
     item,
     header,
     menu,
-    lineRem = { wide: 2.25, phone: 3 },
+    menuable = () => true,
+    oneLine = false,
     slot = (depth) => (viewport.phone ? 0 : depth),
     height = "max(20rem, calc(var(--content-h) - 14rem))",
     width,
@@ -124,7 +132,9 @@
   }: Props = $props();
 
   /** one line's height in pixels */
-  const row = $derived(rem.px * lineRem[viewport.phone ? "phone" : "wide"]);
+  const row = $derived(
+    rem.px * LINE_REM[settings.density][viewport.phone && !oneLine ? "phone" : "wide"]
+  );
   /** how far the lines have scrolled, which decides the folder lines pinned at the top */
   let scrollTop = $state(0);
   /** where the lines start in the scrolled content, under the column header */
@@ -155,11 +165,14 @@
   const inset = (depth: number, kind: "folder" | "item") =>
     framed ? `${kind === "item" ? itemStart(depth) : lineStart(depth)}rem` : undefined;
 
-  /** Opens or closes a folder from the keys, as its toggle would */
-  const show = (node: FolderNode<T>, open: boolean) => {
-    if (expansion.isOpen(node.key) === open) return;
-    expansion.set(node.key, open);
-    ontoggle?.(open, [node.key]);
+  /** Opens or closes a folder from the keys, as its toggle would, with `deep` every folder inside */
+  const show = (node: FolderNode<T>, open: boolean, deep = false) => {
+    const keys = [node.key, ...(deep ? foldersUnder(node) : [])].filter(
+      (key) => expansion.isOpen(key) !== open
+    );
+    if (!keys.length) return;
+    for (const key of keys) expansion.set(key, open);
+    ontoggle?.(open, keys);
   };
 
   /**
@@ -203,10 +216,11 @@
       else if (onopenfolder) onopenfolder(line.node);
       else show(line.node, !expansion.isOpen(line.node.key));
     },
-    // Right opens a folder and Left closes it, as in a file manager's tree
+    // Right opens a folder and Left closes it, as in a file manager's tree; with Ctrl, or Cmd on a
+    // Mac, every folder inside it too
     onkey: (e, line) => {
       if (line.kind === "folder" && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
-        show(line.node, e.key === "ArrowRight");
+        show(line.node, e.key === "ArrowRight", withInside(e));
         return true;
       }
       if (menu && (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))) {
@@ -270,10 +284,10 @@
     }
     if (!document.getSelection()?.isCollapsed) return;
     const key = line.node.key;
-    const all = withSiblings(e);
+    const also = withSiblings(e) ? line.siblings.filter((s) => s !== key) : [];
     const open = !expansion.isOpen(key);
-    expansion.toggle(key, line.siblings, all);
-    ontoggle?.(open, all ? line.siblings : [key]);
+    expansion.toggle(key, also);
+    ontoggle?.(open, [key, ...also]);
   };
 
   /** the line whose menu is open, and where the menu hangs: the pointer, or the line for the keys */
@@ -293,6 +307,7 @@
   /** Opens a line's menu at the point `at`, or under the line */
   const openMenu = (line: TreeLine<T>, at?: { x: number; y: number }) => {
     list.focusedKey = line.key;
+    if (!menuable(line)) return;
     const anchor = at
       ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }
       : activeId === undefined
@@ -390,6 +405,7 @@
         {expansion}
         key={line.node.key}
         siblings={line.siblings}
+        inside={() => foldersUnder(line.node)}
         name={line.node.label}
         {ontoggle} />
       {@render folder(line.node, line.depth)}

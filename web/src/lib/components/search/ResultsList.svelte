@@ -3,7 +3,6 @@
   import type { SvelteSet } from "svelte/reactivity";
 
   import FileCells from "#lib/components/files/FileCells.svelte";
-  import FileMenu from "#lib/components/files/FileMenu.svelte";
   import FileTree from "#lib/components/files/FileTree.svelte";
   import RemoteFileItems from "#lib/components/files/RemoteFileItems.svelte";
   import RemoteFolderItems from "#lib/components/files/RemoteFolderItems.svelte";
@@ -54,11 +53,6 @@
 
   let { rows, searchId, canDownload, inspect, ondismiss, allFiles, selected }: Props = $props();
 
-  /** the file's own cells, drawn as every list of remote files draws them */
-  const FILE_CELLS: FileColumn[] = ["name", "size", "quality", "length"];
-  /** a line's height in rem, the same on a phone, which scrolls the columns sideways */
-  const LINE_REM = { wide: 1.75, phone: 1.75 };
-
   followDownloads();
   /** a list has no folders to open, the tree it is drawn by wants one */
   const expansion = new Expansion(true);
@@ -71,8 +65,21 @@
     setSort: (sort) => (resultList.sort = sort as typeof resultList.sort),
     dragged: () => resultList.dragged,
     drag: (id, width) => (resultList.dragged[id as ResultColumn] = width),
+    shown: () =>
+      RESULT_COLUMNS.filter((c) => !resultList.hidden.includes(c.id as ResultColumn)).map(
+        (c) => c.id
+      ),
     clearable: true
   });
+  /** the columns shown, which the row's cells follow */
+  const shows = $derived(new Set(grid.columns.map((c) => c.id)));
+  /** the file's own cells, drawn as every list of remote files draws them */
+  const fileCells = $derived<FileColumn[]>([
+    "name",
+    "size",
+    ...(shows.has("bitrate") ? (["quality"] as const) : []),
+    ...(shows.has("length") ? (["length"] as const) : [])
+  ]);
 
   // while the user holds the list still, rows keep their places and new ones go below
   const hold = heldOrder<ResultRow>((r) => r.key);
@@ -150,6 +157,34 @@
   export const focus = () => tree?.focus();
 </script>
 
+<!-- a file row's whole menu: the file, its folder and its user, which the list has no lines for -->
+{#snippet rowItems(row: ResultRow)}
+  {@const folder = folderOf(row)}
+  <RemoteFileItems
+    path={row.file.filename}
+    username={row.username}
+    ondownload={canDownload ? () => void downloadNow([row]) : undefined}
+    ondetails={() => details(row)} />
+  <Menu.Separator />
+  <!-- the whole path, which a menu has no room to cut and show on hover -->
+  <Menu.Label class="wrap-anywhere">{row.folder}</Menu.Label>
+  <RemoteFolderItems
+    folder={row.folder}
+    username={row.username}
+    ondownload={canDownload ? () => void downloadNow(folder) : undefined}
+    onallfiles={() => void allFiles.show(row.username, row.folder)}
+    browse={false} />
+  <Menu.Separator />
+  <ResultUserItems
+    name={row.username}
+    named
+    folder={row.folder}
+    ondownload={canDownload
+      ? () => void downloadNow(rows.filter((r) => r.username === row.username))
+      : undefined}
+    ondismiss={() => ondismiss(row.username)} />
+{/snippet}
+
 <FileTree
   bind:this={tree}
   {lines}
@@ -161,7 +196,7 @@
   {selected}
   idOf={(r) => r.key}
   nameOf={(line) => (line.kind === "item" ? getFileName(line.item.file.filename) : "")}
-  lineRem={LINE_REM}
+  oneLine
   framed={false}
   class="tabular-nums"
   onopen={canDownload ? (r) => void downloadNow(selected.size > 1 ? chosen : [r]) : undefined}
@@ -173,34 +208,9 @@
       {all}
       class="h-8 border-b bg-surface-muted text-sm font-medium text-fg-muted" />
   {/snippet}
+  <!-- a right-click, a long press or the menu key opens what the row's ... button offers -->
   {#snippet menu(line)}
-    {#if line.kind === "item"}
-      {@const row = line.item}
-      {@const folder = folderOf(row)}
-      <RemoteFileItems
-        path={row.file.filename}
-        username={row.username}
-        ondownload={canDownload ? () => void downloadNow([row]) : undefined}
-        ondetails={() => details(row)} />
-      <Menu.Separator />
-      <!-- the whole path, which a menu has no room to cut and show on hover -->
-      <Menu.Label class="wrap-anywhere">{row.folder}</Menu.Label>
-      <RemoteFolderItems
-        folder={row.folder}
-        username={row.username}
-        ondownload={canDownload ? () => void downloadNow(folder) : undefined}
-        onallfiles={() => void allFiles.show(row.username, row.folder)}
-        browse={false} />
-      <Menu.Separator />
-      <ResultUserItems
-        name={row.username}
-        named
-        folder={row.folder}
-        ondownload={canDownload
-          ? () => void downloadNow(rows.filter((r) => r.username === row.username))
-          : undefined}
-        ondismiss={() => ondismiss(row.username)} />
-    {/if}
+    {#if line.kind === "item"}{@render rowItems(line.item)}{/if}
   {/snippet}
   {#snippet folder()}{/snippet}
   {#snippet item(row, _depth, tick)}
@@ -220,25 +230,33 @@
       <span class="min-w-0 truncate"><Username name={row.username} folder={row.folder} /></span>
       <Flag code={row.country} />
     </span>
-    <span role="gridcell" class="truncate px-2 text-right tabular-nums"
-      >{formatSpeed(row.speed)}</span>
-    <span role="gridcell" class="truncate px-2 text-right tabular-nums">{row.queue}</span>
-    <span role="gridcell" class={["px-2", row.free ? "text-success" : "text-fg-muted"]}>
-      {row.free ? "Yes" : "No"}
-    </span>
+    {#if shows.has("speed")}
+      <span role="gridcell" class="truncate px-2 text-right tabular-nums"
+        >{formatSpeed(row.speed)}</span>
+    {/if}
+    {#if shows.has("queue")}
+      <span role="gridcell" class="truncate px-2 text-right tabular-nums">{row.queue}</span>
+    {/if}
+    {#if shows.has("free")}
+      <span role="gridcell" class={["px-2", row.free ? "text-success" : "text-fg-muted"]}>
+        {row.free ? "Yes" : "No"}
+      </span>
+    {/if}
     <FileCells
       file={row.file}
       username={row.username}
-      columns={FILE_CELLS}
+      columns={fileCells}
       selected={selected.has(row.key)}
       ontick={tick} />
-    <Tooltip text={row.folder} clipped>
-      {#snippet child({ props })}
-        <span {...props} role="gridcell" class="truncate px-2 font-mono text-xs text-fg-muted">
-          {row.folder}
-        </span>
-      {/snippet}
-    </Tooltip>
+    {#if shows.has("folder")}
+      <Tooltip text={row.folder} clipped>
+        {#snippet child({ props })}
+          <span {...props} role="gridcell" class="truncate px-2 font-mono text-xs text-fg-muted">
+            {row.folder}
+          </span>
+        {/snippet}
+      </Tooltip>
+    {/if}
     <span role="gridcell" class="flex items-center justify-end gap-0.5 pr-1 row-action">
       {#if canDownload}
         <Tooltip text={`${A.downloadFolder.label}: ${folderText(folder)}`}>
@@ -254,17 +272,16 @@
           {/snippet}
         </Tooltip>
       {/if}
-      <FileMenu
-        path={row.file.filename}
-        username={row.username}
-        ondownload={canDownload ? () => void downloadNow([row]) : undefined}
-        ondetails={() => details(row)}>
+      <Menu.LazyRoot>
         {#snippet trigger({ props })}
           <Button {...props} variant="ghost" size="icon-sm" aria-label={`Actions for ${fileName}`}>
             <EllipsisIcon />
           </Button>
         {/snippet}
-      </FileMenu>
+        <Menu.Content align="end" class="min-w-56">
+          {@render rowItems(row)}
+        </Menu.Content>
+      </Menu.LazyRoot>
     </span>
   {/snippet}
 </FileTree>
