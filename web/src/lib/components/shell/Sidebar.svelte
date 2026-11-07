@@ -6,6 +6,7 @@
   import { Dialog } from "bits-ui";
   import { toggleMode } from "mode-watcher";
   import { tick } from "svelte";
+  import { scale } from "svelte/transition";
 
   import { screenHref } from "#lib/analysis/slots.svelte.js";
   import { app } from "#lib/app.svelte.js";
@@ -16,7 +17,7 @@
   import { href, navCurrent, navItems, type NavItem, route, systemItem } from "#lib/nav.js";
   import { sidebar } from "#lib/shell/sidebar.svelte.js";
   import { unseen } from "#lib/transfers/unseen.svelte.js";
-  import { crossFade } from "#lib/ui/motion.js";
+  import { crossFade, easeOutSoft, motionFast } from "#lib/ui/motion.js";
 
   import AccountMenu from "./AccountMenu.svelte";
   import ConnectButton from "./ConnectButton.svelte";
@@ -70,11 +71,16 @@
               {/snippet}
             </Tooltip>
           {/if}
-          {#if item.path === "/chat" && chat.total && !sidebar.collapsed}
-            <Badge
-              tone={chat.totalMentions ? "accent" : "danger"}
-              class="ml-auto"
-              aria-label={`${chat.total} unread`}>{chat.total}</Badge>
+          <!-- kept while collapsed, so it pops in as the count leaves 0 and not as the sidebar
+               opens -->
+          {#if item.path === "/chat" && chat.total}
+            <span
+              class={["ml-auto flex", sidebar.collapsed && "hidden"]}
+              in:scale={{ start: 0.9, duration: motionFast(), easing: easeOutSoft }}>
+              <Badge
+                tone={chat.totalMentions ? "accent" : "danger"}
+                aria-label={`${chat.total} unread`}>{chat.total}</Badge>
+            </span>
           {/if}
         </a>
       {/snippet}
@@ -85,8 +91,8 @@
 {#snippet panel()}
   <div
     class={[
-      "flex h-full flex-col gap-2 overflow-x-hidden overflow-y-auto bg-surface p-3",
-      sidebar.phone ? "rounded-card border shadow-raised" : "border-r"
+      "flex h-full flex-col gap-2 overflow-x-hidden overflow-y-auto p-3",
+      sidebar.phone ? "rounded-card border bg-surface shadow-raised" : "bg-page"
     ]}>
     <a href={href("/dashboard")} class="flex h-control items-center gap-2.5" aria-label="reseek">
       <Logo />
@@ -147,11 +153,11 @@
     </Dialog.Portal>
   </Dialog.Root>
 {:else}
-  <!-- the icon strip is one control wide plus the panel's padding and its border -->
+  <!-- the icon strip is one control wide plus the panel's padding -->
   <div
     class={[
       "h-full shrink-0 transition-[width] duration-(--motion-fast) ease-(--ease-out-soft)",
-      sidebar.collapsed ? "w-[calc(var(--spacing-control)+1.5rem+1px)]" : "w-60"
+      sidebar.collapsed ? "w-[calc(var(--spacing-control)+1.5rem)]" : "w-60"
     ]}>
     {@render panel()}
   </div>

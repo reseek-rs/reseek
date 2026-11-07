@@ -40,7 +40,7 @@
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { FILE_ACTIONS as A } from "#lib/files/actions.js";
   import { folderCaption } from "#lib/files/summary.js";
-  import { dateTime, formatBytes, plural } from "#lib/format.js";
+  import { dateTime, formatBytes, plural, saveUrl } from "#lib/format.js";
   import { inspector, useInspector } from "#lib/inspector/inspector.svelte.js";
   import type { ActiveFilter } from "#lib/lists/filtered.js";
   import { href } from "#lib/nav.js";
@@ -228,7 +228,7 @@
   };
   const save = async (e: Entry) => {
     const url = await fileUrl(root, e.path, "attachment");
-    if (url.ok) window.location.assign(url.data);
+    if (url.ok) saveUrl(url.data);
     else toast(url.error, "error");
   };
 
@@ -412,7 +412,7 @@
           }}><InfoIcon />Details</Menu.Item>
       {:else}
         <Menu.Item onSelect={() => void open(e)}><FolderOpenIcon />Open</Menu.Item>
-        <Menu.Item onSelect={() => window.location.assign(archiveUrl(root, e.path))}
+        <Menu.Item onSelect={() => saveUrl(archiveUrl(root, e.path))}
           ><FileArchiveIcon />Download as zip</Menu.Item>
         {#if write && analyzerOffered()}
           <Menu.Item onSelect={() => void analyzeFolder(e)}
@@ -450,7 +450,7 @@
     {/snippet}
   </Notice>
 {:else if !listing}
-  <div class="flex flex-col gap-px overflow-hidden rounded-card border bg-surface shadow-card">
+  <div class="flex flex-col gap-px overflow-hidden rounded-card border bg-surface">
     {#each [0, 1, 2, 3, 4] as n (n)}
       <div class="flex h-9 items-center gap-3 px-3" aria-hidden="true">
         <Skeleton class="size-4" /><Skeleton class="h-3 flex-1" /><Skeleton class="h-3 w-28" />
@@ -470,7 +470,7 @@
   {/if}
   <FileTree
     bind:this={tree}
-    class={["shadow-card", loading && "opacity-60"]}
+    class={[loading && "opacity-60"]}
     {lines}
     {expansion}
     label={`Files in /${root}/${path}`}
