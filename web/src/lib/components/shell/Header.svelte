@@ -1,27 +1,50 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import CheckIcon from "@lucide/svelte/icons/check";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import CircleAlertIcon from "@lucide/svelte/icons/circle-alert";
-  import CopyIcon from "@lucide/svelte/icons/copy";
   import PanelLeftIcon from "@lucide/svelte/icons/panel-left";
   import SearchIcon from "@lucide/svelte/icons/search";
+  import { untrack } from "svelte";
+  import { fly } from "svelte/transition";
 
   import { app } from "#lib/app.svelte.js";
   import Button from "#lib/components/ui/Button.svelte";
+  import CopyIcon from "#lib/components/ui/CopyIcon.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { CopyButton } from "#lib/feedback/clipboard.svelte.js";
   import { listText } from "#lib/format.js";
-  import { baseCrumbs, href, route } from "#lib/nav.js";
+  import { baseCrumbs, type Crumb, href, route } from "#lib/nav.js";
   import { trail } from "#lib/shell/crumbs.svelte.js";
   import { palette } from "#lib/shell/palette.svelte.js";
   import { sidebar } from "#lib/shell/sidebar.svelte.js";
   import { shortcutAria, shortcutText } from "#lib/ui/keys.js";
+  import { easeOutSoft, motionFast } from "#lib/ui/motion.js";
 
   import NewVersion from "./NewVersion.svelte";
 
   const crumbs = $derived([...baseCrumbs(route(page.url).path), ...trail.page]);
   const copier = new CopyButton();
+
+  const keyOf = (crumb: Crumb, i: number) => `${i}:${crumb.label}`;
+
+  let shown = untrack(() => crumbs.map(keyOf));
+  let changedAt = -Infinity;
+  let moves = { enter: false, leave: false };
+
+  // crumbs move only once the trail has held for 300ms, as browse rewrites it for each row a held
+  // arrow key passes; one leaving as another enters goes at once, so it never pushes that one aside
+  const moving = () => {
+    const keys = crumbs.map(keyOf);
+    if (keys.length !== shown.length || keys.some((k, i) => k !== shown[i])) {
+      const now = performance.now();
+      const settled = now - changedAt >= 300;
+      moves = { enter: settled, leave: settled && keys.every((k) => shown.includes(k)) };
+      shown = keys;
+      changedAt = now;
+    }
+    return moves;
+  };
+  const step = (on: boolean) => ({ x: -4, duration: on ? motionFast() : 0, easing: easeOutSoft });
 
   const pending = $derived.by(() => {
     const s = app.state;
@@ -35,7 +58,7 @@
 </script>
 
 <header
-  class="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-inline border-b bg-page/75 px-gutter backdrop-blur-md">
+  class="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-inline border-b bg-surface px-gutter">
   <Tooltip text="Toggle navigation">
     {#snippet child({ props })}
       <Button {...props} variant="ghost" size="icon-sm" class="-ml-1.5" onclick={sidebar.toggle}>
@@ -47,16 +70,28 @@
   <div class="mx-1 h-4 w-px bg-border"></div>
   <nav aria-label="Breadcrumb" class="min-w-0 flex-1">
     <ol class="flex min-w-0 items-center gap-1 text-sm">
-      {#each crumbs as crumb, i (`${i}:${crumb.label}`)}
+      {#each crumbs as crumb, i (keyOf(crumb, i))}
         {@const last = i === crumbs.length - 1}
-        <li class={["flex min-w-0 items-center gap-1", !last && "max-sm:hidden"]}>
+        <!-- svelte makes a leaving crumb inert, so it takes no clicks, and a phone hides it to
+        show the new last one alone -->
+        <li
+          class={[
+            "flex min-w-0 items-center gap-1 max-sm:[&[inert]]:hidden",
+            !last && "max-sm:hidden"
+          ]}
+          in:fly={step(moving().enter)}
+          out:fly={step(moving().leave)}>
           <!-- a phone shows only the last step, so it has no step before it to point from -->
           {#if i > 0}<ChevronRightIcon
               class="size-3.5 shrink-0 text-fg-subtle max-sm:hidden" />{/if}
           {#if last}
             <Tooltip text={crumb.copy} clipped={crumb.copy === crumb.label}>
               {#snippet child({ props })}
-                <span {...props} aria-current="page" class="truncate font-medium">
+                <span
+                  {...props}
+                  aria-current="page"
+                  data-text={crumb.label}
+                  class="weight-steady truncate px-1 font-medium">
                   {crumb.label}
                 </span>
               {/snippet}
@@ -72,7 +107,7 @@
                     class="size-6"
                     aria-label="Copy the path"
                     onclick={() => void copier.copy(text)}>
-                    {#if copier.copied}<CheckIcon class="text-success" />{:else}<CopyIcon />{/if}
+                    <CopyIcon copied={copier.copied} class="text-success" />
                   </Button>
                 {/snippet}
               </Tooltip>
@@ -85,17 +120,22 @@
                     {...props}
                     href={crumb.href}
                     onclick={crumb.onclick}
-                    class="max-w-48 truncate rounded-badge px-1 text-fg-muted hover:bg-hover hover:text-fg"
+                    data-text={crumb.label}
+                    class="weight-steady max-w-48 truncate rounded-badge px-1 text-fg-muted hover:bg-hover hover:text-fg"
                     >{crumb.label}</a>
                 {:else if crumb.onclick}
                   <button
                     {...props}
                     type="button"
                     onclick={crumb.onclick}
-                    class="max-w-48 truncate rounded-badge px-1 text-fg-muted hover:bg-hover hover:text-fg"
+                    data-text={crumb.label}
+                    class="weight-steady max-w-48 truncate rounded-badge px-1 text-fg-muted hover:bg-hover hover:text-fg"
                     >{crumb.label}</button>
                 {:else}
-                  <span {...props} class="max-w-48 truncate px-1 text-fg-muted">{crumb.label}</span>
+                  <span
+                    {...props}
+                    data-text={crumb.label}
+                    class="weight-steady max-w-48 truncate px-1 text-fg-muted">{crumb.label}</span>
                 {/if}
               {/snippet}
             </Tooltip>
