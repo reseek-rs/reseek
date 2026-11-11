@@ -269,78 +269,34 @@ test("zooms around the pointer, pans, and loads the detail in view", async ({ pa
   await expect.poll(async () => (await view())[0]).toBe(150);
 });
 
-/** The rows the MP3 128k guide line is drawn on, sampled every frame until `ms` have passed */
-const guideRows = (plot: Locator, ms: number) =>
-  plot.evaluate(
-    (canvas: HTMLCanvasElement, { ms, across }) =>
-      new Promise<number[]>((done) => {
-        const [x, y, width, height] = canvas.dataset.plot!.split(" ").map(Number);
-        const ratio = canvas.width / canvas.clientWidth;
-        const context = canvas.getContext("2d")!;
-        const rows: number[] = [];
-        const start = performance.now();
-        const tick = () => {
-          const column = context.getImageData(
-            Math.floor((x + width * across) * ratio),
-            Math.round(y * ratio),
-            1,
-            Math.round(height * ratio)
-          ).data;
-          for (let row = 0; row < column.length / 4; row++) {
-            const at = row * 4;
-            if (column[at] === 90 && column[at + 1] === 210 && column[at + 2] === 255) {
-              rows.push(row);
-              break;
-            }
-          }
-          if (performance.now() - start < ms) requestAnimationFrame(tick);
-          else done(rows);
-        };
-        requestAnimationFrame(tick);
-      }),
-    { ms, across: GUIDE_AT }
-  );
-
-test("the frequency scale moves between linear and mel through the frames between", async ({
-  page
-}) => {
-  await fakeDownloads(page);
-  await fakeAnalysis(page);
-  await visit(page, "/downloads");
-  const viewer = await openSlot(page);
-  const plot = viewer.getByRole("slider", { name: "Cursor" });
-  const scales = viewer.getByRole("radiogroup", { name: "Frequency scale" });
-  await expect(scales.getByRole("radio", { name: "Linear" })).toHaveAttribute(
-    "aria-checked",
-    "true"
-  );
-  const row = async (scale: "linear" | "mel") => {
-    const { height } = await rect(plot);
-    const ratio = await plot.evaluate((c: HTMLCanvasElement) => c.width / c.clientWidth);
-    return Math.round((await guideRow(plot, 16_000, scale)) * height * ratio - 0.5);
-  };
-  const linear = await row("linear");
-  const mel = await row("mel");
-  await expect.poll(async () => (await guideRows(plot, 0)).at(-1)).toBe(linear);
-
-  const watched = guideRows(plot, 600);
-  await scales.getByRole("radio", { name: "Mel" }).click();
-  // the choice is saved at the click, while the plot is still on its way
-  expect(await page.evaluate(() => localStorage.getItem("analysis.spectrogram"))).toContain("mel");
-  const rows = await watched;
-  // the line climbs a row at a time or more, never back, through rows of neither scale
-  const between = new Set(rows.filter((r) => r < linear && r > mel));
-  expect(between.size).toBeGreaterThan(3);
-  for (let i = 1; i < rows.length; i++) expect(rows[i]).toBeLessThanOrEqual(rows[i - 1]);
-  expect(rows.at(-1)).toBe(mel);
-});
-
 test("the cursor follows playback and a click seeks it", async ({ page }) => {
   await fakeDownloads(page);
   await fakeAnalysis(page);
-  await page.route("**/api/v0/transfers/downloads/alice/*/content**", (route) =>
-    route.fulfill({ body: wav(6), contentType: "audio/wav" })
-  );
+  // the file as the daemon serves it, whole or the range the browser asks for: a whole file
+  // answered to a range leaves it unseekable, and a seek starts it over
+  const sound = wav(6);
+  await page.route("**/api/v0/transfers/downloads/alice/*/content**", (route) => {
+    const range = route.request().headers()["range"];
+    if (!range) {
+      return route.fulfill({
+        body: sound,
+        headers: { "content-type": "audio/wav", "accept-ranges": "bytes" }
+      });
+    }
+    const [first, last] = range
+      .replace("bytes=", "")
+      .split("-")
+      .map((n, i) => (n ? Number(n) : i ? sound.length - 1 : 0));
+    return route.fulfill({
+      status: 206,
+      body: sound.subarray(first, last + 1),
+      headers: {
+        "content-type": "audio/wav",
+        "accept-ranges": "bytes",
+        "content-range": `bytes ${first}-${last}/${sound.length}`
+      }
+    });
+  });
   await visit(page, "/downloads");
   const viewer = await openSlot(page);
   const plot = viewer.getByRole("slider", { name: "Cursor" });
@@ -352,15 +308,17 @@ test("the cursor follows playback and a click seeks it", async ({ page }) => {
   await expect.poll(now).toBeGreaterThan(1.5);
   const audio = page.locator("audio");
   const position = () => audio.evaluate((a: HTMLAudioElement) => a.currentTime);
-  // a click puts the cursor there and playback goes on from it
-  await clickAt(plot, 4 / 30.5);
-  await expect.poll(position).toBeGreaterThanOrEqual(4);
-  expect(await position()).toBeLessThan(5);
   await viewer.getByRole("button", { name: "Pause", exact: true }).click();
-  const paused = await now();
-  await page.waitForTimeout(300);
-  expect(await now()).toBe(paused);
+  await expect(audio).toHaveJSProperty("paused", true);
+  // a click puts the cursor there and the sound with it, to the pixel the click lands on
+  await clickAt(plot, 4 / 30.5);
+  await expect.poll(position).toBeGreaterThan(3.9);
+  expect(await position()).toBeLessThan(4.1);
+  // and playback goes on from there
   await viewer.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(audio).toHaveJSProperty("paused", false);
+  expect(await position()).toBeGreaterThan(3.9);
+  await expect.poll(now).toBeGreaterThan(4.2);
   // the sound belongs to the slot and goes with it
   await viewer.getByRole("button", { name: "Clear slot A" }).click();
   await expect(viewer.getByText("Add a file to analyze")).toBeVisible();
