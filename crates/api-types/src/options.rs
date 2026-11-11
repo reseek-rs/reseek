@@ -8,11 +8,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
-/// The options in effect, by their configuration keys, with every secret shown as `*****` and
-/// credentials taken out of URLs.
+/// The options in effect, with the revision a change made against them names.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[schema(value_type = Object)]
-pub struct OptionsDocument(pub Value);
+pub struct OptionsDocument {
+  /// the values by their configuration keys, every secret shown as `*****` and credentials
+  /// taken out of URLs
+  #[schema(value_type = Object)]
+  pub values: Value,
+  /// the revision of those values, new each time they change
+  pub revision: String,
+}
 
 /// The layer whose value of a key is in effect, with what in that layer set it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -197,6 +202,9 @@ pub struct ConfigView {
   /// the values in effect, secrets shown as `*****`
   #[schema(value_type = Object)]
   pub values: Value,
+  /// the revision of those values, new each time they change; a change sent with it is refused
+  /// with 409 once the values have changed since
+  pub revision: String,
   /// every leaf key, by key
   pub fields: BTreeMap<String, FieldView>,
   /// the configuration files, in the order they apply
@@ -233,9 +241,14 @@ pub struct OptionsPatch {
   /// never written to disk; null for until removed
   #[schema(example = "2h")]
   pub expires_in: Option<String>,
+  /// the revision of the options the change was made against, from the view; null makes no
+  /// check
+  #[serde(default)]
+  pub revision: Option<String>,
 }
 
-/// What a change to the configuration did, by when each changed key takes effect.
+/// What a change to the configuration did, by when each changed key takes effect, and the
+/// revision of the options it left.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OptionsChanged {
@@ -245,6 +258,8 @@ pub struct OptionsChanged {
   pub reconnect_required: Vec<String>,
   /// keys whose new value takes effect after a restart
   pub restart_required: Vec<String>,
+  /// the revision of the options after the change, which the next change made from them names
+  pub options_revision: String,
 }
 
 /// Changes some keys of a configuration file, keeping its comments.
@@ -261,6 +276,10 @@ pub struct FilePatch {
   pub unset: Vec<String>,
   /// the file's revision the change was made against, null when the file did not exist
   pub revision: Option<String>,
+  /// the revision of the options the change was made against, from the view; null makes no
+  /// check
+  #[serde(default)]
+  pub options_revision: Option<String>,
   /// the file to change, the first configuration file when null
   pub file: Option<String>,
 }
@@ -332,6 +351,15 @@ pub struct OptionError {
   pub key: Option<String>,
   /// what is wrong
   pub message: String,
+}
+
+/// The revision of the options a change named by its route was made against.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RevisionQuery {
+  /// the revision the change was made against; a change made against another is refused with
+  /// 409, and none makes no check
+  pub revision: Option<String>,
 }
 
 /// Which configuration file a call is about.

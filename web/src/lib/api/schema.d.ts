@@ -1191,7 +1191,8 @@ export interface paths {
         /**
          * Sets and removes runtime overrides. They last across restarts until they expire, are
          *     removed, or the files change the value under them; with `expiresIn` `restart` they are kept
-         *     in memory only and end when the daemon stops.
+         *     in memory only and end when the daemon stops. A change sent with a `revision` the options
+         *     have changed since is refused with 409, the current revision as its detail.
          */
         patch: operations["patch_options"];
         trace?: never;
@@ -1231,7 +1232,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Changes some keys of a configuration file, keeping its comments, then reloads. */
+        /**
+         * Changes some keys of a configuration file, keeping its comments, then reloads. Refused with
+         *     409 when the file changed since `revision`, or the options since `optionsRevision`.
+         */
         patch: operations["patch_file"];
         trace?: never;
     };
@@ -1279,7 +1283,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Removes the runtime override of one key. */
+        /**
+         * Removes the runtime override of one key. A removal sent with a `revision` the options have
+         *     changed since is refused with 409, the current revision as its detail.
+         */
         delete: operations["delete_override"];
         options?: never;
         head?: never;
@@ -1333,7 +1340,10 @@ export interface paths {
          *     like and hate and where each comes from.
          */
         get: operations["get_profile"];
-        /** Changes the profile text other users read. */
+        /**
+         * Changes the profile text other users read. A change sent with a `revision` the options have
+         *     changed since is refused with 409, the current revision as its detail.
+         */
         put: operations["put_profile"];
         post?: never;
         delete?: never;
@@ -1352,7 +1362,8 @@ export interface paths {
         get?: never;
         /**
          * Replaces what we like and hate, each list in the order listed. The server is told what
-         *     changed, now when logged in and at the next login otherwise.
+         *     changed, now when logged in and at the next login otherwise. A change sent with a `revision`
+         *     the options have changed since is refused with 409, the current revision as its detail.
          */
         put: operations["put_interests"];
         post?: never;
@@ -4239,6 +4250,11 @@ export interface components {
              *     with
              */
             pendingRestart: string[];
+            /**
+             * @description the revision of those values, new each time they change; a change sent with it is refused
+             *     with 409 once the values have changed since
+             */
+            revision: string;
             /** @description the values in effect, secrets shown as `*****` */
             values: Record<string, unknown>;
             /** @description keys, flags and variables that were ignored, each with where it was found */
@@ -5101,6 +5117,11 @@ export interface components {
         FilePatch: {
             /** @description the file to change, the first configuration file when null */
             file?: string | null;
+            /**
+             * @description the revision of the options the change was made against, from the view; null makes no
+             *     check
+             */
+            optionsRevision?: string | null;
             /** @description the file's revision the change was made against, null when the file did not exist */
             revision?: string | null;
             /**
@@ -6384,20 +6405,30 @@ export interface components {
             /** @description the override ends when the daemon stops */
             untilRestart: boolean;
         };
-        /** @description What a change to the configuration did, by when each changed key takes effect. */
+        /**
+         * @description What a change to the configuration did, by when each changed key takes effect, and the
+         *     revision of the options it left.
+         */
         OptionsChanged: {
             /** @description keys whose new value is in effect now */
             applied: string[];
+            /** @description the revision of the options after the change, which the next change made from them names */
+            optionsRevision: string;
             /** @description keys whose new value takes effect after the next reconnect */
             reconnectRequired: string[];
             /** @description keys whose new value takes effect after a restart */
             restartRequired: string[];
         };
-        /**
-         * @description The options in effect, by their configuration keys, with every secret shown as `*****` and
-         *     credentials taken out of URLs.
-         */
-        OptionsDocument: Record<string, unknown>;
+        /** @description The options in effect, with the revision a change made against them names. */
+        OptionsDocument: {
+            /** @description the revision of those values, new each time they change */
+            revision: string;
+            /**
+             * @description the values by their configuration keys, every secret shown as `*****` and credentials
+             *     taken out of URLs
+             */
+            values: Record<string, unknown>;
+        };
         /**
          * @description Sets and removes runtime overrides, which apply on top of every other layer until they
          *     expire or the files change the value under them.
@@ -6409,6 +6440,11 @@ export interface components {
              * @example 2h
              */
             expiresIn?: string | null;
+            /**
+             * @description the revision of the options the change was made against, from the view; null makes no
+             *     check
+             */
+            revision?: string | null;
             /**
              * @description the keys to override and their values; `*****` for a secret, or for one in an entry of a
              *     map, keeps it
@@ -6449,6 +6485,8 @@ export interface components {
             hasPicture: boolean;
             /** @description what we like and hate, which the server is told */
             interests: components["schemas"]["Interests"];
+            /** @description the revision of the options this was read from, which a change made from it names */
+            optionsRevision: string;
             /**
              * @description where the picture is fetched, a URL that changes whenever the picture does; null without one
              * @example /api/v0/profile/picture?v=2cea274d0bedc39ec4ab6ba9e59ec889e3ed6fb56a1cf088a64d9b383378dc97
@@ -13582,7 +13620,13 @@ export interface operations {
     };
     delete_override: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description the revision the change was made against; a change made against another is refused with
+                 *     409, and none makes no check
+                 */
+                revision?: string;
+            };
             header?: never;
             path: {
                 /** @description the configuration key */
@@ -13609,6 +13653,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13709,7 +13761,13 @@ export interface operations {
     };
     put_profile: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description the revision the change was made against; a change made against another is refused with
+                 *     409, and none makes no check
+                 */
+                revision?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -13720,12 +13778,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description changed */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OptionsChanged"];
+                };
             };
             400: {
                 headers: {
@@ -13763,7 +13822,13 @@ export interface operations {
     };
     put_interests: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description the revision the change was made against; a change made against another is refused with
+                 *     409, and none makes no check
+                 */
+                revision?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -13774,12 +13839,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description changed */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OptionsChanged"];
+                };
             };
             400: {
                 headers: {
