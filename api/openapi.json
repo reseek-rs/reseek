@@ -5328,7 +5328,7 @@
         "tags": [
           "options"
         ],
-        "summary": "Sets and removes runtime overrides. They last across restarts until they expire, are\nremoved, or the files change the value under them; with `expiresIn` `restart` they are kept\nin memory only and end when the daemon stops.",
+        "summary": "Sets and removes runtime overrides. They last across restarts until they expire, are\nremoved, or the files change the value under them; with `expiresIn` `restart` they are kept\nin memory only and end when the daemon stops. A change sent with a `revision` the options\nhave changed since is refused with 409, the current revision as its detail.",
         "operationId": "patch_options",
         "requestBody": {
           "content": {
@@ -5537,7 +5537,7 @@
         "tags": [
           "options"
         ],
-        "summary": "Changes some keys of a configuration file, keeping its comments, then reloads.",
+        "summary": "Changes some keys of a configuration file, keeping its comments, then reloads. Refused with\n409 when the file changed since `revision`, or the options since `optionsRevision`.",
         "operationId": "patch_file",
         "requestBody": {
           "content": {
@@ -5700,7 +5700,7 @@
         "tags": [
           "options"
         ],
-        "summary": "Removes the runtime override of one key.",
+        "summary": "Removes the runtime override of one key. A removal sent with a `revision` the options have\nchanged since is refused with 409, the current revision as its detail.",
         "operationId": "delete_override",
         "parameters": [
           {
@@ -5708,6 +5708,15 @@
             "in": "path",
             "description": "the configuration key",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "the revision the change was made against; a change made against another is refused with\n409, and none makes no check",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -5733,6 +5742,15 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -5820,8 +5838,19 @@
         "tags": [
           "profile"
         ],
-        "summary": "Changes the profile text other users read.",
+        "summary": "Changes the profile text other users read. A change sent with a `revision` the options have\nchanged since is refused with 409, the current revision as its detail.",
         "operationId": "put_profile",
+        "parameters": [
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "the revision the change was made against; a change made against another is refused with\n409, and none makes no check",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5833,8 +5862,14 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "changed"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionsChanged"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -5880,8 +5915,19 @@
         "tags": [
           "profile"
         ],
-        "summary": "Replaces what we like and hate, each list in the order listed. The server is told what\nchanged, now when logged in and at the next login otherwise.",
+        "summary": "Replaces what we like and hate, each list in the order listed. The server is told what\nchanged, now when logged in and at the next login otherwise. A change sent with a `revision`\nthe options have changed since is refused with 409, the current revision as its detail.",
         "operationId": "put_interests",
+        "parameters": [
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "the revision the change was made against; a change made against another is refused with\n409, and none makes no check",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5893,8 +5939,14 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "changed"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionsChanged"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -17848,6 +17900,7 @@
         "description": "The configuration in effect with, for every key, where its value came from and how it can\nbe changed.",
         "required": [
           "values",
+          "revision",
           "fields",
           "files",
           "pendingRestart",
@@ -17910,6 +17963,10 @@
               "type": "string"
             },
             "description": "keys that take effect on restart whose value differs from the one the daemon started\nwith"
+          },
+          "revision": {
+            "type": "string",
+            "description": "the revision of those values, new each time they change; a change sent with it is refused\nwith 409 once the values have changed since"
           },
           "values": {
             "type": "object",
@@ -19843,6 +19900,13 @@
               "null"
             ],
             "description": "the file to change, the first configuration file when null"
+          },
+          "optionsRevision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the revision of the options the change was made against, from the view; null makes no\ncheck"
           },
           "revision": {
             "type": [
@@ -22992,11 +23056,12 @@
       },
       "OptionsChanged": {
         "type": "object",
-        "description": "What a change to the configuration did, by when each changed key takes effect.",
+        "description": "What a change to the configuration did, by when each changed key takes effect, and the\nrevision of the options it left.",
         "required": [
           "applied",
           "reconnectRequired",
-          "restartRequired"
+          "restartRequired",
+          "optionsRevision"
         ],
         "properties": {
           "applied": {
@@ -23005,6 +23070,10 @@
               "type": "string"
             },
             "description": "keys whose new value is in effect now"
+          },
+          "optionsRevision": {
+            "type": "string",
+            "description": "the revision of the options after the change, which the next change made from them names"
           },
           "reconnectRequired": {
             "type": "array",
@@ -23024,7 +23093,21 @@
       },
       "OptionsDocument": {
         "type": "object",
-        "description": "The options in effect, by their configuration keys, with every secret shown as `*****` and\ncredentials taken out of URLs."
+        "description": "The options in effect, with the revision a change made against them names.",
+        "required": [
+          "values",
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "the revision of those values, new each time they change"
+          },
+          "values": {
+            "type": "object",
+            "description": "the values by their configuration keys, every secret shown as `*****` and credentials\ntaken out of URLs"
+          }
+        }
       },
       "OptionsPatch": {
         "type": "object",
@@ -23037,6 +23120,13 @@
             ],
             "description": "how long the overrides set last, such as `\"2h\"`; `\"restart\"` for until the daemon stops,\nnever written to disk; null for until removed",
             "example": "2h"
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the revision of the options the change was made against, from the view; null makes no\ncheck"
           },
           "set": {
             "type": "object",
@@ -23098,7 +23188,8 @@
           "freeUploadSlot",
           "queueLength",
           "interests",
-          "sources"
+          "sources",
+          "optionsRevision"
         ],
         "properties": {
           "description": {
@@ -23116,6 +23207,10 @@
           "interests": {
             "$ref": "#/components/schemas/Interests",
             "description": "what we like and hate, which the server is told"
+          },
+          "optionsRevision": {
+            "type": "string",
+            "description": "the revision of the options this was read from, which a change made from it names"
           },
           "pictureUrl": {
             "type": [

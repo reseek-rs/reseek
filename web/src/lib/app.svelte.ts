@@ -1,5 +1,6 @@
 import { api, onUnauthorized, type Schemas } from "#lib/api/client.js";
 import { chat } from "#lib/chat/chat.svelte.js";
+import { withValueAt } from "#lib/config/sections.js";
 import { toast } from "#lib/feedback/toast.svelte.js";
 import { live } from "#lib/live/live.svelte.js";
 import { call } from "#lib/request.js";
@@ -11,6 +12,8 @@ import { users } from "#lib/users/users.svelte.js";
 
 export type AppState = Schemas["State"];
 export type Metrics = Schemas["TransferMetrics"];
+/** The options in effect, by their configuration keys, secrets hidden */
+export type Options = Schemas["OptionsDocument"]["values"];
 
 /**
  * Where the shell is: checking the session, showing the login, showing the app, or showing the
@@ -24,7 +27,10 @@ export type Phase = "initializing" | "login" | "app" | "lost";
  */
 class App {
   state = $state.raw<AppState | null>(null);
-  options = $state.raw<Schemas["OptionsDocument"] | null>(null);
+  /** the options in effect, by their configuration keys */
+  options = $state.raw<Options | null>(null);
+  /** the revision of `options`, which a change made from them names */
+  optionsRevision: string | null = null;
   metrics = $state.raw<Metrics | null>(null);
   phase = $state<Phase>("initializing");
   /** why the last bootstrap ended in `lost` */
@@ -38,7 +44,7 @@ class App {
 
   constructor() {
     live.on("application.state", (data) => (this.state = data));
-    live.on("application.options", (data) => (this.options = data));
+    live.on("application.options", (document) => this.#tookOptions(document));
     live.on("metrics.update", (data) => (this.metrics = data));
     // a broadcast from the Soulseek server's administrators, or a notice to us
     live.on("application.server_message", ({ message }) =>
@@ -86,8 +92,38 @@ class App {
       call(() => api.GET("/api/v0/options"))
     ]);
     if (state.ok) this.state = state.data;
-    if (options.ok) this.options = options.data;
+    if (options.ok) this.#tookOptions(options.data);
     return state.ok;
+  };
+
+  #tookOptions(document: Schemas["OptionsDocument"]) {
+    this.options = document.values;
+    this.optionsRevision = document.revision;
+  }
+
+  /**
+   * Takes the values `set`, by their keys, that a write of ours made against revision `from` left
+   * in effect at `to`, ahead of the frame that brings them, so a change made right after it is
+   * made from them. Once the options are at another revision than `from`, a frame brought this
+   * write or a later one already, and they stay as they are
+   */
+  wrote(set: Record<string, unknown>, from: string, to: string) {
+    if (!this.options || this.optionsRevision !== from) return;
+    let values = this.options;
+    for (const [key, value] of Object.entries(set))
+      values = withValueAt(values, key, value) as Options;
+    this.options = values;
+    this.optionsRevision = to;
+  }
+
+  /**
+   * Reads the options again, for a tab whose change was refused as made against old ones. A frame
+   * that arrives meanwhile is at least as new, so the answer is then left
+   */
+  readOptions = async () => {
+    const held = this.optionsRevision;
+    const outcome = await call(() => api.GET("/api/v0/options"));
+    if (outcome.ok && this.optionsRevision === held) this.#tookOptions(outcome.data);
   };
 
   /** The session is gone: everything kept for it goes, and the login shows */
@@ -103,6 +139,7 @@ class App {
     uploads.clear();
     this.state = null;
     this.options = null;
+    this.optionsRevision = null;
     this.metrics = null;
     this.phase = "login";
   }

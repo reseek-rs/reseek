@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConfigView } from "#lib/config/fields.js";
 import fixture from "#lib/config/fixtures/view.json";
 import { sections } from "#lib/config/sections.js";
+import { toasts } from "#lib/feedback/toast.svelte.js";
 import { written } from "#lib/testing/fixtures.js";
 import { flush } from "#lib/testing/flush.js";
 
@@ -328,6 +329,143 @@ describe("a settings section", () => {
     expect(target.querySelector('[aria-live="polite"]')!.textContent).toContain(
       "1 setting changed"
     );
+    vi.unstubAllGlobals();
+  });
+
+  it("saves options of two files in one click, each write at the revision the last left", async () => {
+    const sent: { file: string; optionsRevision: string }[] = [];
+    let revision = "fixture";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        const body = await request.json();
+        sent.push(body);
+        if (body.optionsRevision !== revision) {
+          return Response.json(
+            { error: "The options changed since they were read", detail: revision },
+            { status: 409 }
+          );
+        }
+        revision = `after ${body.file}`;
+        return Response.json(written({ optionsRevision: revision }));
+      })
+    );
+    // the upload slots are set by a drop-in, the download slots by config.toml
+    const v = structuredClone(view);
+    v.files.push({ ...v.files[0], name: "config.d/10-limits.toml" });
+    v.fields["transfers.upload.slots"].file = "config.d/10-limits.toml";
+    const target = render(
+      sections.find((s) => s.id === "transfers")!,
+      v
+    );
+    const type = (key: string, text: string) => {
+      const input = target.querySelector<HTMLInputElement>(`[id="${key}"]`)!;
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      flushSync();
+    };
+    type("transfers.upload.slots", "7");
+    type("transfers.download.slots", "3");
+    [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!.click();
+    await vi.waitFor(() =>
+      expect(toasts.map((t) => t.text)).toContain("Transfers: 2 settings saved")
+    );
+    expect(sent.map((b) => b.optionsRevision)).toEqual(["fixture", `after ${sent[0].file}`]);
+    toasts.splice(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("names an option of ours changed again elsewhere between the files of one save", async () => {
+    let writes = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        ++writes === 1
+          ? Response.json(written({ optionsRevision: "ours" }))
+          : Response.json(
+              { error: "The options changed since they were read", detail: "theirs" },
+              { status: 409 }
+            )
+      )
+    );
+    const v = structuredClone(view);
+    v.files.push({ ...v.files[0], name: "config.d/10-limits.toml" });
+    v.fields["transfers.upload.slots"].file = "config.d/10-limits.toml";
+    const target = document.createElement("div");
+    document.body.append(target);
+    const props = $state({
+      section: sections.find((s) => s.id === "transfers")!,
+      view: v,
+      // config.toml goes first: our download slots were written, then another admin set them
+      // again before the drop-in's write
+      onchanged: async () => {
+        const next = structuredClone(v);
+        (next.values as { transfers: { download: { slots: number } } }).transfers.download.slots =
+          9;
+        props.view = next;
+      }
+    });
+    mounted.push(mount(Section, { target, props }));
+    flushSync();
+    const type = (key: string, text: string) => {
+      const input = target.querySelector<HTMLInputElement>(`[id="${key}"]`)!;
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      flushSync();
+    };
+    type("transfers.upload.slots", "7");
+    type("transfers.download.slots", "3");
+    [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!.click();
+    await vi.waitFor(() =>
+      expect(toasts.map((t) => t.text)).toEqual([
+        "Download slots changed meanwhile. Check your changes and save again."
+      ])
+    );
+    toasts.splice(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps an edit and says what changed when the options changed since they were read", async () => {
+    const asked: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (request: Request) => {
+        asked.push(await request.json());
+        return Response.json(
+          { error: "The options changed since they were read", detail: "second" },
+          { status: 409 }
+        );
+      })
+    );
+    const target = document.createElement("div");
+    document.body.append(target);
+    const props = $state({
+      section: sections.find((s) => s.id === "web")!,
+      view,
+      // another admin saved the same option first
+      onchanged: async () => {
+        const next = structuredClone(view);
+        next.revision = "second";
+        (next.values as { web: { port: number } }).web.port = 6005;
+        props.view = next;
+      }
+    });
+    mounted.push(mount(Section, { target, props }));
+    flushSync();
+    const port = () => target.querySelector<HTMLInputElement>('[id="web.port"]')!;
+    port().value = "6001";
+    port().dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!.click();
+    await vi.waitFor(() =>
+      expect(toasts.map((t) => t.text)).toContain(
+        "HTTP port changed meanwhile. Check your changes and save again."
+      )
+    );
+    expect(asked[0]).toMatchObject({ optionsRevision: "fixture" });
+    expect(port().value).toBe("6001");
+    expect(target.textContent).toContain("The running value has changed");
+    toasts.splice(0);
     vi.unstubAllGlobals();
   });
 
