@@ -4747,7 +4747,19 @@ export interface components {
         EnqueuedDownloadGroup: {
             /** @description the downloads made */
             enqueued: components["schemas"]["Transfer"][];
-            error?: components["schemas"]["ErrorBody"] | null;
+            /**
+             * @description why none of the group's files was enqueued, such as its user being offline; null when
+             *     the group was tried
+             */
+            error?: {
+                /** @description a longer explanation, null when the message says it all */
+                detail?: string | null;
+                /**
+                 * @description a short message, or a fixed code such as `soulseek_unavailable`
+                 * @example invalid configuration
+                 */
+                error: string;
+            } | null;
             /** @description the files of the group that were not enqueued, and why */
             failures: components["schemas"]["EnqueueFailure"][];
             /** @description the user the group's files come from */
@@ -5325,8 +5337,7 @@ export interface components {
         };
         /**
          * @description An interval with no room history because reseek was disconnected from Soulseek, whether or
-         *     not the daemon was running. The data of a `rooms.gap` frame, which is sent once logged in
-         *     again.
+         *     not the daemon was running.
          */
         HistoryGap: {
             /**
@@ -5999,8 +6010,8 @@ export interface components {
             /** @enum {string} */
             type: "rooms.user_status";
         } | {
-            /** @description room history has a gap, from a time reseek was not connected */
-            data: components["schemas"]["HistoryGap"];
+            /** @description a room's history has a gap, from a time reseek was not connected */
+            data: components["schemas"]["RoomHistoryGap"];
             /** @enum {string} */
             type: "rooms.gap";
         } | {
@@ -7052,6 +7063,17 @@ export interface components {
             hasMore: boolean;
             /** @description the messages, oldest first */
             messages: components["schemas"]["RoomMessage"][];
+        };
+        /**
+         * @description The gap a login closed in the history of one room we are in again, the data of a
+         *     `rooms.gap` frame. Sent once logged in and the rooms are joined, for each room with history
+         *     from before the gap.
+         */
+        RoomHistoryGap: {
+            /** @description the interval its history has no messages for */
+            gap: components["schemas"]["HistoryGap"];
+            /** @description the room */
+            roomName: string;
         };
         /** @description Every room with stored messages, the reply of `GET /rooms/history`. */
         RoomHistoryList: {
@@ -17361,6 +17383,8 @@ export interface operations {
     user: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description the start of the window, the first release when left out */
                 start?: string;
                 /** @description the end of the window, inclusive, now when left out */
@@ -17923,7 +17947,10 @@ export interface operations {
     };
     user_downloads: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
             header?: never;
             path: {
                 /** @description the peer */
@@ -17970,6 +17997,8 @@ export interface operations {
     download: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description fill `stateHistory` */
                 includeHistory?: boolean;
             };
@@ -18029,6 +18058,8 @@ export interface operations {
     cancel_download: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description also remove the transfer from the listings, once it has completed when it is still running */
                 remove?: boolean;
             };
@@ -18095,6 +18126,8 @@ export interface operations {
     report_download: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description include the per-window measures, true when left out */
                 windows?: boolean;
             };
@@ -18154,6 +18187,8 @@ export interface operations {
     run_download: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description analyze again even when a report for the file as it is now exists */
                 force?: boolean;
             };
@@ -18228,7 +18263,10 @@ export interface operations {
     };
     set_download_override: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
             header?: never;
             path: {
                 /** @description the peer */
@@ -18295,7 +18333,10 @@ export interface operations {
     };
     clear_download_override: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
             header?: never;
             path: {
                 /** @description the peer */
@@ -18358,7 +18399,10 @@ export interface operations {
     };
     spectra_download: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
             header?: never;
             path: {
                 /** @description the peer */
@@ -18423,6 +18467,8 @@ export interface operations {
     spectrogram_download: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description the tile at full detail, from 0; the overview of the whole file when left out */
                 tile?: number;
             };
@@ -18490,6 +18536,8 @@ export interface operations {
     waveform_download: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description the tile at full detail, from 0; the overview of the whole file when left out */
                 tile?: number;
             };
@@ -18556,7 +18604,10 @@ export interface operations {
     };
     window_download: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
             header?: never;
             path: {
                 /** @description the peer */
@@ -18615,6 +18666,8 @@ export interface operations {
     download_content: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
                 /** @description the name the browser saves the file under, null for the file's own name */
@@ -18709,6 +18762,8 @@ export interface operations {
     download_content_head: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
                 /** @description the name the browser saves the file under, null for the file's own name */
@@ -18788,7 +18843,10 @@ export interface operations {
     };
     place_in_queue: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
             header?: never;
             path: {
                 /** @description the peer */
@@ -18869,6 +18927,8 @@ export interface operations {
     download_wav: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
                 /** @description the name the browser saves the file under, null for the file's own name */
@@ -18971,6 +19031,8 @@ export interface operations {
     download_wav_head: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
                 /** @description the name the browser saves the file under, null for the file's own name */
@@ -19306,7 +19368,10 @@ export interface operations {
     };
     user_uploads: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
             header?: never;
             path: {
                 /** @description the peer */
@@ -19344,7 +19409,10 @@ export interface operations {
     };
     send_files: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
             header?: never;
             path: {
                 /** @description the user to send the files to */
@@ -19395,6 +19463,8 @@ export interface operations {
     upload: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description fill `stateHistory` */
                 includeHistory?: boolean;
             };
@@ -19454,6 +19524,8 @@ export interface operations {
     cancel_upload: {
         parameters: {
             query?: {
+                /** @description the username, exactly */
+                username?: string;
                 /** @description also remove the transfer from the listings, once it has completed when it is still running */
                 remove?: boolean;
             };
@@ -19519,7 +19591,10 @@ export interface operations {
     };
     bump: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
             header?: never;
             path: {
                 /** @description the peer */
@@ -19590,7 +19665,10 @@ export interface operations {
     };
     why: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
             header?: never;
             path: {
                 /** @description the peer */

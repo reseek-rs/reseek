@@ -10,13 +10,19 @@ use uuid::Uuid;
 use crate::testing::{TRUSTED, TestApp, app, request};
 use crate::transfers::{Record, store};
 
-/// Writes `record` into the daemon's `transfers.db`.
+/// Writes `record` into the daemon's `transfers.db`, at the end of the local queue when it has
+/// no place, as an enqueue writes it.
 async fn insert(app: &TestApp, record: &Record) {
-  let record = record.clone();
+  let mut record = record.clone();
   app
     .state
     .transfers
-    .write(move |conn| store::insert(conn, &record))
+    .write(move |conn| {
+      if record.queue_position.is_none() {
+        record.queue_position = Some(store::next_position(conn)?);
+      }
+      store::insert(conn, &record)
+    })
     .await
     .unwrap();
 }
@@ -67,6 +73,14 @@ async fn a_download_is_found_by_its_peer_and_id_with_its_history() {
     .call("GET", "/api/v0/transfers/downloads/carol", None)
     .await;
   assert_eq!(status, 404, "a user without downloads");
+
+  // a name no path segment can hold comes in the query
+  let dots = Record::download("..", "@@abcde\\Music\\02.flac", 10);
+  insert(&app, &dots).await;
+  let uri = format!("/api/v0/transfers/downloads/_/{}?username=..", dots.id);
+  let (status, body) = app.call("GET", &uri, None).await;
+  assert_eq!(status, 200, "{body}");
+  assert_eq!(body["username"], "..");
 }
 
 #[tokio::test]
@@ -352,6 +366,7 @@ async fn a_folder_download_skips_the_files_the_filters_match_before_asking_its_u
       .map(|name| super::FileRequest {
         filename: format!("@@a\\Album\\{name}"),
         size: 1,
+        position: None,
       })
       .collect(),
     destination: None,
@@ -479,6 +494,143 @@ async fn a_download_paused_while_its_task_runs_waits_here_without_failing() {
   );
   tokio::time::sleep(std::time::Duration::from_millis(100)).await;
   assert_eq!(failed.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_resume_sent_while_the_download_stops_to_be_paused_waits_and_resumes_it() {
+  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  let app = app(&config, &[]).await;
+  let mut held = Record::download("alice", "@@a\\Album\\1.flac", 10);
+  held.paused = true;
+  insert(&app, &held).await;
+  let id = held.id;
+  let bulk = |action: &str| json!({ "ids": [id], "action": action });
+  app
+    .call(
+      "POST",
+      "/api/v0/transfers/downloads/bulk",
+      Some(bulk("resume")),
+    )
+    .await;
+  read_until(&app, id, |r| r.next_attempt_at.is_some()).await;
+  // the pause answers once the task is told to stop, before the task has written it paused
+  app
+    .call(
+      "POST",
+      "/api/v0/transfers/downloads/bulk",
+      Some(bulk("pause")),
+    )
+    .await;
+  let (_, answer) = app
+    .call(
+      "POST",
+      "/api/v0/transfers/downloads/bulk",
+      Some(bulk("resume")),
+    )
+    .await;
+  assert_eq!(answer["ok"][0], id.to_string(), "{answer}");
+  assert!(!read(&app, id).await.paused);
+}
+
+#[tokio::test]
+async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
+  let app = app(TRUSTED, &[]).await;
+  let downloads = app.state.downloads.clone();
+  let mut held = Record::download("alice", "@@a\\Album\\1.flac", 10);
+  held.paused = true;
+  insert(&app, &held).await;
+  // the whole file is in the incomplete directory, so the resumed download arrives at once
+  let (incomplete, _) = super::incomplete_path(
+    &downloads.incomplete,
+    "alice",
+    &held.filename,
+    crate::safety::Os::CURRENT,
+  )
+  .unwrap();
+  std::fs::create_dir_all(incomplete.parent().unwrap()).unwrap();
+  std::fs::write(&incomplete, [0; 10]).unwrap();
+  let gate = downloads.move_gate.lock().await;
+  let resume = json!({ "ids": [held.id], "action": "resume" });
+  app
+    .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
+    .await;
+  for _ in 0..1000 {
+    if downloads.moving.len() == 1 {
+      break;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+  }
+  assert_eq!(downloads.moving.len(), 1, "the move waits at the gate");
+
+  tokio::time::pause();
+  let stopping = tokio::spawn({
+    let downloads = downloads.clone();
+    async move { downloads.stop().await }
+  });
+  tokio::time::sleep(super::STOPPING * 2).await;
+  assert!(
+    !stopping.is_finished(),
+    "the stop waits for the move past its limit"
+  );
+  drop(gate);
+  tokio::time::resume();
+  stopping.await.unwrap();
+  let moved = read(&app, held.id).await;
+  assert_eq!(
+    moved.state,
+    TransferStates::Completed | TransferStates::Succeeded
+  );
+  assert!(
+    moved.local_path.is_some(),
+    "the record is written with where the file went"
+  );
+}
+
+#[tokio::test]
+async fn a_reorder_of_the_local_queue_is_written_to_the_database() {
+  let app = app(TRUSTED, &[]).await;
+  let downloads = &app.state.downloads;
+  // no slot, so every resumed download waits in the queue
+  downloads.starts.set_limit(Some(0));
+  let mut ids = Vec::new();
+  for name in ["1.flac", "2.flac", "3.flac"] {
+    let mut held = Record::download("alice", &format!("@@a\\Album\\{name}"), 10);
+    held.paused = true;
+    insert(&app, &held).await;
+    ids.push(held.id);
+  }
+  let resume = json!({ "ids": ids, "action": "resume" });
+  app
+    .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
+    .await;
+  for _ in 0..1000 {
+    if downloads.queue_order().len() == 3 {
+      break;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+  }
+  assert_eq!(downloads.queue_order(), ids);
+
+  let last_first = json!({ "ids": [ids[2]], "before": ids[0] });
+  let (status, _) = app
+    .call(
+      "POST",
+      "/api/v0/transfers/downloads/queue",
+      Some(last_first),
+    )
+    .await;
+  assert_eq!(status, 200);
+  let mut stored = Vec::new();
+  for id in &ids {
+    stored.push((read(&app, *id).await.queue_position.unwrap(), *id));
+  }
+  stored.sort_by(|a, b| a.0.total_cmp(&b.0));
+  let order: Vec<Uuid> = stored.into_iter().map(|(_, id)| id).collect();
+  assert_eq!(
+    order,
+    [ids[2], ids[0], ids[1]],
+    "a restart reads the new order"
+  );
 }
 
 #[tokio::test]
