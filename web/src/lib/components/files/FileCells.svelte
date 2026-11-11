@@ -58,15 +58,7 @@
 {#if shows("tick")}
   <span role="gridcell" class="flex">
     {#if !file.locked}
-      <Checkbox
-        aria-label={`Select ${name}`}
-        checked={selected}
-        onclick={(e) => {
-          // a click is handled here, with Shift for a range; Space toggles through the change
-          e.preventDefault();
-          ontick(e.shiftKey);
-        }}
-        onCheckedChange={(on) => on !== selected && ontick(false)} />
+      <Checkbox aria-label={`Select ${name}`} checked={selected} {ontick} />
     {/if}
   </span>
 {/if}
@@ -92,7 +84,7 @@
     {@render nameText()}
   {/if}
   {#if fill === "waiting"}
-    <span class="shrink-0 text-xs text-fg-subtle">Queued</span>
+    <span class="shrink-0 text-xs text-fg-muted">Queued</span>
   {:else if fill === "done"}
     <CheckIcon class="size-4 shrink-0 text-success" aria-label="Downloaded" />
   {:else if fill === "failed" && download && session.can("ReadWrite")}
