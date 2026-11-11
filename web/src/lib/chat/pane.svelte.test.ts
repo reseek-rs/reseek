@@ -143,6 +143,28 @@ describe("a pane opened at a message", () => {
     expect(pane.hasNewer).toBe(false);
   });
 
+  it("reads only what arrived on reaching the newest, however much it is", async () => {
+    const room450 = stored(450);
+    const pane = new MessagePane(room, () => "me", 300);
+    await pane.load();
+    expect(ids(pane).at(-1)).toBe(400);
+    // the last page down holds the newest, and 150 more arrive while it is read
+    const network = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: Request) => {
+      const answer = await network(input);
+      if (new URL(input.url).searchParams.get("after") === "400") room450.total = 600;
+      return answer;
+    });
+    room450.asked.length = 0;
+    await pane.newer();
+    expect(room450.asked.map((q) => new URLSearchParams(q).get("after"))).toEqual(["400", "450"]);
+    expect(ids(pane).at(-1)).toBe(550);
+    expect(pane.hasNewer).toBe(true);
+    await pane.newer();
+    expect(ids(pane)).toEqual(Array.from({ length: 400 }, (_, n) => n + 201));
+    expect(pane.hasNewer).toBe(false);
+  });
+
   it("is at the newest when its message is near them", async () => {
     stored(120);
     const pane = new MessagePane(room, () => "me", 100);
@@ -182,7 +204,7 @@ describe("a pane opened at a message", () => {
     // the next page down is slow to come, and the user jumps to the newest meanwhile
     const network = globalThis.fetch;
     vi.stubGlobal("fetch", async (input: Request) => {
-      if (new URL(input.url).searchParams.has("after")) await held;
+      if (new URL(input.url).searchParams.get("after") === "250") await held;
       return network(input);
     });
     const down = pane.newer();
@@ -290,13 +312,38 @@ describe("a pane opened at a message", () => {
     expect([pane.loaded, pane.hasMore, pane.hasNewer]).toEqual([true, false, false]);
   });
 
+  it("reads a conversation's draft when the view is emptied before the first page", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    fakeNetwork(async (url) => {
+      if (url.pathname.endsWith("/messages")) {
+        await held;
+        return [];
+      }
+      if (url.pathname.endsWith("/conversations/alice")) {
+        return { username: "alice", draft: "half a thought" };
+      }
+      return undefined;
+    });
+    const pane = new MessagePane({ kind: "user", name: "alice" }, () => "me");
+    const loading = pane.load();
+    await flush();
+    pane.clearView();
+    release();
+    await loading;
+    await flush();
+    expect(pane.conversation?.draft).toBe("half a thought");
+  });
+
   it("opens at the newest when a message is sent before the pages around it come", async () => {
     stored(450);
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
     // only the reads around the message wait
     delayed(async (url) => {
-      if (url.searchParams.has("before") || url.searchParams.has("after")) await held;
+      const around =
+        url.searchParams.get("before") === "151" || url.searchParams.get("after") === "150";
+      if (around) await held;
       return undefined;
     });
     const pane = new MessagePane(room, () => "me", 150);
@@ -365,5 +412,46 @@ describe("a pane at the newest messages", () => {
     await pane.older();
     expect(ids(pane)[0]).toBe(1);
     expect(pane.hasMore).toBe(false);
+  });
+});
+
+describe("a conversation's pane", () => {
+  afterEach(() => {
+    live.stop();
+    chat.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("marks a message unread again when the server delivers it again", async () => {
+    let acknowledged = true;
+    const said = (localId: number) => ({
+      localId,
+      id: localId,
+      timestamp: new Date(Date.UTC(2026, 9, 27, 18, 0, localId)).toISOString(),
+      username: "alice",
+      direction: "In",
+      message: `line ${localId}`,
+      isAcknowledged: localId === 1 || acknowledged,
+      wasReplayed: false,
+      autoReply: false
+    });
+    const net = fakeNetwork((url) => {
+      if (url.pathname.endsWith("/conversations")) return [];
+      if (url.pathname.endsWith("/messages")) return [said(1), said(2)];
+      return undefined;
+    });
+    const pane = new MessagePane({ kind: "user", name: "alice" }, () => "me");
+    const stop = $effect.root(() => pane.follow());
+    live.start();
+    net.frame("hello", { principal: { name: "me", role: "Administrator" } } as never);
+    await pane.load();
+    expect(pane.ordered.map((m) => m.unread)).toEqual([false, false]);
+    // our acknowledgement was lost: message 2 comes again, and only the count says so
+    acknowledged = false;
+    net.frame("conversations.update", {
+      conversation: { username: "alice", unAcknowledgedMessageCount: 1 }
+    } as never);
+    await vi.waitFor(() => expect(pane.ordered.map((m) => m.unread)).toEqual([false, true]));
+    stop();
   });
 });
