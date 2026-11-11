@@ -7,17 +7,24 @@
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import { Arrivals } from "#lib/lists/arrivals.svelte.js";
   import { LINE_REM } from "#lib/lists/density.js";
-  import { freezesWhileUsed, interaction } from "#lib/lists/interaction.svelte.js";
+  import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
+  import { LineMenu } from "#lib/lists/linemenu.svelte.js";
   import { type AllTick, ListControl } from "#lib/lists/list.svelte.js";
   import { ListWindow } from "#lib/lists/virtual.svelte.js";
   import { settings } from "#lib/settings.svelte.js";
   import { type Expansion, withInside, withSiblings } from "#lib/tree/expansion.svelte.js";
-  import { type FolderNode, foldersUnder, itemsUnder, type TreeLine } from "#lib/tree/folders.js";
+  import {
+    type FolderNode,
+    foldersUnder,
+    itemsUnder,
+    selectAllIds,
+    type TreeLine
+  } from "#lib/tree/folders.js";
   import { GAP_REM, insetCss, itemStart, stepRem } from "#lib/tree/indent.js";
   import { nesting, pins } from "#lib/tree/pins.js";
   import { inControl } from "#lib/ui/keys.js";
+  import { untabbable } from "#lib/ui/untabbable.js";
   import { rem, viewport } from "#lib/ui/viewport.svelte.js";
-  import { LONG_PRESS_MS } from "#lib/users/hover.svelte.js";
 
   import TreeToggle from "./TreeToggle.svelte";
 
@@ -186,29 +193,17 @@
     ontoggle?.(open, keys);
   };
 
-  /**
-   * What Select all ticks: the items on the lines that can be ticked, and those inside a folder
-   * whose line is closed, as its tick takes them; in a tree whose folders are picked like items,
-   * the folders on the lines in place of what they hold
-   */
-  const everything = $derived.by(() => {
-    if (!selected) return [];
-    const ids: string[] = [];
-    for (const [at, line] of lines.entries()) {
-      if (line.kind === "item") {
-        if (tickable(line.item)) ids.push(idOf(line.item));
-      } else if (folderId) {
-        ids.push(folderId(line.node));
-      } else if ((lines[at + 1]?.depth ?? -1) <= line.depth) {
-        for (const item of itemsUnder(line.node)) if (tickable(item)) ids.push(idOf(item));
-      }
-    }
-    return ids;
-  });
+  // Right opens a folder and Left closes it, as in a file manager's tree; with Ctrl, or Cmd on a
+  // Mac, every folder inside it too
+  const folderArrow = (e: KeyboardEvent, line: TreeLine<T>) => {
+    if (line.kind !== "folder" || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return false;
+    show(line.node, e.key === "ArrowRight", withInside(e));
+    return true;
+  };
 
   const list = new ListControl<TreeLine<T>>({
     lines: () => lines,
-    all: () => everything,
+    all: () => (selected ? selectAllIds(lines, idOf, tickable, folderId) : []),
     key: (line) => line.key,
     id: (line) => {
       if (!selected) return null;
@@ -227,19 +222,8 @@
       else if (onopenfolder) onopenfolder(line.node);
       else show(line.node, !expansion.isOpen(line.node.key));
     },
-    // Right opens a folder and Left closes it, as in a file manager's tree; with Ctrl, or Cmd on a
-    // Mac, every folder inside it too
-    onkey: (e, line) => {
-      if (line.kind === "folder" && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
-        show(line.node, e.key === "ArrowRight", withInside(e));
-        return true;
-      }
-      if (menu && (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey))) {
-        openMenu(line);
-        return true;
-      }
-      return !!onkey?.(e, line);
-    },
+    onkey: (e, line) => folderArrow(e, line) || lineMenu.key(e, line) || !!onkey?.(e, line),
+    onchord: (e, line) => withInside(e) && !e.altKey && folderArrow(e, line),
     headersFocus: true,
     inspects: (line) => !!inspect && line.kind === "item",
     onfocus: (line) => {
@@ -301,69 +285,15 @@
     ontoggle?.(open, [key, ...also]);
   };
 
-  /** the line whose menu is open, and where the menu hangs: the pointer, or the line for the keys */
-  let menuAt = $state.raw<{
-    key: string;
-    anchor: HTMLElement | { getBoundingClientRect: () => DOMRect } | null;
-  } | null>(null);
-  const menuLine = $derived.by(() => {
-    const at = menuAt;
-    return at ? (lines.find((line) => line.key === at.key) ?? null) : null;
+  const lineMenu: LineMenu<TreeLine<T>> = new LineMenu({
+    lines: () => lines,
+    key: (line) => line.key,
+    enabled: () => !!menu,
+    menuable: (line) => menuable(line),
+    focused: () => list.focused,
+    focus: (line) => (list.focusedKey = line.key),
+    anchor: () => (shownId === undefined ? null : document.getElementById(shownId))
   });
-  // the lines hold still while a line's menu is open. The hold follows whether one is open, not
-  // the line, which is a new object each time the lines are made again
-  const menuOpen = $derived(menuLine !== null);
-  $effect(() => (menuOpen ? interaction.hold() : undefined));
-
-  /** Opens a line's menu at the point `at`, or under the line */
-  const openMenu = (line: TreeLine<T>, at?: { x: number; y: number }) => {
-    list.focusedKey = line.key;
-    if (!menuable(line)) return;
-    const anchor = at
-      ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }
-      : activeId === undefined
-        ? null
-        : document.getElementById(activeId);
-    menuAt = { key: line.key, anchor };
-  };
-  const lineOf = (target: EventTarget | null) => {
-    const key =
-      target instanceof Element ? target.closest<HTMLElement>("[data-line]")?.dataset.line : null;
-    return key ? lines.find((line) => line.key === key) : undefined;
-  };
-
-  let press: ReturnType<typeof setTimeout> | undefined;
-  /** the press that ends in a click opened the menu, so the click selects nothing */
-  let pressed = false;
-  const released = () => clearTimeout(press);
-  $effect(() => released);
-  /** A touch held on a line opens its menu, a touch having no right-click */
-  const pointerdown = (e: PointerEvent) => {
-    pressed = false;
-    const line = lineOf(e.target);
-    if (!menu || e.pointerType !== "touch" || inControl(e) || !line) return;
-    const at = { x: e.clientX, y: e.clientY };
-    press = setTimeout(() => {
-      pressed = true;
-      if (menuAt?.key !== line.key) openMenu(line, at);
-    }, LONG_PRESS_MS);
-  };
-  /**
-   * A right-click on a line opens its menu at the pointer, but a link and selected text keep the
-   * browser's own. The menu key's event, which comes to the tree itself, opens the focused line's
-   */
-  const contextmenu = (e: MouseEvent) => {
-    released();
-    if (!menu || e.defaultPrevented || !document.getSelection()?.isCollapsed) return;
-    if (e.target instanceof Element && e.target.closest("a[href]")) return;
-    const hit = lineOf(e.target);
-    const line = hit ?? list.focused;
-    if (!line) return;
-    e.preventDefault();
-    // the keys opened it already, before their own event came
-    if (menuAt?.key === line.key) return;
-    openMenu(line, hit ? { x: e.clientX, y: e.clientY } : undefined);
-  };
 
   /** Gives the tree DOM focus, without scrolling */
   export const focus = list.focus;
@@ -397,13 +327,14 @@
   );
 
   const pinnedId = (index: number) => `${list.uid}-pinned-${index}`;
+  /** the focused line's element on screen: its pinned copy while it has one, else the line */
   const focusedPin = $derived(pinned.find((pin) => pin.line.key === list.focusedKey));
-  const activeId = $derived(focusedPin ? pinnedId(focusedPin.index) : list.activeId);
-  /** opaque tints, so the lines scrolling under a pinned folder line don't show through */
-  const folderTint = (node: FolderNode<T>) =>
-    folderId && selected?.has(folderId(node))
-      ? "bg-[color-mix(in_srgb,var(--color-accent-soft)_60%,var(--color-surface))]"
-      : "bg-[color-mix(in_srgb,var(--color-surface-muted)_50%,var(--color-surface))]";
+  const shownId = $derived(focusedPin ? pinnedId(focusedPin.index) : list.activeId);
+  /** the rows before the lines: the column header's */
+  const above = $derived(header ? 1 : 0);
+  // a folder line's tint, opaque so the lines scrolling under its pinned copy don't show through
+  const folderTint =
+    "bg-[color-mix(in_srgb,var(--color-surface-muted)_50%,var(--color-surface))] line-tint-opaque";
 </script>
 
 {#snippet folderLine(line: TreeLine<T> & { kind: "folder" })}
@@ -444,31 +375,27 @@
   style:--step={step}
   role="treegrid"
   aria-label={label}
-  aria-rowcount={lines.length}
+  aria-rowcount={lines.length + above}
   aria-multiselectable={selected ? "true" : undefined}
-  aria-activedescendant={activeId}
+  aria-activedescendant={list.activeId}
   tabindex="0"
   onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
-  oncontextmenu={contextmenu}
-  onpointerdown={pointerdown}
-  onpointerup={released}
-  onpointercancel={released}
-  onclickcapture={(e) => {
-    if (pressed) e.preventDefault();
-    pressed = false;
-  }}
   bind:clientHeight={boxHeight}
   bind:clientWidth={boxWidth}
   {@attach view.attach}
-  {@attach list.attach}>
+  {@attach list.attach}
+  {@attach lineMenu.attach}>
   <!-- the pinned folder lines are drawn under the column header, which a pushed one goes under,
-       and over the lines -->
+       and over the lines. Each copies a line the keys and assistive technology reach in the lines:
+       it is hidden from assistive technology, Tab skips its controls, and focus that comes to one
+       goes back to the tree -->
   <div class="sticky top-0 z-10" style:min-width={least} bind:offsetHeight={rowsTop}>
     {#if header && !framed}
       {@render header(selected ? list.allTick : undefined)}
     {:else if header}
       <div
         role="row"
+        aria-rowindex={1}
         class="grid items-center border-b bg-surface-muted py-1.5 text-fg-muted *:text-xs *:font-medium"
         style:grid-template-columns={columns}
         style:padding-left={inset(0, "item")}>
@@ -478,21 +405,22 @@
     {#each pinned as pin, n (pin.line.key)}
       <div
         role="row"
+        aria-hidden="true"
         class={[
           "group absolute inset-x-0 flex items-center list-row",
           framed && "pr-1",
-          folderTint(pin.line.node)
+          folderTint
         ]}
         id={pinnedId(pin.index)}
         style:top={`calc(100% + ${pin.top}px)`}
         style:height={`${row}px`}
         style:z-index={n - pinned.length}
         style:padding-left={inset(pin.line.depth, "folder")}
-        aria-level={pin.line.depth + 1}
-        aria-expanded={expansion.isOpen(pin.line.node.key)}
         data-line={pin.line.key}
         data-focused={list.isFocused(pin.line) || undefined}
-        data-pinned="true">
+        aria-selected={folderId && selected ? selected.has(folderId(pin.line.node)) : undefined}
+        data-pinned="true"
+        {@attach untabbable(list.focus)}>
         {@render folderLine(pin.line)}
       </div>
     {/each}
@@ -508,11 +436,12 @@
         <div
           role="row"
           {...list.line(line, index)}
+          aria-rowindex={index + 1 + above}
           class={[
             "group absolute inset-x-0 top-0 flex items-center list-row",
             framed && "pr-1",
             !folderId && "cursor-pointer",
-            folderTint(line.node),
+            folderTint,
             arrivals.isFresh(line.key) && "animate-line-in",
             lineClass?.(line)
           ]}
@@ -528,6 +457,7 @@
         <div
           role="row"
           {...list.line(line, index)}
+          aria-rowindex={index + 1 + above}
           class={[
             "group absolute inset-x-0 top-0 isolate grid items-center list-row",
             arrivals.isFresh(line.key) && "animate-line-in",
@@ -552,17 +482,17 @@
   </div>
 </div>
 
-{#if menu && menuAt && menuLine}
-  <Menu.Root open onOpenChange={(open) => !open && (menuAt = null)}>
+{#if menu && lineMenu.line}
+  <Menu.Root open onOpenChange={(open) => !open && lineMenu.close()}>
     <Menu.Content
-      customAnchor={menuAt.anchor}
+      customAnchor={lineMenu.anchor}
       align="start"
       class="min-w-52"
       onCloseAutoFocus={(e) => {
         e.preventDefault();
         list.focus();
       }}>
-      {@render menu(menuLine)}
+      {@render menu(lineMenu.line)}
     </Menu.Content>
   </Menu.Root>
 {/if}

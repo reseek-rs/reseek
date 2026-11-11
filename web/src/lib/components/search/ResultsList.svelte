@@ -207,7 +207,11 @@
   onmiddleclick={canDownload ? (r) => void downloadNow([r]) : undefined}
   inspect={(r) => inspect(pick(r))}>
   {#snippet header(all)}
-    <GridHeader {grid} {all} class="h-8 border-b bg-surface-muted text-sm text-fg-muted" />
+    <GridHeader
+      {grid}
+      {all}
+      rowindex={1}
+      class="h-8 border-b bg-surface-muted text-sm text-fg-muted" />
   {/snippet}
   <!-- a right-click, a long press or the menu key opens what the row's ... button offers -->
   {#snippet menu(line)}
@@ -218,14 +222,7 @@
     {@const fileName = getFileName(row.file.filename)}
     {@const folder = folderOf(row)}
     <span role="gridcell" class="flex px-2">
-      <Checkbox
-        aria-label={`Select ${fileName}`}
-        checked={selected.has(row.key)}
-        onclick={(e) => {
-          e.preventDefault();
-          tick(e.shiftKey);
-        }}
-        onCheckedChange={(on) => on !== selected.has(row.key) && tick(false)} />
+      <Checkbox aria-label={`Select ${fileName}`} checked={selected.has(row.key)} ontick={tick} />
     </span>
     <span role="gridcell" class="flex min-w-0 items-center gap-1.5 px-2">
       <span class="min-w-0 truncate"><Username name={row.username} folder={row.folder} /></span>
@@ -240,7 +237,7 @@
         >{formatCount(row.queue)}</span>
     {/if}
     {#if shows.has("free")}
-      <span role="gridcell" class={["px-2", row.free ? "text-success" : "text-fg-muted"]}>
+      <span role="gridcell" class={["px-2", row.free ? "text-success-soft-fg" : "text-fg-muted"]}>
         {row.free ? "Yes" : "No"}
       </span>
     {/if}
