@@ -32,7 +32,7 @@ use api_types::transfers::{TransferDirection, TransferStates};
 use cascade::Watcher;
 use chrono::Utc;
 use rusqlite::params;
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -57,10 +57,11 @@ use crate::sync::lock;
 use crate::telemetry::Telemetry;
 use crate::turns::{Turn, Turns};
 use crate::users::Directory;
+pub use destination::incomplete_path;
 pub use enqueue::{Enqueued, FileRequest, Group};
 
-/// How long the tasks of running downloads get to end at shutdown before their records are
-/// ended anyway.
+/// How long the tasks of downloads still downloading get to end at shutdown before their
+/// records are ended anyway. A task moving its arrived file is waited for however long it takes.
 const STOPPING: Duration = Duration::from_secs(5);
 
 /// How many enqueue calls of the API run at once.
@@ -82,6 +83,22 @@ struct InFlight {
   reason: Option<&'static str>,
   /// canceled to be paused: it waits here again, keeping what arrived
   pause: bool,
+  /// dropped with the entry once the task has let go of the download, which ends every wait on
+  /// a receiver of it
+  ended: watch::Sender<()>,
+}
+
+impl InFlight {
+  /// A download about to start its task, stopped by `cancel`.
+  fn new(cancel: CancellationToken) -> Self {
+    Self {
+      cancel,
+      remove: false,
+      reason: None,
+      pause: false,
+      ended: watch::Sender::new(()),
+    }
+  }
 }
 
 /// The download engine.
@@ -107,6 +124,12 @@ pub struct Downloads {
   shutdown: CancellationToken,
   /// every download task, so the stop waits for them
   tasks: TaskTracker,
+  /// the tasks moving an arrived file and letting go of its download, which the stop waits for
+  /// without a limit
+  moving: TaskTracker,
+  /// set once the stop's limit has passed: a download that arrives after it leaves its file
+  /// for the next start to take up, since the stop no longer waits for its move
+  moves_closed: Mutex<bool>,
   in_flight: Mutex<HashMap<Uuid, InFlight>>,
   /// one enqueue per user at a time
   turns: Turns,
@@ -120,6 +143,9 @@ pub struct Downloads {
   resumed: AtomicBool,
   /// when each running download last asked its peer for its place in the queue
   asked: Mutex<HashMap<Uuid, Instant>>,
+  /// held by a test to keep an arrived file's move from starting
+  #[cfg(test)]
+  move_gate: tokio::sync::Mutex<()>,
 }
 
 impl Downloads {
@@ -166,6 +192,8 @@ impl Downloads {
       downloads: paths.downloads.clone(),
       shutdown,
       tasks: TaskTracker::new(),
+      moving: TaskTracker::new(),
+      moves_closed: Mutex::new(false),
       in_flight: Mutex::new(HashMap::new()),
       turns: Turns::default(),
       starts: starts::Starts::default(),
@@ -173,6 +201,8 @@ impl Downloads {
       enqueue_calls: Semaphore::new(ENQUEUE_CALLS),
       resumed: AtomicBool::new(false),
       asked: Mutex::new(HashMap::new()),
+      #[cfg(test)]
+      move_gate: tokio::sync::Mutex::new(()),
     });
     let slots = |options: &Options| options.transfers.download.slots.map(|n| n as usize);
     engine
@@ -208,16 +238,31 @@ impl Downloads {
   }
 
   /// Moves the waiting downloads `ids` to just before `before`, or to the end of the local
-  /// queue, and pushes the new order; returns those moved.
-  pub fn move_queued(&self, ids: &[Uuid], before: Option<Uuid>) -> Vec<Uuid> {
+  /// queue, writes the new places and pushes the new order; returns those moved. A failed write
+  /// is logged; the order holds until the next stop.
+  pub async fn move_queued(&self, ids: &[Uuid], before: Option<Uuid>) -> Vec<Uuid> {
     let moved = self.starts.move_to(ids, before);
-    if !moved.is_empty() {
-      info!(moved = moved.len(), ?before, "queued downloads moved");
-      self.live.publish(LiveFrame::TransfersQueue(
-        api_types::transfers::DownloadQueue {
-          ids: self.starts.order(),
-        },
-      ));
+    if moved.is_empty() {
+      return moved;
+    }
+    info!(moved = moved.len(), ?before, "queued downloads moved");
+    self.live.publish(LiveFrame::TransfersQueue(
+      api_types::transfers::DownloadQueue {
+        ids: self.starts.order(),
+      },
+    ));
+    let starts = self.starts.clone();
+    let written = self
+      .db
+      .write(move |conn| {
+        // read in the write, so of two moves the one written last writes the order now held
+        let tx = conn.transaction()?;
+        store::place(&tx, &starts.placed())?;
+        tx.commit()
+      })
+      .await;
+    if let Err(e) = written {
+      warn!(error = %e, "local queue order not written");
     }
     moved
   }
@@ -411,10 +456,9 @@ impl Downloads {
 
   /// Enqueues again the downloads a stop interrupted that were not removed since, each in its
   /// job and with its destination and search, as new downloads that supersede the old records,
-  /// so a job goes on and is told of once all of it has ended. Downloads from before jobs were
-  /// kept go into one new job. Only the first call after a start does anything, which is after
-  /// the first login; the marks are cleared before the enqueues, so a user that cannot be
-  /// reached is logged, not tried again.
+  /// so a job goes on and is told of once all of it has ended. Only the first call after a
+  /// start does anything, which is after the first login; the marks are cleared before the
+  /// enqueues, so a user that cannot be reached is logged, not tried again.
   pub async fn resume(&self) {
     if self.resumed.swap(true, Ordering::AcqRel) {
       return;
@@ -424,7 +468,6 @@ impl Downloads {
       Err(e) => return warn!(error = %e, "interrupted downloads not resumed"),
     };
     for (job, groups) in resumable {
-      let job = job.unwrap_or_else(Uuid::new_v4);
       self.ensure_listed(job, &groups).await;
       let asked: Vec<(String, usize)> = groups
         .iter()
@@ -472,18 +515,39 @@ impl Downloads {
   }
 
   /// Waits, at shutdown and once the client is stopped, for the download tasks the shutdown
-  /// canceled to end; what they leave unfinished the stop ends after.
+  /// canceled to end; what they leave unfinished the stop ends after. A task still downloading
+  /// gets [`STOPPING`]; one moving its arrived file is waited for until the move is done, so
+  /// the file is never left half moved with its record unwritten.
   pub async fn stop(&self) {
     self.tasks.close();
-    if tokio::time::timeout(STOPPING, self.tasks.wait())
-      .await
-      .is_err()
-    {
-      warn!(
-        running = self.tasks.len(),
-        "download tasks still running at shutdown"
-      );
+    self.moving.close();
+    // the limit passing is no error: what still runs is counted below
+    let _ = tokio::time::timeout(STOPPING, self.tasks.wait()).await;
+    // from here a download that arrives leaves its file for the next start
+    *lock(&self.moves_closed) = true;
+    let moving = self.moving.len();
+    if moving > 0 {
+      info!(moving, "waiting for downloads to move their files");
+      self.moving.wait().await;
     }
+    // a download whose file arrived handed its move to `moving` and ended, so what is left
+    // here is still downloading
+    let running = self.tasks.len();
+    if running > 0 {
+      warn!(running, "download tasks still running at shutdown");
+    }
+  }
+
+  /// Runs `moving`, the move of a download whose file arrived and what follows it, as a task
+  /// of its own the stop waits for without a limit; false, leaving it unrun, once the stop no
+  /// longer waits for moves.
+  fn spawn_move(&self, moving: impl Future<Output = ()> + Send + 'static) -> bool {
+    let closed = lock(&self.moves_closed);
+    if *closed {
+      return false;
+    }
+    self.moving.spawn(moving);
+    true
   }
 }
 

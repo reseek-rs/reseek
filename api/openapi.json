@@ -10695,6 +10695,15 @@
             }
           },
           {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "start",
             "in": "query",
             "description": "the start of the window, the first release when left out",
@@ -11435,6 +11444,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11490,6 +11508,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -11574,6 +11601,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -11668,6 +11704,15 @@
             }
           },
           {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "description": "the download's id",
@@ -11747,6 +11792,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -11856,6 +11910,15 @@
             }
           },
           {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "description": "the download's id",
@@ -11944,6 +12007,15 @@
             }
           },
           {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "description": "the download's id",
@@ -12019,6 +12091,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -12100,6 +12181,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -12197,6 +12287,15 @@
             }
           },
           {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "description": "the download's id",
@@ -12289,6 +12388,15 @@
             }
           },
           {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "description": "the download's id",
@@ -12372,6 +12480,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -12509,6 +12626,15 @@
             }
           },
           {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "description": "the download's id",
@@ -12578,6 +12704,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -12684,6 +12819,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -12825,6 +12969,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -13274,6 +13427,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13318,6 +13480,15 @@
             "in": "path",
             "description": "the user to send the files to",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -13386,6 +13557,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -13470,6 +13650,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -13564,6 +13753,15 @@
             }
           },
           {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "description": "the upload's id",
@@ -13648,6 +13846,15 @@
             "in": "path",
             "description": "the peer",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -18662,13 +18869,31 @@
           "error": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ErrorBody",
-                "description": "why none of the group's files was enqueued, such as its user being offline; null when\nthe group was tried"
+                "type": "object",
+                "description": "What went wrong, sent with every 4xx and 5xx status.",
+                "required": [
+                  "error"
+                ],
+                "properties": {
+                  "detail": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "a longer explanation, null when the message says it all"
+                  },
+                  "error": {
+                    "type": "string",
+                    "description": "a short message, or a fixed code such as `soulseek_unavailable`",
+                    "example": "invalid configuration"
+                  }
+                }
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "why none of the group's files was enqueued, such as its user being offline; null when\nthe group was tried"
           },
           "failures": {
             "type": "array",
@@ -20110,7 +20335,7 @@
       },
       "HistoryGap": {
         "type": "object",
-        "description": "An interval with no room history because reseek was disconnected from Soulseek, whether or\nnot the daemon was running. The data of a `rooms.gap` frame, which is sent once logged in\nagain.",
+        "description": "An interval with no room history because reseek was disconnected from Soulseek, whether or\nnot the daemon was running.",
         "required": [
           "from"
         ],
@@ -21813,15 +22038,15 @@
           },
           {
             "type": "object",
-            "description": "room history has a gap, from a time reseek was not connected",
+            "description": "a room's history has a gap, from a time reseek was not connected",
             "required": [
               "data",
               "type"
             ],
             "properties": {
               "data": {
-                "$ref": "#/components/schemas/HistoryGap",
-                "description": "room history has a gap, from a time reseek was not connected"
+                "$ref": "#/components/schemas/RoomHistoryGap",
+                "description": "a room's history has a gap, from a time reseek was not connected"
               },
               "type": {
                 "type": "string",
@@ -24007,6 +24232,24 @@
               "$ref": "#/components/schemas/RoomMessage"
             },
             "description": "the messages, oldest first"
+          }
+        }
+      },
+      "RoomHistoryGap": {
+        "type": "object",
+        "description": "The gap a login closed in the history of one room we are in again, the data of a\n`rooms.gap` frame. Sent once logged in and the rooms are joined, for each room with history\nfrom before the gap.",
+        "required": [
+          "roomName",
+          "gap"
+        ],
+        "properties": {
+          "gap": {
+            "$ref": "#/components/schemas/HistoryGap",
+            "description": "the interval its history has no messages for"
+          },
+          "roomName": {
+            "type": "string",
+            "description": "the room"
           }
         }
       },
