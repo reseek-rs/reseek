@@ -1,32 +1,33 @@
 import { expect, test } from "@playwright/test";
 
 import { fakeChat, frame, helloFrame } from "./support/fakes";
-import { refuseCopy, visit } from "./support/login";
+import { open, refuseCopy, visit } from "./support/login";
 
 test("a room reads like a chat: names, actions, links, the wall and the activity", async ({
   page
 }) => {
   await fakeChat(page);
-  // the first stream that carries the room's frames has a member join; every later one is the
-  // daemon's own
-  let served = false;
-  await page.route("**/api/v0/live**", (route) => {
+  // the daemon's own stream would list no joined rooms, and a pane keeps only the joins made
+  // while it is open: the streams wait for the pane, and the first has a member join
+  let paneOpen!: () => void;
+  const opened = new Promise<void>((resolve) => (paneOpen = resolve));
+  let joinSent = false;
+  await page.route("**/api/v0/live**", async (route) => {
     const topics = (new URL(route.request().url()).searchParams.get("topics") ?? "").split(",");
-    if (served || !topics.includes("rooms")) return route.continue();
-    served = true;
+    if (!topics.includes("rooms")) return route.continue();
+    await opened;
     const joined = frame(2, "rooms.user_joined", {
       roomName: "indie",
       user: { username: "guest", status: "Online", self: false }
     });
-    return route.fulfill({
-      headers: { "content-type": "text/event-stream" },
-      body: helloFrame(topics) + joined
-    });
+    const body = helloFrame(topics) + (joinSent ? "" : joined);
+    joinSent = true;
+    return route.fulfill({ headers: { "content-type": "text/event-stream" }, body });
   });
-  await visit(page, "/chat");
-  await page.goto("./#/chat/rooms/indie");
+  await visit(page, "/chat/rooms/indie");
   const log = page.getByRole("log");
   await expect(log.getByText("anyone have the new boards of canada rip?")).toBeVisible();
+  paneOpen();
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("#indie");
   // bob's two lines are one group under one name, colored the same everywhere
   await expect(log.getByRole("link", { name: "bob", exact: true })).toHaveCount(1);
@@ -118,7 +119,7 @@ test("the server's notices are one read-only entry, reached by the keys", async 
   await search.fill("server");
   await expect(page.getByRole("option", { name: "Join server" })).toBeVisible();
   await expect(page.getByRole("option", { name: "Message server" })).toHaveCount(0);
-  await page.goto("./#/users/server");
+  await open(page, "/users/server");
   await expect(page).toHaveURL(/#\/chat\/server$/);
 });
 
@@ -127,12 +128,12 @@ test("a conversation's menu blocks the user, the server's notices have no such i
 }) => {
   await fakeChat(page);
   await visit(page, "/chat");
-  await page.goto("./#/chat/alice");
+  await open(page, "/chat/alice");
   await page.getByRole("button", { name: "Conversation menu" }).click();
   await page.getByRole("menuitem", { name: "Block" }).click();
   await expect(page.getByRole("dialog", { name: /block/i })).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.goto("./#/chat/server");
+  await open(page, "/chat/server");
   await page.getByRole("button", { name: "Server notices menu" }).click();
   await expect(page.getByRole("menuitem", { name: "Export as text" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Block" })).toHaveCount(0);
@@ -141,7 +142,7 @@ test("a conversation's menu blocks the user, the server's notices have no such i
 test("the keys reach what can be done with a message", async ({ page }) => {
   await fakeChat(page);
   await visit(page, "/chat");
-  await page.goto("./#/chat/rooms/indie");
+  await open(page, "/chat/rooms/indie");
   const log = page.getByRole("log");
   await expect(log.getByText("anyone have the new boards of canada rip?")).toBeVisible();
   const copy = log.getByRole("button", { name: "Copy text" });
@@ -172,7 +173,7 @@ test("a toast sits above the docked activity log", async ({ page }) => {
   await refuseCopy(page);
   await fakeChat(page);
   await visit(page, "/chat");
-  await page.goto("./#/chat/rooms/indie");
+  await open(page, "/chat/rooms/indie");
   const log = page.getByRole("log");
   await expect(log.getByText("thanks bob, grabbing it now")).toBeVisible();
   await page.keyboard.press("Control+j");
