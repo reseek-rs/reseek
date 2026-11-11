@@ -12,7 +12,8 @@
     type HardResult,
     hitTarget,
     MAX_TEXT,
-    type MessageHit
+    type MessageHit,
+    type SearchKind
   } from "#lib/chat/search/match.js";
   import { ChatSearch } from "#lib/chat/search/search.svelte.js";
   import Marked from "#lib/components/ui/Marked.svelte";
@@ -31,11 +32,13 @@
   type Props = {
     /** the search the address holds, which the box shows */
     q: string;
+    /** the messages the address searches, which the results keep for a new text */
+    kind: SearchKind;
     onjoin: (name: string) => void;
     onnew: (username: string) => void;
   };
 
-  let { q, onjoin, onnew }: Props = $props();
+  let { q, kind, onjoin, onnew }: Props = $props();
 
   /** how many messages are read for each text, the best of them are listed */
   const HITS_READ = 20;
@@ -84,11 +87,11 @@
   const choose = (value: string) => {
     const hit = listed.hits.find((h) => hitValue(h) === value);
     if (hit) void goto(foundHref(hitTarget(hit), text, "all", hit.localId));
-    // every message, as the dropdown showed; which of them the results show is the viewer's filter
+    // the results keep the filter set on them, so a new text searches the same messages
     else if (value === ALL) {
-      const to = resultsHref(text);
+      const to = resultsHref(text, kind);
       // the results already on screen take no second step in the history
-      void goto(to, { replaceState: to === page.url.hash });
+      void goto(to, { replace: to === page.url.hash });
     } else if (value === NEW) onnew(text);
     else if (value === JOIN) onjoin(text);
     else if (value.startsWith("room:")) openChat(roomHref(value.slice(5)));

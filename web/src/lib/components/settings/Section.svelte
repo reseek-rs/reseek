@@ -11,7 +11,7 @@
   import CopyIcon from "#lib/components/ui/CopyIcon.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Textarea from "#lib/components/ui/Textarea.svelte";
-  import { editability, fileOf } from "#lib/config/editability.js";
+  import { clearing, editability, fileOf } from "#lib/config/editability.js";
   import {
     type ConfigView,
     controlOf,
@@ -26,7 +26,7 @@
   import { changedOnDisk, patchFile } from "#lib/config/write.js";
   import { CopyButton } from "#lib/feedback/clipboard.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
-  import { plural } from "#lib/format.js";
+  import { listText, plural } from "#lib/format.js";
   import { same } from "#lib/lists/keyed.svelte.js";
   import { href } from "#lib/nav.js";
   import { call, type Outcome } from "#lib/request.js";
@@ -61,6 +61,8 @@
     Object.fromEntries(fields.map((f) => [f.key, controlOf(f, view.fields[f.key])]))
   );
   const edits = $derived(Object.fromEntries(fields.map((f) => [f.key, editability(view, f.key)])));
+  /** why each value can't be cleared from here, for those a file holds */
+  const held = $derived(Object.fromEntries(fields.map((f) => [f.key, clearing(view, f.key)])));
 
   // the running values as the controls hold them
   const running = $derived(
@@ -154,7 +156,8 @@
         draft[field.key],
         view.fields[field.key]
       );
-      if ("error" in parsed) found[field.key] = parsed.error;
+      const refused = "error" in parsed ? parsed.error : "unset" in parsed && held[field.key];
+      if (refused) found[field.key] = refused;
       else out.push({ field, sent, ...parsed });
     }
     errors = found;
@@ -319,12 +322,17 @@
   const copying = new CopyButton();
   // shown to copy by hand when the browser won't copy it, as over plain http
   let nix = $state<string | null>(null);
+  /** the options the last Copy as Nix left out, as their drafts don't parse */
+  let skipped = $state<string[]>([]);
   const copyNix = async () => {
+    const left: string[] = [];
     const entries = fields.flatMap((f): [string, unknown][] => {
       const parsed = fromDraft(f, controls[f.key], draft[f.key], view.fields[f.key]);
+      if ("error" in parsed) left.push(f.label);
       if (!("set" in parsed) || parsed.set === null) return [];
       return [[f.key, parsed.set]];
     });
+    skipped = left;
     const text = asNixSettings(entries);
     if (!(await copying.copy(text))) nix = text;
   };
@@ -345,6 +353,11 @@
       </Button>
     </div>
   {/snippet}
+  {#if skipped.length}
+    <p class="text-xs text-warning-soft-fg">
+      Left out as not valid: {listText(skipped)}
+    </p>
+  {/if}
   {#if section.extra}<section.extra />{/if}
   {#if wantsDesktop}<DesktopPermission />{/if}
   {#if nix}
@@ -379,7 +392,8 @@
           unused={!enabled(field)}
           error={errors[field.key]}
           custom={custom(field.key)}
-          ondefault={() => toDefault(field.key)}>
+          ondefault={() => toDefault(field.key)}
+          held={held[field.key]}>
           {#snippet extra()}
             {#if field.key === "web.authentication.oidc"}
               <OidcTest names={Object.keys(valueAt(view.values, field.key) ?? {})} />

@@ -129,6 +129,15 @@ export class MessagePane {
           if (username === name) this.#arrived(fromPrivate(message, this.#self()));
         })
       );
+      // a message the server delivers again, as when it lost our acknowledgement, is unread
+      // once more with no message frame; the newest page read again marks it so
+      $effect(() =>
+        live.on("conversations.update", ({ conversation }) => {
+          if (conversation.username !== name || !this.loaded || this.hasNewer) return;
+          const held = this.messages.rows.filter((m) => m.unread).length;
+          if (conversation.unAcknowledgedMessageCount > held) void this.load();
+        })
+      );
       return;
     }
     $effect(() =>
@@ -175,10 +184,18 @@ export class MessagePane {
 
   /**
    * The pane holds the newest messages again, so frames count from here on; this read brings
-   * what arrived while they did not
+   * what arrived after the newest message held while they did not. More than a page of them
+   * leaves the pane short of the newest again, to be read on as the list scrolls down
    */
-  #reachedNewest() {
-    return this.load();
+  async #reachedNewest() {
+    const view = this.#view;
+    const newest = this.ordered.findLast((m) => m.localId > 0)?.localId ?? 0;
+    const page = await this.#page({ after: newest });
+    if (view !== this.#view) return;
+    if (!page.ok) return void (this.error = page.error);
+    for (const m of page.data.messages) this.#store(m);
+    this.#gapsFrom(page.data.gaps);
+    this.hasNewer = page.data.hasMore;
   }
 
   /** The first messages are here: where the unread ones start, and a conversation's draft */
@@ -265,11 +282,13 @@ export class MessagePane {
       this.messages.remove(String(m.localId));
     }
     this.gaps = [];
-    this.unreadFrom = null;
     this.at = null;
     this.hasMore = false;
     this.hasNewer = false;
-    this.loaded = true;
+    // emptied before the first page came: the pane is open all the same, a conversation's draft
+    // read with it
+    if (!this.loaded) this.#opened();
+    this.unreadFrom = null;
   };
 
   /** Sends `text`; it shows at once, marked until the daemon has it, failed if it can't */
