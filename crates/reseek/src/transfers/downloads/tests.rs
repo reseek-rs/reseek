@@ -532,14 +532,13 @@ async fn a_resume_sent_while_the_download_stops_to_be_paused_waits_and_resumes_i
   assert!(!read(&app, id).await.paused);
 }
 
-#[tokio::test]
-async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
-  let app = app(TRUSTED, &[]).await;
-  let downloads = app.state.downloads.clone();
+/// Resumes a paused download of alice's whose whole file is in the incomplete directory, so it
+/// arrives at once, and holds its move at the gate until the guard is dropped.
+async fn moving(app: &TestApp) -> (Uuid, tokio::sync::MutexGuard<'_, ()>) {
+  let downloads = &app.state.downloads;
   let mut held = Record::download("alice", "@@a\\Album\\1.flac", 10);
   held.paused = true;
-  insert(&app, &held).await;
-  // the whole file is in the incomplete directory, so the resumed download arrives at once
+  insert(app, &held).await;
   let (incomplete, _) = super::incomplete_path(
     &downloads.incomplete,
     "alice",
@@ -561,6 +560,42 @@ async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
     tokio::time::sleep(std::time::Duration::from_millis(10)).await;
   }
   assert_eq!(downloads.moving.len(), 1, "the move waits at the gate");
+  (held.id, gate)
+}
+
+#[tokio::test]
+async fn a_pause_or_cancel_during_the_move_says_the_download_has_completed() {
+  let app = app(TRUSTED, &[]).await;
+  let (id, gate) = moving(&app).await;
+  for action in ["pause", "cancel"] {
+    let (status, answer) = app
+      .call(
+        "POST",
+        "/api/v0/transfers/downloads/bulk",
+        Some(json!({ "ids": [id], "action": action })),
+      )
+      .await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["ok"], json!([]), "{action}: {answer}");
+    assert_eq!(
+      answer["failed"][0]["error"], "the download has completed",
+      "{action}: {answer}"
+    );
+  }
+  drop(gate);
+  let moved = read_until(&app, id, |r| r.local_path.is_some()).await;
+  assert_eq!(
+    moved.state,
+    TransferStates::Completed | TransferStates::Succeeded
+  );
+  assert!(!moved.paused);
+}
+
+#[tokio::test]
+async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
+  let app = app(TRUSTED, &[]).await;
+  let downloads = app.state.downloads.clone();
+  let (id, gate) = moving(&app).await;
 
   tokio::time::pause();
   let stopping = tokio::spawn({
@@ -575,7 +610,7 @@ async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
   drop(gate);
   tokio::time::resume();
   stopping.await.unwrap();
-  let moved = read(&app, held.id).await;
+  let moved = read(&app, id).await;
   assert_eq!(
     moved.state,
     TransferStates::Completed | TransferStates::Succeeded
@@ -667,5 +702,66 @@ async fn a_job_refused_for_want_of_the_server_says_so_in_words() {
   assert_eq!(
     job.error.as_deref(),
     Some("Not connected to the Soulseek server")
+  );
+}
+
+/// The id of the download of `filename` still in the listings.
+async fn listed(app: &TestApp, filename: &str) -> Uuid {
+  let filename = filename.to_string();
+  app
+    .state
+    .transfers
+    .read(move |conn| {
+      conn.query_row(
+        "SELECT Id FROM Transfers WHERE Filename = ?1 AND Removed = 0",
+        [filename],
+        |row| row.get::<_, String>(0),
+      )
+    })
+    .await
+    .unwrap()
+    .parse()
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_interrupted_download_whole_here_is_moved_though_its_user_cannot_be_reached() {
+  let app = app(TRUSTED, &[]).await;
+  let downloads = &app.state.downloads;
+  let job = Uuid::new_v4();
+  listed_job(&app, job, "Album from alice").await;
+  let mut arrived = Record::download("alice", "@@a\\Album\\1.flac", 10);
+  arrived.job_id = Some(job);
+  let mut partial = Record::download("alice", "@@a\\Album\\2.flac", 10);
+  partial.job_id = Some(job);
+  for (record, bytes) in [(&arrived, 10), (&partial, 4)] {
+    insert(&app, record).await;
+    let (incomplete, _) = super::incomplete_path(
+      &downloads.incomplete,
+      "alice",
+      &record.filename,
+      crate::safety::Os::CURRENT,
+    )
+    .unwrap();
+    std::fs::create_dir_all(incomplete.parent().unwrap()).unwrap();
+    std::fs::write(&incomplete, vec![0; bytes]).unwrap();
+  }
+  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+    .await
+    .unwrap();
+
+  // the daemon is not connected, so alice cannot be reached
+  downloads.resume().await;
+  let id = listed(&app, "@@a\\Album\\1.flac").await;
+  assert_ne!(id, arrived.id, "enqueued again as a new download");
+  let moved = read_until(&app, id, |r| r.local_path.is_some()).await;
+  assert_eq!(
+    moved.state,
+    TransferStates::Completed | TransferStates::Succeeded
+  );
+  assert_eq!(
+    listed(&app, "@@a\\Album\\2.flac").await,
+    partial.id,
+    "the partial one waits for its user"
   );
 }

@@ -73,6 +73,9 @@ const BLOCKED: &str = "Blocked";
 /// Why a download canceled without a running task ended.
 const CANCELED: &str = "The operation was canceled.";
 
+/// Why a pause or cancel of a download that finished, or whose file is being moved, is refused.
+const COMPLETED: &str = "the download has completed";
+
 /// What is kept for a download whose task runs.
 struct InFlight {
   /// stops the download wherever it is
@@ -83,6 +86,8 @@ struct InFlight {
   reason: Option<&'static str>,
   /// canceled to be paused: it waits here again, keeping what arrived
   pause: bool,
+  /// its file arrived and is handed to its move, which a pause or cancel no longer stops
+  arrived: bool,
   /// dropped with the entry once the task has let go of the download, which ends every wait on
   /// a receiver of it
   ended: watch::Sender<()>,
@@ -96,9 +101,21 @@ impl InFlight {
       remove: false,
       reason: None,
       pause: false,
+      arrived: false,
       ended: watch::Sender::new(()),
     }
   }
+}
+
+/// What a cancel found of a download's task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Running {
+  /// no task runs it
+  No,
+  /// its task was told to stop
+  Stopped,
+  /// its file arrived and is being moved, so it ends succeeded
+  Arrived,
 }
 
 /// The download engine.
@@ -346,11 +363,15 @@ impl Downloads {
 
   /// Cancels the download `id` of `username`: a running one stops wherever it is and ends
   /// canceled; one whose task is gone without ending it is ended canceled here. With
-  /// `remove` it leaves the listings once it has ended. 404 when there is no such download.
-  pub async fn cancel(&self, username: &str, id: Uuid, remove: bool) -> Result<(), ApiError> {
+  /// `remove` it leaves the listings once it has ended. False, doing nothing else, when the
+  /// download has completed or its file arrived and is being moved. 404 when there is no such
+  /// download.
+  pub async fn cancel(&self, username: &str, id: Uuid, remove: bool) -> Result<bool, ApiError> {
     let mut record = self.record_of(username, id).await?;
-    if self.cancel_running(id, remove, None) {
-      return Ok(());
+    match self.cancel_running(id, remove, None) {
+      Running::Stopped => return Ok(true),
+      Running::Arrived => return Ok(remove),
+      Running::No => {}
     }
     // a record no task runs any more, left behind by a failure, is ended canceled here; a task
     // that ended it since it was read keeps how it ended. The removal is in the same write, so
@@ -359,7 +380,7 @@ impl Downloads {
     let at = Utc::now();
     let unfinished = !record.is_completed();
     if !unfinished && !remove {
-      return Ok(());
+      return Ok(false);
     }
     record.state = canceled;
     record.ended_at = Some(at);
@@ -402,20 +423,39 @@ impl Downloads {
     if let Some(job) = record.job_id {
       self.sync_job(job).await;
     }
-    Ok(())
+    Ok(true)
   }
 
   /// Stops the running download `id`, marking it for removal with `remove` and noting
-  /// `reason`; false when it is not running.
-  fn cancel_running(&self, id: Uuid, remove: bool, reason: Option<&'static str>) -> bool {
+  /// `reason`. One whose file arrived is not stopped, only marked for removal.
+  fn cancel_running(&self, id: Uuid, remove: bool, reason: Option<&'static str>) -> Running {
     let mut in_flight = lock(&self.in_flight);
     let Some(entry) = in_flight.get_mut(&id) else {
-      return false;
+      return Running::No;
     };
     entry.remove |= remove;
+    if entry.arrived {
+      debug!(%id, remove, "cancel of a download moving its file");
+      return Running::Arrived;
+    }
     entry.reason = entry.reason.or(reason);
     entry.cancel.cancel();
     debug!(%id, remove, "running download canceled");
+    Running::Stopped
+  }
+
+  /// Hands the download `id`, whose file arrived, to its move, after which a pause or cancel
+  /// no longer stops it; false when one came first and it is to end as that asked. The stop of
+  /// the daemon is not such a cancel.
+  fn hand_over(&self, id: Uuid) -> bool {
+    let mut in_flight = lock(&self.in_flight);
+    let entry = in_flight
+      .get_mut(&id)
+      .expect("a download is kept while its task runs");
+    if entry.cancel.is_cancelled() && !self.shutdown.is_cancelled() {
+      return false;
+    }
+    entry.arrived = true;
     true
   }
 
@@ -447,7 +487,7 @@ impl Downloads {
     };
     let mut canceled = 0;
     for id in self::ids(ids) {
-      if self.cancel_running(id, false, Some(BLOCKED)) {
+      if self.cancel_running(id, false, Some(BLOCKED)) == Running::Stopped {
         canceled += 1;
       }
     }
@@ -456,9 +496,11 @@ impl Downloads {
 
   /// Enqueues again the downloads a stop interrupted that were not removed since, each in its
   /// job and with its destination and search, as new downloads that supersede the old records,
-  /// so a job goes on and is told of once all of it has ended. Only the first call after a
-  /// start does anything, which is after the first login; the marks are cleared before the
-  /// enqueues, so a user that cannot be reached is logged, not tried again.
+  /// so a job goes on and is told of once all of it has ended. A file whole here already is
+  /// enqueued apart from the rest of its group, so it is moved whether or not its user can be
+  /// reached. Only the first call after a start does anything, which is after the first login;
+  /// the marks are cleared before the enqueues, so a user that cannot be reached is logged,
+  /// not tried again.
   pub async fn resume(&self) {
     if self.resumed.swap(true, Ordering::AcqRel) {
       return;
@@ -468,6 +510,7 @@ impl Downloads {
       Err(e) => return warn!(error = %e, "interrupted downloads not resumed"),
     };
     for (job, groups) in resumable {
+      let groups = self.whole_apart(groups).await;
       self.ensure_listed(job, &groups).await;
       let asked: Vec<(String, usize)> = groups
         .iter()
@@ -512,6 +555,36 @@ impl Downloads {
       }
       Err(e) => warn!(error = %e, "download jobs not checked after the restart"),
     }
+  }
+
+  /// `groups` with the files whole here already in a group of their own, ahead of the rest of
+  /// the group they were in.
+  async fn whole_apart(&self, groups: Vec<Group>) -> Vec<Group> {
+    let mut split = Vec::with_capacity(groups.len());
+    for mut group in groups {
+      let mut whole = Vec::new();
+      let mut rest = Vec::new();
+      for file in group.files {
+        if self.whole_here(&group.username, &file).await {
+          whole.push(file);
+        } else {
+          rest.push(file);
+        }
+      }
+      if !whole.is_empty() {
+        split.push(Group {
+          files: whole,
+          username: group.username.clone(),
+          destination: group.destination.clone(),
+          search_id: group.search_id,
+        });
+      }
+      if !rest.is_empty() {
+        group.files = rest;
+        split.push(group);
+      }
+    }
+    split
   }
 
   /// Waits, at shutdown and once the client is stopped, for the download tasks the shutdown
