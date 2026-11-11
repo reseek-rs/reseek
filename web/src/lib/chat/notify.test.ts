@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Schemas } from "#lib/api/client.js";
 import { app } from "#lib/app.svelte.js";
 import { toasts } from "#lib/feedback/toast.svelte.js";
 import { fakeNetwork } from "#lib/testing/network.js";
+import { SETTLE_MS, Tabs } from "#lib/ui/tabs.js";
 import { SUMMARY_TTL_MS, users } from "#lib/users/users.svelte.js";
 
 import type { NotifyMode } from "./modes";
@@ -85,6 +86,14 @@ describe("what a mode delivers", () => {
   let now = 0;
   const later = () => (now += CHIME_GAP_MS);
 
+  // the app's start has the tabs agree on the one that plays, settled before the stream's frames
+  beforeAll(async () => {
+    fakeNetwork(() => undefined);
+    await app.bootstrap();
+    app.signedOut();
+    vi.unstubAllGlobals();
+    await new Promise((done) => setTimeout(done, SETTLE_MS));
+  });
   beforeEach(() => {
     played.mockClear();
     shown.mockClear();
@@ -158,37 +167,27 @@ describe("what a mode delivers", () => {
     visible.mockRestore();
   });
 
-  it("plays the sound in the one tab that takes the lock", async () => {
+  it("plays the first sound in a tab alone", () => {
     app.options = { chat: { notifications: { only_when_hidden: false } } } as never;
-    // the lock as two tabs of one browser share it: held by the other tab, then free
-    let held = true;
-    vi.stubGlobal("navigator", {
-      ...navigator,
-      locks: {
-        request: async (
-          name: string,
-          _options: LockOptions,
-          run: (lock: Lock | null) => Promise<void>
-        ) => {
-          if (held) return run(null);
-          held = true;
-          await run({ name, mode: "exclusive" });
-          held = false;
-        }
-      }
-    });
+    notifier.other("sound", "Download finished", "", "download:1", "/downloads");
+    expect(played).toHaveBeenCalledOnce();
+  });
+
+  it("plays the sound only in the oldest tab of the browser", async () => {
+    app.options = { chat: { notifications: { only_when_hidden: false } } } as never;
+    const pause = () => new Promise((done) => setTimeout(done, 20));
+    // a tab opened before this one, on the channel the tabs share
+    const channel = new BroadcastChannel("reseek-tabs");
+    const older = new Tabs(channel, 0);
+    await pause();
     notifier.other("sound", "Download finished", "", "download:1", "/downloads");
     expect(played).not.toHaveBeenCalled();
-    held = false;
+    older.leave();
+    channel.close();
+    await pause();
     later();
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
     notifier.other("sound", "Download finished", "", "download:2", "/downloads");
     expect(played).toHaveBeenCalledOnce();
-    // held through the gap, so a tab hearing of it a moment later stays quiet
-    expect(held).toBe(true);
-    await vi.advanceTimersByTimeAsync(CHIME_GAP_MS);
-    expect(held).toBe(false);
-    vi.useRealTimers();
   });
 
   it("plays one sound for a burst of messages", () => {
