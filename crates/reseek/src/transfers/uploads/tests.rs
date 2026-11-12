@@ -5,6 +5,7 @@
 
 use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::task::Poll;
 
 use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates, UserResponse};
 use reseek_shares::lock;
@@ -360,4 +361,119 @@ async fn a_file_sent_to_a_user_unasked_is_refused_unless_it_is_shared() {
     answer["failed"],
     json!([{ "filename": "@@nope\\a.flac", "message": "File not shared." }])
   );
+}
+
+/// The uploads of `SHARED` to alice, removed ones included, oldest first.
+async fn uploads_of_shared(app: &TestApp) -> Vec<Record> {
+  app
+    .state
+    .transfers
+    .read(|conn| {
+      let mut ids = conn.prepare(
+        "SELECT Id FROM Transfers WHERE Username = 'alice' AND Filename = ?1 ORDER BY rowid",
+      )?;
+      let ids = ids
+        .query_map([SHARED], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+      ids
+        .into_iter()
+        .map(|id| store::get(conn, id.parse().unwrap()).map(Option::unwrap))
+        .collect()
+    })
+    .await
+    .unwrap()
+}
+
+/// A send dropped while the transfers database is held, before its record can be written,
+/// still queues its file: the record is written and a task runs the upload to its end.
+#[tokio::test]
+async fn a_send_dropped_before_its_record_is_written_still_queues_the_file() {
+  let (_files, app) = shared_app("").await;
+  let uploads = &app.state.uploads;
+  // in-memory databases send reads through the writer too, so while it is held the send can
+  // neither read the user's limits nor write the record
+  let (release, released) = std::sync::mpsc::channel::<()>();
+  let (holding, held) = tokio::sync::oneshot::channel();
+  let transfers = app.state.transfers.clone();
+  let hold = tokio::spawn(async move {
+    transfers
+      .write(move |_| {
+        holding.send(()).unwrap();
+        released.recv().unwrap();
+        Ok(())
+      })
+      .await
+  });
+  held.await.unwrap();
+  let mut sending = Box::pin(uploads.send("alice", vec![SHARED.to_string()]));
+  for _ in 0..5 {
+    tokio::task::yield_now().await;
+    let polled = std::future::poll_fn(|cx| Poll::Ready(sending.as_mut().poll(cx))).await;
+    assert!(polled.is_pending());
+  }
+  drop(sending);
+  release.send(()).unwrap();
+  hold.await.unwrap().unwrap();
+  let settled = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    loop {
+      let written = uploads_of_shared(&app).await;
+      if written.iter().any(Record::is_completed) && lock(&uploads.in_flight).is_empty() {
+        return written;
+      }
+      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+  })
+  .await;
+  let Ok(written) = settled else {
+    panic!(
+      "the dropped send left {:?} with {} in flight",
+      uploads_of_shared(&app)
+        .await
+        .iter()
+        .map(|r| r.state.kind())
+        .collect::<Vec<_>>(),
+      lock(&uploads.in_flight).len()
+    );
+  };
+  assert_eq!(written.len(), 1);
+  let id = written[0].id;
+
+  let uri = format!("/api/v0/transfers/uploads/alice/{id}");
+  let (status, _) = app.call("DELETE", &uri, None).await;
+  assert_eq!(status, 204);
+  let sent = uploads.send("alice", vec![SHARED.to_string()]).await;
+  assert_eq!(sent.queued, [SHARED]);
+  let now = uploads_of_shared(&app).await;
+  assert_eq!(
+    now.len(),
+    2,
+    "a new upload, not the dropped one standing for it"
+  );
+}
+
+#[tokio::test]
+async fn canceling_an_upload_no_task_runs_ends_it() {
+  let (_files, app) = shared_app("").await;
+  let waiting = Row::new(
+    "alice",
+    TransferDirection::Upload,
+    TransferStates::QueuedLocally,
+  );
+  let id = waiting.id;
+  insert(&app.state.transfers, vec![waiting]).await;
+  let uri = format!("/api/v0/transfers/uploads/alice/{id}");
+  let (status, _) = app.call("DELETE", &uri, None).await;
+  assert_eq!(status, 204);
+  let ended = app
+    .state
+    .transfers
+    .read(move |conn| store::get(conn, id))
+    .await
+    .unwrap()
+    .unwrap();
+  assert_eq!(
+    ended.state.kind(),
+    TransferStates::Completed(TransferOutcome::Cancelled)
+  );
+  assert!(ended.ended_at.is_some());
 }
