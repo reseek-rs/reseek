@@ -104,9 +104,12 @@ impl Directory {
       .collect()
   }
 
-  /// Whether `username` is the account we log in as.
+  /// Whether `username` is ours: the name we are logged in as, or the configured one, which a
+  /// change waiting for the reconnect makes ours at the next login.
   pub(super) fn is_us(&self, username: &str) -> bool {
-    self.config.current().values.soulseek.username.as_deref() == Some(username)
+    let logged_in = self.client.get().and_then(|client| client.username());
+    logged_in.as_deref() == Some(username)
+      || self.config.current().values.soulseek.username.as_deref() == Some(username)
   }
 
   /// Stores `block`, raises `UserBlocked` as `by` and pushes the user's summary.
@@ -173,7 +176,15 @@ impl Directory {
       .map_err(internal)?;
     let options = self.config.current().values.clone();
     let alternative = self.state.current().alternative_speed_limits;
-    let user = profile::known(&options, alternative, username, row.as_ref(), block);
+    let placement = self.placement_of(&options, username, row.as_ref());
+    let user = profile::known(
+      &options,
+      alternative,
+      username,
+      row.as_ref(),
+      block,
+      placement,
+    );
     let user = self.with_network_and_conversation(user).await;
     Ok(profile::profile(user, row.as_ref(), figures))
   }
@@ -203,6 +214,7 @@ impl Directory {
     username: &str,
     wanted: Vec<String>,
   ) -> Result<(), ApiError> {
+    let _regrouping = self.groups.regrouping().await;
     let options = self.config.current().values.clone();
     let held = self
       .groups
@@ -250,6 +262,7 @@ impl Directory {
     if from == to {
       return Ok(0);
     }
+    let _regrouping = self.groups.regrouping().await;
     let (from_name, to_name) = (from.to_string(), to.to_string());
     let moved = self
       .db
@@ -269,6 +282,7 @@ impl Directory {
 
   /// Takes every member out of the group `group`, and says how many there were.
   pub(crate) async fn let_go_members(&self, group: &str) -> Result<u64, ApiError> {
+    let _regrouping = self.groups.regrouping().await;
     let name = group.to_string();
     let members = self
       .db
@@ -302,17 +316,27 @@ impl Directory {
       .map_err(internal)
   }
 
-  /// Forgets `username` and their block; with `purge` their transfers leave the listings.
+  /// Forgets `username` and their block; with `purge` their transfers leave the listings. The
+  /// server stops telling us their presence, and their touches not written yet are dropped, so
+  /// neither makes their row again.
   pub(crate) async fn remove(&self, username: &str, purge: bool) -> Result<(), ApiError> {
     // a buddy change made meanwhile would leave the map holding a buddy without a row
     let _changing = self.buddies.changing().await;
+    let _regrouping = self.groups.regrouping().await;
+    // off the watched users before the forget time is noted, so a status of theirs handled from
+    // here on makes no touch and every touch made before is older than the forget
+    let watched = self.drop_watch(username);
+    let forgotten = self.toucher.forgotten();
+    forgotten.forget(username);
     let name = username.to_string();
-    let deleted = self
-      .db
-      .write(move |conn| store::delete(conn, &name))
-      .await
-      .map_err(internal)?;
-    if !deleted {
+    let deleted = self.db.write(move |conn| store::delete(conn, &name)).await;
+    if !matches!(deleted, Ok(true)) {
+      // nobody was forgotten: they stay watched and their touches are written
+      if watched {
+        self.keep_watch(username);
+      }
+      forgotten.remember(username);
+      deleted.map_err(internal)?;
       return Err(ApiError::not_found(format!(
         "{username} is not in the directory"
       )));
@@ -322,6 +346,9 @@ impl Directory {
       self.buddies.set(username, None);
       self.memberships_changed(username, Vec::new());
     });
+    if watched {
+      self.unwatch_forgotten(username).await;
+    }
     if purge {
       let removed = transfers::remove_all(&self.transfers, username)
         .await
