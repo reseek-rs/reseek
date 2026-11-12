@@ -1,25 +1,31 @@
 //! An agent's socket served without a network, on a clock the test moves: an agent whose
 //! shares are being scanned is waited for past the two minutes, but not past its deferral, an
-//! agent whose configuration no longer admits it is disconnected, and a share upload cut off
-//! partway leaves no file behind.
+//! agent whose configuration or API key no longer admits it is disconnected, a login checked
+//! against a configuration that changed meanwhile is refused, a share upload cut off partway
+//! leaves no file behind, and a file in flight stops when its agent is kicked.
 
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use api_types::relay::{RELAY_PROTOCOL, RelayEnvelope, RelayMessage};
+use api_types::relay::{
+  LoginFailure, RELAY_PROTOCOL, RelayAgentState, RelayEnvelope, RelayMessage,
+};
 use axum::extract::FromRequest;
 use axum::extract::ws::Message;
 use cascade::Lasts;
 use futures_util::{Sink, Stream, StreamExt};
+use reseek_shares::lock;
+use tokio::io::AsyncReadExt;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
-use super::Controller;
+use super::{Controller, Registration};
 use crate::services::AgentCredential;
 use crate::testing::app;
 use reseek_relay_proto::credential::{Key, Purpose};
@@ -101,15 +107,29 @@ type Served = (
 );
 
 /// A socket of `controller`'s from `address`, served on a task of its own and logged in as
-/// `nas` with `secret`.
+/// `nas` with `secret`, opened with a credential that keeps letting it in.
 async fn log_in(controller: &Arc<Controller>, address: IpAddr, secret: &str) -> Served {
+  log_in_while(controller, address, secret, Arc::new(AtomicBool::new(true))).await
+}
+
+/// [`log_in`] with a credential that lets the agent in while `admitted` holds.
+async fn log_in_while(
+  controller: &Arc<Controller>,
+  address: IpAddr,
+  secret: &str,
+  admitted: Arc<AtomicBool>,
+) -> Served {
   let (to_socket, frames) = mpsc::channel(64);
   let (sent, mut from_socket) = mpsc::channel(1024);
-  let served = tokio::spawn(
-    controller
-      .clone()
-      .serve_socket(Fake { frames, sent }, address),
-  );
+  let recheck: crate::live::Revalidate = Arc::new(move || {
+    let admitted = admitted.load(Ordering::Relaxed);
+    Box::pin(async move { admitted })
+  });
+  let served = tokio::spawn(controller.clone().serve_socket(
+    Fake { frames, sent },
+    address,
+    recheck,
+  ));
   settle().await;
   let RelayMessage::Challenge { token, .. } = read(&written(&mut from_socket)[0]) else {
     panic!("no challenge");
@@ -186,12 +206,7 @@ async fn a_scanning_agent_is_waited_for_until_its_deferral_runs_out() {
 
 #[tokio::test]
 async fn an_agent_is_disconnected_once_its_networks_or_secret_no_longer_admit_it() {
-  let config = format!(
-    "[relay]\nenabled = true\nmode = \"controller\"\n\
-     [relay.agents.nas]\ninstance_name = \"nas\"\nsecret = \"{SECRET}\"\n"
-  );
-  let app = app(&config, &[]).await;
-  let controller = app.state.relay.controller.clone().unwrap();
+  let (app, controller) = controller().await;
   let home: IpAddr = [127, 0, 0, 1].into();
   // a user-keyed map is one value to the configuration, so each change sets the whole entry
   let set = |cidr: &str, secret: &str| {
@@ -237,26 +252,38 @@ async fn an_agent_is_disconnected_once_its_networks_or_secret_no_longer_admit_it
   assert!(controller.agents().is_empty(), "its secret rotated");
 }
 
-#[tokio::test]
-async fn a_share_upload_cut_off_partway_leaves_no_file_behind() {
+/// A controller with the agent `nas` configured.
+async fn controller() -> (crate::testing::TestApp, Arc<Controller>) {
   let config = format!(
     "[relay]\nenabled = true\nmode = \"controller\"\n\
      [relay.agents.nas]\ninstance_name = \"nas\"\nsecret = \"{SECRET}\"\n"
   );
   let app = app(&config, &[]).await;
   let controller = app.state.relay.controller.clone().unwrap();
-  let home: IpAddr = [127, 0, 0, 1].into();
-  let _socket = log_in(&controller, home, SECRET).await;
-  let begun = controller.begin_shares("nas", 0, crate::shares::Shares::schema_version(), 1024);
-  let RelayMessage::SharesToken { token, .. } = read(&Message::Text(begun.into())) else {
-    panic!("no share token");
-  };
+  (app, controller)
+}
+
+/// A share upload token `controller` hands `nas` on the socket numbered `socket`.
+fn share_token(controller: &Controller, socket: u64) -> Uuid {
+  let begun = controller.begin_shares("nas", socket, crate::shares::Shares::schema_version(), 1024);
+  match read(&Message::Text(begun.into())) {
+    RelayMessage::SharesToken { token, .. } => token,
+    refused => panic!("no share token: {refused:?}"),
+  }
+}
+
+/// The share upload of `nas` from `home` with `token`, whose database part starts and then
+/// nothing more comes, on a task of its own.
+async fn stalled_share_upload(
+  controller: &Arc<Controller>,
+  home: IpAddr,
+  token: Uuid,
+) -> JoinHandle<Result<(), crate::api::error::ApiError>> {
   let caller = AgentCredential {
     agent: "nas".into(),
     credential: Key::derive(SECRET, "nas").credential(Purpose::Shares, &token.to_string()),
     address: home,
   };
-  // the database part starts, then nothing more comes
   let start = "--cut\r\nContent-Disposition: form-data; name=\"database\"\r\n\r\nSQLite";
   let body = futures_util::stream::iter([Ok::<_, std::io::Error>(start.as_bytes().to_vec())])
     .chain(futures_util::stream::pending());
@@ -267,32 +294,226 @@ async fn a_share_upload_cut_off_partway_leaves_no_file_behind() {
   let form = axum::extract::Multipart::from_request(request, &())
     .await
     .unwrap();
-  let cache = controller.shares.upload_file("nas");
-  let cache = cache.parent().unwrap().to_owned();
-  let uploads = || {
-    std::fs::read_dir(&cache)
-      .unwrap()
-      .filter_map(Result::ok)
-      .filter(|entry| entry.file_name().to_string_lossy().ends_with(".db.tmp"))
-      .count()
-  };
-  let upload = tokio::spawn({
+  tokio::spawn({
     let controller = controller.clone();
     async move { controller.receive_shares(token, caller, form).await }
-  });
+  })
+}
+
+/// How many share uploads have a file in `controller`'s cache directory.
+fn upload_files(controller: &Controller) -> usize {
+  let cache = controller.shares.upload_file("nas");
+  std::fs::read_dir(cache.parent().unwrap())
+    .unwrap()
+    .filter_map(Result::ok)
+    .filter(|entry| entry.file_name().to_string_lossy().ends_with(".db.tmp"))
+    .count()
+}
+
+/// Waits until `check` holds, for at most ten seconds.
+async fn eventually(what: &str, check: impl Fn() -> bool) {
   let waited = tokio::time::timeout(Duration::from_secs(10), async {
-    while uploads() == 0 {
+    while !check() {
       tokio::time::sleep(Duration::from_millis(10)).await;
     }
   });
-  waited.await.expect("the upload's file is written");
+  waited.await.unwrap_or_else(|_| panic!("{what}"));
+}
+
+#[tokio::test]
+async fn a_share_upload_cut_off_partway_leaves_no_file_behind() {
+  let (_app, controller) = controller().await;
+  let home: IpAddr = [127, 0, 0, 1].into();
+  let _socket = log_in(&controller, home, SECRET).await;
+  let socket = lock(&controller.registry).agents["nas"].socket;
+  let token = share_token(&controller, socket);
+  let upload = stalled_share_upload(&controller, home, token).await;
+  eventually("the upload's file is written", || {
+    upload_files(&controller) > 0
+  })
+  .await;
   // the agent goes away: the call is dropped
   upload.abort();
   assert!(upload.await.unwrap_err().is_cancelled());
-  let removed = tokio::time::timeout(Duration::from_secs(10), async {
-    while uploads() > 0 {
-      tokio::time::sleep(Duration::from_millis(10)).await;
+  eventually("the cut-off upload's file is removed", || {
+    upload_files(&controller) == 0
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn a_share_upload_for_a_socket_no_longer_registered_is_refused_before_it_is_read() {
+  let (_app, controller) = controller().await;
+  let home: IpAddr = [127, 0, 0, 1].into();
+  let _socket = log_in(&controller, home, SECRET).await;
+  // handed out on a socket that has closed since, the agent being registered on another
+  let gone = lock(&controller.registry).agents["nas"].socket + 1;
+  let token = share_token(&controller, gone);
+  let upload = stalled_share_upload(&controller, home, token).await;
+  let refused = tokio::time::timeout(Duration::from_secs(10), upload)
+    .await
+    .expect("the call is answered without reading the upload")
+    .unwrap();
+  assert_eq!(refused.unwrap_err().status(), 401);
+  assert_eq!(upload_files(&controller), 0);
+}
+
+#[tokio::test]
+async fn a_share_upload_stops_when_its_socket_leaves_so_the_next_one_may_send() {
+  let (_app, controller) = controller().await;
+  let home: IpAddr = [127, 0, 0, 1].into();
+  let _socket = log_in(&controller, home, SECRET).await;
+  let socket = lock(&controller.registry).agents["nas"].socket;
+  let token = share_token(&controller, socket);
+  let upload = stalled_share_upload(&controller, home, token).await;
+  eventually("the upload's file is written", || {
+    upload_files(&controller) > 0
+  })
+  .await;
+  assert!(controller.kick("nas"));
+  let stopped = tokio::time::timeout(Duration::from_secs(10), upload)
+    .await
+    .expect("the upload stops with its socket")
+    .unwrap();
+  assert_eq!(stopped.unwrap_err().status(), 409);
+  let _socket = log_in(&controller, home, SECRET).await;
+  let socket = lock(&controller.registry).agents["nas"].socket;
+  share_token(&controller, socket);
+  eventually("the stopped upload's file is removed", || {
+    upload_files(&controller) == 0
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn an_agent_whose_api_key_no_longer_lets_it_in_is_disconnected() {
+  let (_app, controller) = controller().await;
+  tokio::time::pause();
+  let admitted = Arc::new(AtomicBool::new(true));
+  let (to_socket, mut from_socket, served) =
+    log_in_while(&controller, [127, 0, 0, 1].into(), SECRET, admitted.clone()).await;
+  tokio::time::advance(Duration::from_secs(15)).await;
+  settle().await;
+  assert_eq!(closed(&mut from_socket), None);
+  // a pong keeps the socket from going silent at the same time
+  to_socket
+    .send(Ok(Message::Pong(Default::default())))
+    .await
+    .unwrap();
+  settle().await;
+  admitted.store(false, Ordering::Relaxed);
+  // past the check at 30 seconds, which the timer may round up past
+  tokio::time::advance(Duration::from_secs(16)).await;
+  settle().await;
+  assert_eq!(
+    closed(&mut from_socket),
+    Some(Some(frames::close::UNAUTHORIZED))
+  );
+  served.await.unwrap();
+  assert!(controller.agents().is_empty());
+}
+
+#[tokio::test]
+async fn a_login_whose_agent_was_removed_while_it_was_checked_is_refused() {
+  let (app, controller) = controller().await;
+  let home: IpAddr = [127, 0, 0, 1].into();
+  // the login read the configuration and checked the credential with it; then the agent goes
+  let removed = BTreeMap::from([("relay.agents".to_string(), serde_json::json!({}))]);
+  app
+    .state
+    .config
+    .set_overrides(removed, Vec::new(), "test", Lasts::UntilRestart, None)
+    .await
+    .unwrap();
+  let (outbound, _queued) = mpsc::channel(8);
+  let registration = Registration {
+    socket: controller.next_socket(),
+    record: RelayAgentState {
+      name: "nas".into(),
+      ip_address: home.to_string(),
+      connected_at: chrono::Utc::now(),
+      ready: false,
+      shares_updated_at: None,
+      version: crate::version::info().current,
+    },
+    outbound,
+    address: home,
+    secret: SECRET.into(),
+    key: Key::derive(SECRET, "nas"),
+    left: tokio_util::sync::CancellationToken::new(),
+  };
+  assert_eq!(
+    controller.register(registration),
+    Err(LoginFailure::UnknownAgent)
+  );
+  assert!(controller.agents().is_empty());
+}
+
+#[tokio::test]
+async fn a_kicked_agents_file_in_flight_stops_and_the_upload_reading_it_fails() {
+  let (_app, controller) = controller().await;
+  let home: IpAddr = [127, 0, 0, 1].into();
+  let (_to_socket, mut from_socket, _served) = log_in(&controller, home, SECRET).await;
+  lock(&controller.registry)
+    .agents
+    .get_mut("nas")
+    .unwrap()
+    .record
+    .ready = true;
+  let opening = tokio::spawn({
+    let controller = controller.clone();
+    async move {
+      controller
+        .open_stream("nas", "a.flac", 0, Uuid::new_v4())
+        .await
     }
   });
-  removed.await.expect("the cut-off upload's file is removed");
+  settle().await;
+  let token = written(&mut from_socket)
+    .iter()
+    .find_map(|m| match read(m) {
+      RelayMessage::FileRequest { token, .. } => Some(token),
+      _ => None,
+    })
+    .expect("the agent is asked for the file");
+  // the file's first bytes arrive, then nothing more for now
+  let start = "--cut\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.flac\"\r\n\r\n\
+    first bytes";
+  let body = futures_util::stream::iter([Ok::<_, std::io::Error>(start.as_bytes().to_vec())])
+    .chain(futures_util::stream::pending());
+  let request = axum::http::Request::builder()
+    .header("content-type", "multipart/form-data; boundary=cut")
+    .body(axum::body::Body::from_stream(body))
+    .unwrap();
+  let form = axum::extract::Multipart::from_request(request, &())
+    .await
+    .unwrap();
+  let caller = AgentCredential {
+    agent: "nas".into(),
+    credential: Key::derive(SECRET, "nas").credential(Purpose::File, &token.to_string()),
+    address: home,
+  };
+  let sending = tokio::spawn({
+    let controller = controller.clone();
+    async move { controller.receive_file(token, caller, form).await }
+  });
+  let mut stream = opening.await.unwrap().expect("the file arrives");
+  let mut first = [0u8; 5];
+  stream.read_exact(&mut first).await.unwrap();
+  assert_eq!(&first, b"first");
+
+  assert!(controller.kick("nas"));
+  let sent = tokio::time::timeout(Duration::from_secs(10), sending)
+    .await
+    .expect("the agent's call ends")
+    .unwrap();
+  assert_eq!(sent.unwrap_err().status(), 409);
+  let mut rest = Vec::new();
+  let read = tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut rest))
+    .await
+    .expect("the upload's read ends");
+  assert_eq!(
+    read.unwrap_err().kind(),
+    std::io::ErrorKind::ConnectionAborted
+  );
 }
