@@ -12,8 +12,8 @@
 //! of a server session forgets which users the server was watching for us, not what it said.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
+use std::time::{Duration, Instant};
 
 use api_types::state::UserStatistics;
 use api_types::users::{CachedUser, StatisticsSnapshot, UserPresence, UserStatus};
@@ -35,11 +35,60 @@ const STALE: Duration = Duration::from_secs(4 * 3600);
 
 static REFETCH_FAILED: LogLimiter = LogLimiter::new();
 
+/// What the server last said of each user known, with the groups we put them in, by user, and
+/// the users it watches for us. It is shared with the database writes that make a user's row,
+/// which start the row with it.
+#[derive(Clone, Default)]
+pub struct Reported {
+  facts: Arc<RwLock<HashMap<String, Facts>>>,
+  /// the users the server watches for us in this session, whose presence it keeps current
+  watched: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Reported {
+  /// What is known of `username`, when anything is.
+  pub fn of(&self, username: &str) -> Option<Facts> {
+    self.read().get(username).cloned()
+  }
+
+  /// What a row made now for `username` starts with: their statistics, which carry the time
+  /// they were given, and their presence and privileges only while the server watches them,
+  /// as only then does it keep them current. Decided with the watched users held.
+  pub fn for_new_row(&self, username: &str) -> Option<Facts> {
+    let watched = lock(&self.watched);
+    let mut facts = self.of(username)?;
+    if !watched.contains(username) {
+      facts.presence = None;
+    }
+    Some(facts)
+  }
+
+  /// Changes what is known of `username` with `change`, making their entry when `create` or
+  /// when it exists; returns whether there was one to change.
+  pub fn update(&self, username: &str, create: bool, change: impl FnOnce(&mut Facts)) -> bool {
+    // every change is made whole before the lock is let go
+    let mut facts = self.facts.write().unwrap_or_else(PoisonError::into_inner);
+    match facts.get_mut(username) {
+      Some(known) => change(known),
+      None if create => change(facts.entry(username.to_string()).or_default()),
+      None => return false,
+    }
+    true
+  }
+
+  fn read(&self) -> RwLockReadGuard<'_, HashMap<String, Facts>> {
+    self.facts.read().unwrap_or_else(PoisonError::into_inner)
+  }
+}
+
 /// What the server last said of every user known, and the users the server watches for us.
 #[derive(Default)]
 pub struct GroupCache {
-  facts: RwLock<HashMap<String, Facts>>,
-  watched: Mutex<HashSet<String>>,
+  /// what the server said, and the users it watches for us
+  facts: Reported,
+  /// when each user forgotten by hand in this run was forgotten, so a watch asked for before
+  /// does not watch them; taken with `watched` held
+  forgotten: Mutex<HashMap<String, Instant>>,
   /// one watch of a user at a time
   watching: Turns,
   /// how many watches of each user completed, so a caller that waited for another's knows
@@ -64,36 +113,32 @@ impl GroupCache {
       facts.entry(username).or_default().memberships.push(group);
     }
     Self {
-      facts: RwLock::new(facts),
+      facts: Reported {
+        facts: Arc::new(RwLock::new(facts)),
+        ..Reported::default()
+      },
       ..Self::default()
     }
   }
 
   /// What is known of `username`, when anything is.
   pub fn facts(&self, username: &str) -> Option<Facts> {
-    self
-      .facts
-      .read()
-      .unwrap_or_else(PoisonError::into_inner)
-      .get(username)
-      .cloned()
+    self.facts.of(username)
+  }
+
+  /// What is known of every user, for the writes that make a row.
+  pub fn reported(&self) -> Reported {
+    self.facts.clone()
   }
 
   /// Changes what is known of `username` with `change`, making their entry when `create` or
   /// when it exists; returns whether there was one to change.
   fn update(&self, username: &str, create: bool, change: impl FnOnce(&mut Facts)) -> bool {
-    // every change is made whole before the lock is let go
-    let mut facts = self.facts.write().unwrap_or_else(PoisonError::into_inner);
-    match facts.get_mut(username) {
-      Some(known) => change(known),
-      None if create => change(facts.entry(username.to_string()).or_default()),
-      None => return false,
-    }
-    true
+    self.facts.update(username, create, change)
   }
 
   fn watched(&self) -> MutexGuard<'_, HashSet<String>> {
-    lock(&self.watched)
+    lock(&self.facts.watched)
   }
 
   /// Waits until no other change to the groups we put users in runs, and holds off the next one
@@ -101,6 +146,15 @@ impl GroupCache {
   pub async fn regrouping(&self) -> tokio::sync::MutexGuard<'_, ()> {
     self.regrouping.lock().await
   }
+}
+
+/// What [`Directory::forget_watched`] took away, for [`Directory::unforget_watched`] to put back.
+#[derive(Clone, Copy, Debug)]
+pub struct Unwatched {
+  /// the user was watched
+  pub was: bool,
+  /// the mark an earlier forget had left
+  mark: Option<Instant>,
 }
 
 /// What a status the server sent tells beside itself.
@@ -218,8 +272,22 @@ impl Directory {
     placement
   }
 
-  /// Asks the server for `username`'s statistics now, keeps them and touches the user.
+  /// Asks the server for `username`'s statistics now for ourselves, through the API or for
+  /// their upload groups, keeps them and touches the user, which makes their row when there is
+  /// none.
   pub async fn statistics_of(
+    &self,
+    client: &Client,
+    username: &str,
+  ) -> Result<StatisticsSnapshot, ClientError> {
+    let taken = self.statistics_reported(client, username).await?;
+    self.touch(username, Touch::Asked).await;
+    Ok(taken)
+  }
+
+  /// Asks the server for `username`'s statistics again, keeps them and fills them into the
+  /// user's row when there is one.
+  async fn statistics_reported(
     &self,
     client: &Client,
     username: &str,
@@ -239,12 +307,11 @@ impl Directory {
     Ok(self.statistics_kept(username, &fetched.stats))
   }
 
-  /// Statistics we asked for: kept, and the user touched with them.
+  /// Statistics the server gave: kept, and filled into the user's row when there is one.
   async fn statistics_fetched(&self, username: &str, stats: &UserStats) -> StatisticsSnapshot {
     let taken = self.statistics_kept(username, stats);
-    self
-      .touch(username, Touch::Statistics(taken.statistics.clone()))
-      .await;
+    let touch = Touch::Statistics(taken.statistics.clone());
+    self.touch(username, touch).await;
     taken
   }
 
@@ -346,10 +413,18 @@ impl Directory {
     if completed(&self.groups) != before || (!again && self.is_watched(username)) {
       return Ok(());
     }
+    let asked = Instant::now();
     let watched = client.watch_user(username).await?;
     // the server watches them from its answer on, so the status asked for next, which the
     // follower of the client's events may take before this task does, finds them watched
-    self.groups.watched().insert(username.to_string());
+    if !self.watch_taken(username, asked) {
+      debug!(
+        username,
+        "user forgotten while the watch was asked for; not watched"
+      );
+      self.unwatch_forgotten(username).await;
+      return Ok(());
+    }
     self.statistics_fetched(username, &watched.stats).await;
     if let Err(e) = self.status_of(client, username).await {
       warn!(username, error = %e, "status of a watched user not fetched");
@@ -369,16 +444,42 @@ impl Directory {
     Ok(())
   }
 
-  /// Takes `username` off the users the server watches for us, without telling it, so what it
-  /// says of their presence is dropped from now on; says whether they were on it.
-  pub(super) fn drop_watch(&self, username: &str) -> bool {
-    self.groups.watched().remove(username)
+  /// Puts `username`, whose watch was asked for at `asked`, among the watched users, unless
+  /// they were forgotten since; says whether they were. Decided with the watched users held,
+  /// as [`Directory::forget_watched`] forgets with them held, so the two never cross.
+  fn watch_taken(&self, username: &str, asked: Instant) -> bool {
+    let mut watched = self.groups.watched();
+    let forgotten = lock(&self.groups.forgotten).get(username).copied();
+    if forgotten.is_some_and(|forgotten| asked <= forgotten) {
+      return false;
+    }
+    watched.insert(username.to_string());
+    true
   }
 
-  /// Puts `username` back among the users the server watches for us, after
-  /// [`Directory::drop_watch`] when the server was not told.
-  pub(super) fn keep_watch(&self, username: &str) {
-    self.groups.watched().insert(username.to_string());
+  /// Forgets `username` for the watched users: off them, without telling the server, and
+  /// marked forgotten now, both with the watched users held. A status of theirs handled from
+  /// here on makes no touch, and a watch asked for before does not watch them. Says what
+  /// [`Directory::unforget_watched`] puts back.
+  pub(super) fn forget_watched(&self, username: &str) -> Unwatched {
+    let mut watched = self.groups.watched();
+    let was = watched.remove(username);
+    let mark = lock(&self.groups.forgotten).insert(username.to_string(), Instant::now());
+    Unwatched { was, mark }
+  }
+
+  /// Undoes [`Directory::forget_watched`] when there was nobody to forget: `username` is
+  /// watched again when they were, and an earlier forget's mark is kept as it was.
+  pub(super) fn unforget_watched(&self, username: &str, before: Unwatched) {
+    let mut watched = self.groups.watched();
+    if before.was {
+      watched.insert(username.to_string());
+    }
+    let mut forgotten = lock(&self.groups.forgotten);
+    match before.mark {
+      Some(mark) => forgotten.insert(username.to_string(), mark),
+      None => forgotten.remove(username),
+    };
   }
 
   /// Tells the server to stop watching `username`, who was forgotten and is off the watched
@@ -410,7 +511,7 @@ impl Directory {
     let (this, username) = (self.clone(), username.to_string());
     self.tasks.spawn(
       async move {
-        if let Err(e) = this.statistics_of(&client, &username).await
+        if let Err(e) = this.statistics_reported(&client, &username).await
           && let Some(suppressed) = REFETCH_FAILED.allow()
         {
           warn!(username, suppressed, error = %e, "statistics of a user not fetched again");
@@ -486,11 +587,7 @@ impl Directory {
 
   /// Every user the cache knows, by name, with what the server last said of them.
   pub fn cached_users(&self) -> Vec<CachedUser> {
-    let facts = self
-      .groups
-      .facts
-      .read()
-      .unwrap_or_else(PoisonError::into_inner);
+    let facts = self.groups.facts.read();
     let mut users: Vec<CachedUser> = facts
       .iter()
       .map(|(username, facts)| CachedUser {

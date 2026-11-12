@@ -1,23 +1,26 @@
 //! Touching a user: marking that we dealt with them, with what we learned about them on the way.
 //! Touches go through a bounded channel to one writer, which folds the touches of a user that
-//! arrive within a second into one write. A user forgotten by hand leaves the touches made
-//! before unwritten, so they do not make the row again.
+//! arrive within a second into one write. Only a reason to know the user makes their row: what
+//! the server reports of them, their presence and statistics, fills in a row and never makes
+//! one, so nothing it says of a user forgotten by hand brings them back, whenever it lands. A
+//! row made starts with what the server last said of the user. Forgetting a user goes through
+//! the same channel and deletes the row in order with the touches: when there was a row, the
+//! touches queued before the forget are dropped with it.
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use api_types::state::UserStatistics;
 use api_types::users::UserPresence;
 use chrono::{DateTime, Utc};
-use reseek_shares::lock;
 use rusqlite::{Connection, params};
 use soulseek_client::LogLimiter;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
 
-use super::store::{ensure, presence_text};
+use super::group_cache::Reported;
+use super::store::{ensure, presence_text, write_statistics};
 use crate::db::timestamp;
 
 /// How many touches may wait for the writer.
@@ -41,73 +44,89 @@ pub enum Touch {
   RoomMessage,
   /// we started browsing them
   Browse,
-  /// the server reported their presence
+  /// the server reported their presence; fills in a row, never makes one
   Status {
     /// online, away or offline
     presence: UserPresence,
     /// whether they hold privileges
     is_privileged: bool,
   },
-  /// the server gave their statistics
+  /// the server gave their statistics; fills in a row, never makes one
   Statistics(UserStatistics),
+  /// we asked about them for ourselves: their profile, their statistics, their upload groups or
+  /// a watch through the API
+  Asked,
 }
 
-/// One touch on its way to the writer: who, why and when.
-pub type Touched = (String, Touch, DateTime<Utc>);
+/// One touch on its way to the writer.
+#[derive(Debug)]
+pub struct Touched {
+  /// who
+  pub username: String,
+  /// why
+  pub touch: Touch,
+  /// when it was made, as stored
+  pub at: DateTime<Utc>,
+}
 
-/// The users forgotten by hand in this run, with when, so the touches of theirs made before
-/// and not written yet are dropped. Kept for the run; only users forgotten by hand are here.
-#[derive(Clone, Default)]
-pub struct Forgotten(Arc<Mutex<HashMap<String, DateTime<Utc>>>>);
+/// A user being forgotten: the writer deletes their row and, when there was one, drops their
+/// touches queued before; it says whether there was a row, or why it could not tell.
+#[derive(Debug)]
+pub struct Forget {
+  /// who
+  pub username: String,
+  /// told whether a row was deleted
+  pub done: oneshot::Sender<Result<bool, String>>,
+}
 
-impl Forgotten {
-  /// `username` is forgotten now.
-  pub fn forget(&self, username: &str) {
-    lock(&self.0).insert(username.to_string(), Utc::now());
-  }
-
-  /// `username` was not forgotten after all: their touches are written again.
-  pub fn remember(&self, username: &str) {
-    lock(&self.0).remove(username);
-  }
-
-  /// Takes out of `batch` the users forgotten after their latest touch in it.
-  pub fn drop_from(&self, batch: &mut BTreeMap<String, Pending>) {
-    let forgotten = lock(&self.0);
-    batch.retain(|username, pending| {
-      forgotten
-        .get(username)
-        .is_none_or(|at| pending.seen_at.is_some_and(|seen| seen > *at))
-    });
-  }
+/// What goes to the writer, in order.
+#[derive(Debug)]
+pub enum Queued {
+  /// a touch
+  Touched(Touched),
+  /// a user forgotten
+  Forget(Forget),
 }
 
 /// The sending half of the touch channel.
 #[derive(Clone)]
 pub struct Toucher {
-  sender: mpsc::Sender<Touched>,
-  forgotten: Forgotten,
+  sender: mpsc::Sender<Queued>,
 }
 
 impl Toucher {
   /// A channel for touches, with its receiving half for the writer.
-  pub fn channel() -> (Self, mpsc::Receiver<Touched>) {
+  pub fn channel() -> (Self, mpsc::Receiver<Queued>) {
     let (sender, receiver) = mpsc::channel(CAPACITY);
-    let forgotten = Forgotten::default();
-    (Self { sender, forgotten }, receiver)
+    (Self { sender }, receiver)
   }
 
-  /// The users forgotten by hand, whose earlier touches the writer drops.
-  pub fn forgotten(&self) -> &Forgotten {
-    &self.forgotten
+  /// Forgets `username` through the writer: their row is deleted and, when there was one, the
+  /// touches of theirs sent before are dropped, in one write. Says whether there was a row.
+  pub async fn forget(&self, username: &str) -> Result<bool, String> {
+    const STOPPED: &str = "the user touch writer has stopped";
+    let (done, answer) = oneshot::channel();
+    let forget = Forget {
+      username: username.to_string(),
+      done,
+    };
+    if self.sender.send(Queued::Forget(forget)).await.is_err() {
+      return Err(STOPPED.to_string());
+    }
+    answer.await.map_err(|_| STOPPED.to_string())?
   }
 
   /// Sends a touch of `username`. A room message or a presence report is dropped when the
   /// channel is full, since a later one says the same; any other touch waits for room. Returns
   /// whether it was sent.
   pub async fn send(&self, username: &str, touch: Touch) -> bool {
-    let touched = (username.to_string(), touch, Utc::now());
-    if matches!(touched.1, Touch::RoomMessage | Touch::Status { .. }) {
+    let lossy = matches!(touch, Touch::RoomMessage | Touch::Status { .. });
+    let touched = Queued::Touched(Touched {
+      username: username.to_string(),
+      touch,
+      at: Utc::now(),
+    });
+    if lossy {
       return match self.sender.try_send(touched) {
         Ok(()) => true,
         Err(mpsc::error::TrySendError::Full(_)) => {
@@ -147,51 +166,65 @@ impl Pending {
       Touch::Status {
         presence,
         is_privileged,
-      } => {
-        self.creates = true;
-        self.status = Some((presence, is_privileged, at));
-      }
-      Touch::Statistics(statistics) => {
-        self.creates = true;
-        self.statistics = Some((statistics, at));
-      }
-      Touch::Transfer | Touch::MessageIn | Touch::MessageOut | Touch::Browse => {
+      } => self.status = Some((presence, is_privileged, at)),
+      Touch::Statistics(statistics) => self.statistics = Some((statistics, at)),
+      Touch::Transfer | Touch::MessageIn | Touch::MessageOut | Touch::Browse | Touch::Asked => {
         self.creates = true;
       }
     }
   }
 }
 
+/// The touches gathered for one write, and the forget that ended the gathering early.
+#[derive(Debug, Default)]
+pub struct Gathered {
+  /// the touches, folded by user
+  pub batch: BTreeMap<String, Pending>,
+  /// a user forgotten after them
+  pub forget: Option<Forget>,
+}
+
 /// Waits for the next touch, then gathers every touch that arrives within [`WINDOW`] of it,
-/// folded by user. `None` once the channel is closed and empty or `cancel` is canceled.
+/// folded by user, until a forget comes, which ends the gathering. `None` once the channel is
+/// closed and empty or `cancel` is canceled.
 pub async fn gather(
-  receiver: &mut mpsc::Receiver<Touched>,
+  receiver: &mut mpsc::Receiver<Queued>,
   cancel: &CancellationToken,
-) -> Option<BTreeMap<String, Pending>> {
-  let first = tokio::select! {
+) -> Option<Gathered> {
+  let mut next = tokio::select! {
     () = cancel.cancelled() => return None,
     first = receiver.recv() => first?,
   };
   let deadline = tokio::time::Instant::now() + WINDOW;
-  let mut batch: BTreeMap<String, Pending> = BTreeMap::new();
-  let (username, touch, at) = first;
-  batch.entry(username).or_default().fold(touch, at);
+  let mut gathered = Gathered::default();
   loop {
-    tokio::select! {
-      () = tokio::time::sleep_until(deadline) => break,
-      next = receiver.recv() => match next {
-        Some((username, touch, at)) => batch.entry(username).or_default().fold(touch, at),
-        None => break,
-      },
+    match next {
+      Queued::Touched(touched) => {
+        let pending = gathered.batch.entry(touched.username).or_default();
+        pending.fold(touched.touch, touched.at);
+      }
+      Queued::Forget(forget) => {
+        gathered.forget = Some(forget);
+        return Some(gathered);
+      }
     }
+    next = tokio::select! {
+      () = tokio::time::sleep_until(deadline) => return Some(gathered),
+      next = receiver.recv() => match next {
+        Some(next) => next,
+        None => return Some(gathered),
+      },
+    };
   }
-  Some(batch)
 }
 
-/// Writes a gathered batch in one transaction and returns the users whose row it changed.
+/// Writes a gathered batch in one transaction and returns the users whose row it changed. A
+/// presence or statistics only fills in a row that is there; a row made here starts with what
+/// `reported` holds for a new row of the user.
 pub fn write(
   conn: &mut Connection,
   batch: &BTreeMap<String, Pending>,
+  reported: &Reported,
 ) -> rusqlite::Result<Vec<String>> {
   let tx = conn.transaction()?;
   let mut changed = Vec::new();
@@ -200,7 +233,16 @@ pub fn write(
       continue;
     };
     if pending.creates {
-      ensure(&tx, username, seen_at)?;
+      ensure(&tx, username, seen_at, reported)?;
+    } else if pending.status.is_some() || pending.statistics.is_some() {
+      // what the server reports fills in a row that is there, and makes none
+      let rows = tx.execute(
+        "UPDATE users SET last_seen_at = max(last_seen_at, ?2) WHERE username = ?1",
+        params![username, timestamp(seen_at)],
+      )?;
+      if rows == 0 {
+        continue;
+      }
     }
     // the presence's time is when it last changed, so a report of the same presence keeps it
     if pending.room {
@@ -227,19 +269,7 @@ pub fn write(
       )?;
     }
     if let Some((statistics, at)) = &pending.statistics {
-      tx.execute(
-        "UPDATE users SET average_speed = ?2, upload_count = ?3, file_count = ?4, \
-         directory_count = ?5, statistics_at = ?6 WHERE username = ?1",
-        params![
-          username,
-          statistics.average_speed,
-          // SQLite integers are signed; a count past them is kept at the largest
-          i64::try_from(statistics.upload_count).unwrap_or(i64::MAX),
-          statistics.file_count,
-          statistics.directory_count,
-          timestamp(*at)
-        ],
-      )?;
+      write_statistics(&tx, username, statistics, *at)?;
     }
     changed.push(username.clone());
   }
@@ -277,7 +307,7 @@ mod tests {
         },
       )
       .await;
-    let batch = gather(&mut receiver, &cancel).await.unwrap();
+    let batch = gather(&mut receiver, &cancel).await.unwrap().batch;
     assert_eq!(batch.len(), 2);
     let alice = &batch["alice"];
     assert!(alice.creates);
@@ -288,13 +318,13 @@ mod tests {
     );
     tokio::time::sleep(WINDOW * 2).await;
     toucher.send("carol", Touch::Browse).await;
-    let later = gather(&mut receiver, &cancel).await.unwrap();
+    let later = gather(&mut receiver, &cancel).await.unwrap().batch;
     assert_eq!(later.keys().collect::<Vec<_>>(), ["carol"], "a new window");
 
     let db = users_db().await;
     let written = db
       .write(move |conn| {
-        let changed = write(conn, &batch)?;
+        let changed = write(conn, &batch, &Reported::default())?;
         Ok((changed, get(conn, "alice")?, get(conn, "bob")?))
       })
       .await
@@ -310,31 +340,98 @@ mod tests {
     assert_eq!(written.2, None);
   }
 
-  #[test]
-  fn touches_made_before_a_user_was_forgotten_are_not_written() {
-    let at = |text: &str| -> DateTime<Utc> { text.parse().unwrap() };
-    let touched = |when: &str| Pending {
-      seen_at: Some(at(when)),
-      creates: true,
-      ..Pending::default()
+  #[tokio::test(start_paused = true)]
+  async fn a_forget_ends_the_window_its_touches_were_gathered_in() {
+    let (toucher, mut receiver) = Toucher::channel();
+    let cancel = CancellationToken::new();
+    toucher.send("alice", Touch::MessageIn).await;
+    toucher.send("bob", Touch::Transfer).await;
+    let forgetting = tokio::spawn({
+      let toucher = toucher.clone();
+      async move { toucher.forget("alice").await }
+    });
+    // the forget is queued behind the touches; a touch after it is the next window's
+    while receiver.len() < 3 {
+      tokio::task::yield_now().await;
+    }
+    toucher.send("alice", Touch::MessageOut).await;
+    let gathered = gather(&mut receiver, &cancel).await.unwrap();
+    assert_eq!(gathered.batch.keys().collect::<Vec<_>>(), ["alice", "bob"]);
+    let forget = gathered.forget.unwrap();
+    assert_eq!(forget.username, "alice");
+    forget.done.send(Ok(true)).unwrap();
+    assert_eq!(forgetting.await.unwrap(), Ok(true));
+    let next = gather(&mut receiver, &cancel).await.unwrap();
+    assert_eq!(next.batch.keys().collect::<Vec<_>>(), ["alice"]);
+  }
+
+  #[tokio::test]
+  async fn a_row_made_for_a_user_nobody_watches_starts_with_their_statistics_alone() {
+    let db = users_db().await;
+    let reported = Reported::default();
+    reported.update("alice", true, |facts| {
+      facts.presence = Some(UserPresence::Away);
+      facts.privileged = true;
+      facts.statistics = Some(api_types::users::StatisticsSnapshot {
+        statistics: UserStatistics {
+          average_speed: 7,
+          directory_count: 1,
+          file_count: 1,
+          upload_count: 1,
+        },
+        updated_at: Utc::now(),
+      });
+    });
+    let mut pending = Pending::default();
+    pending.fold(Touch::MessageIn, Utc::now());
+    let batch = BTreeMap::from([("alice".to_string(), pending)]);
+    let alice = db
+      .write(move |conn| {
+        write(conn, &batch, &reported)?;
+        get(conn, "alice")
+      })
+      .await
+      .unwrap()
+      .unwrap();
+    // the statistics carry when they were given; a presence nobody keeps current is not shown
+    assert_eq!(alice.statistics.map(|(s, _)| s.average_speed), Some(7));
+    assert_eq!(alice.presence, None);
+    assert!(!alice.is_privileged);
+  }
+
+  #[tokio::test]
+  async fn a_presence_or_statistics_fills_in_a_row_and_makes_none() {
+    let db = users_db().await;
+    let reported = || {
+      let now = Utc::now();
+      let mut pending = Pending::default();
+      let status = Touch::Status {
+        presence: UserPresence::Away,
+        is_privileged: false,
+      };
+      pending.fold(status, now);
+      let statistics = UserStatistics {
+        average_speed: 1,
+        directory_count: 1,
+        file_count: 1,
+        upload_count: 1,
+      };
+      pending.fold(Touch::Statistics(statistics), now);
+      BTreeMap::from([("alice".to_string(), pending)])
     };
-    let forgotten = Forgotten::default();
-    forgotten.forget("alice");
-    let now = Utc::now();
-    let later = (now + chrono::Duration::seconds(1)).to_rfc3339();
-    let mut batch = BTreeMap::from([
-      ("alice".to_string(), touched("2026-11-04T09:00:00Z")),
-      ("bob".to_string(), touched("2026-11-04T09:00:00Z")),
-    ]);
-    forgotten.drop_from(&mut batch);
-    assert_eq!(batch.keys().collect::<Vec<_>>(), ["bob"]);
-    let mut batch = BTreeMap::from([("alice".to_string(), touched(&later))]);
-    forgotten.drop_from(&mut batch);
-    assert_eq!(
-      batch.len(),
-      1,
-      "a touch after the forget makes the row again"
-    );
+    let (none, filled) = db
+      .write(move |conn| {
+        let known = Reported::default();
+        let none = write(conn, &reported(), &known)?;
+        ensure(conn, "alice", Utc::now(), &known)?;
+        write(conn, &reported(), &known)?;
+        Ok((none, get(conn, "alice")?.unwrap()))
+      })
+      .await
+      .unwrap();
+    assert!(none.is_empty(), "no row for what the server reports alone");
+    assert_eq!(filled.presence.map(|(p, _)| p), Some(UserPresence::Away));
+    assert!(filled.statistics.is_some());
   }
 
   #[tokio::test]
@@ -376,7 +473,11 @@ mod tests {
       let db = db.clone();
       async move {
         db.write(move |conn| {
-          write(conn, &BTreeMap::from([("alice".to_string(), pending)]))?;
+          write(
+            conn,
+            &BTreeMap::from([("alice".to_string(), pending)]),
+            &Reported::default(),
+          )?;
           Ok(get(conn, "alice")?.unwrap().presence)
         })
         .await
