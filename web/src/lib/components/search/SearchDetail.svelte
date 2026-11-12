@@ -36,7 +36,13 @@
   import { recent, togglePin } from "#lib/search/recent.svelte.js";
   import { HIDING, type HideKey, pipeline, type Result } from "#lib/search/results.js";
   import { Results } from "#lib/search/results.svelte.js";
-  import { isDone, openSearch, scopeLabel, searches } from "#lib/search/searches.svelte.js";
+  import {
+    isDone,
+    openSearch,
+    scopeLabel,
+    searches,
+    searchStage
+  } from "#lib/search/searches.svelte.js";
   import { session } from "#lib/session.svelte.js";
   import {
     HIDE_DEFAULTS,
@@ -65,11 +71,13 @@
   keepCurrent(
     () => {
       if (!searches.starting.has(id)) void searches.fetch(id);
+      void readBlocked();
     },
     () => `search:${id}`
   );
-  // the counts come with the list's frames
+  // the counts come with the list's frames, and blocks made meanwhile with the users' frames
   $effect(() => live.retain("search"));
+  $effect(() => live.retain("users"));
 
   /** the file focus last came to in the results, which the inspector shows */
   let picked = $state.raw<Picked | null>(null);
@@ -90,7 +98,8 @@
   let filterText = $state("");
   let typed = $state("");
   let showBlocked = $state(false);
-  let blocked = $state.raw<Set<string>>(new Set());
+  /** the users blocked now, read at mount and on every reload and kept by the users' frames */
+  const blocked = new SvelteSet<string>();
   const dismissed = new SvelteSet<string>();
   /** the ticked files, kept across the layouts, each by its result's key and its path */
   const selected = new SvelteSet<string>();
@@ -101,6 +110,7 @@
   const canWrite = $derived(session.can("ReadWrite"));
   const connected = $derived(app.isServerConnected);
   const complete = $derived(!!search && isDone(search.state));
+  const running = $derived(!!search && !complete);
   const pinned = $derived(!!search && recent.pinned.includes(search.searchText));
 
   // a page opened before its frame arrived asks for the search; one that is gone goes back. One
@@ -118,16 +128,40 @@
     });
   });
 
+  // the responses a running search took before the page opened; those it takes until the stream
+  // follows it are read again once the stream greets
+  $effect(() => {
+    if (running) untrack(() => void results.catchUp());
+  });
+
   $effect(() => {
     if (!complete) return;
     const count = search?.responseCount ?? 0;
     untrack(() => void results.fetch(count));
   });
 
-  // results from blocked users are hidden unless asked for
-  void users.blocked().then((names) => {
-    if (names) blocked = names;
-  });
+  // results from blocked users are hidden unless asked for. The blocked users are read at mount
+  // and with every reload, and a frame tells of a block or an unblock made since; a frame that
+  // came while a read was under way outranks that read, which may have been answered before it
+  const framed = new Set<string>();
+  let reads = 0;
+  const readBlocked = async () => {
+    const turn = ++reads;
+    framed.clear();
+    const names = await users.blocked();
+    // a read that failed leaves the set as it was, and one a later read overtook is dropped
+    if (!names || turn !== reads) return;
+    for (const name of blocked) if (!names.has(name) && !framed.has(name)) blocked.delete(name);
+    for (const name of names) if (!framed.has(name)) blocked.add(name);
+  };
+  const blockChanged = (username: string, isBlocked: boolean) => {
+    framed.add(username);
+    if (isBlocked) blocked.add(username);
+    else blocked.delete(username);
+  };
+  $effect(() => live.on("users.updated", (user) => blockChanged(user.username, !!user.block)));
+  $effect(() => live.on("users.removed", ({ username }) => blockChanged(username, false)));
+  void readBlocked();
 
   // the filter applies a moment after typing stops
   $effect(() => {
@@ -451,7 +485,7 @@
       <Spinner class="size-4" />
       {search.state === "InProgress"
         ? "Searching..."
-        : search.state.includes("Queued")
+        : search.state === "Queued"
           ? "Waiting for another search to finish"
           : "Starting search..."}
     </div>
@@ -464,7 +498,7 @@
     {/each}
   {:else if results.loading}
     <Skeleton class="h-28" />
-  {:else if search.state.includes("Errored")}
+  {:else if searchStage(search.state) === "errored"}
     <EmptyState
       icon={SearchXIcon}
       title="The search failed"

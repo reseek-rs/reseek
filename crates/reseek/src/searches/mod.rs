@@ -1,7 +1,7 @@
 //! Searches we start on the network: each is recorded before it is sent, followed while peers
-//! answer, and stored with every response it took once it ends. Searches that a stop left
-//! running are ended at the next start, and finished ones older than `retention.search` are
-//! deleted every five minutes.
+//! answer, its responses saved as they come, and stored with every response it took once it
+//! ends. Searches that a stop left running are ended at the next start with the responses they
+//! saved, and finished ones older than `retention.search` are deleted every five minutes.
 //!
 //! [`Searches`] is the engine; it answers the API's search calls and the search topic's
 //! snapshot, and tells the download engine what a download's search was for. A search of the
@@ -12,7 +12,7 @@ pub(crate) mod store;
 mod suspect;
 mod wishlist;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
@@ -29,6 +29,7 @@ use reseek_shares::lock;
 use soulseek_client::{ClientError, SearchOptions, SearchStateChanged};
 use soulseek_proto::SearchQuery;
 use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, info_span, warn};
 use uuid::Uuid;
@@ -43,7 +44,7 @@ use crate::state::StateOwner;
 use crate::users::Directory;
 use running::Running;
 
-/// How long deleting a running search waits for it to end.
+/// How long canceling or deleting a running search waits for it to end.
 const ENDING: Duration = Duration::from_secs(5);
 
 /// How long the stop waits for running searches to write how they ended.
@@ -69,6 +70,10 @@ pub struct Searches {
   running: Mutex<HashMap<Uuid, Arc<Running>>>,
   /// every search's task, so the stop waits for them
   tasks: TaskTracker,
+  /// canceled by the stop, which ends a search's tries to write its end
+  stopping: CancellationToken,
+  /// the ids of the rows that cannot be read that were warned of this run
+  unreadable: Mutex<HashSet<Option<String>>>,
 }
 
 fn internal(error: DbError) -> ApiError {
@@ -151,6 +156,8 @@ impl Searches {
       starting: tokio::sync::Mutex::new(()),
       running: Mutex::new(HashMap::new()),
       tasks: TaskTracker::new(),
+      stopping: CancellationToken::new(),
+      unreadable: Mutex::new(HashSet::new()),
     }))
   }
 
@@ -170,8 +177,8 @@ impl Searches {
       .expect("the engine is alive while a method runs on it")
   }
 
-  /// Ends the searches the last run left running, before the client connects: their
-  /// responses were only in memory, so they end timed out with none.
+  /// Ends the searches the last run left running, before the client connects: each ends timed
+  /// out with the responses it saved.
   pub async fn end_dangling(&self) {
     let now = Utc::now();
     match self
@@ -206,10 +213,21 @@ impl Searches {
 
   /// Every search, oldest first, without responses: the search topic's snapshot.
   pub async fn snapshot(&self) -> Result<Vec<Search>, DbError> {
-    self
-      .db
-      .read(|conn| store::list(conn, &SearchListQuery::default()))
-      .await
+    self.listed(SearchListQuery::default()).await
+  }
+
+  /// The searches `query` asks for. A row that cannot be read is left out, warned of the first
+  /// time this run, as the lists are read again every minute.
+  async fn listed(&self, query: SearchListQuery) -> Result<Vec<Search>, DbError> {
+    let (listed, unreadable) = self.db.read(move |conn| store::list(conn, &query)).await?;
+    for row in unreadable {
+      if lock(&self.unreadable).insert(row.id.clone()) {
+        warn!(id = row.id.as_deref(), error = %row.error, "search not listed: its row cannot be read");
+      } else {
+        debug!(id = row.id.as_deref(), error = %row.error, "search not listed: its row cannot be read");
+      }
+    }
+    Ok(listed)
   }
 
   /// What the search `id` searched for, when it is kept.
@@ -220,6 +238,7 @@ impl Searches {
   /// Ends every running search as canceled at shutdown, before the client is stopped, and
   /// waits for each to write how it ended.
   pub async fn stop(&self) {
+    self.stopping.cancel();
     for running in self.running().values() {
       running.canceled.store(true, Ordering::Relaxed);
       running.cancel.cancel();
@@ -410,11 +429,7 @@ impl SearchService for Searches {
   }
 
   async fn list(&self, query: SearchListQuery) -> Result<Vec<Search>, ApiError> {
-    self
-      .db
-      .read(move |conn| store::list(conn, &query))
-      .await
-      .map_err(internal)
+    self.listed(query).await.map_err(internal)
   }
 
   async fn get(&self, id: Uuid, include_responses: bool) -> Result<Search, ApiError> {
@@ -431,13 +446,19 @@ impl SearchService for Searches {
   }
 
   async fn responses(&self, id: Uuid) -> Result<Vec<SearchResponse>, ApiError> {
+    // a search in the map has its responses in memory until its end is written with them
+    let running = self.running().get(&id).map(|running| running.responses());
+    if let Some(responses) = running {
+      return Ok(Arc::unwrap_or_clone(responses));
+    }
     self
       .db
       .read(move |conn| {
         let Some(stored) = store::responses(conn, id)? else {
           return Ok(None);
         };
-        // a search still running, or one whose responses were lost, has none stored
+        // a search whose end could not be written, or one whose responses were lost, has none
+        // stored
         let responses = match stored {
           Some(blob) => store::decompress(&blob).map_err(unreadable)?,
           None => Vec::new(),
@@ -450,17 +471,32 @@ impl SearchService for Searches {
   }
 
   async fn cancel(&self, id: Uuid) -> Result<Canceled, ApiError> {
-    if let Some(running) = self.running().get(&id).cloned() {
+    let running = self.running().get(&id).cloned();
+    if let Some(running) = running {
+      let mut ended = running.ended.subscribe();
+      if ended.borrow().is_some() {
+        return Ok(Canceled::Already);
+      }
       running.canceled.store(true, Ordering::Relaxed);
       running.cancel.cancel();
-      return Ok(Canceled::Now);
+      // the client may have decided another end before it saw the cancel
+      let canceled = Some(SearchState::Completed(SearchOutcome::Cancelled));
+      return Ok(
+        match tokio::time::timeout(ENDING, ended.wait_for(Option::is_some)).await {
+          Ok(Ok(state)) if *state != canceled => Canceled::Already,
+          Ok(_) => Canceled::Now,
+          Err(_) => {
+            debug!(%id, "search not ended yet by its cancel; it ends once the client sees it");
+            Canceled::Now
+          }
+        },
+      );
     }
     let exists = self
       .db
-      .read(move |conn| store::get(conn, id))
+      .read(move |conn| store::exists(conn, id))
       .await
-      .map_err(internal)?
-      .is_some();
+      .map_err(internal)?;
     if exists {
       Ok(Canceled::Already)
     } else {
@@ -487,7 +523,11 @@ impl SearchService for Searches {
       .await
       .map_err(internal)?
       .ok_or_else(|| not_found(id))?;
-    self.live.publish(LiveFrame::SearchDelete(deleted));
+    match deleted {
+      Ok(search) => self.live.publish(LiveFrame::SearchDelete(search)),
+      // no list showed it, so no page waits to hear it went
+      Err(error) => warn!(%id, %error, "search deleted whose row could not be read"),
+    }
     Ok(())
   }
 }

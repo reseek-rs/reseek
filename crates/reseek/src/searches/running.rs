@@ -1,7 +1,7 @@
 //! One search while it runs: the client's state reports and the responses it takes are kept in
-//! memory, each state change written and pushed at once, the counts at most every 250 ms, and
-//! the end written with every response in one statement before anyone is told the search
-//! completed.
+//! memory, each state change written and pushed at once, the counts with the responses taken
+//! since at most every 250 ms, and the end written with every response in one transaction before
+//! anyone is told the search completed.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,7 +12,7 @@ use api_types::search::{
   Search, SearchOutcome, SearchResponse, SearchResponseReceived, SearchState,
 };
 use chrono::Utc;
-use reseek_shares::lock;
+use reseek_shares::{backoff, lock};
 use soulseek_client::ClientError;
 use soulseek_client::SearchState as ClientState;
 use soulseek_proto::peer;
@@ -28,12 +28,17 @@ use crate::users::Directory;
 /// How often the counts of a running search are written and pushed at most.
 const COUNTS_EVERY: Duration = Duration::from_millis(250);
 
+/// The longest wait before an end that could not be written is tried again.
+const RETRY_AT_MOST: Duration = Duration::from_secs(60);
+
 /// A search while its task runs.
 pub(super) struct Running {
   /// stops the search
   pub cancel: CancellationToken,
   /// the search was stopped by a cancel or a delete, not by a lost connection
   pub canceled: AtomicBool,
+  /// how the search ended, once the client returned it
+  pub ended: watch::Sender<Option<SearchState>>,
   /// true once the end is written, or found not to be
   pub done: watch::Sender<bool>,
   progress: Mutex<Progress>,
@@ -43,7 +48,11 @@ pub(super) struct Running {
 /// What the client reported so far.
 struct Progress {
   record: Search,
-  responses: Vec<SearchResponse>,
+  /// every response taken, in order; a reader takes the list without copying it under the lock,
+  /// and a response taken while a reader still holds it copies the list
+  responses: Arc<Vec<SearchResponse>>,
+  /// how many of `responses` are saved
+  saved: usize,
   /// a state change not yet written
   moved: bool,
   /// told once the client took the search, or with the error it refused it with
@@ -103,10 +112,12 @@ impl Running {
     Self {
       cancel: CancellationToken::new(),
       canceled: AtomicBool::new(false),
+      ended: watch::channel(None).0,
       done: watch::channel(false).0,
       progress: Mutex::new(Progress {
         record,
-        responses: Vec::new(),
+        responses: Arc::default(),
+        saved: 0,
         moved: false,
         accepted: Some(accepted),
       }),
@@ -117,6 +128,11 @@ impl Running {
   /// The search as it stands, without its responses.
   pub fn record(&self) -> Search {
     lock(&self.progress).record.clone()
+  }
+
+  /// Every response taken so far.
+  pub fn responses(&self) -> Arc<Vec<SearchResponse>> {
+    lock(&self.progress).responses.clone()
   }
 
   /// The client moved the search to `next`. The first report says the client took it; the
@@ -146,23 +162,29 @@ impl Running {
       files = taken.file_count,
       "search response kept"
     );
-    let id = lock(&self.progress).record.id;
+    let (id, index) = {
+      let mut progress = lock(&self.progress);
+      let record = &mut progress.record;
+      record.response_count = record.response_count.saturating_add(1);
+      record.file_count = record.file_count.saturating_add(taken.file_count);
+      record.locked_file_count = record
+        .locked_file_count
+        .saturating_add(taken.locked_file_count);
+      let id = record.id;
+      let responses = Arc::make_mut(&mut progress.responses);
+      responses.push(taken);
+      (id, responses.len() - 1)
+    };
+    self.changed.notify_one();
+    // kept before the check, so a stream that starts following after it finds the response
+    // among those a page reads once the stream greets it
     if live.followed(Topic::SearchResponses(id)) {
+      let response = lock(&self.progress).responses[index].clone();
       live.publish(LiveFrame::SearchResponse(SearchResponseReceived {
         search_id: id,
-        response: taken.clone(),
+        response,
       }));
     }
-    let mut progress = lock(&self.progress);
-    let record = &mut progress.record;
-    record.response_count = record.response_count.saturating_add(1);
-    record.file_count = record.file_count.saturating_add(taken.file_count);
-    record.locked_file_count = record
-      .locked_file_count
-      .saturating_add(taken.locked_file_count);
-    progress.responses.push(taken);
-    drop(progress);
-    self.changed.notify_one();
   }
 
   /// The client refused the search before taking it; false when it had taken it, and the
@@ -222,38 +244,13 @@ impl Searches {
       && running.refused(error.clone())
     {
       // the request that started it writes the refusal
+      running
+        .ended
+        .send_replace(Some(SearchState::Completed(SearchOutcome::Errored)));
       running.done.send_replace(true);
       return;
     }
-    self.finish(&running, result).await;
-    running.done.send_replace(true);
-  }
-
-  /// Writes and pushes the search's state and counts as they stand.
-  async fn write_progress(&self, running: &Running) {
-    let record = running.record();
-    let written = record.clone();
-    match self
-      .db
-      .write(move |conn| store::update(conn, &written))
-      .await
-    {
-      Ok(true) => self.live.publish(LiveFrame::SearchUpdate(record)),
-      Ok(false) => debug!("search deleted while it ran; its progress is not written"),
-      Err(e) => warn!(error = %e, "search progress not written"),
-    }
-  }
-
-  /// Writes how the search ended with its responses, then pushes it as completed.
-  async fn finish(&self, running: &Running, result: Result<soulseek_client::Search, ClientError>) {
-    let (mut record, responses) = {
-      let mut progress = lock(&running.progress);
-      (
-        progress.record.clone(),
-        std::mem::take(&mut progress.responses),
-      )
-    };
-    record.state = match result {
+    let ended = match result {
       Ok(search) => state(search.state),
       Err(ClientError::Canceled) if running.canceled.load(Ordering::Relaxed) => {
         SearchState::Completed(SearchOutcome::Cancelled)
@@ -263,34 +260,102 @@ impl Searches {
         SearchState::Completed(SearchOutcome::Errored)
       }
     };
-    record.ended_at = Some(Utc::now());
+    running.ended.send_replace(Some(ended));
+    self.finish(&running, ended).await;
+    running.done.send_replace(true);
+  }
+
+  /// Writes and pushes the search's state and counts as they stand, and saves the responses
+  /// taken since the last write.
+  async fn write_progress(&self, running: &Running) {
+    let (record, first, batch) = {
+      let progress = lock(&running.progress);
+      let batch = progress.responses[progress.saved..].to_vec();
+      (progress.record.clone(), progress.saved, batch)
+    };
+    let taken = first + batch.len();
     let written = record.clone();
-    let stored = self
+    let saved = self
       .db
       .write(move |conn| {
-        let blob = store::compress(&responses)
-          .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
-        let found = store::finish(conn, &written, &blob)?;
-        Ok(found.then_some(blob.len()))
+        let blob = (!batch.is_empty())
+          .then(|| store::compressed(&batch))
+          .transpose()?;
+        store::save(conn, &written, first, blob.as_deref())
       })
       .await;
-    match stored {
-      Ok(Some(bytes)) => {
-        record.response_bytes = bytes as u64;
-        debug!(
-          state = %record.state,
-          responses = record.response_count,
-          files = record.file_count,
-          bytes,
-          "search stored"
-        );
+    match saved {
+      Ok(true) => {
+        lock(&running.progress).saved = taken;
         self.live.publish(LiveFrame::SearchUpdate(record));
       }
-      Ok(None) => debug!("search deleted while it ran; its end is not written"),
-      Err(e) => error!(
-        error = %e,
-        "search responses not stored; the search is ended at the next start"
-      ),
+      Ok(false) => debug!("search deleted while it ran; its progress is not written"),
+      Err(e) => warn!(error = %e, "search progress not written"),
+    }
+  }
+
+  /// Writes that the search ended as `ended` with its responses, then pushes it as completed. A
+  /// write that fails is tried again until it is written or the engine stops; the responses it
+  /// saved while running then end it at the next start.
+  async fn finish(&self, running: &Running, ended: SearchState) {
+    let (mut record, responses) = {
+      let progress = lock(&running.progress);
+      (progress.record.clone(), progress.responses.clone())
+    };
+    record.state = ended;
+    record.ended_at = Some(Utc::now());
+    let mut failures = 0;
+    loop {
+      let (written, responses) = (record.clone(), responses.clone());
+      let stored = self
+        .db
+        .write(move |conn| {
+          let blob = store::compressed(&responses)?;
+          let found = store::finish(conn, &written, &blob)?;
+          Ok(found.then_some(blob.len()))
+        })
+        .await;
+      let error = match stored {
+        Ok(Some(bytes)) => {
+          record.response_bytes = bytes as u64;
+          debug!(
+            state = %record.state,
+            responses = record.response_count,
+            files = record.file_count,
+            bytes,
+            failures,
+            "search stored"
+          );
+          self.live.publish(LiveFrame::SearchUpdate(record));
+          return;
+        }
+        Ok(None) => {
+          debug!("search deleted while it ran; its end is not written");
+          return;
+        }
+        Err(e) => e,
+      };
+      failures += 1;
+      if failures == 1 {
+        error!(error = %error, "search end not written; trying again until it is");
+      } else {
+        debug!(error = %error, failures, "search end not written again");
+      }
+      let wait = backoff::wait(
+        failures,
+        backoff::doubling(Duration::from_secs(1)),
+        RETRY_AT_MOST,
+      );
+      tokio::select! {
+        () = tokio::time::sleep(wait) => {}
+        () = self.stopping.cancelled() => {
+          warn!(
+            "search end not written by the stop; it ends with the responses it saved at the \
+             next start"
+          );
+          return;
+        }
+      }
     }
   }
 }
@@ -303,7 +368,7 @@ mod tests {
   use uuid::Uuid;
 
   use super::*;
-  use crate::services::SearchService;
+  use crate::services::{Canceled, SearchService};
   use crate::testing::{TRUSTED, app};
 
   fn record() -> Search {
@@ -404,6 +469,193 @@ mod tests {
       stored.state,
       SearchState::Completed(SearchOutcome::Cancelled)
     );
+  }
+
+  #[tokio::test]
+  async fn a_running_search_serves_its_responses_and_a_cancel_after_its_end_changes_nothing() {
+    let app = app(TRUSTED, &[]).await;
+    let searches = app.state.searches.clone();
+    let record = record();
+    let (id, written) = (record.id, record.clone());
+    searches
+      .db
+      .write(move |conn| store::insert(conn, &written))
+      .await
+      .unwrap();
+    let (accepted, _acceptance) = oneshot::channel();
+    let running = Arc::new(Running::new(record, accepted));
+    running.state_changed(ClientState::InProgress);
+    searches.running().insert(id, running.clone());
+    let taken = peer::SearchResponse {
+      username: "alice".into(),
+      token: 7,
+      files: Vec::new(),
+      has_free_upload_slot: true,
+      upload_speed: 0,
+      queue_length: 0,
+      locked_files: Vec::new(),
+    };
+    running.response_taken(taken, &app.state.live, &app.state.users);
+    let served = searches.responses(id).await.unwrap();
+    assert_eq!(served.len(), 1, "nothing is stored while it runs");
+
+    // the client ended it on a limit before the cancel came
+    let limit = SearchState::Completed(SearchOutcome::ResponseLimitReached);
+    running.ended.send_replace(Some(limit));
+    assert_eq!(searches.cancel(id).await.unwrap(), Canceled::Already);
+    assert!(!running.cancel.is_cancelled());
+  }
+
+  /// A response from `username` with no files.
+  fn taken(username: &str) -> peer::SearchResponse {
+    peer::SearchResponse {
+      username: username.into(),
+      token: 7,
+      files: Vec::new(),
+      has_free_upload_slot: true,
+      upload_speed: 0,
+      queue_length: 0,
+      locked_files: Vec::new(),
+    }
+  }
+
+  /// The client's search as it returns once it timed out.
+  fn timed_out() -> soulseek_client::Search {
+    soulseek_client::Search {
+      query: SearchQuery::parse("animals"),
+      scope: ClientScope::Network,
+      token: 7,
+      state: ClientState::Completed(soulseek_client::SearchOutcome::TimedOut),
+      response_count: 0,
+      file_count: 0,
+      locked_file_count: 0,
+    }
+  }
+
+  /// Makes every write to a search's row fail while `refused` is true.
+  async fn refuse_writes(searches: &Searches, refused: bool) {
+    let sql = if refused {
+      "CREATE TRIGGER refused BEFORE UPDATE ON searches BEGIN SELECT RAISE(ABORT, 'refused'); END"
+    } else {
+      "DROP TRIGGER refused"
+    };
+    searches
+      .db
+      .write(move |conn| conn.execute_batch(sql))
+      .await
+      .unwrap();
+  }
+
+  async fn batches(searches: &Searches) -> i64 {
+    searches
+      .db
+      .read(|conn| conn.query_row("SELECT count(*) FROM running_responses", [], |r| r.get(0)))
+      .await
+      .unwrap()
+  }
+
+  /// A running search `searches` keeps, written to its row.
+  async fn started(searches: &Searches) -> Arc<Running> {
+    let record = record();
+    let (id, written) = (record.id, record.clone());
+    searches
+      .db
+      .write(move |conn| store::insert(conn, &written))
+      .await
+      .unwrap();
+    let (accepted, _acceptance) = oneshot::channel();
+    let running = Arc::new(Running::new(record, accepted));
+    running.state_changed(ClientState::InProgress);
+    searches.running().insert(id, running.clone());
+    running
+  }
+
+  #[tokio::test]
+  async fn an_end_that_cannot_be_written_is_tried_again_its_responses_served_meanwhile() {
+    let app = app("", &[]).await;
+    let searches = app.state.searches.clone();
+    let running = started(&searches).await;
+    let id = running.record().id;
+    running.response_taken(taken("alice"), &app.state.live, &app.state.users);
+    refuse_writes(&searches, true).await;
+    let following = (searches.clone(), running.clone());
+    tokio::spawn(async move {
+      let (searches, running) = following;
+      searches.follow(running, async { Ok(timed_out()) }).await;
+    });
+    running
+      .ended
+      .subscribe()
+      .wait_for(Option::is_some)
+      .await
+      .unwrap();
+    let mut done = running.done.subscribe();
+    assert!(
+      tokio::time::timeout(Duration::from_millis(500), done.wait_for(|done| *done))
+        .await
+        .is_err(),
+      "not written while writes fail"
+    );
+    assert_eq!(searches.responses(id).await.unwrap().len(), 1);
+    assert!(!searches.get(id, false).await.unwrap().state.is_complete());
+
+    refuse_writes(&searches, false).await;
+    tokio::time::timeout(Duration::from_secs(10), done.wait_for(|done| *done))
+      .await
+      .expect("written once writes work")
+      .unwrap();
+    searches.running().remove(&id);
+    let stored = searches.get(id, true).await.unwrap();
+    assert_eq!(
+      stored.state,
+      SearchState::Completed(SearchOutcome::TimedOut)
+    );
+    assert_eq!(stored.responses.map(|r| r.len()), Some(1));
+    assert_eq!(batches(&searches).await, 0);
+  }
+
+  #[tokio::test]
+  async fn a_batch_not_saved_goes_with_the_next_and_a_stop_leaves_them_to_the_next_start() {
+    let app = app("", &[]).await;
+    let searches = app.state.searches.clone();
+    let running = started(&searches).await;
+    let id = running.record().id;
+    let (live, users) = (&app.state.live, &app.state.users);
+    running.response_taken(taken("alice"), live, users);
+    searches.write_progress(&running).await;
+    refuse_writes(&searches, true).await;
+    running.response_taken(taken("bob"), live, users);
+    searches.write_progress(&running).await;
+    assert_eq!(lock(&running.progress).saved, 1, "bob is not saved");
+    refuse_writes(&searches, false).await;
+    searches.write_progress(&running).await;
+    assert_eq!(lock(&running.progress).saved, 2);
+    assert_eq!(batches(&searches).await, 2);
+
+    // the end cannot be written, and the stop ends the tries
+    refuse_writes(&searches, true).await;
+    searches.stopping.cancel();
+    searches
+      .follow(running.clone(), async { Ok(timed_out()) })
+      .await;
+    assert!(*running.done.borrow());
+    assert_eq!(
+      searches.get(id, false).await.unwrap().state,
+      SearchState::InProgress
+    );
+
+    refuse_writes(&searches, false).await;
+    searches.running().remove(&id);
+    searches.end_dangling().await;
+    let ended = searches.get(id, true).await.unwrap();
+    assert_eq!(ended.state, SearchState::Completed(SearchOutcome::TimedOut));
+    let users: Vec<_> = ended
+      .responses
+      .unwrap()
+      .into_iter()
+      .map(|r| r.username)
+      .collect();
+    assert_eq!(users, ["alice", "bob"]);
   }
 
   #[tokio::test]

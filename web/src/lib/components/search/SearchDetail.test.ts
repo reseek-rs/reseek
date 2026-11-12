@@ -10,13 +10,14 @@ import { inspectorPrefs } from "#lib/inspector/inspector.svelte.js";
 import { live } from "#lib/live/live.svelte.js";
 import { resultList } from "#lib/search/list.js";
 import { STREAM_MS } from "#lib/search/results.svelte.js";
-import { searches } from "#lib/search/searches.svelte.js";
+import { isDone, searches } from "#lib/search/searches.svelte.js";
 import { session } from "#lib/session.svelte.js";
 import { searchOptions } from "#lib/settings.svelte.js";
-import { search, sharedFile } from "#lib/testing/fixtures.js";
+import { search, sharedFile, userSummary } from "#lib/testing/fixtures.js";
 import { flushFaked } from "#lib/testing/flush.js";
 import { press } from "#lib/testing/keys.js";
 import { connected } from "#lib/testing/live.js";
+import { users } from "#lib/users/users.svelte.js";
 
 import SearchDetail from "./SearchDetail.svelte";
 
@@ -63,16 +64,37 @@ describe("search results", () => {
     toasts.splice(0);
     live.stop();
     searches.clear();
+    users.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     document.body.innerHTML = "";
   });
 
-  /** Mounts the page on a running search and opens the stream; gives the fake network */
-  const open = async (stored: Schemas["SearchResponse"][]) => {
-    const net = connected((url) => {
-      if (url.pathname.endsWith("/api/v0/users")) return { users: [], total: 0 };
-      if (url.pathname.endsWith(`/searches/${ID}/responses`)) return stored;
+  /**
+   * Mounts the page on a running search and opens the stream. `stored` is what the search stores
+   * once it completes, `taken` what it took while it runs, `blocked` the users blocked, or a
+   * function that answers each read of them when the test lets it; `taken` and `blocked` are read
+   * at every request, so a test can change them. Gives the fake network
+   */
+  const open = async (
+    stored: Schemas["SearchResponse"][],
+    {
+      taken = [],
+      blocked = []
+    }: {
+      taken?: Schemas["SearchResponse"][];
+      blocked?: string[] | (() => Promise<string[]>);
+    } = {}
+  ) => {
+    const net = connected(async (url) => {
+      if (url.pathname.endsWith("/api/v0/users")) {
+        const names = typeof blocked === "function" ? await blocked() : blocked;
+        return { users: names.map((username) => userSummary(username)), total: names.length };
+      }
+      if (url.pathname.endsWith(`/searches/${ID}/responses`)) {
+        const state = searches.list.get(ID)?.state;
+        return state && isDone(state) ? stored : taken;
+      }
       if (url.pathname.endsWith(`/searches/${ID}`)) return search({ id: ID });
       if (url.pathname.endsWith("/api/v0/options")) {
         return { applied: [], reconnectRequired: [], restartRequired: [], optionsRevision: "next" };
@@ -202,6 +224,103 @@ describe("search results", () => {
     const keys = (lines: Element[]) => lines.map((l) => l.getAttribute("data-line"));
     expect(keys(rows()).slice(0, before.length)).toEqual(keys(before));
     expect(rows()[0]).toBe(before[0]);
+  });
+
+  it("hide a user's results once they are blocked, and show them once unblocked", async () => {
+    const stored = [response("alice", 300), response("bob", 200), response("carol", 100)];
+    const blocked = ["carol"];
+    const net = await open(stored, { blocked });
+    for (const r of stored) net.frame("search.response", { searchId: ID, response: r });
+    await streamed();
+    const cards = () =>
+      [
+        ...document.querySelectorAll('[role=treegrid] [role=rowgroup] [data-line^="folder:user:"]')
+      ].map((c) => c.getAttribute("data-line"));
+    const text = () => document.body.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(cards()).toEqual(["folder:user:0:alice", "folder:user:0:bob"]);
+
+    const block = { username: "bob", reason: "" } as Schemas["Block"];
+    net.frame("users.updated", userSummary("bob", { block }));
+    await flushFaked();
+    expect(cards()).toEqual(["folder:user:0:alice"]);
+    expect(text()).toContain("2 from blocked users");
+
+    net.frame("users.updated", userSummary("carol", { block: null }));
+    await flushFaked();
+    expect(cards()).toEqual(["folder:user:0:alice", "folder:user:0:carol"]);
+
+    // blocked while the stream missed it: the page reads the blocked users again
+    blocked.splice(0, blocked.length, "alice");
+    net.frame("lagged", {});
+    await flushFaked();
+    await flushFaked();
+    expect(cards()).toEqual(["folder:user:0:bob", "folder:user:0:carol"]);
+  });
+
+  it("keep a block or an unblock told while a read is under way over that read", async () => {
+    const stored = [response("alice", 300), response("bob", 200), response("carol", 100)];
+    // each read of the blocked users waits until the test answers it
+    const reads: ((names: string[]) => void)[] = [];
+    const net = await open(stored, { blocked: () => new Promise((answer) => reads.push(answer)) });
+    reads[0](["carol"]);
+    for (const r of stored) net.frame("search.response", { searchId: ID, response: r });
+    await streamed();
+    const cards = () =>
+      [
+        ...document.querySelectorAll('[role=treegrid] [role=rowgroup] [data-line^="folder:user:"]')
+      ].map((c) => c.getAttribute("data-line"));
+    expect(cards()).toEqual(["folder:user:0:alice", "folder:user:0:bob"]);
+    const reread = async () => {
+      net.frame("lagged", {});
+      await flushFaked();
+    };
+    const answer = async (read: number, names: string[]) => {
+      reads[read](names);
+      await flushFaked();
+      await flushFaked();
+    };
+
+    // bob is blocked while a read is under way, which answers without him
+    await reread();
+    net.frame("users.updated", userSummary("bob", { block: { username: "bob" } as never }));
+    await answer(1, ["carol"]);
+    expect(cards()).toEqual(["folder:user:0:alice"]);
+
+    // carol is unblocked while a read is under way, which still lists her
+    await reread();
+    net.frame("users.updated", userSummary("carol", { block: null }));
+    await answer(2, ["bob", "carol"]);
+    expect(cards()).toEqual(["folder:user:0:alice", "folder:user:0:carol"]);
+
+    // two reads under way, the later answered first with alice blocked: the earlier is dropped
+    await reread();
+    await reread();
+    await answer(4, ["alice", "bob"]);
+    await answer(3, ["bob"]);
+    expect(cards()).toEqual(["folder:user:0:carol"]);
+  });
+
+  it("show what a running search took before the page opened, also on coming back", async () => {
+    const taken = [response("alice", 300), response("bob", 200)];
+    const net = await open([], { taken });
+    await flushFaked();
+    const cards = () =>
+      [
+        ...document.querySelectorAll('[role=treegrid] [role=rowgroup] [data-line^="folder:user:"]')
+      ].map((c) => c.getAttribute("data-line"));
+    expect(cards()).toEqual(["folder:user:0:alice", "folder:user:0:bob"]);
+
+    net.frame("search.response", { searchId: ID, response: taken[0] });
+    await streamed();
+    expect(cards()).toEqual(["folder:user:0:alice", "folder:user:0:bob"]);
+
+    // leaving and coming back before the stream changes topics: no greeting, no frame
+    unmount(component!);
+    document.body.innerHTML = "";
+    component = mount(SearchDetail, { target: document.body, props: { id: ID } });
+    await flushFaked();
+    await flushFaked();
+    expect(cards()).toEqual(["folder:user:0:alice", "folder:user:0:bob"]);
   });
 
   it("show no file in the inspector once the filter takes it out of the results", async () => {
