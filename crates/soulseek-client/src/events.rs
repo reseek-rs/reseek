@@ -145,12 +145,6 @@ pub enum Event {
   PromotedToDistributedBranchRoot,
   /// we stopped being a branch root
   DemotedFromDistributedBranchRoot,
-  /// another user's search reached us
-  SearchRequestReceived {
-    username: String,
-    token: u32,
-    query: String,
-  },
   /// we sent our results for another user's search
   SearchResponseDelivered(SearchDelivery),
   /// results we kept for an unreachable searcher were given up
@@ -179,8 +173,8 @@ pub enum Event {
     previous_state: Option<TransferState>,
     transfer: Transfer,
   },
-  /// bytes of a download or upload moved; raised for every chunk, so a consumer that shows it
-  /// should pace itself
+  /// bytes of a download or upload started without a progress callback moved; raised for every
+  /// chunk, so a consumer that shows it should pace itself
   TransferProgressUpdated {
     previous_bytes_transferred: u64,
     transfer: Transfer,
@@ -195,7 +189,7 @@ pub enum Event {
     search: Search,
     response: Arc<SearchResponse>,
   },
-  /// more of a browse response arrived
+  /// more of a browse response arrived, for a browse started without a progress callback
   BrowseProgressUpdated(BrowseProgress),
 }
 

@@ -486,3 +486,81 @@ async fn a_failure_reported_for_an_attempt_that_ended_fails_the_attempt_queued_a
   bob.send(&failed.encode()).await;
   assert!(reported_failed(&second.result().await.unwrap_err()));
 }
+
+/// The uploader cannot have failed a download that has not asked for its file yet, so a failure
+/// it reports then is about an earlier download of the same file and leaves this one running.
+#[tokio::test]
+async fn a_failure_reported_before_the_download_asked_for_its_file_leaves_it_running() {
+  let mut options = crate::support::listening_options();
+  options.maximum_concurrent_downloads = 1;
+  let mut scripted = Scripted::with_options(options).await;
+  let (holding, mut bob) = scripted.queued_download("@@share\\first.mp3").await;
+  // the second waits for the slot the first holds, so it has not asked bob yet
+  let filename = "@@share\\second.mp3";
+  let waiting = scripted.download(filename, |_| {});
+  let failed = PeerMessage::UploadFailed(UploadFailed {
+    filename: filename.into(),
+  });
+  bob.send(&failed.encode()).await;
+  // the client has handled the failure by the time it answers a request sent after it
+  bob.send(&PeerMessage::InfoRequest.encode()).await;
+  assert!(matches!(
+    bob.read_peer().await,
+    PeerMessage::InfoResponse(_)
+  ));
+  holding.cancel.cancel();
+  assert!(holding.result().await.is_err());
+  queued(&mut bob, filename).await;
+  offer(&mut bob, filename, 23, Some(SIZE)).await;
+  let mut transfer = scripted.connect_for_transfer(23).await;
+  send_file(&mut transfer, 0, SIZE as usize).await;
+  let done = waiting.result().await.unwrap();
+  assert_eq!(done.bytes_transferred, SIZE);
+}
+
+/// Downloads from one user connect side by side and wait for each other only to ask, so an
+/// album from a user nobody can reach fails together after one connection attempt.
+#[tokio::test]
+async fn downloads_from_a_peer_nobody_can_reach_fail_together() {
+  let mut options = crate::support::listening_options();
+  options.peer_connection_options.connect_timeout = Duration::from_millis(500);
+  let mut scripted = Scripted::with_options(options).await;
+  let started = tokio::time::Instant::now();
+  let running: Vec<_> = (1..=5)
+    .map(|track| scripted.download(&format!("@@share\\gone\\{track}.flac"), |_| {}))
+    .collect();
+  let ended = async {
+    for download in running {
+      assert!(download.result().await.is_err());
+    }
+  };
+  // nothing listens where bob is said to be, and bob never acts on the relayed request
+  let nowhere = crate::support::free_port();
+  let server = &mut scripted.session.server;
+  let lookups = async {
+    loop {
+      server
+        .request_matching(|request| {
+          matches!(request, ServerRequest::GetPeerAddress(_)).then_some(())
+        })
+        .await;
+      server
+        .send(&ServerResponse::GetPeerAddress(GetPeerAddressResponse {
+          username: BOB.into(),
+          ip: std::net::Ipv4Addr::LOCALHOST,
+          port: u32::from(nowhere),
+          obfuscation: None,
+        }))
+        .await;
+    }
+  };
+  tokio::select! {
+    () = ended => {}
+    () = lookups => unreachable!("the server answers every lookup"),
+  }
+  assert!(
+    started.elapsed() < Duration::from_secs(2),
+    "took {:?}",
+    started.elapsed()
+  );
+}

@@ -14,11 +14,12 @@ use soulseek_proto::{DecodeError, PeerCode, PeerMessage, RemoteFilename, Transfe
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
+use super::RemoteFailure;
 use crate::client::{Client, failed, non_blank};
 use crate::conn::MessageConn;
 use crate::error::{ClientError, MessageErrorKind};
 use crate::events::Event;
-use crate::peers::write_peer;
+use crate::peers::{Answering, write_peer};
 use crate::waiter::WaitKey;
 
 impl Client {
@@ -29,6 +30,7 @@ impl Client {
   pub(crate) async fn upload_offered(
     &self,
     conn: &MessageConn,
+    answering: &mut Answering,
     username: &str,
     endpoint: SocketAddr,
     request: TransferRequest,
@@ -46,7 +48,7 @@ impl Client {
       self.expire_offer(conn.clone(), username, filename, token);
       return Ok(());
     }
-    refuse_offer(conn, token).await
+    refuse_offer(conn, answering, token).await
   }
 
   /// Asks the application whether to take a file `username` offers unasked, holding the offer
@@ -110,7 +112,7 @@ impl Client {
           return;
         }
         tracing::debug!(username, %filename, token, "file offered unasked not taken in time, refused");
-        if let Err(error) = refuse_offer(&conn, token).await {
+        if let Err(error) = refuse_offer(&conn, &mut Answering::default(), token).await {
           tracing::debug!(%error, "refusal of an offer not taken in time not sent");
         }
       }
@@ -122,12 +124,13 @@ impl Client {
   pub(crate) fn download_denied(&self, username: &str, denied: UploadDenied) {
     tracing::debug!(filename = %denied.filename, reason = denied.reason, "download denied by the uploader");
     let error = ClientError::TransferRejected(denied.reason.clone());
-    self.end_download(username, &denied.filename, error);
-    self.emit(Event::DownloadDenied {
-      username: username.to_owned(),
-      filename: denied.filename,
-      message: denied.reason,
-    });
+    if self.end_download(username, &denied.filename, error) {
+      self.emit(Event::DownloadDenied {
+        username: username.to_owned(),
+        filename: denied.filename,
+        message: denied.reason,
+      });
+    }
   }
 
   /// The uploader reports that sending a file to us failed: the download ends with that
@@ -135,21 +138,31 @@ impl Client {
     tracing::debug!(filename = %failed.filename, "download reported as failed by the uploader");
     let error =
       ClientError::TransferReportedFailed("Download reported as failed by remote client".into());
-    self.end_download(username, &failed.filename, error);
-    self.emit(Event::DownloadFailed {
-      username: username.to_owned(),
-      filename: failed.filename,
-    });
+    if self.end_download(username, &failed.filename, error) {
+      self.emit(Event::DownloadFailed {
+        username: username.to_owned(),
+        filename: failed.filename,
+      });
+    }
   }
 
-  /// ends the download of `filename` from `username` with `error`, at whatever stage it is
-  fn end_download(&self, username: &str, filename: &RemoteFilename, error: ClientError) {
-    self
-      .waiter()
-      .fault(&offer_key(username, filename), error.clone());
-    if !self.transfers().fail_download(username, filename, error) {
-      tracing::debug!(%filename, "no such download");
+  /// Ends the download of `filename` from `username` with `error`, at whatever stage it is,
+  /// unless it has not asked for the file yet; false when the report was set aside for that
+  fn end_download(&self, username: &str, filename: &RemoteFilename, error: ClientError) -> bool {
+    match self
+      .transfers()
+      .fail_download(username, filename, error.clone())
+    {
+      RemoteFailure::Ended => {
+        self.waiter().fault(&offer_key(username, filename), error);
+      }
+      RemoteFailure::NotAsked => {
+        tracing::debug!(%filename, %error, "refusal or failure for a download that has not asked yet, ignored");
+        return false;
+      }
+      RemoteFailure::Untracked => tracing::debug!(%filename, "no such download"),
     }
+    true
   }
 
   /// Our place in the uploader's queue: the answer to our question, or news the uploader sent
@@ -189,19 +202,19 @@ impl Client {
         filename: filename.to_string(),
       });
     }
-    let answer = self.waiter().wait::<PlaceInQueueResponse>(
+    let answer = self.waiter().wait_from_first_poll::<PlaceInQueueResponse>(
       WaitKey::PeerFile {
         code: PeerCode::PlaceInQueueResponse,
         username: username.to_owned(),
         filename: filename.clone(),
       },
-      None,
+      Some(self.waiter().default_timeout()),
       cancel.clone(),
     );
     let ask = async {
       let endpoint = self.get_user_endpoint(username).await?;
       let conn = self
-        .message_connection(username, Some(endpoint), None, cancel)
+        .message_connection(username, Some(endpoint), cancel)
         .await?;
       write_peer(
         &conn,
@@ -219,6 +232,13 @@ impl Client {
     let Some((key, name)) = unparseable_key(username, frame) else {
       return;
     };
+    // like a refusal or failure that decodes, one for a download that has not asked yet is
+    // about an earlier download of the file
+    if let ("UploadDenied" | "UploadFailed", WaitKey::PeerFile { filename, .. }) = (name, &key)
+      && !self.transfers().has_asked(username, filename)
+    {
+      return tracing::debug!(name, %filename, "unparseable refusal or failure for a download that has not asked yet, ignored");
+    }
     let error = ClientError::Message {
       kind: MessageErrorKind::Read,
       message: format!("peer sent an unparseable {name}"),
@@ -231,19 +251,20 @@ impl Client {
 }
 
 /// tells the sender of a file we do not take to drop it
-async fn refuse_offer(conn: &MessageConn, token: u32) -> Result<(), ClientError> {
-  write_peer(
-    conn,
-    PeerMessage::TransferResponse(TransferResponse::Denied {
-      token,
-      message: "Cancelled".into(),
-    }),
-  )
-  .await
+async fn refuse_offer(
+  conn: &MessageConn,
+  answering: &mut Answering,
+  token: u32,
+) -> Result<(), ClientError> {
+  let refused = PeerMessage::TransferResponse(TransferResponse::Denied {
+    token,
+    message: "Cancelled".into(),
+  });
+  answering.send(conn, &[refused]).await
 }
 
 /// the wait a download holds for its uploader's offer
-fn offer_key(username: &str, filename: &RemoteFilename) -> WaitKey {
+pub(super) fn offer_key(username: &str, filename: &RemoteFilename) -> WaitKey {
   WaitKey::PeerFile {
     code: PeerCode::TransferRequest,
     username: username.to_owned(),
