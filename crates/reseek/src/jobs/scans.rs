@@ -78,14 +78,21 @@ async fn started(jobs: &Jobs, running: &Mutex<Option<Running>>, force: bool, ori
       }
     }
   };
+  let started_at = super::now();
   *lock(running) = Some(Running {
     job,
     name,
     origin,
-    started_at: super::now(),
+    started_at,
   });
+  // a scheduled scan counts as the last one from its start, so one a stop cuts off is not due
+  // again at once
   if origin == ScanOrigin::Scheduled {
-    jobs.schedules_changed.notify_one();
+    jobs
+      .update_last_run(Schedule::ShareRescan, move |last| {
+        last.scheduled_at = Some(started_at);
+      })
+      .await;
   }
 }
 
@@ -149,13 +156,9 @@ async fn finished(jobs: &Jobs, scan: Running, ended: ScanEnded) {
     }
     None => {}
   }
-  let scheduled = scan.origin == ScanOrigin::Scheduled;
   let started_at = scan.started_at;
   jobs
     .update_last_run(Schedule::ShareRescan, move |last| {
-      if scheduled {
-        last.scheduled_at = Some(started_at);
-      }
       last.run_at = Some(started_at);
       last.ended_at = Some(now);
       last.ending = Some(ending);
@@ -164,4 +167,33 @@ async fn finished(jobs: &Jobs, scan: Running, ended: ScanEnded) {
       last.job_id = job_id;
     })
     .await;
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::db::Location;
+
+  #[tokio::test]
+  async fn a_scheduled_scan_counts_as_the_last_one_from_its_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let location = Location {
+      data: dir.path().to_path_buf(),
+      backups: dir.path().join("backups"),
+      volatile: false,
+      log_sql: false,
+    };
+    let (jobs, _finished) = super::super::tests::engine(&location).await;
+    let told = hook(jobs.clone());
+    told(ScanNotice::Started {
+      force: false,
+      origin: ScanOrigin::Scheduled,
+    })
+    .await;
+    // a stop now leaves the start written, so the rescan is not due again at once
+    let last = jobs.last_runs().await.unwrap();
+    let rescan = &last[Schedule::ShareRescan.name()];
+    assert!(rescan.scheduled_at.is_some());
+    assert_eq!(rescan.ended_at, None);
+  }
 }
