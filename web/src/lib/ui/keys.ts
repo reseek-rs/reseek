@@ -40,43 +40,99 @@ export const keepsKey = (e: KeyboardEvent): boolean => {
 export const inControl = (e: MouseEvent) => inside(e, `${KEEPS_ALL},${KEEPS_PRESS},label`);
 
 /**
- * Whether a menu, a dialog or a hover card is open, which Escape closes before anything under
- * it. One closing stays in the page for its exit animation, marked `data-state="closed"`, and
- * no longer counts
+ * Whether a menu, a dialog, a hover card or a select's list is open, which Escape closes before
+ * anything under it. One closing stays in the page for its exit animation, marked
+ * `data-state="closed"`, and no longer counts. A list of options that is part of the page, with
+ * no `data-state`, is not a layer
  */
 export const layerOpen = () =>
   !!document.querySelector(
-    ["menu", "dialog", "alertdialog"].map((r) => `[role=${r}]:not([data-state=closed])`).join(",")
+    [
+      ...["menu", "dialog", "alertdialog"].map((r) => `[role=${r}]:not([data-state=closed])`),
+      "[role=listbox][data-state=open]"
+    ].join(",")
   );
 
 /** Whether the keyboard is a Mac's, whose shortcuts take Cmd where others take Ctrl */
 export const mac = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform);
 
 /**
- * Alt+Shift+Up or Down, Option on a Mac, on a row of an order the user sets: the way the row
- * moves, 0 for any other key
+ * A key and what is held with it. `mod` is Ctrl or Cmd, either on any keyboard, and shown as
+ * the one the keyboard uses. `mod` and `alt` are held exactly as given. Shift is held as given
+ * when `shift` is set and either way when it is not, since many keys are typed with it: `?` is
+ * Shift+/ on most keyboards
  */
-export const moveStep = (e: KeyboardEvent): -1 | 0 | 1 => {
-  if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return 0;
-  return e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
-};
-
-/** The keys of `moveStep` as the keyboard in use names them */
-export const moveKeys = `${mac ? "Option" : "Alt"}+Shift+Up or Down`;
-
-/** Ctrl+J, or Cmd+J on a Mac: opens or closes the activity log from anywhere */
-export const togglesActivity = (e: KeyboardEvent) =>
-  (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "j";
-
-/** A Ctrl/Cmd shortcut as the keyboard in use names it: "Ctrl+K", or "⌘K" on a Mac */
-export const shortcutText = (key: string) => (mac ? `⌘${key}` : `Ctrl+${key}`);
-
-/** A Ctrl/Cmd shortcut for `aria-keyshortcuts`: "Control+K", or "Meta+K" on a Mac */
-export const shortcutAria = (key: string) => `${mac ? "Meta" : "Control"}+${key}`;
+export type Chord = { key: string; mod?: boolean; alt?: boolean; shift?: boolean };
 
 /**
- * Ctrl+K, or Cmd+K on a Mac: opens the command palette from anywhere, a text field included,
- * since no field takes it for itself
+ * What a key does: `keys` are the chords that do it. A binding of two keys that go opposite
+ * ways lists the one going back or up first, so `keyStep` can tell them apart. Keys that are not
+ * one chord, such as a name typed to find a row, are told by `test` and shown as `typed`
  */
-export const opensPalette = (e: KeyboardEvent) =>
-  (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
+export type Binding = {
+  label: string;
+  keys: Chord[];
+  typed?: string;
+  test?: (e: KeyboardEvent) => boolean;
+};
+
+const sameKey = (want: string, got: string) =>
+  want.length === 1 ? want.toLowerCase() === got.toLowerCase() : want === got;
+
+const chordPressed = (c: Chord, e: KeyboardEvent) =>
+  sameKey(c.key, e.key) &&
+  !!c.mod === (e.ctrlKey || e.metaKey) &&
+  !!c.alt === e.altKey &&
+  (c.shift === undefined || c.shift === e.shiftKey);
+
+/** Whether `e` is one of the binding's keys */
+export const isPressed = (binding: Binding, e: KeyboardEvent) =>
+  binding.test ? binding.test(e) : binding.keys.some((c) => chordPressed(c, e));
+
+/** For a binding of two opposite keys: -1 for the first, 1 for the second, 0 for any other */
+export const keyStep = (binding: Binding, e: KeyboardEvent): -1 | 0 | 1 => {
+  const [back, forward] = binding.keys;
+  if (back && chordPressed(back, e)) return -1;
+  return forward && chordPressed(forward, e) ? 1 : 0;
+};
+
+/** What a key cap says, where it isn't the key's own name */
+const CAPS: Record<string, string> = {
+  "ArrowUp": "↑",
+  "ArrowDown": "↓",
+  "ArrowLeft": "←",
+  "ArrowRight": "→",
+  " ": "Space",
+  "Escape": "Esc",
+  "PageUp": "Page Up",
+  "PageDown": "Page Down",
+  "ContextMenu": "Menu"
+};
+
+/**
+ * A chord as the key caps pressed for it, in order: the Command sign and "K" on a Mac, "Ctrl"
+ * and "K" elsewhere
+ */
+export const capsOf = (c: Chord, onMac = mac): string[] => [
+  ...(c.mod ? [onMac ? "⌘" : "Ctrl"] : []),
+  ...(c.alt ? [onMac ? "⌥" : "Alt"] : []),
+  ...(c.shift ? [onMac ? "⇧" : "Shift"] : []),
+  CAPS[c.key] ?? (c.key.length === 1 ? c.key.toUpperCase() : c.key)
+];
+
+/** A binding's keys as text for a tooltip or a hint: "Ctrl+K", or the Command sign and K on a Mac */
+export const keysText = (binding: Binding, onMac = mac) =>
+  binding.keys.map((c) => capsOf(c, onMac).join(onMac ? "" : "+")).join(" or ");
+
+/** A binding's keys for `aria-keyshortcuts`: "Control+K", or "Meta+K" on a Mac */
+export const keysAria = (binding: Binding, onMac = mac) =>
+  binding.keys
+    .map((c) =>
+      [
+        ...(c.mod ? [onMac ? "Meta" : "Control"] : []),
+        ...(c.alt ? ["Alt"] : []),
+        ...(c.shift ? ["Shift"] : []),
+        c.key === " " ? "Space" : c.key.length === 1 ? c.key.toUpperCase() : c.key
+      ].join("+")
+    )
+    .join(" ");
