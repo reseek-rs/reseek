@@ -1,9 +1,12 @@
 //! Answering other users' searches. The application's resolver finds what matches; the answer
 //! goes to the searcher over a message connection, dialed directly and requested through the
 //! server at once. An answer that cannot be delivered is kept for a few minutes under the token
-//! of that connection request, so it still reaches a searcher who acts on the request late. How
-//! many requests wait for an answer at once is the resolver's to bound.
+//! of that connection request, so it still reaches a searcher who acts on the request late;
+//! answers that waited on one attempt are kept together under its request. How many requests
+//! wait for an answer at once is the resolver's to bound.
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -15,6 +18,7 @@ use crate::cache::BoundedCache;
 use crate::client::Client;
 use crate::conn::MessageConn;
 use crate::events::{Event, SearchDelivery};
+use crate::peers::{Answering, Unreached};
 use crate::resolvers::SearchReply;
 
 /// how long an undelivered answer waits for its searcher to connect
@@ -30,36 +34,84 @@ struct Undelivered {
   reply: Arc<SearchReply>,
 }
 
+/// A kept answer's place in the cache: the connection request it rode on, and the order it was
+/// kept in
+type KeptAt = (u32, u64);
+
 /// What the client keeps for answering searches
 pub(crate) struct SearchResponder {
-  undelivered: Mutex<BoundedCache<u32, Undelivered>>,
-  /// connection requests the searcher refused while we were still trying to reach it, so the
-  /// answer they carried is not kept
+  /// the answers we could not deliver, one entry each, so the cache's bound counts answers
+  undelivered: Mutex<BoundedCache<KeptAt, Undelivered>>,
+  /// numbers the answers kept, in order
+  next_kept: AtomicU64,
+  /// connection requests the searcher refused while answers waited on them, so those answers
+  /// are not kept; forgotten once the last of them is done
   refused: Mutex<BoundedCache<u32, ()>>,
+  /// how many answers wait for a connection to each searcher
+  waiting: Mutex<HashMap<String, usize>>,
 }
 
 impl SearchResponder {
   pub(crate) fn new(cache_size: u32) -> Self {
     Self {
       undelivered: Mutex::new(BoundedCache::new(cache_size as usize, KEEP_UNDELIVERED)),
+      next_kept: AtomicU64::new(0),
       refused: Mutex::new(BoundedCache::new(cache_size as usize, KEEP_UNDELIVERED)),
+      waiting: Mutex::new(HashMap::new()),
     }
   }
 
-  fn undelivered(&self) -> std::sync::MutexGuard<'_, BoundedCache<u32, Undelivered>> {
+  fn undelivered(&self) -> std::sync::MutexGuard<'_, BoundedCache<KeptAt, Undelivered>> {
     crate::lock(&self.undelivered)
   }
 
-  /// the peer behind the connection request `token`, still being tried, cannot connect to us
+  /// Keeps `answer` under the connection request `request`, for a searcher who acts on it
+  /// late. Each answer counts against the bound, and the cache makes room by dropping the one
+  /// kept longest ago. Each also keeps its own age: one kept later under the same request does
+  /// not lengthen the wait of those kept before it.
+  fn keep(&self, request: u32, answer: Undelivered) {
+    let number = self.next_kept.fetch_add(1, Ordering::Relaxed);
+    self.undelivered().insert((request, number), answer);
+  }
+
+  /// takes out the answers kept under the connection request `request`, in the order they were
+  /// kept
+  fn take(&self, request: u32) -> Vec<Undelivered> {
+    let mut taken = self
+      .undelivered()
+      .remove_where(|(rode_on, _)| *rode_on == request);
+    taken.sort_by_key(|((_, number), _)| *number);
+    taken.into_iter().map(|(_, answer)| answer).collect()
+  }
+
+  /// whether an answer of ours waits for a connection to `username`
+  pub(crate) fn answers_waiting_for(&self, username: &str) -> bool {
+    crate::lock(&self.waiting).contains_key(username)
+  }
+
+  /// `username`, whom answers wait to reach, cannot connect to us for the connection request
+  /// `token` still being tried
   pub(crate) fn refuse(&self, token: u32) {
     crate::lock(&self.refused).insert(token, ());
   }
 
-  /// the searcher an undelivered answer is kept for under `response_token`
+  /// counts an answer waiting for a connection to `username` until the returned guard is dropped
+  fn wait_for(&self, username: &str) -> Waiting<'_> {
+    *crate::lock(&self.waiting)
+      .entry(username.to_owned())
+      .or_default() += 1;
+    Waiting {
+      responder: self,
+      username: username.to_owned(),
+      request: None,
+    }
+  }
+
+  /// the searcher the undelivered answers kept under `response_token` are for
   pub(crate) fn kept_for(&self, response_token: u32) -> Option<String> {
     self
       .undelivered()
-      .get(&response_token)
+      .find(|(rode_on, _)| *rode_on == response_token)
       .map(|kept| kept.username.clone())
   }
 
@@ -67,6 +119,32 @@ impl SearchResponder {
   pub(crate) fn resize(&self, cache_size: u32) {
     self.undelivered().set_capacity(cache_size as usize);
     crate::lock(&self.refused).set_capacity(cache_size as usize);
+  }
+}
+
+/// One answer waiting for a connection to its searcher. The last one for a searcher to be done
+/// forgets the refusal of the request it rode on.
+struct Waiting<'a> {
+  responder: &'a SearchResponder,
+  username: String,
+  /// the connection request the answer rode on, once its attempt failed
+  request: Option<u32>,
+}
+
+impl Drop for Waiting<'_> {
+  fn drop(&mut self) {
+    let mut waiting = crate::lock(&self.responder.waiting);
+    let count = waiting
+      .get_mut(&self.username)
+      .expect("a waiting answer is counted");
+    *count -= 1;
+    if *count > 0 {
+      return;
+    }
+    waiting.remove(&self.username);
+    if let Some(request) = self.request {
+      crate::lock(&self.responder.refused).remove(&request);
+    }
   }
 }
 
@@ -105,33 +183,39 @@ impl Client {
         return false;
       }
     };
-    let response_token = self.next_token();
+    let mut waiting = self.responder().wait_for(username);
     let conn = match self
-      .message_connection(
-        username,
-        Some(endpoint),
-        Some(response_token),
-        &CancellationToken::new(),
-      )
+      .reach(username, Some(endpoint), &CancellationToken::new())
       .await
     {
       Ok(conn) => conn,
-      Err(error) => {
-        if crate::lock(&self.responder().refused)
-          .remove(&response_token)
-          .is_some()
-        {
-          tracing::debug!(response_token, %error, "the searcher cannot connect; search response dropped");
-          self.emit(Event::SearchResponseDeliveryFailed(SearchDelivery {
+      Err(Unreached { error, request }) => {
+        waiting.request = request;
+        let delivery = || {
+          Event::SearchResponseDeliveryFailed(SearchDelivery {
             username: username.to_owned(),
             token,
             query: query.to_owned(),
-            search_response: reply,
-          }));
+            search_response: reply.clone(),
+          })
+        };
+        // an attempt that made no request of its own, such as one answering the searcher's
+        // request to us, leaves the searcher nothing to act on late
+        let Some(request) = request else {
+          tracing::debug!(%error, "the searcher cannot be reached; search response dropped");
+          self.emit(delivery());
+          return false;
+        };
+        if crate::lock(&self.responder().refused)
+          .get(&request)
+          .is_some()
+        {
+          tracing::debug!(response_token = request, %error, "the searcher cannot connect; search response dropped");
+          self.emit(delivery());
           return false;
         }
-        self.responder().undelivered().insert(
-          response_token,
+        self.responder().keep(
+          request,
           Undelivered {
             username: username.to_owned(),
             token,
@@ -140,14 +224,24 @@ impl Client {
           },
         );
         tracing::debug!(
-          response_token,
+          response_token = request,
           %error,
           "Failed to connect to deliver search results; cached response for potential delayed delivery"
         );
         return false;
       }
     };
-    self.deliver(&conn, username, token, query, reply).await
+    drop(waiting);
+    self
+      .deliver(
+        &conn,
+        &mut Answering::default(),
+        username,
+        token,
+        query,
+        reply,
+      )
+      .await
   }
 
   /// Our answer to a search we sent ourselves on purpose goes straight to that search: a
@@ -192,23 +286,29 @@ impl Client {
   pub(crate) async fn respond_on(
     &self,
     conn: &MessageConn,
+    answering: &mut Answering,
     username: &str,
     token: u32,
     query: &str,
   ) {
     if let Some(reply) = self.resolve_search(username, token, query).await {
       self
-        .deliver(conn, username, token, query, Arc::new(reply))
+        .deliver(conn, answering, username, token, query, Arc::new(reply))
         .await;
     }
   }
 
-  /// A searcher acted late on a connection request that carried an answer we could not
-  /// deliver, and has just connected; the kept answer goes out on that connection
-  pub(crate) async fn try_respond_cached(&self, response_token: u32) -> bool {
-    let Some(kept) = self.responder().undelivered().remove(&response_token) else {
-      return false;
-    };
+  /// A searcher acted late on a connection request that carried answers we could not deliver,
+  /// and has just connected; the kept answers go out on that connection
+  pub(crate) async fn try_respond_cached(&self, response_token: u32) {
+    let kept = self.responder().take(response_token);
+    for kept in kept {
+      self.respond_kept(response_token, kept).await;
+    }
+  }
+
+  /// sends one kept answer on the searcher's connection
+  async fn respond_kept(&self, response_token: u32, kept: Undelivered) {
     let delivery = SearchDelivery {
       username: kept.username.clone(),
       token: kept.token,
@@ -222,7 +322,7 @@ impl Client {
         "no connection to deliver the kept search response on"
       );
       self.emit(Event::SearchResponseDeliveryFailed(delivery));
-      return false;
+      return;
     };
     let remote = conn.handle().remote();
     if !kept.reply.may_reach(remote.ip()) {
@@ -232,7 +332,7 @@ impl Client {
         "kept search response confined to another address; not delivered"
       );
       self.emit(Event::SearchResponseDeliveryFailed(delivery));
-      return false;
+      return;
     }
     match conn.write(kept.reply.frame()).await {
       Ok(()) => {
@@ -242,44 +342,37 @@ impl Client {
           "kept search response delivered"
         );
         self.emit(Event::SearchResponseDelivered(delivery));
-        true
       }
       Err(error) => {
         tracing::debug!(username = kept.username, %error, "kept search response not delivered");
         self.emit(Event::SearchResponseDeliveryFailed(delivery));
-        false
       }
     }
   }
 
-  /// The searcher an answer was kept for cannot connect to us; the answer is given up
+  /// The searcher answers were kept for cannot connect to us; the answers are given up
   pub(crate) fn try_discard(&self, response_token: u32) -> bool {
-    let Some(kept) = self.responder().undelivered().remove(&response_token) else {
-      return false;
-    };
-    tracing::debug!(
-      username = kept.username,
-      token = kept.token,
-      response_token,
-      "kept search response discarded"
-    );
-    self.emit(Event::SearchResponseDeliveryFailed(SearchDelivery {
-      username: kept.username,
-      token: kept.token,
-      query: kept.query,
-      search_response: kept.reply,
-    }));
-    true
+    let kept = self.responder().take(response_token);
+    let discarded = !kept.is_empty();
+    for kept in kept {
+      tracing::debug!(
+        username = kept.username,
+        token = kept.token,
+        response_token,
+        "kept search response discarded"
+      );
+      self.emit(Event::SearchResponseDeliveryFailed(SearchDelivery {
+        username: kept.username,
+        token: kept.token,
+        query: kept.query,
+        search_response: kept.reply,
+      }));
+    }
+    discarded
   }
 
-  /// Announces the request and asks the application for an answer; `None` when there is none
-  /// to send
+  /// asks the application for an answer; `None` when there is none to send
   async fn resolve_search(&self, username: &str, token: u32, query: &str) -> Option<SearchReply> {
-    self.emit(Event::SearchRequestReceived {
-      username: username.to_owned(),
-      token,
-      query: query.to_owned(),
-    });
     let resolve = self.options().resolvers.search_response_resolver.clone()?;
     let reply = match resolve(username.to_owned(), token, SearchQuery::parse(query)).await {
       Ok(reply) => reply?,
@@ -300,6 +393,7 @@ impl Client {
   async fn deliver(
     &self,
     conn: &MessageConn,
+    answering: &mut Answering,
     username: &str,
     token: u32,
     query: &str,
@@ -321,7 +415,7 @@ impl Client {
       }));
       return false;
     }
-    match conn.write(reply.frame()).await {
+    match answering.send_frame(conn, reply.frame()).await {
       Ok(()) => {
         tracing::debug!(query, "search response delivered");
         self.emit(Event::SearchResponseDelivered(SearchDelivery {
@@ -423,5 +517,33 @@ mod tests {
     let (asked, ()) = tokio::join!(asking, refusing);
     assert!(asked.is_err());
     assert_eq!(crate::lock(&client.responder().refused).len(), 0);
+  }
+
+  #[tokio::test]
+  async fn answers_kept_under_one_request_count_against_the_bound_one_by_one() {
+    let responder = SearchResponder::new(3);
+    for token in 0..5 {
+      let reply = SearchReply::Response(soulseek_proto::peer::SearchResponse {
+        username: "alice".into(),
+        token,
+        files: Vec::new(),
+        has_free_upload_slot: true,
+        upload_speed: 0,
+        queue_length: 0,
+        locked_files: Vec::new(),
+      });
+      let answer = Undelivered {
+        username: "carol".into(),
+        token,
+        query: "hit".into(),
+        reply: Arc::new(reply),
+      };
+      responder.keep(7, answer);
+    }
+    assert_eq!(responder.undelivered().len(), 3);
+    let taken: Vec<u32> = responder.take(7).iter().map(|kept| kept.token).collect();
+    assert_eq!(taken.len(), 3);
+    assert!(taken.is_sorted(), "taken in the order kept: {taken:?}");
+    assert_eq!(responder.undelivered().len(), 0);
   }
 }

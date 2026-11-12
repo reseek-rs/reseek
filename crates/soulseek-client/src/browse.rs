@@ -93,7 +93,7 @@ impl BrowseProgress {
   }
 }
 
-/// `(progress)` as a browse response arrives, before the client raises the event
+/// `(progress)` as a browse response arrives; given, no progress event is raised for the browse
 pub type BrowseProgressUpdated = Arc<dyn Fn(&BrowseProgress) + Send + Sync>;
 
 /// What shapes one browse
@@ -102,6 +102,7 @@ pub struct BrowseOptions {
   /// how long to wait for the first bytes of the response; a peer with a large share takes a
   /// while to put it together
   pub response_timeout: Duration,
+  /// called as the response arrives, in place of the progress event
   pub progress_updated: Option<BrowseProgressUpdated>,
 }
 
@@ -163,7 +164,8 @@ impl Client {
     options: &BrowseOptions,
     cancel: &CancellationToken,
   ) -> Result<BrowseResponse, ClientError> {
-    // both in place before the request, so a fast answer is not missed
+    // both in place before the request, so a fast answer is not missed; the wait for the first
+    // bytes counts from the request, not from the connection made for it
     let mut result = Box::pin(self.waiter().wait_indefinitely::<Arc<BrowseResponse>>(
       WaitKey::Peer {
         code: PeerCode::BrowseResponse,
@@ -171,7 +173,7 @@ impl Client {
       },
       cancel.clone(),
     ));
-    let first_bytes = self.waiter().wait::<IncomingBrowse>(
+    let first_bytes = self.waiter().wait_from_first_poll::<IncomingBrowse>(
       WaitKey::BrowseResponseConnection {
         username: username.to_owned(),
       },
@@ -180,7 +182,7 @@ impl Client {
     );
     let endpoint = self.get_user_endpoint(username).await?;
     let conn = self
-      .message_connection(username, Some(endpoint), None, cancel)
+      .message_connection(username, Some(endpoint), cancel)
       .await?;
     write_peer(&conn, PeerMessage::BrowseRequest).await?;
     let IncomingBrowse {
@@ -193,10 +195,10 @@ impl Client {
     tracing::debug!(username, size, "browse response arriving");
     let progress = |received: u64| {
       let progress = BrowseProgress::new(username, received, size);
-      if let Some(callback) = &options.progress_updated {
-        callback(&progress);
+      match &options.progress_updated {
+        Some(callback) => callback(&progress),
+        None => self.emit(Event::BrowseProgressUpdated(progress)),
       }
-      self.emit(Event::BrowseProgressUpdated(progress));
     };
     // the first chunk was read with the header, so its own progress is not seen
     progress(0);
@@ -249,19 +251,21 @@ impl Client {
     self.require_logged_in(&verb)?;
     let token = token.unwrap_or_else(|| self.next_token());
     let _asking = self.folder_requests().hold(username);
-    let answer = self.waiter().wait::<FolderContentsResponse>(
-      WaitKey::PeerToken {
-        code: PeerCode::FolderContentsResponse,
-        username: username.to_owned(),
-        token,
-      },
-      Some(timeout.unwrap_or(FOLDER_CONTENTS_TIMEOUT)),
-      cancel.clone(),
-    );
+    let answer = self
+      .waiter()
+      .wait_from_first_poll::<FolderContentsResponse>(
+        WaitKey::PeerToken {
+          code: PeerCode::FolderContentsResponse,
+          username: username.to_owned(),
+          token,
+        },
+        Some(timeout.unwrap_or(FOLDER_CONTENTS_TIMEOUT)),
+        cancel.clone(),
+      );
     let ask = async {
       let endpoint = self.get_user_endpoint(username).await?;
       let conn = self
-        .message_connection(username, Some(endpoint), None, cancel)
+        .message_connection(username, Some(endpoint), cancel)
         .await?;
       let request = PeerMessage::FolderContentsRequest(FolderContentsRequest {
         token,
