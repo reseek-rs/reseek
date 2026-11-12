@@ -11,7 +11,7 @@ use api_types::events::{Event as BusEvent, EventError, NoFields, SoulseekClientD
 use api_types::live::LiveFrame;
 use api_types::messaging::ServerMessage;
 use api_types::state::{DistributedNetworkState, ServerConnectionState};
-use api_types::users::{UserPresence, UserStatus, UserStatusChanged};
+use api_types::users::UserPresence;
 use chrono::Utc;
 use soulseek_client::{
   ClientError, ClientState, DistributedNetworkInfo, Event, LogLimiter, PrivateMessage, SessionEnd,
@@ -168,7 +168,8 @@ pub(super) async fn follow(
 
 /// Events were missed: the client's state is read again, and each edge of its session that
 /// nothing handled is handled now, so a lost connection is reconnected and what follows a
-/// login is not skipped.
+/// login is not skipped. Within one session, the messaging engine marks the loss in the rooms'
+/// history; a session that ended or began meanwhile leaves a gap there already.
 async fn caught_up(app: &AppState, missed: u64, session: &mut Session) {
   if let Some(suppressed) = LAGGED.allow() {
     warn!(
@@ -181,7 +182,11 @@ async fn caught_up(app: &AppState, missed: u64, session: &mut Session) {
   server_state(app, status.state);
   distributed_network(app, &client.distributed_network());
   let number = status.number;
-  for edge in session.catch_up(&status) {
+  let edges = session.catch_up(&status);
+  if edges.is_empty() {
+    app.messaging.missed().await;
+  }
+  for edge in edges {
     match edge {
       Missed::Ended { end, reached } => {
         info!(session = number, "a missed disconnect is handled now");
@@ -362,11 +367,11 @@ async fn handle(app: &AppState, event: Event, session: &mut Session) {
         .statistics_received(&statistics.username, &statistics.stats);
     }
     Event::PrivilegedUserListReceived(usernames) => app.users.privileged_listed(&usernames),
+    Event::PrivilegeNotificationReceived { username, .. } => privileges_granted(app, username),
     Event::RoomListReceived(list) => app.messaging.room_list_received(list).await,
     // the transfer, search, room, user and distributed engines follow these themselves, and the
     // rest change nothing the daemon keeps
     Event::ServerInfoReceived(_)
-    | Event::PrivilegeNotificationReceived { .. }
     | Event::UserCannotConnect { .. }
     | Event::BrowseProgressUpdated(_)
     | Event::DistributedNetworkReset
@@ -398,10 +403,9 @@ async fn handle(app: &AppState, event: Event, session: &mut Session) {
 }
 
 /// A user's presence, which the server sends for watched users, for room members and in reply
-/// to our own requests. A watched user's row is touched with it, and their statistics are
-/// asked for again when the server sent it on its own, since it pushes their presence and not
-/// what they share; a buddy whose presence it moved is told of. It is pushed as
-/// `users.status` for a buddy and for a user we have a conversation or a transfer with.
+/// to our own requests. A watched user's row is touched with it, which pushes their summary, and
+/// their statistics are asked for again when the server sent it on its own, since it pushes
+/// their presence and not what they share; a buddy whose presence it moved is told of.
 async fn user_status(app: &AppState, status: &soulseek_proto::server::UserStatus) {
   let username = &status.username;
   let presence = UserPresence::from(status.presence);
@@ -426,21 +430,25 @@ async fn user_status(app: &AppState, status: &soulseek_proto::server::UserStatus
       app.users.presence_moved(username, previous, presence);
     }
   }
-  let client = app.network.client();
-  let transferring = client
-    .uploads()
-    .iter()
-    .chain(client.downloads().iter())
-    .any(|transfer| transfer.username == *username);
-  if transferring || app.messaging.is_open(username) || app.users.buddy(username).is_some() {
-    app.live.publish(LiveFrame::UsersStatus(UserStatusChanged {
-      username: username.clone(),
-      status: UserStatus {
-        presence,
-        is_privileged: status.is_privileged,
-      },
-    }));
+}
+
+/// The server says `username` was granted privileges: they are privileged from now on, and when
+/// they are us, our own privileges are read again so the time we have shows at once.
+fn privileges_granted(app: &AppState, username: String) {
+  debug!(username, "privileges granted");
+  app.users.privileged_listed(std::slice::from_ref(&username));
+  if app.network.client().username().as_deref() != Some(username.as_str()) {
+    return;
   }
+  let network = app.network.clone();
+  tokio::spawn(
+    async move {
+      if let Err(e) = network.refresh_user_statistics(true).await {
+        warn!(error = %e, "our privileges not read again after they were granted");
+      }
+    }
+    .in_current_span(),
+  );
 }
 
 /// `State.server` and our username as the client has them in `state`. The client may have

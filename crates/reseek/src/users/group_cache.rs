@@ -24,7 +24,9 @@ use soulseek_proto::server::UserStats;
 use tracing::{Instrument, debug, info, trace, warn};
 
 use super::groups::{self, Facts, Placement};
+use super::store::Stored;
 use super::{Directory, Touch};
+use crate::config::Options;
 use crate::turns::Turns;
 
 /// How old a user's statistics may be when their group is worked out before they are asked
@@ -49,6 +51,9 @@ pub struct GroupCache {
   /// the presence of each buddy as we knew it when a server session ended, until a status of
   /// theirs arrives in the next
   missed: Mutex<HashMap<String, UserPresence>>,
+  /// held while the groups we put users in change, from the rows to the memberships here, so of
+  /// two changes made at once the rows and the memberships keep the same one
+  regrouping: tokio::sync::Mutex<()>,
 }
 
 impl GroupCache {
@@ -90,6 +95,12 @@ impl GroupCache {
   fn watched(&self) -> MutexGuard<'_, HashSet<String>> {
     lock(&self.watched)
   }
+
+  /// Waits until no other change to the groups we put users in runs, and holds off the next one
+  /// until it is dropped.
+  pub async fn regrouping(&self) -> tokio::sync::MutexGuard<'_, ()> {
+    self.regrouping.lock().await
+  }
 }
 
 /// What a status the server sent tells beside itself.
@@ -118,6 +129,35 @@ fn statistics(stats: &UserStats) -> UserStatistics {
 }
 
 impl Directory {
+  /// The groups `username`, whose row is `stored` when they have one, is shown in: worked out
+  /// from what the server said of them in this run, as the upload engine and the shares have
+  /// it, else from what their row kept from before, the last we knew; the engine itself knows
+  /// nothing of such a user until it asks the server. The groups we put them in are their row's,
+  /// which a change writes first.
+  pub(super) fn placement_of(
+    &self,
+    options: &Options,
+    username: &str,
+    stored: Option<&Stored>,
+  ) -> Placement {
+    let cached = self.groups.facts(username).unwrap_or_default();
+    let heard = cached.privileged || cached.presence.is_some() || cached.statistics.is_some();
+    let mut facts = if heard {
+      cached
+    } else {
+      stored.map(Facts::of).unwrap_or_default()
+    };
+    if let Some(stored) = stored {
+      facts.memberships.clone_from(&stored.groups);
+    }
+    groups::place(options, &facts, self.buddy(username).is_some())
+  }
+
+  /// [`Directory::placement_of`] for a user with a row.
+  pub(super) fn placement_shown(&self, options: &Options, stored: &Stored) -> Placement {
+    self.placement_of(options, &stored.username, Some(stored))
+  }
+
   /// The groups `username` is in by what is known now, without waiting for anyone; statistics
   /// older than four hours are asked for again meanwhile.
   pub fn placement(self: &Arc<Self>, username: &str) -> Placement {
@@ -307,11 +347,13 @@ impl Directory {
       return Ok(());
     }
     let watched = client.watch_user(username).await?;
+    // the server watches them from its answer on, so the status asked for next, which the
+    // follower of the client's events may take before this task does, finds them watched
+    self.groups.watched().insert(username.to_string());
     self.statistics_fetched(username, &watched.stats).await;
     if let Err(e) = self.status_of(client, username).await {
       warn!(username, error = %e, "status of a watched user not fetched");
     }
-    self.groups.watched().insert(username.to_string());
     *lock(&self.groups.watches)
       .entry(username.to_string())
       .or_default() += 1;
@@ -325,6 +367,34 @@ impl Directory {
     self.groups.watched().remove(username);
     debug!(username, "user no longer watched");
     Ok(())
+  }
+
+  /// Takes `username` off the users the server watches for us, without telling it, so what it
+  /// says of their presence is dropped from now on; says whether they were on it.
+  pub(super) fn drop_watch(&self, username: &str) -> bool {
+    self.groups.watched().remove(username)
+  }
+
+  /// Puts `username` back among the users the server watches for us, after
+  /// [`Directory::drop_watch`] when the server was not told.
+  pub(super) fn keep_watch(&self, username: &str) {
+    self.groups.watched().insert(username.to_string());
+  }
+
+  /// Tells the server to stop watching `username`, who was forgotten and is off the watched
+  /// users already.
+  pub(super) async fn unwatch_forgotten(&self, username: &str) {
+    let Some(client) = self.client.get() else {
+      return;
+    };
+    match client.unwatch_user(username).await {
+      Ok(()) => debug!(username, "forgotten user no longer watched"),
+      Err(e) => debug!(
+        username,
+        error = %e,
+        "the server was not told to stop watching a forgotten user; what it says is dropped"
+      ),
+    }
   }
 
   /// Asks the server for the watched `username`'s statistics again in the background, unless
