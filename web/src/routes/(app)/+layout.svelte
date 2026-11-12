@@ -20,19 +20,13 @@
   import SendFilesDialog from "#lib/components/transfers/SendFilesDialog.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import BlockDialog from "#lib/components/users/BlockDialog.svelte";
+  import { keepsScroll } from "#lib/lists/scroll.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
-  import {
-    baseCrumbs,
-    changesScreen,
-    fillsContent,
-    href,
-    redirectFor,
-    route,
-    titleOf
-  } from "#lib/nav.js";
+  import { changesScreen, fillsContent, href, redirectFor, route, titleOf } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
   import { content } from "#lib/shell/content.svelte.js";
-  import { trail } from "#lib/shell/crumbs.svelte.js";
+  import { baseCrumbs, trail } from "#lib/shell/crumbs.svelte.js";
+  import { visited } from "#lib/shell/screens.svelte.js";
   import { APP } from "#lib/ui/bindings.js";
   import { isPressed } from "#lib/ui/keys.js";
   // listens for transfer frames from the start, so its notifications follow every screen
@@ -44,6 +38,8 @@
   let { children } = $props();
 
   const at = $derived(route(page.url));
+  /** the content area's place is kept per route path; a new query on the same path keeps it */
+  const contentPlace = $derived(`content.${at.path}`);
 
   onMount(() => void app.bootstrap());
 
@@ -69,11 +65,9 @@
     });
   });
 
-  // the content area scrolls on its own, so a new screen starts it at the top as a page would
-  afterNavigate(({ from, to }) => {
-    if (from?.url && to?.url && route(from.url).path !== route(to.url).path) {
-      content.scroller?.scrollTo({ top: 0 });
-    }
+  // a screen whose place is in its address comes back to it from the navigation
+  afterNavigate(({ to }) => {
+    if (to?.url) visited(route(to.url).path, route(to.url).query);
   });
 
   // screens size their content from its height, and fixed layers keep clear of everything under
@@ -185,7 +179,8 @@
             bind:this={content.scroller}
             bind:clientHeight={contentHeight}
             class="relative min-h-0 min-w-0 flex-1 overflow-y-auto"
-            data-content>
+            data-content
+            {@attach keepsScroll(contentPlace)}>
             <main
               class={[
                 "mx-auto flex min-h-full w-full min-w-0 flex-col",
