@@ -74,13 +74,14 @@ impl Directory {
   /// Applies `change` to `username`'s row and pushes the new summary.
   pub(super) async fn change(&self, username: &str, change: Change) -> Result<(), ApiError> {
     let name = username.to_string();
+    let reported = self.groups.reported();
     let buddy = match &change {
       Change::Buddy(buddy) => Some(*buddy),
       _ => None,
     };
     self
       .db
-      .write(move |conn| store::change(conn, &name, &change, Utc::now()))
+      .write(move |conn| store::change(conn, &name, &change, Utc::now(), &reported))
       .await
       .map_err(internal)?;
     if let Some(buddy) = buddy {
@@ -115,9 +116,10 @@ impl Directory {
   /// Stores `block`, raises `UserBlocked` as `by` and pushes the user's summary.
   async fn put_block(&self, block: Block, by: &Principal) -> Result<(), ApiError> {
     let stored = block.clone();
+    let reported = self.groups.reported();
     self
       .db
-      .write(move |conn| blocking::store(conn, &stored, Utc::now()))
+      .write(move |conn| blocking::store(conn, &stored, Utc::now(), &reported))
       .await
       .map_err(internal)?;
     self.blocks.set(&block);
@@ -316,26 +318,20 @@ impl Directory {
       .map_err(internal)
   }
 
-  /// Forgets `username` and their block; with `purge` their transfers leave the listings. The
-  /// server stops telling us their presence, and their touches not written yet are dropped, so
-  /// neither makes their row again.
+  /// Forgets `username` and their block; with `purge` their finished transfers leave the
+  /// listings, the API route having stopped the unfinished ones first. The server stops
+  /// telling us their presence, and their touches not written yet are dropped, so neither makes
+  /// their row again.
   pub(crate) async fn remove(&self, username: &str, purge: bool) -> Result<(), ApiError> {
     // a buddy change made meanwhile would leave the map holding a buddy without a row
     let _changing = self.buddies.changing().await;
     let _regrouping = self.groups.regrouping().await;
-    // off the watched users before the forget time is noted, so a status of theirs handled from
-    // here on makes no touch and every touch made before is older than the forget
-    let watched = self.drop_watch(username);
-    let forgotten = self.toucher.forgotten();
-    forgotten.forget(username);
-    let name = username.to_string();
-    let deleted = self.db.write(move |conn| store::delete(conn, &name)).await;
+    let watched = self.forget_watched(username);
+    // through the touch writer, which drops the touches queued before when there was a row
+    let deleted = self.toucher.forget(username).await;
     if !matches!(deleted, Ok(true)) {
       // nobody was forgotten: they stay watched and their touches are written
-      if watched {
-        self.keep_watch(username);
-      }
-      forgotten.remember(username);
+      self.unforget_watched(username, watched);
       deleted.map_err(internal)?;
       return Err(ApiError::not_found(format!(
         "{username} is not in the directory"
@@ -346,7 +342,7 @@ impl Directory {
       self.buddies.set(username, None);
       self.memberships_changed(username, Vec::new());
     });
-    if watched {
+    if watched.was {
       self.unwatch_forgotten(username).await;
     }
     if purge {

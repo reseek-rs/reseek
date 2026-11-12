@@ -326,9 +326,9 @@ impl Directory {
     user
   }
 
-  /// Marks that we dealt with `username` for the reason `touch` gives, storing what came with
-  /// it; makes the user's row when there is none, except for a room message. The write
-  /// happens within a second.
+  /// Marks that we dealt with `username` now for the reason `touch` gives, storing what came
+  /// with it; makes the user's row when there is none, except for a room message, a presence
+  /// or statistics, which only fill in a row. The write happens within a second.
   pub async fn touch(&self, username: &str, touch: Touch) {
     // a touch dropped for a full channel is logged where it is dropped
     self.toucher.send(username, touch).await;
@@ -344,7 +344,11 @@ impl Directory {
       pending.fold(touch, now);
     }
     let batch = BTreeMap::from([(username.to_string(), pending)]);
-    match self.db.write(move |conn| touch::write(conn, &batch)).await {
+    let reported = self.groups.reported();
+    let written = self
+      .db
+      .write(move |conn| touch::write(conn, &batch, &reported));
+    match written.await {
       Ok(changed) => {
         for username in changed {
           self.changed(&username).await;
@@ -508,27 +512,50 @@ impl Directory {
     lock(&self.summaries).remove(username);
   }
 
-  /// Writes the touches as they come, pushing the users whose row changed.
+  /// Writes the touches as they come, pushing the users whose row changed, and forgets the
+  /// users asked for in order with them: a forgotten user's row is deleted, and when there was
+  /// one, their touches gathered before the forget go with it.
   async fn write_touches(
     self: Arc<Self>,
-    mut receiver: tokio::sync::mpsc::Receiver<touch::Touched>,
+    mut receiver: tokio::sync::mpsc::Receiver<touch::Queued>,
     shutdown: CancellationToken,
   ) {
-    while let Some(mut batch) = touch::gather(&mut receiver, &shutdown).await {
+    while let Some(gathered) = touch::gather(&mut receiver, &shutdown).await {
+      let touch::Gathered { mut batch, forget } = gathered;
       let count = batch.len();
-      let forgotten = self.toucher.forgotten().clone();
-      // checked in the write, so a user forgotten before it was made is left out
+      let forgotten = forget.as_ref().map(|forget| forget.username.clone());
+      let reported = self.groups.reported();
+      // the forget is answered from its own delete, which commits alone, so a batch that fails
+      // after it does not undo a forget that happened
       let written = self.db.write(move |conn| {
-        forgotten.drop_from(&mut batch);
-        touch::write(conn, &batch)
-      });
-      match written.await {
-        Ok(changed) => {
-          for username in changed {
-            self.changed(&username).await;
+        let deleted = forgotten.as_ref().map(|username| {
+          let deleted = store::delete(conn, username).map_err(|e| e.to_string())?;
+          if deleted {
+            batch.remove(username);
           }
+          Ok(deleted)
+        });
+        let written = touch::write(conn, &batch, &reported).map_err(|e| e.to_string());
+        Ok((deleted, written))
+      });
+      let (deleted, written) = match written.await {
+        Ok(done) => done,
+        Err(e) => {
+          // nothing ran: the forget changed nothing and the batch is not written
+          let message = e.to_string();
+          (forget.is_some().then(|| Err(message.clone())), Err(message))
         }
-        Err(e) => warn!(users = count, error = %e, "user touches not written"),
+      };
+      if let (Some(forget), Some(deleted)) = (forget, deleted) {
+        // a forget whose caller went away is done all the same
+        let _ = forget.done.send(deleted);
+      }
+      let changed = written.unwrap_or_else(|e| {
+        warn!(users = count, error = %e, "user touches not written");
+        Vec::new()
+      });
+      for username in changed {
+        self.changed(&username).await;
       }
     }
   }
