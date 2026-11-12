@@ -116,13 +116,16 @@ class Searches {
     const id = newId();
     this.starting.add(id);
     this.list.upsert(placeholder(id, text, scope));
+    // the search's frames can come before the answer, and are newer than it
+    const turn = this.list.readingRow();
     const done = call(() =>
       api.POST("/api/v0/searches", { body: { id, searchText: text, scope } })
     ).then((outcome) => {
       this.starting.delete(id);
       if (outcome.ok) {
-        this.list.upsert(outcome.data);
+        this.list.takeRow(outcome.data, turn);
       } else {
+        this.list.dropRow();
         this.list.remove(id);
         this.refused.set(id, outcome.error);
       }
@@ -133,26 +136,29 @@ class Searches {
 
   /** Fetches one search into the list, for a page opened before its frame arrived */
   fetch = async (id: string): Promise<Outcome<Search>> => {
+    const turn = this.list.readingRow();
     const outcome = await call(() =>
       api.GET("/api/v0/searches/{id}", { params: { path: { id } } })
     );
-    if (outcome.ok) this.list.upsert(outcome.data);
+    if (outcome.ok) this.list.takeRow(outcome.data, turn);
+    else this.list.dropRow();
     return outcome;
   };
 
   stop = (id: string) => call(() => api.PUT("/api/v0/searches/{id}", { params: { path: { id } } }));
 
-  remove = async (id: string): Promise<Outcome<unknown>> => {
+  /** Deletes a search; with `keepalive` the request outlives the page */
+  remove = async (id: string, keepalive = false): Promise<Outcome<unknown>> => {
     const outcome = await call(() =>
-      api.DELETE("/api/v0/searches/{id}", { params: { path: { id } } })
+      api.DELETE("/api/v0/searches/{id}", { params: { path: { id } }, keepalive })
     );
     if (outcome.ok) this.list.remove(id);
     return outcome;
   };
 
   /**
-   * Deletes searches once their Undo has passed; until then they only leave the screen. One
-   * that can't be deleted comes back and says why
+   * Deletes searches once their Undo has passed, all at once; until then they only leave the
+   * screen. One that can't be deleted comes back and says why
    */
   removeLater = (ids: string[]) => {
     if (!ids.length) return;
@@ -162,11 +168,12 @@ class Searches {
       ids.length === 1 && one ? `Deleted '${one.searchText}'` : `Deleted ${ids.length} searches`;
     undoable(
       text,
-      async () => {
+      (leaving) => {
         for (const id of ids) {
-          const outcome = await this.remove(id);
-          this.hidden.delete(id);
-          if (!outcome.ok) toast(outcome.error, "error");
+          void this.remove(id, leaving).then((outcome) => {
+            this.hidden.delete(id);
+            if (!outcome.ok) toast(outcome.error, "error");
+          });
         }
       },
       () => {

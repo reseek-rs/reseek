@@ -1,13 +1,22 @@
+import { activity } from "#lib/activity/activity.svelte.js";
+import { jobs as analysisJobs } from "#lib/analysis/jobs.svelte.js";
+import { marks } from "#lib/analysis/marks.svelte.js";
 import { api, onUnauthorized, type Schemas } from "#lib/api/client.js";
+import { browser } from "#lib/browse/browse.svelte.js";
 import { chat } from "#lib/chat/chat.svelte.js";
 import { withValueAt } from "#lib/config/sections.js";
 import { toast } from "#lib/feedback/toast.svelte.js";
-import { live } from "#lib/live/live.svelte.js";
+import { jobs } from "#lib/jobs/jobs.svelte.js";
+import { FALLBACK_MS, live } from "#lib/live/live.svelte.js";
 import { call } from "#lib/request.js";
 import { searches } from "#lib/search/searches.svelte.js";
+import { wishlist } from "#lib/search/wishlist.svelte.js";
 import { session } from "#lib/session.svelte.js";
 import { downloads, uploads } from "#lib/transfers/transfers.svelte.js";
+import { unseen } from "#lib/transfers/unseen.svelte.js";
+import { waits } from "#lib/transfers/why.svelte.js";
 import { browserTabs } from "#lib/ui/tabs.js";
+import { ownProfile } from "#lib/users/profile.svelte.js";
 import { users } from "#lib/users/users.svelte.js";
 
 export type AppState = Schemas["State"];
@@ -21,6 +30,15 @@ export type Options = Schemas["OptionsDocument"]["values"];
  */
 export type Phase = "initializing" | "login" | "app" | "lost";
 
+/** Why the app could not start: what failed, and the daemon's reason or what to check */
+type Missing = { caption: string; detail: string };
+
+/** reseek did not answer */
+const LOST: Missing = {
+  caption: "Lost connection to reseek",
+  detail: "Check that reseek is running"
+};
+
 /**
  * The application as the shell shows it: the daemon's state document, the options in effect
  * and the transfer figures, each replaced whole by its frame, and the bootstrap that gets there
@@ -33,8 +51,12 @@ class App {
   optionsRevision: string | null = null;
   metrics = $state.raw<Metrics | null>(null);
   phase = $state<Phase>("initializing");
-  /** why the last bootstrap ended in `lost` */
+  /** what failed when the last bootstrap ended in `lost` */
   lostReason = $state("");
+  /** the daemon's reason for it, or what to check when it did not answer */
+  lostDetail = $state("");
+  /** why the last read of the options failed, while they could not be had */
+  #optionsError = "";
   #release: (() => void)[] = [];
   /**
    * counts the bootstraps started and the times the phase was taken from one, by a sign-out or
@@ -84,30 +106,47 @@ class App {
       this.phase = "login";
       return;
     }
-    if (found === "unreachable") return this.#lost("Lost connection to reseek");
+    if (found === "unreachable") return this.#lost(LOST, boot);
     // the stream opens once the tabs have had their answers, so its first frame finds one leading
     const settling = browserTabs()?.settling() ?? 0;
     if (settling) await new Promise((done) => setTimeout(done, settling));
     if (boot !== this.#boot) return;
     this.#follow();
-    const first = await this.#firstState();
+    const missing = await this.#firstState();
     if (boot !== this.#boot) return;
-    if (!first) return this.#lost("Lost connection to reseek");
+    if (missing) return this.#lost(missing, boot);
     this.phase = "app";
   };
 
-  /** Fetches the state document and the options in effect, for when frames don't arrive */
-  refresh = async () => {
-    const [state, options] = await Promise.all([
+  /**
+   * Fetches the state document, the options in effect and the transfer figures, for when frames
+   * don't arrive. Gives back what could not be had of the state and the options, which the app
+   * needs to show, or null
+   */
+  refresh = async (): Promise<Missing | null> => {
+    const [state, options, metrics] = await Promise.all([
       call(() => api.GET("/api/v0/application")),
-      call(() => api.GET("/api/v0/options"))
+      call(() => api.GET("/api/v0/options")),
+      call(() => api.GET("/api/v0/telemetry/transfers"))
     ]);
     if (state.ok) this.state = state.data;
     if (options.ok) this.#tookOptions(options.data);
-    return state.ok;
+    else this.#optionsError = options.error;
+    // figures that can't be read leave the last ones shown until the next poll
+    if (metrics.ok) this.metrics = metrics.data;
+    return this.#missing();
   };
 
+  /** What of the state and the options is not here yet, null once both are */
+  #missing(): Missing | null {
+    if (!this.state) return LOST;
+    if (!this.options)
+      return { caption: "Could not load the settings", detail: this.#optionsError };
+    return null;
+  }
+
   #tookOptions(document: Schemas["OptionsDocument"]) {
+    this.#optionsError = "";
     this.options = document.values;
     this.optionsRevision = document.revision;
   }
@@ -147,8 +186,17 @@ class App {
     users.clear();
     chat.clear();
     searches.clear();
+    wishlist.clear();
     downloads.clear();
     uploads.clear();
+    unseen.clear();
+    waits.clear();
+    jobs.clear();
+    analysisJobs.clear();
+    marks.clear();
+    activity.clear();
+    browser.clear();
+    ownProfile.clear();
     this.state = null;
     this.options = null;
     this.optionsRevision = null;
@@ -169,15 +217,18 @@ class App {
 
   #follow() {
     if (!this.#release.length) {
-      // jobs are followed on every screen, for the bottom bar and their notifications
+      // jobs are followed on every screen, for their notifications
       this.#release.push(live.retain("application"), live.retain("metrics"), live.retain("jobs"));
     }
     live.start();
   }
 
-  /** Resolves true once a state document is here: from the stream, or fetched when it can't come */
-  async #firstState(): Promise<boolean> {
-    if (this.state) return true;
+  /**
+   * Resolves once the state document and the options are here, from the stream or fetched when
+   * they can't come, with null; else with what could not be had
+   */
+  async #firstState(): Promise<Missing | null> {
+    if (!this.#missing()) return null;
     if (live.status === "connecting") {
       await new Promise<void>((resolve) => {
         const stops: (() => void)[] = [];
@@ -185,7 +236,11 @@ class App {
           for (const stop of stops.splice(0)) stop();
           resolve();
         };
-        stops.push(live.on("application.state", done));
+        const both = () => {
+          if (!this.#missing()) done();
+        };
+        // the stream's snapshots bring the state, then the options
+        stops.push(live.on("application.state", both), live.on("application.options", both));
         // the stream ended before its first state: polling takes over
         stops.push(
           $effect.root(() => {
@@ -196,13 +251,32 @@ class App {
         );
       });
     }
-    return !!this.state || (await this.refresh());
+    return this.#missing() && (await this.refresh());
   }
 
-  #lost(reason: string) {
-    browserTabs()?.quit();
-    this.lostReason = reason;
+  /**
+   * Shows why the bootstrap `boot` could not show the app. When reseek answered but the options
+   * could not be read, they are read again on the polling cadence while this shows, and the app
+   * shows once they come, as a passing failure would heal while the app runs
+   */
+  #lost(missing: Missing, boot: number) {
+    this.lostReason = missing.caption;
+    this.lostDetail = missing.detail;
     this.phase = "lost";
+    if (!this.state) {
+      browserTabs()?.quit();
+      return;
+    }
+    setTimeout(() => void this.#heal(boot), FALLBACK_MS);
+  }
+
+  /** Reads the state and the options again for the bootstrap `boot`, showing the app once they come */
+  async #heal(boot: number) {
+    if (boot !== this.#boot) return;
+    const still = await this.refresh();
+    if (boot !== this.#boot) return;
+    if (still) return this.#lost(still, boot);
+    this.phase = "app";
   }
 }
 
