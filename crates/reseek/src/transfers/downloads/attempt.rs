@@ -5,6 +5,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use api_types::live::LiveFrame;
@@ -21,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, trace, warn};
 
 use super::destination::incomplete_path;
+use super::starts::Ask;
 use super::task::Gate;
 use super::{Downloads, FileRequest};
 use crate::config::enums::RetryPartial;
@@ -29,13 +31,7 @@ use crate::files::{WriteGuard, create_file};
 use crate::network::options::request_style;
 use crate::safety::Os;
 use crate::transfers::state::{self, State};
-use crate::transfers::{Record, store};
-
-/// More states than one try reports.
-const STATES: usize = 16;
-
-/// How often a download's progress is written and pushed at most.
-const PROGRESS_EVERY: Duration = Duration::from_millis(250);
+use crate::transfers::{PROGRESS_EVERY, Record, STATES, store};
 
 /// The smallest size an old 32-bit client reports as 0, one byte short of 2 GiB.
 const OVERFLOWED_SIZE: u64 = i32::MAX as u64;
@@ -247,7 +243,12 @@ impl Downloads {
   /// request's hard limit while it holds `gate`; with `offered`, a try that takes the offer its
   /// user made unasked rather than asking for the file. A try of a file `pushed` unasked fails
   /// when the peer names another size than the record's, which is the one its offer was checked
-  /// for; any other takes the peer's size.
+  /// for; any other takes the peer's size. With `ask`, the client is given the download once
+  /// the ones of its user granted before it were.
+  #[allow(
+    clippy::too_many_arguments,
+    reason = "a try takes its record, its file, its stops, its turns and how it asks"
+  )]
   pub(super) async fn attempt(
     &self,
     record: &mut Record,
@@ -256,6 +257,7 @@ impl Downloads {
     gate: &mut Option<Gate>,
     offered: bool,
     pushed: bool,
+    ask: Option<Ask>,
   ) -> Attempted {
     let options = self.config.current().values.clone();
     let download = &options.transfers.download;
@@ -338,6 +340,12 @@ impl Downloads {
     let client = self.network.client().clone();
     let running = client.download(request, &stop);
     tokio::pin!(running);
+    // the client takes a download's place among its user's downloads at its first poll
+    if let Some(ask) = &ask {
+      ask.ready().await;
+    }
+    let first = std::future::poll_fn(|cx| Poll::Ready(running.as_mut().poll(cx))).await;
+    drop(ask);
     // a turn the download no longer holds never fires
     let deadline = tokio::time::sleep_until(gate.as_ref().map_or_else(
       || Instant::now() + Duration::from_secs(86_400),
@@ -349,29 +357,33 @@ impl Downloads {
     let mut throttled = false;
     let mut hard_limited = false;
     let mut ended: Option<Snapshot> = None;
-    let result = loop {
-      tokio::select! {
-        biased;
-        Some(snapshot) = states.recv() => self.state_changed(record, snapshot, gate, &mut ended).await,
-        result = &mut running => break result,
-        () = &mut deadline, if gate.is_some() => {
-          let history = self.history(record.id).await;
-          warn!(
-            state = %record.state,
-            history,
-            "download not queued by the peer within the time limit"
-          );
-          hard_limited = true;
-          gate.take();
-          stop.cancel();
+    let result = if let Poll::Ready(result) = first {
+      result
+    } else {
+      loop {
+        tokio::select! {
+          biased;
+          Some(snapshot) = states.recv() => self.state_changed(record, snapshot, gate, &mut ended).await,
+          result = &mut running => break result,
+          () = &mut deadline, if gate.is_some() => {
+            let history = self.history(record.id).await;
+            warn!(
+              state = %record.state,
+              history,
+              "download not queued by the peer within the time limit"
+            );
+            hard_limited = true;
+            gate.take();
+            stop.cancel();
+          }
+          Ok(()) = progress.changed(), if !throttled => {
+            let (bytes, speed) = *progress.borrow_and_update();
+            self.progressed(record, bytes, speed).await;
+            throttled = true;
+            throttle.as_mut().reset(Instant::now() + PROGRESS_EVERY);
+          }
+          () = &mut throttle, if throttled => throttled = false,
         }
-        Ok(()) = progress.changed(), if !throttled => {
-          let (bytes, speed) = *progress.borrow_and_update();
-          self.progressed(record, bytes, speed).await;
-          throttled = true;
-          throttle.as_mut().reset(Instant::now() + PROGRESS_EVERY);
-        }
-        () = &mut throttle, if throttled => throttled = false,
       }
     };
     // the states the client reported before its task ended are all queued by now
