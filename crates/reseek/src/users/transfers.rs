@@ -12,8 +12,8 @@ use rusqlite::params_from_iter;
 use rusqlite::types::Value;
 
 use crate::db::{Database, DbError, read_timestamp};
-use crate::transfers::categories::{FAILED, IN_PROGRESS, QUEUED, SUCCESSFUL, condition};
-use crate::transfers::{COLUMNS, NEWEST_FIRST, direction_text, transfer};
+use crate::transfers::categories::{COMPLETED, FAILED, IN_PROGRESS, QUEUED, SUCCESSFUL, condition};
+use crate::transfers::{COLUMNS, NEWEST_FIRST, direction_text, readable, transfer};
 
 /// How long a user's figures are reused.
 const FIGURES_FOR: Duration = Duration::from_secs(5);
@@ -154,22 +154,28 @@ pub async fn page(
         paged.len()
       );
       let mut statement = conn.prepare(&sql)?;
-      let rows = statement.query_map(params_from_iter(&paged), transfer)?;
+      let rows = statement.query_map(params_from_iter(&paged), |row| readable(row, transfer))?;
       Ok(UserTransfers {
-        transfers: rows.collect::<rusqlite::Result<_>>()?,
+        transfers: rows
+          .filter_map(Result::transpose)
+          .collect::<rusqlite::Result<_>>()?,
         total: total.unsigned_abs(),
       })
     })
     .await
 }
 
-/// Takes every transfer with `username` out of the listings, keeping them for the reports.
+/// Takes every finished transfer with `username` out of the listings, keeping them for the
+/// reports. One still running or queued stays listed, as its task writes it until it ends.
 pub async fn remove_all(transfers: &Database, username: &str) -> Result<usize, DbError> {
   let username = username.to_string();
   transfers
     .write(move |conn| {
       conn.execute(
-        "UPDATE Transfers SET Removed = 1, RemovedAt = ?2 WHERE Username = ?1 AND Removed = 0",
+        &format!(
+          "UPDATE Transfers SET Removed = 1, RemovedAt = ?2 WHERE Username = ?1 AND Removed = 0 \
+           AND {COMPLETED}"
+        ),
         rusqlite::params![username, crate::db::timestamp(chrono::Utc::now())],
       )
     })
@@ -251,8 +257,8 @@ mod tests {
     assert_eq!(failed.transfers.len(), 1);
     assert_eq!(
       remove_all(&db, "alice").await.unwrap(),
-      6,
-      "the removed ones stay as they are"
+      4,
+      "the removed ones stay as they are, and the unfinished ones listed"
     );
   }
 }

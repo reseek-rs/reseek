@@ -95,9 +95,38 @@ async fn canceling_a_download_no_task_runs_ends_its_wait_and_can_remove_it() {
   };
   insert(&app, &waiting).await;
   let id = waiting.id;
+  // a row an earlier build wrote with the place its peer last gave next to the retry time
+  app
+    .state
+    .transfers
+    .write(move |conn| {
+      conn.execute(
+        "UPDATE Transfers SET PlaceInQueue = 4 WHERE Id = ?1",
+        [id.to_string()],
+      )
+    })
+    .await
+    .unwrap();
   let uri = format!("/api/v0/transfers/downloads/alice/{id}?remove=true");
   let (status, _) = app.call("DELETE", &uri, None).await;
   assert_eq!(status, 204);
+  let columns: (Option<u32>, Option<String>) = app
+    .state
+    .transfers
+    .read(move |conn| {
+      conn.query_row(
+        "SELECT PlaceInQueue, NextAttemptAt FROM Transfers WHERE Id = ?1",
+        [id.to_string()],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+      )
+    })
+    .await
+    .unwrap();
+  assert_eq!(
+    columns,
+    (None, None),
+    "the place and the retry time go with the wait"
+  );
   let ended = read(&app, id).await;
   assert_eq!(
     ended.state.kind(),
@@ -810,7 +839,8 @@ async fn a_resume_that_loses_the_race_to_a_cancel_fails_and_starts_no_task() {
   });
   held.await.unwrap();
   let mut resuming = Box::pin(app.state.downloads.resume_paused(vec![id]));
-  // polled a second time in case the first ran out of the task's budget before it queued
+  // the first poll spawns the resume's task, and the second round's yield lets that task run
+  // until its read queues behind the held writer
   for _ in 0..2 {
     tokio::task::yield_now().await;
     let polled = std::future::poll_fn(|cx| Poll::Ready(resuming.as_mut().poll(cx))).await;
@@ -1044,4 +1074,149 @@ async fn a_purge_of_a_users_transfers_leaves_no_download_running_out_of_the_list
     stopped.is_ok() || listed != json!([]),
     "the download still runs and no listing has it"
   );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn places_a_peer_sends_on_its_own_are_kept_in_the_order_sent() {
+  let app = app(TRUSTED, &[]).await;
+  let queued = |filename: &str| {
+    let mut record = Record::download("alice", filename, 10);
+    record.state = State::QueuedRemotely {
+      place_in_queue: None,
+    };
+    record
+  };
+  let (sent_often, sent_last) = (queued("a.flac"), queued("b.flac"));
+  insert(&app, &sent_often).await;
+  insert(&app, &sent_last).await;
+  let downloads = &app.state.downloads;
+  for place in 1..=20 {
+    downloads
+      .place_sent("alice".into(), "a.flac".into(), place)
+      .await;
+  }
+  downloads
+    .place_sent("alice".into(), "b.flac".into(), 7)
+    .await;
+  read_until(&app, sent_last.id, |r| r.place_in_queue() == Some(7)).await;
+  assert_eq!(read(&app, sent_often.id).await.place_in_queue(), Some(20));
+}
+
+/// Reads frames of `kind` from `stream` into `buffer` and returns the next one whole.
+async fn next_frame(
+  stream: &mut tokio::net::TcpStream,
+  buffer: &mut Vec<u8>,
+  kind: soulseek_proto::frame::FrameKind,
+) -> Vec<u8> {
+  use tokio::io::AsyncReadExt;
+  loop {
+    let split = soulseek_proto::frame::split(kind, buffer, &soulseek_proto::Limits::DEFAULT);
+    if let Some((_, consumed)) = split.unwrap() {
+      return buffer.drain(..consumed).collect();
+    }
+    let mut chunk = [0; 4096];
+    let read = stream.read(&mut chunk).await.unwrap();
+    assert!(read > 0, "the daemon closed the connection");
+    buffer.extend_from_slice(&chunk[..read]);
+  }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_albums_files_are_asked_of_their_user_in_the_order_enqueued() {
+  use soulseek_proto::frame::FrameKind;
+  use soulseek_proto::server::GetPeerAddressResponse;
+  use soulseek_proto::{InitMessage, PeerMessage, ServerRequest, ServerResponse};
+
+  let app = crate::testing::soulseek::app(TRUSTED).await;
+  let alice = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = alice.local_addr().unwrap().port();
+  let server = crate::testing::soulseek::Server::start(move |request| match request {
+    ServerRequest::GetPeerAddress(asked) => {
+      vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
+        username: asked.username.clone(),
+        ip: std::net::Ipv4Addr::LOCALHOST,
+        port: port.into(),
+        obfuscation: None,
+      })]
+    }
+    _ => Vec::new(),
+  })
+  .await;
+  server.login(&app).await;
+  let album: Vec<String> = (1..=20)
+    .map(|track| format!("@@a\\Album\\{track:02}.flac"))
+    .collect();
+  let group = super::Group {
+    username: "alice".into(),
+    files: album
+      .iter()
+      .map(|filename| super::FileRequest {
+        filename: filename.clone(),
+        size: 10,
+        position: None,
+      })
+      .collect(),
+    destination: None,
+    search_id: None,
+  };
+  let downloads = app.state.downloads.clone();
+  let enqueued =
+    tokio::spawn(async move { downloads.enqueue(Uuid::new_v4(), vec![group], false).await });
+
+  let within = std::time::Duration::from_secs(10);
+  let (mut stream, _) = tokio::time::timeout(within, alice.accept())
+    .await
+    .expect("the daemon connects to alice")
+    .unwrap();
+  let mut buffer = Vec::new();
+  let init = next_frame(&mut stream, &mut buffer, FrameKind::Init).await;
+  assert!(matches!(
+    InitMessage::decode(&init).unwrap(),
+    InitMessage::PeerInit(_)
+  ));
+  let mut asked = Vec::new();
+  while asked.len() < album.len() {
+    let frame = tokio::time::timeout(
+      within,
+      next_frame(&mut stream, &mut buffer, FrameKind::Peer),
+    )
+    .await
+    .expect("every file is asked for");
+    match PeerMessage::decode(&frame).unwrap() {
+      PeerMessage::QueueDownload(request) => asked.push(request.filename.to_string()),
+      PeerMessage::TransferRequest(request) => asked.push(request.filename.to_string()),
+      _ => {}
+    }
+  }
+  assert!(enqueued.await.unwrap()[0].is_ok());
+  assert_eq!(asked, album);
+}
+
+#[tokio::test]
+async fn a_download_whose_row_cannot_be_read_is_taken_out_by_a_cancel_that_removes_it() {
+  let app = app(TRUSTED, &[]).await;
+  let odd = Record::download("alice", "@@a\\Album\\2.flac", 10);
+  insert(&app, &odd).await;
+  let id = odd.id.to_string();
+  let row = id.clone();
+  app
+    .state
+    .transfers
+    .write(move |conn| conn.execute("UPDATE Transfers SET State = 2 WHERE Id = ?1", [row]))
+    .await
+    .unwrap();
+  let uri = format!("/api/v0/transfers/downloads/alice/{id}?remove=true");
+  let (status, body) = app.call("DELETE", &uri, None).await;
+  assert_eq!(status, 204, "{body}");
+  let removed: bool = app
+    .state
+    .transfers
+    .read(move |conn| {
+      conn.query_row("SELECT Removed FROM Transfers WHERE Id = ?1", [id], |row| {
+        row.get(0)
+      })
+    })
+    .await
+    .unwrap();
+  assert!(removed);
 }

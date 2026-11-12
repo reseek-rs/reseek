@@ -320,15 +320,10 @@ async fn handle(app: &AppState, event: Event, session: &mut Session) {
       filename,
       place,
     } => {
-      let downloads = app.downloads.clone();
-      tokio::spawn(
-        async move {
-          downloads
-            .place_received(&username, filename.as_str(), place)
-            .await;
-        }
-        .in_current_span(),
-      );
+      app
+        .downloads
+        .place_sent(username, filename.as_str().to_string(), place)
+        .await;
     }
     Event::DownloadFailed { username, filename } => warn!(
       username,
@@ -513,8 +508,8 @@ fn logged_in(app: &AppState, username: &str) {
 
 /// Once the shares are initialized: the server is told what we share and what we like and hate,
 /// our statistics are fetched, the users with queued uploads, the members of the user-defined
-/// groups and our buddies are watched, and, after the first login, the downloads a stop interrupted are enqueued
-/// again. The messaging engine joins the rooms.
+/// groups and our buddies are watched, and the downloads a stop interrupted that no login has
+/// enqueued yet are enqueued again. The messaging engine joins the rooms.
 async fn after_login(app: AppState) {
   app.shares.initialized().await;
   let client = app.network.client();
@@ -699,9 +694,10 @@ async fn private_message(app: &AppState, message: PrivateMessage) {
     .await;
 }
 
-/// A transfer moved on: logged, its direction's queued and in-progress gauges counted again, and
-/// an upload that succeeded reports its speed to the server, which keeps our average speed from
-/// it.
+/// A transfer moved on: logged, the upload gauges counted again for an upload, and an upload
+/// that succeeded reports its speed to the server, which keeps our average speed from it. The
+/// download gauges count the downloads waiting here too, which only the database holds, so
+/// [`observe_transfers`] alone counts them.
 fn transfer_state(app: &AppState, previous: Option<TransferState>, transfer: &Transfer) {
   let name = transfer.filename.as_str();
   let basename = name.rsplit(['\\', '/']).next().unwrap_or(name);
@@ -720,21 +716,18 @@ fn transfer_state(app: &AppState, previous: Option<TransferState>, transfer: &Tr
     speed = transfer.average_speed,
     "transfer state changed"
   );
-  if transfer.direction == soulseek_proto::TransferDirection::Upload {
-    upload_activity(app, previous, transfer);
+  if transfer.direction != soulseek_proto::TransferDirection::Upload {
+    return;
   }
+  upload_activity(app, previous, transfer);
   let client = app.network.client();
-  {
-    let family = app.telemetry.metrics().transfers();
-    match transfer.direction {
-      soulseek_proto::TransferDirection::Download => family.downloads.count(&client.downloads()),
-      soulseek_proto::TransferDirection::Upload => family.uploads.count(&client.uploads()),
-    }
-  }
-  if transfer.direction == soulseek_proto::TransferDirection::Upload
-    && transfer.state.succeeded()
-    && transfer.average_speed > 0.0
-  {
+  app
+    .telemetry
+    .metrics()
+    .transfers()
+    .uploads
+    .count(&client.uploads());
+  if transfer.state.succeeded() && transfer.average_speed > 0.0 {
     // servers read the speed as a signed 32-bit number
     let speed = transfer.average_speed.ceil().min(f64::from(i32::MAX)) as u32;
     let client = client.clone();
@@ -819,8 +812,8 @@ pub fn observe_client(app: &AppState) {
   trace!(latency, kept, "client figures observed");
 }
 
-/// Counts both directions' queued and in-progress transfers again from the client's, and moves
-/// their speed averages; run every five seconds.
+/// Counts the uploads queued and in progress again from the client's and the downloads from the
+/// database, and moves both directions' speed averages; run every five seconds.
 pub async fn observe_transfers(app: &AppState) {
   // downloads waiting here are queued too, which the client does not hold yet
   let tallies = app.downloads.tallies().await;

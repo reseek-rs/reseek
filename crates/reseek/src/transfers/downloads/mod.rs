@@ -16,6 +16,7 @@ mod jobs;
 mod pause;
 mod queue;
 mod received;
+mod resume;
 mod service;
 mod starts;
 mod task;
@@ -24,9 +25,7 @@ mod tests;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
 
 use api_types::live::LiveFrame;
 use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
@@ -34,7 +33,7 @@ use cascade::Watcher;
 use chrono::Utc;
 use reseek_shares::lock;
 use rusqlite::params;
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::{Semaphore, mpsc, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -43,7 +42,7 @@ use uuid::Uuid;
 
 use super::categories::UNFINISHED;
 use super::store::Saved;
-use super::{Record, cleanup, direction_text, removal, store};
+use super::{BLOCKED, Record, STOPPING, direction_text, removal, store};
 use crate::analysis::Analysis;
 use crate::api::error::ApiError;
 use crate::config::Options;
@@ -62,15 +61,11 @@ use crate::users::Directory;
 pub use destination::incomplete_path;
 pub use enqueue::{Enqueued, FileRequest, Group};
 
-/// How long the tasks of downloads still downloading get to end at shutdown before their
-/// records are ended anyway. A task moving its arrived file is waited for however long it takes.
-const STOPPING: Duration = Duration::from_secs(5);
-
 /// How many enqueue calls of the API run at once.
 const ENQUEUE_CALLS: usize = 2;
 
-/// Why a download canceled at block time ended.
-const BLOCKED: &str = "Blocked";
+/// How many places in queue peers sent on their own wait to be written.
+const PLACES_WAITING: usize = 64;
 
 /// Why a download canceled without a running task ended.
 const CANCELED: &str = "The operation was canceled.";
@@ -158,16 +153,20 @@ pub struct Downloads {
   senders: Arc<Mutex<received::Senders>>,
   /// one enqueue per user at a time
   turns: Turns,
+  /// one bringing in step of each job in the jobs list at a time, keyed by the job's id
+  job_syncs: Turns,
   /// the local queue: the order waiting downloads start in
   starts: starts::Starts,
   /// the jobs whose files are still being enqueued
   open_jobs: jobs::Open,
   /// the enqueue calls of the API that may run at once
   enqueue_calls: Semaphore,
-  /// whether the downloads a stop interrupted were resumed, which the first login does
-  resumed: AtomicBool,
+  /// how far resuming the downloads a stop interrupted has come, held by the resume under way
+  resuming: tokio::sync::Mutex<resume::Resuming>,
   /// when each running download last asked its peer for its place in the queue
   asked: Mutex<HashMap<Uuid, Instant>>,
+  /// the places in queue peers sent on their own, written one at a time in the order they came
+  places: mpsc::Sender<queue::SentPlace>,
   /// held by a test to keep an arrived file's move from starting
   #[cfg(test)]
   move_gate: tokio::sync::Mutex<()>,
@@ -199,6 +198,7 @@ impl Downloads {
     paths: &Paths,
     shutdown: CancellationToken,
   ) -> Arc<Self> {
+    let (places, sent_places) = mpsc::channel(PLACES_WAITING);
     let engine = Arc::new_cyclic(|this| Self {
       this: this.clone(),
       db,
@@ -222,11 +222,13 @@ impl Downloads {
       in_flight: Mutex::new(HashMap::new()),
       senders: Arc::default(),
       turns: Turns::default(),
+      job_syncs: Turns::default(),
       starts: starts::Starts::default(),
       open_jobs: jobs::Open::default(),
       enqueue_calls: Semaphore::new(ENQUEUE_CALLS),
-      resumed: AtomicBool::new(false),
+      resuming: tokio::sync::Mutex::default(),
       asked: Mutex::new(HashMap::new()),
+      places,
       #[cfg(test)]
       move_gate: tokio::sync::Mutex::new(()),
     });
@@ -255,6 +257,8 @@ impl Downloads {
       }
       .in_current_span(),
     );
+    let placing = engine.clone();
+    tokio::spawn(async move { placing.write_places(sent_places).await }.in_current_span());
     engine
   }
 
@@ -381,20 +385,45 @@ impl Downloads {
     super::listing::record(&self.db, TransferDirection::Download, username, id)
       .await
       .map_err(ApiError::internal)?
-      .ok_or_else(|| ApiError::not_found(format!("No download {id} from {username}")))
+      .ok_or_else(|| not_found(username, id))
   }
 
   /// Cancels the download `id` of `username`: a running one stops wherever it is and ends
   /// canceled; one whose task is gone without ending it is ended canceled here. With
-  /// `remove` it leaves the listings once it has ended. False, doing nothing else but the
-  /// removal, when the download has completed, its task included completing it meanwhile, or
-  /// its file arrived and is being moved. 404 when there is no such download.
+  /// `remove` it leaves the listings once it has ended, and one whose row cannot be read leaves
+  /// them at once. False, doing nothing else but the removal, when the download has completed,
+  /// its task included completing it meanwhile, or its file arrived and is being moved. 404
+  /// when there is no such download.
   pub async fn cancel(&self, username: &str, id: Uuid, remove: bool) -> Result<bool, ApiError> {
-    let record = self.record_of(username, id).await?;
+    let read = super::listing::record(&self.db, TransferDirection::Download, username, id).await;
+    let record = match read {
+      Ok(Some(record)) => record,
+      Ok(None) => return Err(not_found(username, id)),
+      Err(DbError::Sqlite(e)) if remove && super::unreadable(&e) => {
+        let direction = TransferDirection::Download;
+        let removed = removal::remove_unreadable(&self.db, &self.live, direction, username, id)
+          .await
+          .map_err(internal)?;
+        if !removed {
+          return Err(not_found(username, id));
+        }
+        info!(%id, username, error = %e, "download that cannot be read removed");
+        return Ok(true);
+      }
+      Err(e) => return Err(internal(e)),
+    };
     match self.cancel_running(id, remove, None) {
       Running::Stopped => Ok(true),
       Running::Arrived => Ok(remove),
-      Running::No => self.cancel_unrun(record, remove).await,
+      Running::No => {
+        let canceled = self.cancel_unrun(record, remove).await?;
+        // a resume that started its task after the check above saved its record before the
+        // cancel's write, which ended it, so that task is stopped here
+        if canceled && self.cancel_running(id, remove, None) == Running::Stopped {
+          debug!(%id, "task of a download resumed during its cancel stopped");
+        }
+        Ok(canceled)
+      }
     }
   }
 
@@ -519,99 +548,6 @@ impl Downloads {
     info!(username, canceled, "downloads from a blocked user canceled");
   }
 
-  /// Enqueues again the downloads a stop interrupted that were not removed since, each in its
-  /// job and with its destination and search, as new downloads that supersede the old records,
-  /// so a job goes on and is told of once all of it has ended. A file whole here already is
-  /// enqueued apart from the rest of its group, so it is moved whether or not its user can be
-  /// reached. Only the first call after a start does anything, which is after the first login;
-  /// the marks are cleared before the enqueues, so a user that cannot be reached is logged,
-  /// not tried again.
-  pub async fn resume(&self) {
-    if self.resumed.swap(true, Ordering::AcqRel) {
-      return;
-    }
-    let resumable = match cleanup::take_resumable(&self.db).await {
-      Ok(resumable) => resumable,
-      Err(e) => return warn!(error = %e, "interrupted downloads not resumed"),
-    };
-    for (job, groups) in resumable {
-      let groups = self.whole_apart(groups).await;
-      self.ensure_listed(job, &groups).await;
-      let asked: Vec<(String, usize)> = groups
-        .iter()
-        .map(|g| (g.username.clone(), g.files.len()))
-        .collect();
-      let results = self.enqueue(job, groups, false).await;
-      for ((username, count), result) in asked.into_iter().zip(results) {
-        match result {
-          Ok(enqueued) => info!(
-            username,
-            %job,
-            resumed = enqueued.enqueued.len(),
-            failed = enqueued.failed.len(),
-            "interrupted downloads resumed"
-          ),
-          // an offline user is no fault, so this logs as a refused enqueue does
-          Err(e) => info!(
-            username,
-            %job,
-            downloads = count,
-            error = e.message(),
-            "interrupted downloads not resumed; the user is likely offline"
-          ),
-        }
-      }
-    }
-    // a job that ended or lost its downloads while the list was not told stays in step
-    match self.jobs.unended(api_types::jobs::JobKind::Download).await {
-      Ok(jobs) => {
-        for job in jobs {
-          // one stopped before its first download was written ends with nothing to show
-          if self.sync_job(job.id).await {
-            self
-              .end_empty(
-                job.id,
-                api_types::jobs::JobEnding::Failed,
-                Some("Nothing was queued".to_string()),
-              )
-              .await;
-          }
-        }
-      }
-      Err(e) => warn!(error = %e, "download jobs not checked after the restart"),
-    }
-  }
-
-  /// `groups` with the files whole here already in a group of their own, ahead of the rest of
-  /// the group they were in.
-  async fn whole_apart(&self, groups: Vec<Group>) -> Vec<Group> {
-    let mut split = Vec::with_capacity(groups.len());
-    for mut group in groups {
-      let mut whole = Vec::new();
-      let mut rest = Vec::new();
-      for file in group.files {
-        if self.whole_here(&group.username, &file).await {
-          whole.push(file);
-        } else {
-          rest.push(file);
-        }
-      }
-      if !whole.is_empty() {
-        split.push(Group {
-          files: whole,
-          username: group.username.clone(),
-          destination: group.destination.clone(),
-          search_id: group.search_id,
-        });
-      }
-      if !rest.is_empty() {
-        group.files = rest;
-        split.push(group);
-      }
-    }
-    split
-  }
-
   /// Waits, at shutdown and once the client is stopped, for the download tasks the shutdown
   /// canceled to end; what they leave unfinished the stop ends after. A task still downloading
   /// gets [`STOPPING`]; one moving its arrived file is waited for until the move is done, so
@@ -665,4 +601,9 @@ fn ids(rows: Vec<String>) -> Vec<Uuid> {
 /// A database failure as the API answers it.
 fn internal(error: DbError) -> ApiError {
   ApiError::internal(error)
+}
+
+/// The answer for a download `id` of `username` there is none of.
+fn not_found(username: &str, id: Uuid) -> ApiError {
+  ApiError::not_found(format!("No download {id} from {username}"))
 }
