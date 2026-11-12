@@ -65,9 +65,17 @@
     });
   });
 
-  // a screen whose place is in its address comes back to it from the navigation
+  /** the address that failed to show and what puts its screen back, while the error stands in */
+  let broken: { href: string; reset: () => void } | null = null;
+
+  // a screen whose place is in its address comes back to it from the navigation, and a screen
+  // that failed is tried again once the user goes to another address
   afterNavigate(({ to }) => {
     if (to?.url) visited(route(to.url).path, route(to.url).query);
+    if (!broken || broken.href === to?.url.href) return;
+    const { reset } = broken;
+    broken = null;
+    reset();
   });
 
   // screens size their content from its height, and fixed layers keep clear of everything under
@@ -131,12 +139,16 @@
     return untrack(() => live.retain("transfers"));
   });
 
-  // polls the state document while frames don't keep it current
+  // polls the state document, the transfer figures and the chats while frames don't keep them
+  // current
   $effect(() => {
     if (app.phase !== "app") return;
     const ms = live.pollMs;
     if (ms === null) return;
-    const timer = setInterval(() => void app.refresh(), ms);
+    const timer = setInterval(() => {
+      void app.refresh();
+      void chat.load();
+    }, ms);
     return () => clearInterval(timer);
   });
 </script>
@@ -186,14 +198,17 @@
                 "mx-auto flex min-h-full w-full min-w-0 flex-col",
                 fillsContent(at.path) ? "h-full" : "max-w-page gap-section p-gutter"
               ]}>
-              <svelte:boundary>
+              <svelte:boundary onerror={(_, reset) => (broken = { href: page.url.href, reset })}>
                 {@render children()}
                 {#snippet failed(error, reset)}
                   <!-- SvelteKit hands a boundary an App.Error, which hooks.client.ts gives the message -->
                   <ErrorSegment
                     caption={SCREEN_FAILED}
                     detail={(error as App.Error).message}
-                    retry={reset}
+                    retry={() => {
+                      broken = null;
+                      reset();
+                    }}
                     retryLabel="Reload" />
                 {/snippet}
               </svelte:boundary>
@@ -215,7 +230,7 @@
   <div class="flex min-h-svh items-center justify-center p-6">
     <ErrorSegment
       caption={app.lostReason}
-      detail="Check that reseek is running"
+      detail={app.lostDetail}
       retry={() => void app.bootstrap()}
       retryLabel="Retry" />
   </div>
