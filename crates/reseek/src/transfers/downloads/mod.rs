@@ -32,17 +32,15 @@ use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
 use cascade::Watcher;
 use chrono::Utc;
 use reseek_shares::lock;
-use rusqlite::params;
 use tokio::sync::{Semaphore, mpsc, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use tracing::{Instrument, debug, info, warn};
+use tracing::{Instrument, debug, error, info, warn};
 use uuid::Uuid;
 
-use super::categories::UNFINISHED;
 use super::store::Saved;
-use super::{BLOCKED, Record, STOPPING, direction_text, removal, store};
+use super::{BLOCKED, Record, STOPPING, removal, store};
 use crate::analysis::Analysis;
 use crate::api::error::ApiError;
 use crate::config::Options;
@@ -77,12 +75,13 @@ const COMPLETED: &str = "the download has completed";
 struct InFlight {
   /// stops the download wherever it is
   cancel: CancellationToken,
-  /// remove the record from the listings once it has ended
-  remove: bool,
+  /// what the task was asked to end as
+  ask: Ask,
+  /// the task took the pause asked for and writes the download paused, so a cancel that comes
+  /// now ends the row itself
+  pause_taken: bool,
   /// why it was canceled, when not by a plain cancel
   reason: Option<&'static str>,
-  /// canceled to be paused: it waits here again, keeping what arrived
-  pause: bool,
   /// its file arrived and is handed to its move, which a pause or cancel no longer stops
   arrived: bool,
   /// for a file its user sends unasked, what counts it against the files they may send at once
@@ -98,14 +97,33 @@ impl InFlight {
   fn new(cancel: CancellationToken) -> Self {
     Self {
       cancel,
-      remove: false,
+      ask: Ask::Nothing,
+      pause_taken: false,
       reason: None,
-      pause: false,
       arrived: false,
       _sending: None,
       ended: watch::Sender::new(()),
     }
   }
+}
+
+impl InFlight {
+  /// Whether a cancel asked for the download to leave the listings once it has ended.
+  fn removing(&self) -> bool {
+    matches!(self.ask, Ask::Cancel { remove: true })
+  }
+}
+
+/// What a download's task was asked to end as. A cancel beats a pause whichever came first;
+/// a second ask of the same kind changes nothing but adds a removal a cancel asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ask {
+  /// nothing: it runs on
+  Nothing,
+  /// paused: it waits here again, keeping what arrived
+  Pause,
+  /// canceled, and taken out of the listings once ended with `remove`
+  Cancel { remove: bool },
 }
 
 /// What a cancel found of a download's task.
@@ -161,8 +179,10 @@ pub struct Downloads {
   open_jobs: jobs::Open,
   /// the enqueue calls of the API that may run at once
   enqueue_calls: Semaphore,
-  /// how far resuming the downloads a stop interrupted has come, held by the resume under way
-  resuming: tokio::sync::Mutex<resume::Resuming>,
+  /// whether no download a stop interrupted waits to be resumed any more, held by the resume
+  /// under way and by a cancel giving up a job's waiting files
+  resuming: tokio::sync::Mutex<bool>,
+
   /// when each running download last asked its peer for its place in the queue
   asked: Mutex<HashMap<Uuid, Instant>>,
   /// the places in queue peers sent on their own, written one at a time in the order they came
@@ -365,14 +385,26 @@ impl Downloads {
     }
   }
 
+  /// Tells of the downloads `removed` taken out of the listings: each is pushed as removed and
+  /// each job one was in is brought in step, so a job whose last listed download went ends
+  /// there. Every removal of downloads the engine makes is told here.
+  pub async fn taken_out(&self, removed: &[removal::Removed]) {
+    removal::push(&self.live, TransferDirection::Download, removed);
+    let jobs: std::collections::BTreeSet<Uuid> = removed.iter().filter_map(|r| r.job).collect();
+    for job in jobs {
+      self.sync_job(job).await;
+    }
+  }
+
   /// Pushes `record` to the event stream: as removed when it is, else as updated.
   fn push(&self, record: &Record) {
     if record.removed {
-      removal::push(
-        &self.live,
-        TransferDirection::Download,
-        &[(record.id, record.username.clone())],
-      );
+      let taken = removal::Removed {
+        id: record.id,
+        username: record.username.clone(),
+        job: record.job_id,
+      };
+      removal::push(&self.live, TransferDirection::Download, &[taken]);
     } else {
       self
         .live
@@ -401,13 +433,14 @@ impl Downloads {
       Ok(None) => return Err(not_found(username, id)),
       Err(DbError::Sqlite(e)) if remove && super::unreadable(&e) => {
         let direction = TransferDirection::Download;
-        let removed = removal::remove_unreadable(&self.db, &self.live, direction, username, id)
+        let removed = removal::remove_unreadable(&self.db, direction, username, id)
           .await
           .map_err(internal)?;
-        if !removed {
+        if removed.is_empty() {
           return Err(not_found(username, id));
         }
         info!(%id, username, error = %e, "download that cannot be read removed");
+        self.taken_out(&removed).await;
         return Ok(true);
       }
       Err(e) => return Err(internal(e)),
@@ -419,8 +452,8 @@ impl Downloads {
         let canceled = self.cancel_unrun(record, remove).await?;
         // a resume that started its task after the check above saved its record before the
         // cancel's write, which ended it, so that task is stopped here
-        if canceled && self.cancel_running(id, remove, None) == Running::Stopped {
-          debug!(%id, "task of a download resumed during its cancel stopped");
+        if canceled {
+          self.cancel_running(id, remove, None);
         }
         Ok(canceled)
       }
@@ -437,6 +470,8 @@ impl Downloads {
     let unfinished = record
       .complete(TransferOutcome::Cancelled, Some(CANCELED.to_string()))
       .is_ok();
+    // as the end writes it: a download ended is no longer paused
+    record.paused = false;
     if !unfinished && !remove {
       return Ok(false);
     }
@@ -470,24 +505,33 @@ impl Downloads {
       info!(%id, username = record.username, "download without a running task ended as canceled");
       self.push(&record);
     }
-    if let Some(peer) = removed {
-      removal::push(&self.live, TransferDirection::Download, &[(id, peer)]);
+    // the removal is pushed before the job it may have ended is told of
+    let taken = removed.is_some();
+    if let Some(removed) = removed {
+      self.taken_out(&[removed]).await;
     }
     self.tell(finished);
-    if let Some(job) = record.job_id {
+    if let (false, Some(job)) = (taken, record.job_id) {
       self.sync_job(job).await;
     }
     Ok(ended || remove)
   }
 
-  /// Stops the running download `id`, marking it for removal with `remove` and noting
-  /// `reason`. One whose file arrived is not stopped, only marked for removal.
+  /// Asks the running download `id` to end canceled, marking it for removal with `remove` and
+  /// noting `reason`, over a pause asked for before. One whose file arrived is not stopped,
+  /// only marked for removal. One whose task took a pause and is writing it paused answers as
+  /// one no task runs, for the cancel to end the row itself.
   fn cancel_running(&self, id: Uuid, remove: bool, reason: Option<&'static str>) -> Running {
     let mut in_flight = lock(&self.in_flight);
     let Some(entry) = in_flight.get_mut(&id) else {
       return Running::No;
     };
-    entry.remove |= remove;
+    let removing = entry.removing() || remove;
+    entry.ask = Ask::Cancel { remove: removing };
+    if entry.pause_taken {
+      debug!(%id, remove, "cancel of a download writing itself paused");
+      return Running::No;
+    }
     if entry.arrived {
       debug!(%id, remove, "cancel of a download moving its file");
       return Running::Arrived;
@@ -519,33 +563,79 @@ impl Downloads {
     if !scopes.contains(&api_types::users::blocking::BlockScope::Downloads) {
       return;
     }
-    let name = username.to_string();
-    let unfinished = self
-      .db
-      .read(move |conn| {
-        let mut statement = conn.prepare(&format!(
-          "SELECT Id FROM Transfers WHERE Username = ?1 AND Direction = ?2 AND {UNFINISHED}"
-        ))?;
-        let ids = statement
-          .query_map(
-            params![name, direction_text(TransferDirection::Download)],
-            |row| row.get::<_, String>(0),
-          )?
-          .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(ids)
-      })
-      .await;
-    let ids = match unfinished {
+    let direction = TransferDirection::Download;
+    let ids = match super::listing::unfinished(&self.db, direction, username).await {
       Ok(ids) => ids,
       Err(e) => return warn!(username, error = %e, "downloads from a blocked user not canceled"),
     };
     let mut canceled = 0;
-    for id in self::ids(ids) {
+    for id in ids {
       if self.cancel_running(id, false, Some(BLOCKED)) == Running::Stopped {
         canceled += 1;
       }
     }
     info!(username, canceled, "downloads from a blocked user canceled");
+  }
+
+  /// Runs `forget`, the forgetting of `username` with what goes with it, on the engine's task
+  /// set, which the stop waits for as for the download tasks, and waits for it: a caller that
+  /// stops waiting leaves it running to its end, so no user is left half purged. Its failure is
+  /// logged here, once.
+  pub async fn forget_user(
+    &self,
+    username: &str,
+    forget: impl Future<Output = Result<(), ApiError>> + Send + 'static,
+  ) -> Result<(), ApiError> {
+    let name = username.to_string();
+    let ran = self.tasks.spawn(
+      async move {
+        let forgotten = forget.await;
+        if let Err(e) = &forgotten {
+          match e.reason() {
+            Some(reason) => error!(username = name, reason, "user not forgotten"),
+            None => debug!(username = name, error = e.message(), "user not forgotten"),
+          }
+        }
+        forgotten.map_err(ApiError::logged)
+      }
+      .in_current_span(),
+    );
+    match ran.await {
+      Ok(forgotten) => forgotten,
+      Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+      Err(e) => Err(ApiError::internal(e)),
+    }
+  }
+
+  /// Cancels every unfinished download from `username`, each leaving the listings once it has
+  /// ended as a cancel with removal does, then takes out the finished ones; for a user forgotten
+  /// with their transfers. Returns how many it canceled or took out.
+  pub async fn purge(&self, username: &str) -> Result<usize, ApiError> {
+    let direction = TransferDirection::Download;
+    let ids = super::listing::unfinished(&self.db, direction, username)
+      .await
+      .map_err(internal)?;
+    let mut canceled = 0;
+    for id in ids {
+      match self.cancel(username, id, true).await {
+        Ok(_) => canceled += 1,
+        Err(e) => {
+          let error = e.reason().unwrap_or(e.message());
+          warn!(%id, username, error, "download of a purged user not canceled");
+        }
+      }
+    }
+    let removed = removal::remove_finished_of(&self.db, direction, username)
+      .await
+      .map_err(internal)?;
+    self.taken_out(&removed).await;
+    info!(
+      username,
+      canceled,
+      removed = removed.len(),
+      "downloads of a forgotten user purged"
+    );
+    Ok(canceled + removed.len())
   }
 
   /// Waits, at shutdown and once the client is stopped, for the download tasks the shutdown
@@ -583,19 +673,6 @@ impl Downloads {
     self.moving.spawn(moving);
     true
   }
-}
-
-/// Reads the ids of `rows`, logging the ones that are not ids.
-fn ids(rows: Vec<String>) -> Vec<Uuid> {
-  rows
-    .into_iter()
-    .filter_map(|text| {
-      text
-        .parse()
-        .inspect_err(|e| warn!(id = text, error = %e, "transfer with a malformed id skipped"))
-        .ok()
-    })
-    .collect()
 }
 
 /// A database failure as the API answers it.

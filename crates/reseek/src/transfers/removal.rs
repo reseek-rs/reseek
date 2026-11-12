@@ -1,5 +1,7 @@
-//! Taking completed transfers out of the listings. The rows stay for the reports; each one
-//! removed is pushed to the event stream.
+//! Taking transfers out of the listings. The rows stay for the reports. Every removing
+//! statement goes through [`returned`], which reads each row it took with its job, and its
+//! caller tells of them: the downloads engine pushes each and brings their jobs in step, the
+//! uploads engine and the retention sweep push them with [`push`].
 
 use api_types::live::LiveFrame;
 use api_types::transfers::{TransferDirection, TransferRemoved};
@@ -12,38 +14,57 @@ use super::{Record, direction_text};
 use crate::db::{Database, DbError, timestamp};
 use crate::live::Live;
 
-/// A transfer taken out of the listings: its id and its peer.
-pub type Removed = (Uuid, String);
+/// A transfer taken out of the listings.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Removed {
+  /// the transfer's id
+  pub id: Uuid,
+  /// its peer
+  pub username: String,
+  /// the download job a download was in
+  pub job: Option<Uuid>,
+}
 
-/// Reads the `RETURNING Id, Username` of a removing statement.
+/// What a removing statement returns, `RETURNING` these, read by [`returned`].
+const TAKEN: &str = "RETURNING Id, Username, JobId";
+
+/// Runs the removing statement `sql`, which ends with [`TAKEN`], and reads the rows it took.
 fn returned(
   conn: &Connection,
   sql: &str,
   params: impl rusqlite::Params,
 ) -> rusqlite::Result<Vec<Removed>> {
+  let uuid = |i: usize, text: String| {
+    text.parse::<Uuid>().map_err(|e| {
+      rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, e.into())
+    })
+  };
   let mut statement = conn.prepare(sql)?;
   let rows = statement.query_map(params, |row| {
-    let id: String = row.get(0)?;
-    let id = id.parse::<Uuid>().map_err(|e| {
-      rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, e.into())
-    })?;
-    Ok((id, row.get::<_, Option<String>>(1)?.unwrap_or_default()))
+    Ok(Removed {
+      id: uuid(0, row.get(0)?)?,
+      username: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+      job: row
+        .get::<_, Option<String>>(2)?
+        .map(|job| uuid(2, job))
+        .transpose()?,
+    })
   })?;
   rows.collect()
 }
 
 /// Removes the transfer `id` of `direction` if it has completed and is not removed already;
-/// returns its peer when it was.
+/// returns it when it was.
 pub fn remove_one(
   conn: &Connection,
   direction: TransferDirection,
   id: Uuid,
-) -> rusqlite::Result<Option<String>> {
+) -> rusqlite::Result<Option<Removed>> {
   let removed = returned(
     conn,
     &format!(
       "UPDATE Transfers SET Removed = 1, RemovedAt = ?3 WHERE Id = ?1 AND Direction = ?2 \
-       AND Removed = 0 AND {COMPLETED} RETURNING Id, Username"
+       AND Removed = 0 AND {COMPLETED} {TAKEN}"
     ),
     params![
       id.to_string(),
@@ -51,78 +72,81 @@ pub fn remove_one(
       timestamp(Utc::now())
     ],
   )?;
-  Ok(removed.into_iter().next().map(|(_, username)| username))
+  Ok(removed.into_iter().next())
 }
 
-/// [`remove_one`] in `db`, pushing the removal.
+/// [`remove_one`] in `db`.
 pub async fn remove(
   db: &Database,
-  live: &Live,
   direction: TransferDirection,
   id: Uuid,
-) -> Result<bool, DbError> {
-  let removed = db
-    .write(move |conn| remove_one(conn, direction, id))
-    .await?;
-  match removed {
-    Some(username) => {
-      push(live, direction, &[(id, username)]);
-      Ok(true)
-    }
-    None => Ok(false),
-  }
+) -> Result<Option<Removed>, DbError> {
+  db.write(move |conn| remove_one(conn, direction, id)).await
 }
 
 /// Removes the transfer `id` of `direction` and `username` whose row cannot be read, whatever
 /// state it holds: no task runs one, since a task reads its record before anything else.
-/// Returns whether it was removed, pushing the removal.
 pub async fn remove_unreadable(
   db: &Database,
-  live: &Live,
   direction: TransferDirection,
   username: &str,
   id: Uuid,
-) -> Result<bool, DbError> {
+) -> Result<Vec<Removed>, DbError> {
   let name = username.to_string();
-  let removed = db
-    .write(move |conn| {
-      returned(
-        conn,
+  db.write(move |conn| {
+    returned(
+      conn,
+      &format!(
         "UPDATE Transfers SET Removed = 1, RemovedAt = ?4 WHERE Id = ?1 AND Direction = ?2 \
-         AND Username = ?3 AND Removed = 0 RETURNING Id, Username",
-        params![
-          id.to_string(),
-          direction_text(direction),
-          name,
-          timestamp(Utc::now())
-        ],
-      )
-    })
-    .await?;
-  push(live, direction, &removed);
-  Ok(!removed.is_empty())
+         AND Username = ?3 AND Removed = 0 {TAKEN}"
+      ),
+      params![
+        id.to_string(),
+        direction_text(direction),
+        name,
+        timestamp(Utc::now())
+      ],
+    )
+  })
+  .await
 }
 
-/// Removes every completed transfer of `direction` that is not removed already, pushing each.
+/// Removes every completed transfer of `direction` with `username` that is not removed already.
+pub async fn remove_finished_of(
+  db: &Database,
+  direction: TransferDirection,
+  username: &str,
+) -> Result<Vec<Removed>, DbError> {
+  let name = username.to_string();
+  db.write(move |conn| {
+    returned(
+      conn,
+      &format!(
+        "UPDATE Transfers SET Removed = 1, RemovedAt = ?3 WHERE Direction = ?1 \
+         AND Username = ?2 AND Removed = 0 AND {COMPLETED} {TAKEN}"
+      ),
+      params![direction_text(direction), name, timestamp(Utc::now())],
+    )
+  })
+  .await
+}
+
+/// Removes every completed transfer of `direction` that is not removed already.
 pub async fn remove_completed(
   db: &Database,
-  live: &Live,
   direction: TransferDirection,
 ) -> Result<Vec<Removed>, DbError> {
-  let removed = db
-    .write(move |conn| {
-      returned(
-        conn,
-        &format!(
-          "UPDATE Transfers SET Removed = 1, RemovedAt = ?2 WHERE Direction = ?1 \
-           AND Removed = 0 AND {COMPLETED} RETURNING Id, Username"
-        ),
-        params![direction_text(direction), timestamp(Utc::now())],
-      )
-    })
-    .await?;
-  push(live, direction, &removed);
-  Ok(removed)
+  db.write(move |conn| {
+    returned(
+      conn,
+      &format!(
+        "UPDATE Transfers SET Removed = 1, RemovedAt = ?2 WHERE Direction = ?1 \
+         AND Removed = 0 AND {COMPLETED} {TAKEN}"
+      ),
+      params![direction_text(direction), timestamp(Utc::now())],
+    )
+  })
+  .await
 }
 
 /// Removes the transfers of `direction` that match `condition`, a condition on `Transfers`
@@ -137,7 +161,7 @@ pub fn remove_where(
     conn,
     &format!(
       "UPDATE Transfers SET Removed = 1, RemovedAt = ?3 WHERE Direction = ?2 AND Removed = 0 \
-       AND ({condition}) RETURNING Id, Username"
+       AND ({condition}) {TAKEN}"
     ),
     params![value, direction_text(direction), timestamp(Utc::now())],
   )
@@ -148,8 +172,10 @@ pub fn remove_where(
 pub fn supersede(conn: &Connection, record: &Record) -> rusqlite::Result<Vec<Removed>> {
   returned(
     conn,
-    "UPDATE Transfers SET Removed = 1, RemovedAt = ?5 WHERE Username = ?1 AND Direction = ?2 \
-     AND Filename = ?3 AND Id != ?4 AND Removed = 0 RETURNING Id, Username",
+    &format!(
+      "UPDATE Transfers SET Removed = 1, RemovedAt = ?5 WHERE Username = ?1 AND Direction = ?2 \
+       AND Filename = ?3 AND Id != ?4 AND Removed = 0 {TAKEN}"
+    ),
     params![
       record.username,
       direction_text(record.direction),
@@ -162,10 +188,10 @@ pub fn supersede(conn: &Connection, record: &Record) -> rusqlite::Result<Vec<Rem
 
 /// Pushes `removed` to the event stream, one frame each.
 pub fn push(live: &Live, direction: TransferDirection, removed: &[Removed]) {
-  for (id, username) in removed {
+  for taken in removed {
     live.publish(LiveFrame::TransfersRemoved(TransferRemoved {
-      id: *id,
-      username: username.clone(),
+      id: taken.id,
+      username: taken.username.clone(),
       direction,
     }));
   }
@@ -180,7 +206,6 @@ mod tests {
   #[tokio::test]
   async fn only_completed_transfers_of_the_direction_are_removed() {
     let db = transfers().await;
-    let live = Live::new(tokio_util::sync::CancellationToken::new());
     let done = Row::new(
       "alice",
       TransferDirection::Download,
@@ -198,11 +223,11 @@ mod tests {
     );
     insert(&db, vec![done.clone(), running.clone(), upload.clone()]).await;
     let download = TransferDirection::Download;
-    assert!(!remove(&db, &live, download, running.id).await.unwrap());
-    assert!(!remove(&db, &live, download, upload.id).await.unwrap());
-    assert!(remove(&db, &live, download, done.id).await.unwrap());
+    assert!(remove(&db, download, running.id).await.unwrap().is_none());
+    assert!(remove(&db, download, upload.id).await.unwrap().is_none());
+    assert!(remove(&db, download, done.id).await.unwrap().is_some());
     assert!(
-      !remove(&db, &live, download, done.id).await.unwrap(),
+      remove(&db, download, done.id).await.unwrap().is_none(),
       "once"
     );
     insert(
@@ -214,8 +239,8 @@ mod tests {
       )],
     )
     .await;
-    let removed = remove_completed(&db, &live, download).await.unwrap();
-    let names: Vec<&str> = removed.iter().map(|(_, u)| u.as_str()).collect();
+    let removed = remove_completed(&db, download).await.unwrap();
+    let names: Vec<&str> = removed.iter().map(|r| r.username.as_str()).collect();
     assert_eq!(names, ["carol"]);
   }
 }

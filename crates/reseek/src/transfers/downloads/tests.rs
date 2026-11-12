@@ -815,7 +815,8 @@ async fn an_interrupted_download_whole_here_is_moved_though_its_user_cannot_be_r
 }
 
 /// A resume reads a paused download, a cancel ends it, and then the resume writes: the
-/// download stays canceled, so the resume answers that it failed and starts no task.
+/// download stays canceled, so the resume answers that it failed and starts no task. The
+/// writes reach the one writer in the order the test queues them; the read goes to a reader.
 #[tokio::test]
 async fn a_resume_that_loses_the_race_to_a_cancel_fails_and_starts_no_task() {
   let app = app(TRUSTED, &[]).await;
@@ -823,8 +824,8 @@ async fn a_resume_that_loses_the_race_to_a_cancel_fails_and_starts_no_task() {
   paused.paused = true;
   insert(&app, &paused).await;
   let id = paused.id;
-  // the database is held while the resume's read and then the cancel queue for it, so they
-  // run in that order, and the resume's save after both
+  // the writer is held while the cancel's write queues for it and then the resume reads the
+  // paused row and queues its save, so the cancel ends the row before the resume writes
   let (release, released) = std::sync::mpsc::channel::<()>();
   let (holding, held) = tokio::sync::oneshot::channel();
   let transfers = app.state.transfers.clone();
@@ -838,16 +839,12 @@ async fn a_resume_that_loses_the_race_to_a_cancel_fails_and_starts_no_task() {
       .await
   });
   held.await.unwrap();
-  let mut resuming = Box::pin(app.state.downloads.resume_paused(vec![id]));
-  // the first poll spawns the resume's task, and the second round's yield lets that task run
-  // until its read queues behind the held writer
-  for _ in 0..2 {
-    tokio::task::yield_now().await;
-    let polled = std::future::poll_fn(|cx| Poll::Ready(resuming.as_mut().poll(cx))).await;
-    assert!(polled.is_pending());
-  }
+  let (queuing, queued) = tokio::sync::oneshot::channel();
   let transfers = app.state.transfers.clone();
   let canceling = tokio::spawn(async move {
+    // the write takes its place in the writer's queue at its first poll, before this task
+    // gives way, and the test runs on this one thread, so the test resumes after it
+    queuing.send(()).unwrap();
     transfers
       .write(move |conn| {
         let state = TransferStates::Completed(TransferOutcome::Cancelled);
@@ -855,9 +852,19 @@ async fn a_resume_that_loses_the_race_to_a_cancel_fails_and_starts_no_task() {
       })
       .await
   });
-  tokio::task::yield_now().await;
+  queued.await.unwrap();
+  let downloads = app.state.downloads.clone();
+  let resuming = tokio::spawn(async move { downloads.resume_paused(vec![id]).await });
+  // the resume puts in the download's handle and queues its save in one go, after its read
+  let saving = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    while !reseek_shares::lock(&app.state.downloads.in_flight).contains_key(&id) {
+      tokio::task::yield_now().await;
+    }
+  })
+  .await;
+  assert!(saving.is_ok(), "the resume never got to its save");
   release.send(()).unwrap();
-  let outcomes = resuming.await;
+  let outcomes = resuming.await.unwrap();
   hold.await.unwrap().unwrap();
   assert!(canceling.await.unwrap().unwrap());
   assert!(
@@ -1219,4 +1226,455 @@ async fn a_download_whose_row_cannot_be_read_is_taken_out_by_a_cancel_that_remov
     .await
     .unwrap();
   assert!(removed);
+}
+
+/// Writes an interrupted download from `username` in a listed job, as a stop leaves it;
+/// returns the job and the download.
+async fn interrupted_from(app: &TestApp, username: &str, filename: &str) -> (Uuid, Uuid) {
+  let job = Uuid::new_v4();
+  listed_job(app, job, &format!("Album from {username}")).await;
+  let mut interrupted = Record::download(username, filename, 10);
+  interrupted.job_id = Some(job);
+  insert(app, &interrupted).await;
+  (job, interrupted.id)
+}
+
+/// [`interrupted_from`] alice.
+async fn interrupted_in_a_job(app: &TestApp, filename: &str) -> (Uuid, Uuid) {
+  interrupted_from(app, "alice", filename).await
+}
+
+/// The job `job` as the jobs list has it: its state and how it ended.
+async fn job_now(
+  app: &TestApp,
+  job: Uuid,
+) -> (
+  api_types::jobs::JobState,
+  Option<api_types::jobs::JobEnding>,
+) {
+  let listed = app.state.jobs.get(job).await.unwrap().unwrap();
+  (listed.state, listed.ending)
+}
+
+#[tokio::test]
+async fn a_job_waiting_for_a_login_ends_canceled_once_its_downloads_are_removed() {
+  use api_types::jobs::{JobEnding, JobState};
+  let app = app(TRUSTED, &[]).await;
+  let (gone, id) = interrupted_in_a_job(&app, "@@a\\Album\\1.flac").await;
+  let (kept, _) = interrupted_in_a_job(&app, "@@a\\Other\\1.flac").await;
+  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+    .await
+    .unwrap();
+  // the daemon is not connected, so both wait for a login
+  app.state.downloads.resume().await;
+  assert_eq!(job_now(&app, gone).await, (JobState::Running, None));
+  assert_eq!(job_now(&app, kept).await, (JobState::Running, None));
+
+  let uri = format!("/api/v0/transfers/downloads/alice/{id}?remove=true");
+  let (status, _) = app.call("DELETE", &uri, None).await;
+  assert_eq!(status, 204);
+  assert_eq!(
+    job_now(&app, gone).await,
+    (JobState::Ended, Some(JobEnding::Canceled)),
+    "every download of it was removed"
+  );
+  app.state.downloads.resume().await;
+  assert_eq!(job_now(&app, kept).await, (JobState::Running, None));
+}
+
+#[tokio::test]
+async fn canceling_a_job_waiting_for_a_login_ends_it_canceled_and_no_login_enqueues_its_files() {
+  use api_types::jobs::{JobEnding, JobState};
+  let app = app(TRUSTED, &[]).await;
+  let (job, _) = interrupted_in_a_job(&app, "@@a\\Album\\1.flac").await;
+  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+    .await
+    .unwrap();
+  app.state.downloads.resume().await;
+  let (status, _) = app
+    .call("POST", &format!("/api/v0/jobs/{job}/cancel"), None)
+    .await;
+  assert_eq!(status, 204);
+  assert_eq!(
+    job_now(&app, job).await,
+    (JobState::Ended, Some(JobEnding::Canceled))
+  );
+  let left = crate::transfers::cleanup::take_resumable(&app.state.transfers)
+    .await
+    .unwrap();
+  assert!(left.is_empty(), "{left:?}");
+}
+
+#[tokio::test]
+async fn a_job_canceled_after_a_restart_before_any_login_is_not_enqueued_by_the_login() {
+  use api_types::jobs::{JobEnding, JobState};
+  let app = crate::testing::soulseek::app(TRUSTED).await;
+  let server = crate::testing::soulseek::Server::silent().await;
+  let (job, _) = interrupted_in_a_job(&app, "@@a\\Album\\1.flac").await;
+  // the start ends what the last run left; no login has resumed anything yet
+  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+    .await
+    .unwrap();
+  let (status, _) = app
+    .call("POST", &format!("/api/v0/jobs/{job}/cancel"), None)
+    .await;
+  assert_eq!(status, 204);
+  assert_eq!(
+    job_now(&app, job).await,
+    (JobState::Ended, Some(JobEnding::Canceled))
+  );
+
+  server.login(&app).await;
+  let downloads = &app.state.downloads;
+  let resumed = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+    while !*downloads.resuming.lock().await {
+      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+  })
+  .await;
+  assert!(resumed.is_ok(), "the login's resume never ran");
+  assert!(!unfinished(&app, "@@a\\Album\\1.flac").await);
+}
+
+#[tokio::test]
+async fn a_purge_stops_and_removes_every_transfer_of_the_user_and_leaves_the_others() {
+  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  let app = app(&config, &[]).await;
+  app
+    .state
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
+  // one whose task tries alice, who cannot be reached, and waits to try again
+  let mut running = Record::download("alice", "@@a\\Album\\1.flac", 10);
+  running.paused = true;
+  insert(&app, &running).await;
+  let resume = json!({ "ids": [running.id], "action": "resume" });
+  app
+    .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
+    .await;
+  read_until(&app, running.id, |r| r.next_attempt_at().is_some()).await;
+  let mut paused = Record::download("alice", "@@a\\Album\\2.flac", 10);
+  paused.paused = true;
+  let queued_upload = Record::upload("alice", "@@shared\\x.flac", 10);
+  let mut bobs = Record::download("bob", "@@b\\1.flac", 10);
+  bobs.paused = true;
+  for record in [
+    &paused,
+    &queued_upload,
+    &done("alice", "@@a\\Album\\3.flac"),
+    &bobs,
+  ] {
+    insert(&app, record).await;
+  }
+
+  let (status, _) = app
+    .call("DELETE", "/api/v0/users/alice?purge=true", None)
+    .await;
+  assert_eq!(status, 204);
+  let listed = |username: &'static str| {
+    app.state.transfers.read(move |conn| {
+      conn.query_row(
+        "SELECT COUNT(*) FROM Transfers WHERE Username = ?1 AND Removed = 0",
+        [username],
+        |row| row.get::<_, i64>(0),
+      )
+    })
+  };
+  let gone = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    while listed("alice").await.unwrap() > 0
+      || reseek_shares::lock(&app.state.downloads.in_flight).contains_key(&running.id)
+    {
+      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+  })
+  .await;
+  assert!(
+    gone.is_ok(),
+    "a transfer of alice is still listed or running"
+  );
+  for id in [running.id, paused.id, queued_upload.id] {
+    assert!(read(&app, id).await.is_completed(), "{id} was ended");
+  }
+  assert_eq!(listed("bob").await.unwrap(), 1, "bob's download stays");
+}
+
+/// Starts a download of alice's whose task waits to try her again; returns it.
+async fn waiting_to_retry(app: &TestApp) -> Uuid {
+  app
+    .state
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
+  let mut held = Record::download("alice", "@@a\\Album\\1.flac", 10);
+  held.paused = true;
+  insert(app, &held).await;
+  let resume = json!({ "ids": [held.id], "action": "resume" });
+  app
+    .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
+    .await;
+  read_until(app, held.id, |r| r.next_attempt_at().is_some()).await;
+  held.id
+}
+
+/// [`waiting_to_retry`], then paused through the engine, which stops its task; returns it
+/// before the task has written it paused, or after.
+async fn paused_while_running(app: &TestApp) -> Uuid {
+  let id = waiting_to_retry(app).await;
+  let paused = app.state.downloads.pause(vec![id]).await;
+  assert!(matches!(paused[..], [Ok(_)]), "{paused:?}");
+  id
+}
+
+/// Waits for the download `id` to let go of its task, then says it ended canceled, out of the
+/// listings when `removed`, and not paused.
+async fn ended_canceled(app: &TestApp, id: Uuid, removed: bool) {
+  let stopped = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    while reseek_shares::lock(&app.state.downloads.in_flight).contains_key(&id) {
+      tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+  })
+  .await;
+  assert!(stopped.is_ok(), "the download's task never ended");
+  let ended = read(app, id).await;
+  assert_eq!(
+    (ended.state.kind(), ended.removed, ended.paused),
+    (
+      TransferStates::Completed(TransferOutcome::Cancelled),
+      removed,
+      false
+    )
+  );
+}
+
+/// [`ended_canceled`], taken out of the listings.
+async fn ended_canceled_and_removed(app: &TestApp, id: Uuid) {
+  ended_canceled(app, id, true).await;
+}
+
+#[tokio::test]
+async fn a_purge_ends_and_removes_a_download_being_paused() {
+  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  let app = app(&config, &[]).await;
+  let id = paused_while_running(&app).await;
+  let (status, _) = app
+    .call("DELETE", "/api/v0/users/alice?purge=true", None)
+    .await;
+  assert_eq!(status, 204);
+  ended_canceled_and_removed(&app, id).await;
+}
+
+#[tokio::test]
+async fn a_cancel_with_removal_ends_and_removes_a_download_being_paused() {
+  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  let app = app(&config, &[]).await;
+  let id = paused_while_running(&app).await;
+  let uri = format!("/api/v0/transfers/downloads/alice/{id}?remove=true");
+  let (status, _) = app.call("DELETE", &uri, None).await;
+  assert_eq!(status, 204);
+  ended_canceled_and_removed(&app, id).await;
+}
+
+/// Writes an interrupted download from `username` in a job and resumes it while logged out,
+/// so it waits for a login; returns the job and the download.
+async fn waiting_for_a_login(app: &TestApp, username: &str, filename: &str) -> (Uuid, Uuid) {
+  let waiting = interrupted_from(app, username, filename).await;
+  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+    .await
+    .unwrap();
+  app.state.downloads.resume().await;
+  assert_eq!(
+    job_now(app, waiting.0).await,
+    (api_types::jobs::JobState::Running, None)
+  );
+  waiting
+}
+
+/// What the jobs list says of a job whose every download was taken out.
+const REMOVED_ALL: (
+  api_types::jobs::JobState,
+  Option<api_types::jobs::JobEnding>,
+) = (
+  api_types::jobs::JobState::Ended,
+  Some(api_types::jobs::JobEnding::Canceled),
+);
+
+#[tokio::test]
+async fn clearing_the_completed_downloads_ends_a_job_waiting_for_a_login_canceled() {
+  let app = app(TRUSTED, &[]).await;
+  let (job, _) = waiting_for_a_login(&app, "alice", "@@a\\Album\\1.flac").await;
+  let (status, _) = app
+    .call("DELETE", "/api/v0/transfers/downloads/all/completed", None)
+    .await;
+  assert_eq!(status, 204);
+  assert_eq!(job_now(&app, job).await, REMOVED_ALL);
+}
+
+#[tokio::test]
+async fn a_purge_ends_the_users_waiting_job_canceled_and_leaves_another_users_waiting() {
+  let app = app(TRUSTED, &[]).await;
+  let (bobs, _) = interrupted_from(&app, "bob", "@@b\\Album\\1.flac").await;
+  let (alices, _) = waiting_for_a_login(&app, "alice", "@@a\\Album\\1.flac").await;
+  app
+    .state
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
+  let (status, _) = app
+    .call("DELETE", "/api/v0/users/alice?purge=true", None)
+    .await;
+  assert_eq!(status, 204);
+  assert_eq!(job_now(&app, alices).await, REMOVED_ALL);
+  assert_eq!(
+    job_now(&app, bobs).await,
+    (api_types::jobs::JobState::Running, None)
+  );
+}
+
+#[tokio::test]
+async fn the_retention_sweep_ends_a_job_waiting_for_a_login_canceled() {
+  let config = format!("[retention.transfers.download]\nerrored = \"5m\"\n{TRUSTED}");
+  let app = app(&config, &[]).await;
+  let (job, id) = waiting_for_a_login(&app, "alice", "@@a\\Album\\1.flac").await;
+  let row = id.to_string();
+  app
+    .state
+    .transfers
+    .write(move |conn| {
+      let long_ago = crate::db::timestamp(chrono::Utc::now() - chrono::Duration::minutes(10));
+      conn.execute(
+        "UPDATE Transfers SET EndedAt = ?2 WHERE Id = ?1",
+        rusqlite::params![row, long_ago],
+      )
+    })
+    .await
+    .unwrap();
+  crate::jobs::maintenance::cleanup(&app.state, api_types::jobs::JobStarter::you(), false).await;
+  assert!(read(&app, id).await.removed, "past its retention");
+  assert_eq!(job_now(&app, job).await, REMOVED_ALL);
+}
+
+#[tokio::test]
+async fn a_file_enqueued_again_in_another_job_ends_the_job_it_waited_in_canceled() {
+  let app = app(TRUSTED, &[]).await;
+  let filename = "@@a\\Album\\1.flac";
+  let (waited_in, _) = waiting_for_a_login(&app, "alice", filename).await;
+  // whole here now, so the new job needs nothing of alice, who cannot be reached
+  let downloads = &app.state.downloads;
+  let (incomplete, _) = super::incomplete_path(
+    &downloads.incomplete,
+    "alice",
+    filename,
+    crate::safety::Os::CURRENT,
+  )
+  .unwrap();
+  std::fs::create_dir_all(incomplete.parent().unwrap()).unwrap();
+  std::fs::write(&incomplete, [0; 10]).unwrap();
+  let again = super::Group {
+    username: "alice".into(),
+    files: vec![super::FileRequest {
+      filename: filename.into(),
+      size: 10,
+      position: None,
+    }],
+    destination: None,
+    search_id: None,
+  };
+  let results = downloads.enqueue(Uuid::new_v4(), vec![again], false).await;
+  assert_eq!(results[0].as_ref().unwrap().enqueued.len(), 1);
+  assert_eq!(job_now(&app, waited_in).await, REMOVED_ALL);
+}
+
+#[tokio::test]
+async fn a_purge_of_a_user_forgotten_earlier_removes_their_transfers_and_answers_done() {
+  let app = app(TRUSTED, &[]).await;
+  app
+    .state
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
+  let finished = done("alice", "@@a\\1.flac");
+  insert(&app, &finished).await;
+  let (status, _) = app.call("DELETE", "/api/v0/users/alice", None).await;
+  assert_eq!(status, 204);
+  assert!(
+    !read(&app, finished.id).await.removed,
+    "kept by a forget without purge"
+  );
+  let (status, _) = app
+    .call("DELETE", "/api/v0/users/alice?purge=true", None)
+    .await;
+  assert_eq!(status, 204);
+  assert!(read(&app, finished.id).await.removed);
+  let (status, _) = app
+    .call("DELETE", "/api/v0/users/alice?purge=true", None)
+    .await;
+  assert_eq!(status, 404, "nothing of alice is left");
+}
+
+/// Cancels a download whose task waits to try again, with `remove`, then pauses it before the
+/// task has ended: the pause is refused and the download ends canceled.
+async fn cancel_then_pause(remove: bool) {
+  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  let app = app(&config, &[]).await;
+  let id = waiting_to_retry(&app).await;
+  let downloads = &app.state.downloads;
+  assert!(downloads.cancel("alice", id, remove).await.unwrap());
+  let paused = downloads.pause(vec![id]).await;
+  assert!(matches!(paused[..], [Err(_)]), "{paused:?}");
+  ended_canceled(&app, id, remove).await;
+}
+
+#[tokio::test]
+async fn a_pause_after_a_cancel_with_removal_is_refused_and_the_download_ends_removed() {
+  cancel_then_pause(true).await;
+}
+
+#[tokio::test]
+async fn a_pause_after_a_cancel_is_refused_and_the_download_ends_canceled() {
+  cancel_then_pause(false).await;
+}
+
+#[tokio::test]
+async fn a_bulk_pause_during_a_purge_leaves_the_download_ended_and_removed() {
+  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  let app = app(&config, &[]).await;
+  let id = waiting_to_retry(&app).await;
+  app.state.downloads.purge("alice").await.unwrap();
+  let pause = json!({ "ids": [id], "action": "pause" });
+  let (status, answer) = app
+    .call("POST", "/api/v0/transfers/downloads/bulk", Some(pause))
+    .await;
+  assert_eq!(status, 200);
+  assert_eq!(answer["ok"], json!([]), "{answer}");
+  ended_canceled_and_removed(&app, id).await;
+}
+
+#[tokio::test]
+async fn a_paused_download_canceled_is_pushed_as_no_longer_paused() {
+  let app = app(TRUSTED, &[]).await;
+  let mut paused = Record::download("alice", "@@a\\1.flac", 10);
+  paused.paused = true;
+  insert(&app, &paused).await;
+  let mut stream = app
+    .stream_from(
+      "127.0.0.1:1",
+      request("GET", "/api/v0/live?topics=transfers", None),
+    )
+    .await;
+  assert_eq!(stream.next().await.unwrap().event, "hello");
+  let uri = format!("/api/v0/transfers/downloads/alice/{}", paused.id);
+  let (status, _) = app.call("DELETE", &uri, None).await;
+  assert_eq!(status, 204);
+  let updated = stream.next().await.unwrap();
+  assert_eq!(updated.event, "transfers.updated");
+  assert_eq!(
+    (&updated.data["state"], &updated.data["paused"]),
+    (&json!("Completed, Cancelled"), &json!(false))
+  );
+  assert!(!read(&app, paused.id).await.paused);
 }
