@@ -191,7 +191,7 @@ mod tests {
     let watcher = watched(dir.path());
     let mut changes = watcher.changes();
     let cancel = CancellationToken::new();
-    watcher.start(Watch::Off, cancel.clone());
+    watcher.start(Watch::Off, cancel.clone()).await;
 
     let soon = Utc::now() + chrono::Duration::milliseconds(300);
     let change = watcher
@@ -508,7 +508,7 @@ mod tests {
       current.files[0].revision.as_deref(),
       Some(written.revision.as_str())
     );
-    watcher.reconnected().await.unwrap();
+    watcher.reconnected(&current).await.unwrap();
     assert!(watcher.current().pending_reconnect.is_empty());
     assert_eq!(watcher.current().pending_restart, ["debug"]);
 

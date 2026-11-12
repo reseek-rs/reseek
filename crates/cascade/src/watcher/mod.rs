@@ -21,9 +21,9 @@ use crate::layers::{Checked, Failure, Layers};
 use crate::loaded::{Loaded, NotApplied};
 use crate::overrides::Lasts;
 use crate::schema::keep_secrets;
-use crate::{Error, Key, Root, lock, tree};
+use crate::{Apply, Error, Key, Root, lock, tree};
 use events::{DEBOUNCE, FileEvents, quiet};
-use reload::Read;
+use reload::{Read, pending};
 
 /// How long to wait before reading the files again after a reload failed, since an editor that
 /// truncates and then writes leaves a broken file for a moment.
@@ -153,6 +153,24 @@ fn unchanged_since<T>(shared: &Shared<T>, read: Option<&str>) -> Result<(), Erro
   }
 }
 
+/// `set` with the secrets its lists of tables and user-keyed maps show as `*****` put back
+/// from the values in effect. Called with the state locked, so the secrets put back are the
+/// ones the change is made over.
+fn with_entry_secrets<T>(
+  shared: &Shared<T>,
+  mut set: BTreeMap<Key, Value>,
+) -> Result<BTreeMap<Key, Value>, Error> {
+  let current = shared.current.borrow().clone();
+  for (key, value) in &mut set {
+    let field = current.schema().field(key);
+    if let Some(field) = field.filter(|field| !field.secret) {
+      keep_secrets(field, value, tree::get(&current.tree, key))
+        .map_err(|invalid| Error::Invalid(vec![invalid]))?;
+    }
+  }
+  Ok(set)
+}
+
 /// How a file is to be changed.
 enum FileEdit {
   Patch {
@@ -196,27 +214,35 @@ impl<T: Root> Watcher<T> {
   }
 
   /// Starts the task that reloads on file changes (as `watch` says) and ends runtime
-  /// overrides when they expire. It stops when `cancel` is canceled. Call it once.
-  pub fn start(&self, watch: Watch, cancel: CancellationToken) {
-    let _span = info_span!("config_watcher").entered();
+  /// overrides when they expire. It stops when `cancel` is canceled. Call it once. When the
+  /// files are watched, they are read again before this returns if they changed since they
+  /// were loaded, so an edit made before the watch began is not missed.
+  pub async fn start(&self, watch: Watch, cancel: CancellationToken) {
+    let span = info_span!("config_watcher");
     let events = Arc::new(Notify::new());
     let poll = match watch {
       Watch::Events => Some(None),
       Watch::Poll(interval) => Some(Some(interval)),
       Watch::Off => None,
     };
-    // watched before this returns, so no change made after it is missed
-    let files = poll.and_then(|poll| {
-      match FileEvents::new(poll, self.shared.entries.clone(), events.clone()) {
-        Ok(files) => Some(files),
-        Err(e) => {
-          warn!(error = %e, "configuration files are not watched; a change takes effect on the next reload");
-          None
+    // watched before the files are read again, so no change made after the load is missed
+    let files = span.in_scope(|| {
+      poll.and_then(|poll| {
+        match FileEvents::new(poll, self.shared.entries.clone(), events.clone()) {
+          Ok(files) => Some(files),
+          Err(e) => {
+            warn!(error = %e, "configuration files are not watched; a change takes effect on the next reload");
+            None
+          }
         }
-      }
+      })
     });
+    if files.is_some() {
+      // a failure is logged and kept in the current state where it happens
+      drop(self.reload_files(true).instrument(span.clone()).await);
+    }
     let this = self.clone();
-    tokio::spawn(this.run(files, events, cancel).in_current_span());
+    tokio::spawn(this.run(files, events, cancel).instrument(span));
   }
 
   /// The configuration in effect.
@@ -269,26 +295,9 @@ impl<T: Root> Watcher<T> {
     set: BTreeMap<Key, Value>,
     unset: Vec<Key>,
   ) -> Result<Written<T>, Error> {
-    let set = self.with_entry_secrets(set)?;
     self
       .write_file(name, revision, read, FileEdit::Patch { set, unset })
       .await
-  }
-
-  /// `set` with the secrets its lists of tables and user-keyed maps show as `*****` put back.
-  fn with_entry_secrets(
-    &self,
-    mut set: BTreeMap<Key, Value>,
-  ) -> Result<BTreeMap<Key, Value>, Error> {
-    let current = self.current();
-    for (key, value) in &mut set {
-      let field = current.schema().field(key);
-      if let Some(field) = field.filter(|field| !field.secret) {
-        keep_secrets(field, value, tree::get(&current.tree, key))
-          .map_err(|invalid| Error::Invalid(vec![invalid]))?;
-      }
-    }
-    Ok(set)
   }
 
   /// Replaces the whole text of the file `name`, with the checks of [`Watcher::patch_file`]
@@ -317,12 +326,12 @@ impl<T: Root> Watcher<T> {
     lasts: Lasts,
     read: Option<&str>,
   ) -> Result<Option<Arc<Change<T>>>, Error> {
-    let set = self.with_entry_secrets(set)?;
     let set_by = set_by.to_string();
     let read = read.map(str::to_string);
     self
       .blocking(move |state, shared| {
         unchanged_since(shared, read.as_deref())?;
+        let set = with_entry_secrets(shared, set)?;
         state.change_overrides(shared, set, &unset, &set_by, lasts)
       })
       .await?
@@ -348,16 +357,25 @@ impl<T: Root> Watcher<T> {
       .await?
   }
 
-  /// Marks the values in effect as the ones the application reconnected with, which clears
-  /// `pending_reconnect`.
-  pub async fn reconnected(&self) -> Result<(), Error> {
+  /// Marks `with`, a configuration this watcher gave out, as the one the application
+  /// reconnected with: `pending_reconnect` then lists the keys changed since.
+  pub async fn reconnected(&self, with: &Loaded<T>) -> Result<(), Error> {
+    let tree = with.tree.clone();
     self
-      .blocking(|state, shared| {
+      .blocking(move |state, shared| {
+        state.reconnected = tree;
         let current = shared.current.borrow().clone();
-        state.reconnected = current.tree.clone();
-        let mut loaded = (*current).clone();
-        loaded.pending_reconnect.clear();
-        shared.current.send_replace(Arc::new(loaded));
+        let waiting = pending(
+          &current.schema,
+          &state.reconnected,
+          &current.tree,
+          Apply::Reconnect,
+        );
+        if waiting != current.pending_reconnect {
+          let mut loaded = (*current).clone();
+          loaded.pending_reconnect = waiting;
+          shared.current.send_replace(Arc::new(loaded));
+        }
       })
       .await
   }
@@ -440,6 +458,13 @@ impl<T: Root> Watcher<T> {
     self
       .blocking(move |state, shared| {
         unchanged_since(shared, read.as_deref())?;
+        let edit = match edit {
+          FileEdit::Patch { set, unset } => FileEdit::Patch {
+            set: with_entry_secrets(shared, set)?,
+            unset,
+          },
+          replace @ FileEdit::Replace(_) => replace,
+        };
         state.write_file(shared, &name, revision.as_deref(), edit)
       })
       .await?

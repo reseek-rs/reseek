@@ -42,6 +42,7 @@
     LEECHERS,
     movedIn,
     ORDER,
+    PRIVILEGED,
     type Upload,
     settingsText,
     USER_DEFINED,
@@ -53,7 +54,6 @@
 
   import GroupEditor from "./GroupEditor.svelte";
 
-  const PRIVILEGED = "privileged";
   /** how long after the last move the order is written, so several moves are one write */
   const REORDER_PAUSE = 600;
 
@@ -148,8 +148,8 @@
   const who = (g: GroupSummary) => {
     if (g.name === PRIVILEGED) return "Privileged on the server";
     if (g.name === LEECHERS) {
-      const files = valueAt(app.options, "transfers.groups.leechers.thresholds.files");
-      const folders = valueAt(app.options, "transfers.groups.leechers.thresholds.directories");
+      const files = app.option("transfers.groups.leechers.thresholds.files");
+      const folders = app.option("transfers.groups.leechers.thresholds.directories");
       return typeof files === "number" && typeof folders === "number"
         ? `Share fewer than ${plural(files, "file", "files")} or ${plural(folders, "folder", "folders")}`
         : "Share too little";

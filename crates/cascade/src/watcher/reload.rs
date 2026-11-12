@@ -210,7 +210,7 @@ fn reason_for(error: &Error, key: &str) -> String {
 }
 
 /// The keys of class `apply` whose value in `tree` differs from `base`.
-fn pending(schema: &Schema, base: &Value, tree: &Value, apply: Apply) -> Vec<Key> {
+pub(super) fn pending(schema: &Schema, base: &Value, tree: &Value, apply: Apply) -> Vec<Key> {
   schema
     .fields()
     .iter()
@@ -355,7 +355,7 @@ mod tests {
       });
     let watcher = Watcher::new(layers).unwrap();
     let cancel = CancellationToken::new();
-    watcher.start(Watch::Off, cancel.clone());
+    watcher.start(Watch::Off, cancel.clone()).await;
     let soon = Utc::now() + chrono::Duration::milliseconds(300);
     watcher
       .set_overrides(
