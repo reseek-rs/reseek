@@ -174,6 +174,9 @@ async fn callback(
       return Err(unavailable(&name, &e));
     }
   };
+  // from before the provider hands out the tokens until the session is stored, so a back-channel
+  // logout of the provider session they name waits and then finds the session
+  let signing_in = app.auth.oidc.signing_in().await;
   let claims = match flow::exchange(&provider, metadata.clone(), callback, code, &login).await {
     Ok(claims) => claims,
     Err(reason) => {
@@ -219,6 +222,7 @@ async fn callback(
     },
   )
   .await?;
+  drop(signing_in);
   let mut response = found(&login.redirect);
   let set = response.headers_mut();
   set.append(header::SET_COOKIE, session_cookie(&app, &session, &scope));
@@ -228,12 +232,17 @@ async fn callback(
 
 /// Where the provider ends sessions it started, with a signed logout token naming its session
 /// or its user. Answered 404 for a provider that takes no back-channel logout whatever the
-/// body, else always 200, a body that is not a logout form included.
+/// body, and 503 while the provider's discovery document, which the token is checked with,
+/// cannot be read, so a provider that retries sends the logout again. Else always 200, a body
+/// that is not a logout form included.
 #[utoipa::path(
   post, path = "/auth/oidc/{name}/backchannel", tag = "auth",
   params(("name" = String, Path, description = "the provider's name in the configuration")),
   request_body(content = BackchannelLogout, content_type = "application/x-www-form-urlencoded"),
-  responses((status = 200, description = "taken"), (status = 404, body = api_types::ErrorBody))
+  responses(
+    (status = 200, description = "taken"), (status = 404, body = api_types::ErrorBody),
+    (status = 503, body = api_types::ErrorBody)
+  )
 )]
 async fn backchannel(
   State(app): State<AppState>,
@@ -268,10 +277,10 @@ async fn backchannel(
           provider = name,
           error = e,
           suppressed,
-          "back-channel logout not checked; provider unavailable"
+          "back-channel logout not checked; provider unavailable, answered 503"
         );
       }
-      return Ok(StatusCode::OK);
+      return Err(ApiError::service_unavailable("The identity provider is unavailable").logged());
     }
   };
   let logged_out = match check_token(&provider, metadata, &form.logout_token).await {
@@ -288,6 +297,7 @@ async fn backchannel(
   };
   let origin = Origin::Oidc(name.clone());
   let subject = logged_out.sub.map(|sub| format!("oidc:{name}:{sub}"));
+  let _logging_out = app.auth.oidc.logging_out().await;
   let ids = sessions::of_provider_login(&app.auth.db, &origin, logged_out.sid, subject)
     .await
     .map_err(ApiError::internal)?;
@@ -878,5 +888,82 @@ mod tests {
       )
       .await;
     assert_eq!(stranger.status, 401);
+  }
+
+  /// A back-channel logout of `claims` signed by `issuer`.
+  fn logout_request(issuer: &Issuer, claims: &Value) -> axum::http::Request<axum::body::Body> {
+    axum::http::Request::builder()
+      .method("POST")
+      .uri("/api/v0/auth/oidc/home/backchannel")
+      .header("host", "localhost")
+      .header("content-type", "application/x-www-form-urlencoded")
+      .body(axum::body::Body::from(format!(
+        "logout_token={}",
+        issuer.sign(claims)
+      )))
+      .unwrap()
+  }
+
+  /// The claims of a valid logout token of the provider session `sid`.
+  fn logout_claims(issuer: &Issuer, sid: &str) -> Value {
+    let now = chrono::Utc::now().timestamp();
+    json!({
+      "iss": issuer.url, "aud": CLIENT_ID, "iat": now, "exp": now + 120, "jti": "j1", "sid": sid,
+      "events": { "http://schemas.openid.net/event/backchannel-logout": {} },
+    })
+  }
+
+  #[tokio::test]
+  async fn a_back_channel_logout_that_cannot_be_checked_is_answered_503() {
+    let issuer = Issuer::start().await;
+    let app = app(
+      &format!(
+        "[web.authentication.oidc.home]\nissuer = \"http://127.0.0.1:9/\"\nclient_id = \
+         \"{CLIENT_ID}\"\n"
+      ),
+      &[],
+    )
+    .await;
+    for attempt in ["first", "while discovery is held back"] {
+      let answer = app
+        .send_from(
+          OUTSIDE,
+          logout_request(&issuer, &logout_claims(&issuer, "s1")),
+        )
+        .await;
+      assert_eq!(answer.status, 503, "{attempt}");
+    }
+  }
+
+  #[tokio::test]
+  async fn a_back_channel_logout_during_the_login_of_its_session_ends_that_session() {
+    let (issuer, app) = setup("readonly").await;
+    let started = start(&app, "/").await;
+    let nonce = started.params["nonce"].clone();
+    grant(
+      &issuer,
+      &started,
+      "c1",
+      json!({ "sub": "u1", "nonce": nonce, "sid": "s1" }),
+    );
+    issuer.hold_tokens();
+    let login = back(&app, &started, "c1");
+    let logout = async {
+      // the provider has handed out the tokens and ends the session before the login stores it
+      issuer.token_asked().await;
+      let logout = app.send_from(
+        OUTSIDE,
+        logout_request(&issuer, &logout_claims(&issuer, "s1")),
+      );
+      tokio::pin!(logout);
+      let waited = tokio::time::timeout(std::time::Duration::from_millis(200), &mut logout).await;
+      assert!(waited.is_err(), "the logout waits for the login");
+      issuer.release_tokens();
+      logout.await
+    };
+    let (signed, logged_out) = tokio::join!(login, logout);
+    assert_eq!(logged_out.status, 200);
+    let cookie = set_cookie(&signed.headers, "reseek_session").expect("the login went through");
+    assert_eq!(me(&app, &cookie).await.status, 401);
   }
 }
