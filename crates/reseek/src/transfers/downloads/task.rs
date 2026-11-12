@@ -18,13 +18,14 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, info, info_span, warn};
 use uuid::Uuid;
 
-use super::Downloads;
 use super::attempt::{Attempted, Failure};
 use super::destination::incomplete_path;
 use super::starts::{Grant, Turn};
+use super::{Downloads, InFlight};
 use crate::files::WriteGuard;
 use crate::safety::Os;
 use crate::transfers::state::State;
+use crate::transfers::store::Saved;
 use crate::transfers::{Record, removal, store};
 
 /// How long a download may hold its turn among the files of its request before its peer has
@@ -305,7 +306,7 @@ impl Downloads {
   pub(super) fn removal_pending(&self, id: Uuid) -> bool {
     lock(&self.in_flight)
       .get(&id)
-      .is_some_and(|entry| entry.remove)
+      .is_some_and(InFlight::removing)
   }
 
   /// Writes a download that failed for good as completed with its outcome, unless it has ended
@@ -320,13 +321,18 @@ impl Downloads {
       return warn!(reason = failure.message, "download without a record failed");
     };
     let canceled = failure.outcome == TransferOutcome::Cancelled;
-    if canceled && self.pausing(record.id) {
+    if canceled && self.take_pause(record.id) {
       if let Err(refused) = record.enter(State::WAITING) {
         return debug!(%refused, "download ended already");
       }
       record.paused = true;
-      self.save(&record, true).await;
-      return info!("download paused");
+      return match self.save(&record, true).await {
+        Some(Saved::Written) => info!("download paused"),
+        // a cancel ended it first, and its end stands
+        Some(Saved::Refused(refused)) => debug!(%refused, "download not paused; it was canceled"),
+        // logged by the save
+        Some(Saved::Gone) | None => {}
+      };
     }
     let reason = lock(&self.in_flight)
       .get(&record.id)
@@ -372,10 +378,14 @@ impl Downloads {
     lock(&self.asked).remove(&id);
     self.starts.forget(id);
     let entry = lock(&self.in_flight).remove(&id);
-    if entry.is_some_and(|entry| entry.remove) {
+    if entry.is_some_and(|entry| entry.removing()) {
       let download = api_types::transfers::TransferDirection::Download;
-      if let Err(e) = removal::remove(&self.db, &self.live, download, id).await {
-        warn!(%id, error = %e, "ended download not removed");
+      match removal::remove(&self.db, download, id).await {
+        Ok(Some(taken)) => self.taken_out(&[taken]).await,
+        // its end was written removed already, or the task wrote it paused and the cancel ends
+        // and removes the row itself
+        Ok(None) => {}
+        Err(e) => warn!(%id, error = %e, "ended download not removed"),
       }
     }
   }
