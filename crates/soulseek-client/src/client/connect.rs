@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use soulseek_proto::frame::FrameKind;
 use soulseek_proto::server::{LoginRequest, LoginResponse, PrivateRoomToggle, SetListenPort};
-use soulseek_proto::{LoginUsernameError, ServerCode, ServerRequest, validate_login_username};
+use soulseek_proto::{
+  LoginUsernameError, Secret, ServerCode, ServerRequest, validate_login_username,
+};
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_util::sync::CancellationToken;
@@ -39,8 +41,11 @@ static UNIDENTIFIED_FULL: LogLimiter = LogLimiter::new();
 impl Client {
   /// Connects to the server at `address:port` and logs in. The listener starts first, so a busy
   /// listen port fails the connect before the server is contacted. `cancel`, or a call to
-  /// [`Client::disconnect`] while this runs, ends it with `Canceled`. Any failure after the
-  /// state changed leaves the client disconnected, with a `Disconnected` event naming the error.
+  /// [`Client::disconnect`] made after this one began, ends it with `Canceled`, whether it is
+  /// under way or still waiting for an earlier session to end. A call that finds a session logged
+  /// in by another call with the same server, username and password joins it, and is refused
+  /// otherwise. Any failure after the state changed leaves the client disconnected, with a
+  /// `Disconnected` event naming the error.
   pub async fn connect(
     &self,
     address: &str,
@@ -52,72 +57,111 @@ impl Client {
     validate_arguments(address, username, password)?;
     self.inner.check_not_disposed()?;
     self.check_not_connected()?;
+    let attempt = self.inner.session().connects.child_token();
+    let connecting = self.connect_attempt(address, port, username, password, &attempt);
+    tokio::pin!(connecting);
+    // the caller's token first, so a call made with it canceled ends before it begins anything
+    tokio::select! {
+      biased;
+      () = cancel.cancelled() => {
+        attempt.cancel();
+        connecting.await
+      }
+      result = &mut connecting => result,
+    }
+  }
+
+  /// the connect, canceled by `attempt` alone
+  async fn connect_attempt(
+    &self,
+    address: &str,
+    port: u16,
+    username: &str,
+    password: &str,
+    attempt: &CancellationToken,
+  ) -> Result<(), ClientError> {
     let remote = tokio::select! {
       biased;
-      () = cancel.cancelled() => return Err(ClientError::Canceled),
+      () = attempt.cancelled() => return Err(ClientError::Canceled),
       resolved = resolve(address, port) => resolved.map_err(|error| {
         ClientError::Address(format!("Failed to resolve address '{address}': {error}"))
       })?,
     };
     let _connecting = tokio::select! {
       biased;
-      () = cancel.cancelled() => return Err(ClientError::Canceled),
+      () = attempt.cancelled() => return Err(ClientError::Canceled),
       guard = self.inner.state_lock.lock() => guard,
     };
     // declared after the lock so it drops first: a queued connect never sees this one's session
-    // half made
+    // half made, unless it was dropped outside a runtime
     let mut unfinished = Unfinished {
       client: self,
       armed: false,
     };
     let mut state = self.inner.state.subscribe();
-    let attempt = cancel.child_token();
     loop {
-      {
+      let left_behind = {
         let mut session = self.inner.session();
         // transitions publish the state under the session lock, so a change after this read is
         // one `changed` sees
         state.borrow_and_update();
         match &session.stage {
           // the previous session is still being torn down; this waits for it below
-          Stage::Disconnecting { .. } => {}
-          // another connect logged in while this one waited for the lock: the same login joins
-          // it
+          Stage::Disconnecting { .. } => false,
+          // another connect logged in while this one waited for the lock
           Stage::LoggedIn {
-            username: current, ..
+            link,
+            username: current,
+            password: current_password,
+            ..
           } => {
-            if current == username {
-              return Ok(());
-            }
-            return Err(ClientError::InvalidOperation(
-              "The client is already connected as another user".into(),
-            ));
+            return joined(
+              link,
+              current,
+              current_password,
+              address,
+              port,
+              username,
+              password,
+            );
           }
-          // only a connect leaves disconnected, and connects take turns under the lock, so
-          // with no teardown under way and no login to join, the session is disconnected
-          _ => {
+          Stage::Disconnected { .. } => {
+            // a disconnect cancels under the session lock, so one asked for while this call
+            // waited is seen here and no session begins
+            check_canceled(attempt)?;
             self
               .inner
               .transition(&mut session, Edge::Connect, "Connecting".into(), None)
-              .expect("a connect holding the lock starts from disconnected");
+              .expect("a disconnected session takes the connect edge");
             unfinished.armed = true;
-            session.attempt = Some(attempt.clone());
             break;
           }
+          // connects take turns under the lock, so a session part made while this one holds it
+          // belongs to a connect dropped outside a runtime, where it could not end it
+          Stage::Connecting { .. } | Stage::Connected { .. } | Stage::LoggingIn { .. } => true,
+        }
+      };
+      if left_behind {
+        tracing::debug!("a session whose connect was dropped is ended before connecting");
+        if let Some(teardown) = self.inner.begin_disconnect(
+          Some("connect dropped"),
+          Some(ClientError::Canceled),
+          Cause::Abandoned,
+        ) {
+          drop(teardown.spawn(self));
         }
       }
       tokio::select! {
         biased;
-        () = cancel.cancelled() => return Err(ClientError::Canceled),
+        () = attempt.cancelled() => return Err(ClientError::Canceled),
         // the client holds the sender for as long as this call can run
         _ = state.changed() => {}
       }
     }
     tracing::info!(address, port, %remote, username, "connecting to server");
     let result = self
-      .connect_session(address, remote, username, password, &attempt)
+      .connect_session(address, remote, username, password, attempt)
       .await;
-    self.inner.session().attempt = None;
     let Err(error) = result else {
       unfinished.armed = false;
       return Ok(());
@@ -128,7 +172,11 @@ impl Client {
       connect_error(error)
     };
     self
-      .disconnect(Some(&error.to_string()), Some(error.clone()))
+      .end_session(
+        Some(&error.to_string()),
+        Some(error.clone()),
+        Cause::Abandoned,
+      )
       .await;
     Err(error)
   }
@@ -218,7 +266,10 @@ impl Client {
         .inner
         .transition(
           &mut session,
-          Edge::LogIn(username.to_owned()),
+          Edge::LogIn {
+            username: username.to_owned(),
+            password: Secret::new(password),
+          },
           "Logging in".into(),
           None,
         )
@@ -440,19 +491,45 @@ impl Drop for Unfinished<'_> {
     if !self.armed {
       return;
     }
-    // dropped outside a runtime, as after a `block_on` returns, nothing could run the teardown,
-    // and no connect can be queued behind this one either
+    // dropped outside a runtime, as after a `block_on` returns, nothing could run the teardown;
+    // a connect already waiting for the lock ends the session instead, else a disconnect must,
+    // since a new connect is refused while the session stays connecting
     if tokio::runtime::Handle::try_current().is_err() {
       return;
     }
     if let Some(teardown) = self.client.inner.begin_disconnect(
       Some("connect dropped"),
       Some(ClientError::Canceled),
-      Cause::Requested,
+      Cause::Abandoned,
     ) {
       drop(teardown.spawn(self.client));
     }
   }
+}
+
+/// Joins the session logged in over `link` as `current` with `current_password` when a connect
+/// for `address:port` as `username` with `password` would have made the same one; refuses it
+/// otherwise, since that connect would report a session it did not make
+fn joined(
+  link: &Link,
+  current: &str,
+  current_password: &Secret,
+  address: &str,
+  port: u16,
+  username: &str,
+  password: &str,
+) -> Result<(), ClientError> {
+  let refused = |message: &str| Err(ClientError::InvalidOperation(message.into()));
+  if current != username {
+    return refused("The client is already connected as another user");
+  }
+  if link.address != address || link.ip_endpoint.port() != port {
+    return refused("The client is already connected to another server");
+  }
+  if current_password.expose() != password {
+    return refused("The client is already connected with another password");
+  }
+  Ok(())
 }
 
 /// fails when the connect was canceled

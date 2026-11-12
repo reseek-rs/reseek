@@ -449,14 +449,19 @@ async fn user_status(app: &AppState, status: &soulseek_proto::server::UserStatus
   }
 }
 
-/// `State.server` and our username as the client has them in `state`.
+/// `State.server` and our username as the client has them in `state`. The client may have
+/// moved on since, so its address and username are written only where `state` has them.
 fn server_state(app: &AppState, state: ClientState) {
   let client = app.network.client();
-  let username = client.username();
-  let (address, ip_end_point) = (
-    client.address(),
-    client.ip_endpoint().map(|e| e.to_string()),
-  );
+  let username = state.is_logged_in().then(|| client.username()).flatten();
+  let (address, ip_end_point) = if state.is_connected() {
+    (
+      client.address(),
+      client.ip_endpoint().map(|e| e.to_string()),
+    )
+  } else {
+    (None, None)
+  };
   app.state.update(|current| {
     let server = &mut current.server;
     server.address = address;
@@ -560,8 +565,8 @@ pub async fn follow_shared_counts(app: AppState) {
 }
 
 /// The server session ended: why is logged, the watchdog starts again after a session that
-/// reached the server unless the daemon asked for the end, the server refused our login or
-/// another session took our name, and the event is raised.
+/// reached the server unless a disconnect was asked for, by this end or since, the server
+/// refused our login or another session took our name, and the event is raised.
 fn disconnected(app: &AppState, message: &str, error: Option<&ClientError>, reached: bool) {
   app.network.forget_reconnect();
   let intent = error.and_then(Intent::of);
@@ -593,7 +598,7 @@ fn disconnected(app: &AppState, message: &str, error: Option<&ClientError>, reac
     _ if !reached => debug!(message, "connection attempt failed"),
     _ => {
       warn!(message, "Disconnected from the Soulseek server");
-      app.network.watchdog().start();
+      app.network.watchdog().lost();
     }
   }
   raise_disconnected(app, message, error);
@@ -988,6 +993,29 @@ mod tests {
     };
     disconnected(&app.state, "Read error", Some(&lost), true);
     assert!(!app.state.network.watchdog().is_enabled());
+  }
+
+  #[tokio::test]
+  async fn a_disconnect_handled_once_the_client_is_logged_in_again_shows_no_server_or_user() {
+    use crate::testing::soulseek::{Server, app};
+
+    let app = app(crate::testing::TRUSTED).await;
+    let server = Server::silent().await;
+    server.login(&app).await;
+    let logged_in = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+      while !app.state.state.current().server.is_logged_in {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+      }
+    })
+    .await;
+    assert!(logged_in.is_ok(), "the login never reached the state");
+    // the end of the session before, handled after this one logged in
+    server_state(&app.state, ClientState::Disconnected);
+    let current = app.state.state.current();
+    assert_eq!(current.server.state, ServerConnectionState::Disconnected);
+    assert_eq!(current.server.address, None);
+    assert_eq!(current.server.ip_end_point, None);
+    assert_eq!(current.user.username, None);
   }
 
   #[tokio::test]
