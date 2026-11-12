@@ -19,10 +19,10 @@ impl Shares {
         None => Err(ScanConflict::Running),
       };
     };
-    let settings = Arc::new(self.scan_settings());
+    // the scan outlives whatever asked for it, such as a request, so its span stands alone
     tokio::spawn(
-      async move { shares.run_scan(force, origin, cancel, settings).await }
-        .instrument(info_span!("scan", force)),
+      async move { shares.run_scan(force, origin, cancel).await }
+        .instrument(info_span!(parent: None, "scan", force)),
     );
     Ok(())
   }
@@ -42,32 +42,44 @@ impl Shares {
       .expect("the holder of the scan slot moves its own phase")
   }
 
-  /// Asks the running scan to stop.
+  /// Asks the running scan to stop; a scan that ended while its end is still being told needs
+  /// nothing more.
   pub fn cancel_scan(&self) -> Result<(), ScanConflict> {
-    match lock(&self.status).phase.cancel() {
+    let status = lock(&self.status);
+    match status.phase.cancel() {
       Some(cancel) => {
         cancel.cancel();
+        Ok(())
+      }
+      None if status.phase.holds_slot() => {
+        debug!("the share scan asked to stop has already ended");
         Ok(())
       }
       None => Err(ScanConflict::NotRunning),
     }
   }
 
-  /// Runs a scan of `settings`, made as its slot was taken, telling the hook as it starts and
-  /// ends, and frees the slot once the hook was told of the end.
+  /// Runs a scan, telling the hook as it starts and ends, and frees the slot once the hook was
+  /// told of the end. It goes by the shares as configured once the hook heard of its start.
   pub(super) async fn run_scan(
     self: &Arc<Self>,
     force: bool,
     origin: ScanOrigin,
     cancel: CancellationToken,
-    settings: Arc<Settings>,
   ) -> bool {
+    let mut slot = HeldSlot {
+      shares: self.clone(),
+      told_end: false,
+      released: false,
+    };
     (self.scans)(ScanNotice::Started { force, origin }).await;
+    let settings = Arc::new(self.scan_settings());
     let ended = self.scan_now(force, cancel, settings).await;
     let completed = matches!(ended, ScanEnded::Completed(_));
     // the hook hears of the end while the slot is held, so no scan starts between the two
+    slot.told_end = true;
     (self.scans)(ScanNotice::Ended(ended)).await;
-    self.hold(Edge::Release);
+    slot.release();
     completed
   }
 
@@ -123,11 +135,7 @@ impl Shares {
           Ok(counted) => {
             let totals = counted.total();
             *lock(&self.covered) = Some(settings.clone());
-            let current = self.covers_current(&settings);
-            if !current {
-              debug!("the share options changed while the scan ran, so a rescan stays pending");
-            }
-            self.settle_pending(current).await;
+            self.settle_pending(settings.clone()).await;
             self.hold(Edge::ScanEnded(ScanResult::Completed(totals)));
             info!(
               directories = totals.directories,
@@ -165,26 +173,32 @@ impl Shares {
     completed
   }
 
-  /// Clears the pending rescan after a scan that completed, unless the options changed since it
-  /// started (`current` false) or a drift from the disk marked its row. The row is read and
-  /// the flag cleared in one write, which a drift's mark and flag are ordered against.
-  pub(super) async fn settle_pending(&self, current: bool) {
-    let status = self.status.clone();
+  /// Clears the pending rescan after a scan of `settings` that completed, unless the share
+  /// options no longer match them or a drift from the disk marked its row. The row is read,
+  /// the options compared and the flag cleared in one write under the state's lock, which a
+  /// drift's mark and an option change's flag are ordered against.
+  pub(super) async fn settle_pending(self: &Arc<Self>, settings: Arc<Settings>) {
+    let shares = self.clone();
     let settled = self
       .db
       .write(move |conn| {
         let suspect = repository::latest_scan(conn)?.is_some_and(|scan| scan.suspect);
+        let mut status = lock(&shares.status);
+        let current = shares.covers_current(&settings);
         if current && !suspect {
-          lock(&status).scan_pending = false;
+          status.scan_pending = false;
         }
-        Ok(suspect)
+        Ok((current, suspect))
       })
       .await;
     match settled {
-      Ok(true) => {
+      Ok((_, true)) => {
         debug!("a drift from the disk was reported while the scan ran, so a rescan stays pending")
       }
-      Ok(false) => {}
+      Ok((false, false)) => {
+        debug!("the share options changed while the scan ran, so a rescan stays pending")
+      }
+      Ok((true, false)) => {}
       Err(e) => {
         warn!(error = %e, "the scan's row not read again; the pending rescan is left as it was")
       }
@@ -239,5 +253,83 @@ impl Shares {
     }
     let watching = watcher::start(self.clone(), settings).await;
     *lock(&self.watches) = watching;
+  }
+}
+
+/// Why a scan that stopped while it ran failed.
+const STOPPED: &str = "the scan stopped before it ended";
+
+/// The scan slot as a running scan holds it, freed by [`HeldSlot::release`] once the hook heard
+/// of the scan's end. Dropped before that, by a panic or a dropped future, it ends a scan that
+/// still ran as failed, tells the hook the end it was not yet told, then frees the slot, so
+/// later scans can still start. Dropped as the engine shuts down, it does nothing: the next
+/// start ends the scan's row.
+struct HeldSlot {
+  shares: Arc<Shares>,
+  /// the end was handed to the hook
+  told_end: bool,
+  released: bool,
+}
+
+impl HeldSlot {
+  fn release(mut self) {
+    self.released = true;
+    self.shares.hold(Edge::Release);
+  }
+}
+
+/// The end the hook is told of a scan that ended as `ended`, serving `served`.
+fn told_as(ended: phase::Ended, served: Option<SharedCounts>) -> ScanEnded {
+  match ended {
+    // a completed scan always serves its totals
+    phase::Ended::Completed => ScanEnded::Completed(served.unwrap_or_default()),
+    phase::Ended::Canceled => ScanEnded::Canceled,
+    phase::Ended::Failed => ScanEnded::Failed("the scan failed; the log says why".to_string()),
+  }
+}
+
+impl Drop for HeldSlot {
+  fn drop(&mut self) {
+    if self.released {
+      return;
+    }
+    let shares = self.shares.clone();
+    if shares.shutdown.is_cancelled() {
+      return debug!("a share scan stopped with the engine; the next start ends its row");
+    }
+    if self.told_end {
+      warn!("the scan hook did not finish hearing of the scan's end; the scan slot is freed");
+      shares.hold(Edge::Release);
+      return;
+    }
+    let phase = lock(&shares.status).phase.clone();
+    let ended = match phase {
+      Phase::Ending { ended, served } => {
+        warn!("a share scan stopped after it ended, before the scan hook heard of the end");
+        told_as(ended, served)
+      }
+      // the slot is held, so the scan still ran
+      _ => {
+        shares.faulted(STOPPED);
+        ScanEnded::Failed(STOPPED.to_string())
+      }
+    };
+    match tokio::runtime::Handle::try_current() {
+      // the hook hears of the end before the slot is free, as after any scan; the task runs
+      // on its own
+      Ok(runtime) => drop(
+        runtime.spawn(
+          async move {
+            (shares.scans)(ScanNotice::Ended(ended)).await;
+            shares.hold(Edge::Release);
+          }
+          .in_current_span(),
+        ),
+      ),
+      // with no runtime left the hook cannot be awaited, so only the slot is freed
+      Err(_) => {
+        shares.hold(Edge::Release);
+      }
+    }
   }
 }

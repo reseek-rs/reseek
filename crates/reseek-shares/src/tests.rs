@@ -73,6 +73,22 @@ impl Engine {
       .unwrap()
   }
 
+  /// [`Engine::again`] with `scans` told of every scan, with what it says of its state.
+  async fn again_hooked(&self, scans: ScanHook) -> (Arc<Shares>, watch::Receiver<SharesState>) {
+    let (mut setup, state) = setup(self.dir.path(), &self.cache());
+    setup.scans = scans;
+    let shares = Shares::open_with(
+      &self.config,
+      shares_of,
+      setup,
+      CancellationToken::new(),
+      QUIET,
+    )
+    .await
+    .unwrap();
+    (shares, state)
+  }
+
   /// Rewrites the configuration file to `text` and loads it.
   async fn reconfigure(&self, text: &str) {
     std::fs::write(self.dir.path().join("config.toml"), text).unwrap();
@@ -307,6 +323,28 @@ async fn a_scan_is_one_at_a_time_and_only_a_running_one_cancels() {
 }
 
 #[tokio::test]
+async fn a_cancel_after_the_scan_ended_while_its_end_is_told_is_no_conflict() {
+  let (_files, engine) = shared_engine().await;
+  let shares = &engine.shares;
+  eventually(async || idle(shares)).await;
+  shares.take_slot(Edge::Scan).unwrap();
+  shares.hold(Edge::ScanEnded(ScanResult::Completed(
+    SharedCounts::default(),
+  )));
+  assert_eq!(
+    shares.cancel_scan(),
+    Ok(()),
+    "the scan still holds the slot, as a scan asked for now is told"
+  );
+  assert_eq!(
+    shares.scan(false, ScanOrigin::Asked),
+    Err(ScanConflict::Running)
+  );
+  shares.hold(Edge::Release);
+  assert_eq!(shares.cancel_scan(), Err(ScanConflict::NotRunning));
+}
+
+#[tokio::test]
 async fn a_scan_asked_for_while_the_index_loads_is_the_one_that_follows_it() {
   let (_files, engine) = shared_engine().await;
   let shares = &engine.shares;
@@ -341,22 +379,14 @@ async fn a_scan_asked_for_while_the_index_loads_is_the_one_that_follows_it() {
 #[tokio::test]
 async fn a_forced_scan_asked_for_during_the_startup_load_is_the_scan_after_it() {
   let (files, engine) = shared_engine().await;
-  let (mut setup, _) = setup(engine.dir.path(), &engine.cache());
   let notices = Arc::new(std::sync::Mutex::new(Vec::new()));
   let heard = notices.clone();
-  setup.scans = Box::new(move |notice| {
-    lock(&heard).push(notice);
-    Box::pin(async {})
-  });
-  let again = Shares::open_with(
-    &engine.config,
-    shares_of,
-    setup,
-    CancellationToken::new(),
-    QUIET,
-  )
-  .await
-  .unwrap();
+  let (again, _) = engine
+    .again_hooked(Box::new(move |notice| {
+      lock(&heard).push(notice);
+      Box::pin(async {})
+    }))
+    .await;
   // the startup load runs on a task of its own, which this one lets go on a step at a time
   while !matches!(lock(&again.status).phase, Phase::Loading { .. }) {
     tokio::task::yield_now().await;
@@ -394,7 +424,7 @@ async fn a_scan_requested_while_one_runs_stays_pending_after_it() {
     .write(|conn| repository::end_scan(conn, STARTED, STARTED))
     .await
     .unwrap();
-  shares.settle_pending(true).await;
+  shares.settle_pending(shares.filled_from()).await;
   shares.hold(Edge::ScanEnded(ScanResult::Completed(
     SharedCounts::default(),
   )));
@@ -526,16 +556,27 @@ async fn a_restart_loads_the_backup_and_scans_once() {
   drop(files);
 }
 
+/// Makes an index the one the release before the scan state column wrote: its scans table as
+/// the first migration made it, with the same rows, and no later migration recorded.
+const BEFORE_SCAN_STATE: &str = "ALTER TABLE scans RENAME TO scans_now;
+  CREATE TABLE scans (
+    timestamp INTEGER PRIMARY KEY,
+    options TEXT NOT NULL,
+    \"end\" INTEGER DEFAULT NULL,
+    suspect INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO scans SELECT timestamp, options, \"end\", suspect FROM scans_now;
+  DROP TABLE scans_now;
+  CREATE INDEX idx_scans_timestamp ON scans(timestamp DESC);
+  DELETE FROM schema_migrations WHERE version > 1;";
+
 #[tokio::test]
 async fn a_backup_from_before_a_migration_is_migrated_and_loaded() {
   let (files, engine) = shared_engine().await;
   let backup = storage::backup_path(&engine.cache());
-  // the backup as the release before the scan state column wrote it
   rusqlite::Connection::open(&backup)
     .unwrap()
-    .execute_batch(
-      "ALTER TABLE scans DROP COLUMN state; DELETE FROM schema_migrations WHERE version = 2;",
-    )
+    .execute_batch(BEFORE_SCAN_STATE)
     .unwrap();
   let again = engine.again(CancellationToken::new(), QUIET).await;
   again.initialized().await;
@@ -561,11 +602,7 @@ async fn a_backup_that_does_not_migrate_is_scanned_over_and_replaced(version: u3
   let backup = storage::backup_path(&engine.cache());
   let conn = rusqlite::Connection::open(&backup).unwrap();
   if version == 1 {
-    conn
-      .execute_batch(
-        "ALTER TABLE scans DROP COLUMN state; DELETE FROM schema_migrations WHERE version = 2;",
-      )
-      .unwrap();
+    conn.execute_batch(BEFORE_SCAN_STATE).unwrap();
   }
   conn
     .execute(
@@ -616,7 +653,7 @@ async fn a_backup_whose_first_migration_differs_is_scanned_over_and_replaced() {
 
 #[tokio::test]
 async fn a_backup_whose_last_migration_differs_is_scanned_over_and_replaced() {
-  a_backup_that_does_not_migrate_is_scanned_over_and_replaced(2).await;
+  a_backup_that_does_not_migrate_is_scanned_over_and_replaced(storage::schema_version()).await;
 }
 
 #[tokio::test]
@@ -797,12 +834,7 @@ async fn a_canceled_scan_leaves_the_engine_idle_at_full_progress() {
   eventually(async || idle(&shares)).await;
   let cancel = shares.take_slot(Edge::Scan).unwrap();
   cancel.cancel();
-  let settings = Arc::new(shares.scan_settings());
-  assert!(
-    !shares
-      .run_scan(false, ScanOrigin::Asked, cancel, settings)
-      .await
-  );
+  assert!(!shares.run_scan(false, ScanOrigin::Asked, cancel).await);
   let shown = engine.state();
   assert!(shown.cancelled && shown.scan_pending && !shown.scanning);
   assert_eq!(shown.scan_progress, 1.0);
@@ -810,16 +842,17 @@ async fn a_canceled_scan_leaves_the_engine_idle_at_full_progress() {
   drop(files);
 }
 
-/// Adds `dir/other`, holding one file, to the shared directories as `Other`.
-fn add_other(engine: &Engine, files: &Path) {
+/// Adds `dir/other`, holding one file, to the directories `shares` shares as `Other`, beside
+/// those `config` lists.
+fn add_other(shares: &Shares, config: &Watcher<Config>, files: &Path) {
   let other = files.join("other");
   std::fs::create_dir_all(&other).unwrap();
   std::fs::write(other.join("x.mp3"), "x").unwrap();
-  let mut options = engine.config.current().values.shares.clone();
+  let mut options = config.current().values.shares.clone();
   options
     .directories
     .push(format!("[Other]{}", other.display()));
-  engine.shares.apply_options(&options);
+  shares.apply_options(&options);
 }
 
 /// The counts of the configured share `alias`.
@@ -834,7 +867,7 @@ async fn a_share_added_since_the_last_scan_is_not_counted_by_watched_changes() {
   let (files, engine) = shared_engine().await;
   let shares = engine.shares.clone();
   eventually(async || idle(&shares)).await;
-  add_other(&engine, files.path());
+  add_other(&engine.shares, &engine.config, files.path());
   let album = files.path().join("music/Album");
   std::fs::write(album.join("02.mp3"), "two").unwrap();
   watcher::apply(
@@ -856,9 +889,20 @@ async fn a_share_added_since_the_last_scan_is_not_counted_by_watched_changes() {
 #[tokio::test]
 async fn options_changed_while_a_scan_runs_stay_pending_and_uncounted() {
   let (files, engine) = shared_engine().await;
-  let shares = engine.shares.clone();
+  let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+  let told = started.clone();
+  let (shares, state) = engine
+    .again_hooked(Box::new(move |notice| {
+      if matches!(notice, ScanNotice::Started { .. }) {
+        told.fetch_add(1, Ordering::AcqRel);
+      }
+      Box::pin(async {})
+    }))
+    .await;
+  shares.initialized().await;
   eventually(async || idle(&shares)).await;
-  // the scan has made its settings and waits for the writer while the options change
+  // the scan has made its settings and waits for the writer while the options change; it
+  // makes them as the hook returns, before it next waits
   let (release, held) = std::sync::mpsc::channel::<()>();
   let (taken, writer_taken) = tokio::sync::oneshot::channel();
   let hold = {
@@ -874,20 +918,203 @@ async fn options_changed_while_a_scan_runs_stay_pending_and_uncounted() {
   };
   writer_taken.await.unwrap();
   shares.scan(false, ScanOrigin::Asked).unwrap();
-  eventually(async || engine.state().scanning).await;
-  add_other(&engine, files.path());
+  // the startup's scan after the load, then this one
+  eventually(async || started.load(Ordering::Acquire) == 2).await;
+  add_other(&shares, &engine.config, files.path());
   release.send(()).unwrap();
   hold.await.unwrap().unwrap();
   eventually(async || idle(&shares)).await;
-  let shown = engine.state();
+  let shown = state.borrow().clone();
   assert!(shown.ready && !shown.scanning);
   assert!(shown.scan_pending, "the scan did not cover the share added");
   assert_eq!(counts(&shares, "Other"), (None, None));
   assert_eq!(counts(&shares, "Music"), (Some(2), Some(1)));
   shares.scan(false, ScanOrigin::Asked).unwrap();
   eventually(async || idle(&shares)).await;
-  assert!(!engine.state().scan_pending);
+  assert!(!state.borrow().scan_pending);
   assert_eq!(counts(&shares, "Other"), (Some(1), Some(1)));
+}
+
+#[tokio::test]
+async fn the_scan_after_the_load_covers_the_shares_as_configured_when_it_starts() {
+  let (files, engine) = shared_engine().await;
+  let (open, gate) = watch::channel(false);
+  let (again, _) = engine
+    .again_hooked(Box::new(move |notice| {
+      let mut gate = gate.clone();
+      Box::pin(async move {
+        if matches!(notice, ScanNotice::Started { .. }) {
+          gate.wait_for(|open| *open).await.unwrap();
+        }
+      })
+    }))
+    .await;
+  again.initialized().await;
+  // the index is loaded, and the scan that follows waits on the hook to start
+  add_other(&again, &engine.config, files.path());
+  open.send_replace(true);
+  eventually(async || idle(&again)).await;
+  assert_eq!(counts(&again, "Other"), (Some(1), Some(1)));
+  assert!(
+    !lock(&again.status).scan_pending,
+    "the scan covered the share added"
+  );
+}
+
+#[tokio::test]
+async fn a_scan_stopped_before_it_ended_fails_and_frees_the_slot_unless_the_engine_stops() {
+  let (files, engine) = shared_engine().await;
+  // the hook never returns from a scan's start with `stall`, from its end with `stall_end`
+  let (stall, stall_end) = (
+    Arc::new(AtomicBool::new(false)),
+    Arc::new(AtomicBool::new(false)),
+  );
+  let notices = Arc::new(std::sync::Mutex::new(Vec::new()));
+  let (stalls, stalls_end, heard) = (stall.clone(), stall_end.clone(), notices.clone());
+  let (again, _) = engine
+    .again_hooked(Box::new(move |notice| {
+      let stalled = match notice {
+        ScanNotice::Started { .. } => stalls.load(Ordering::Acquire),
+        ScanNotice::Ended(_) => stalls_end.load(Ordering::Acquire),
+      };
+      lock(&heard).push(notice);
+      Box::pin(async move {
+        if stalled {
+          std::future::pending::<()>().await;
+        }
+      })
+    }))
+    .await;
+  again.initialized().await;
+  eventually(async || idle(&again)).await;
+  stall.store(true, Ordering::Release);
+  let cancel = again.take_slot(Edge::Scan).unwrap();
+  let scan = tokio::spawn({
+    let again = again.clone();
+    async move { again.run_scan(false, ScanOrigin::Asked, cancel).await }
+  });
+  // the scan after the load started and ended; this one started and never goes on
+  eventually(async || lock(&notices).len() == 3).await;
+  scan.abort();
+  eventually(async || idle(&again)).await;
+  assert!(matches!(
+    lock(&notices).last(),
+    Some(ScanNotice::Ended(ScanEnded::Failed(_)))
+  ));
+  assert!(matches!(
+    lock(&again.status).phase,
+    Phase::Idle {
+      served: Some(_),
+      ended: Some(phase::Ended::Failed)
+    }
+  ));
+  stall.store(false, Ordering::Release);
+  assert_eq!(again.scan(false, ScanOrigin::Asked), Ok(()));
+  eventually(async || idle(&again)).await;
+
+  // dropped while the hook hears of the end, the slot is freed and the end not told again
+  stall_end.store(true, Ordering::Release);
+  let told = lock(&notices).len();
+  let cancel = again.take_slot(Edge::Scan).unwrap();
+  let scan = tokio::spawn({
+    let again = again.clone();
+    async move { again.run_scan(false, ScanOrigin::Asked, cancel).await }
+  });
+  eventually(async || lock(&notices).len() == told + 2).await;
+  scan.abort();
+  assert!(scan.await.unwrap_err().is_cancelled());
+  assert!(idle(&again));
+  assert_eq!(lock(&notices).len(), told + 2, "one end told");
+  stall_end.store(false, Ordering::Release);
+
+  // a stop drops a scan the same way, which is no failure and tells the hook nothing
+  stall.store(true, Ordering::Release);
+  let told = lock(&notices).len();
+  let cancel = again.take_slot(Edge::Scan).unwrap();
+  let scan = tokio::spawn({
+    let again = again.clone();
+    async move { again.run_scan(false, ScanOrigin::Asked, cancel).await }
+  });
+  eventually(async || lock(&notices).len() == told + 1).await;
+  again.shutdown.cancel();
+  scan.abort();
+  assert!(scan.await.unwrap_err().is_cancelled());
+  assert!(matches!(lock(&again.status).phase, Phase::Scanning { .. }));
+  assert_eq!(lock(&notices).len(), told + 1);
+  drop(files);
+}
+
+/// The state of the scan `shares` records as started at `started_at`.
+async fn scan_state(shares: &Shares, started_at: i64) -> String {
+  shares
+    .db
+    .read(move |conn| {
+      conn.query_row(
+        "SELECT state FROM scans WHERE timestamp = ?1",
+        [started_at],
+        |row| row.get(0),
+      )
+    })
+    .await
+    .unwrap()
+}
+
+/// A stop cuts off the scan after one that finished, in an engine whose configuration ends in
+/// `extra`: the next start ends its row as failed and loads the index, reusing its rows.
+async fn a_scan_cut_off_by_a_stop_is_ended_and_the_index_before_it_loaded(extra: &str) {
+  let files = tempfile::tempdir().unwrap();
+  let engine = engine(&(config(files.path()) + extra)).await;
+  let shares = &engine.shares;
+  eventually(async || idle(shares)).await;
+  mark_attributes(shares).await;
+  let finished = shares
+    .db
+    .read(repository::latest_scan)
+    .await
+    .unwrap()
+    .unwrap();
+  let cut = finished.started_at + 1;
+  if shares.in_memory {
+    // what the next start finds is the backup
+    let backup = storage::backup_path(&engine.cache());
+    storage::back_up(&shares.db, &backup).await.unwrap();
+    rusqlite::Connection::open(&backup)
+      .unwrap()
+      .execute(
+        "INSERT INTO scans (timestamp, options) VALUES (?1, ?2)",
+        rusqlite::params![cut, finished.options],
+      )
+      .unwrap();
+  } else {
+    let options = finished.options.clone();
+    shares
+      .db
+      .write(move |conn| repository::insert_scan(conn, cut, &options))
+      .await
+      .unwrap();
+  }
+  let again = engine.again(CancellationToken::new(), QUIET).await;
+  again.initialized().await;
+  eventually(async || idle(&again)).await;
+  assert_eq!(scan_state(&again, cut).await, "failed");
+  assert_eq!(
+    attributes(&again).await,
+    MARKER,
+    "loaded and scanned again reusing its rows, not scanned over"
+  );
+}
+
+#[tokio::test]
+async fn a_scan_cut_off_by_a_stop_leaves_the_backup_before_it_loaded() {
+  a_scan_cut_off_by_a_stop_is_ended_and_the_index_before_it_loaded("").await;
+}
+
+#[tokio::test]
+async fn a_scan_cut_off_by_a_stop_leaves_the_index_on_disk_before_it_loaded() {
+  a_scan_cut_off_by_a_stop_is_ended_and_the_index_before_it_loaded(
+    "[shares.cache]\nstorage_mode = \"disk\"\n",
+  )
+  .await;
 }
 
 #[tokio::test]
