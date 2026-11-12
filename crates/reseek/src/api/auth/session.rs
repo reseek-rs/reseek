@@ -86,9 +86,8 @@ async fn login(
   if login.username.trim().is_empty() || login.password.trim().is_empty() {
     return Err(missing());
   }
-  let mut current = app.config.current();
-  let options = &current.values;
-  if options.headless {
+  // headless takes effect at a restart, like the UI it turns off
+  if app.startup.values.headless {
     if let Some(suppressed) = HEADLESS_LOGIN.allow() {
       warn!(
         username = login.username,
@@ -97,8 +96,9 @@ async fn login(
     }
     return Err(ApiError::forbidden("The web UI is disabled in headless mode").logged());
   }
+  let mut current = app.config.current();
   let client = &presented.client;
-  password_login_offered(options, client)?;
+  password_login_offered(&current.values, client)?;
   // counted as a failure from the start, so attempts made at the same time are limited too
   let Some(attempt) = app.auth.limits.logins.attempt(client.ip) else {
     return Err(ApiError::rate_limited());
@@ -194,9 +194,8 @@ fn failed_login(app: &AppState, username: &str, client: &Client) -> ApiError {
   responses((status = 200, body = bool, content_type = "application/json"))
 )]
 async fn enabled(State(app): State<AppState>, Extension(client): Extension<Client>) -> Json<bool> {
-  let current = app.config.current();
-  let options = &current.values;
-  Json(!options.web.authentication.disabled && networks::trusted(&client, options).is_none())
+  let off = app.startup.values.web.authentication.disabled;
+  Json(!off && networks::trusted(&client, &app.config.current().values, off).is_none())
 }
 
 /// The ways to sign in the login page offers the caller.
@@ -212,7 +211,12 @@ async fn providers(
   let options = &current.values;
   let authentication = &options.web.authentication;
   let local = options.web.authentication.local.enabled && offered_to(options, &client);
-  let trusted = networks::trusted(&client, options).is_some();
+  let trusted = networks::trusted(
+    &client,
+    options,
+    app.startup.values.web.authentication.disabled,
+  )
+  .is_some();
   let proxy = authentication.proxy.enabled;
   let only = authentication.oidc.len() == 1 && !local && !proxy && !trusted;
   Json(Providers {

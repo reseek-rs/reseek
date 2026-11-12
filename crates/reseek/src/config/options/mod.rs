@@ -79,8 +79,13 @@ pub struct Options {
     apply = "restart"
   )]
   pub instance_name: String,
-  /// How long a shutdown waits for work in progress to finish.
-  #[cascade(env = "RESEEK_SHUTDOWN_TIMEOUT", cli = "--shutdown-timeout")]
+  /// How long a shutdown waits for open HTTP connections to finish. Transfers in progress are not
+  /// waited for.
+  #[cascade(
+    env = "RESEEK_SHUTDOWN_TIMEOUT",
+    cli = "--shutdown-timeout",
+    apply = "restart"
+  )]
   #[serde(with = "crate::config::duration")]
   pub shutdown_timeout: Duration,
   /// Operational and development switches.
@@ -185,11 +190,7 @@ impl Default for Options {
 #[serde(default)]
 pub struct Blacklist {
   /// Refuses users at the addresses in the blocklist file.
-  #[cascade(
-    env = "RESEEK_BLACKLIST",
-    cli = "--enable-blacklist",
-    apply = "restart"
-  )]
+  #[cascade(env = "RESEEK_BLACKLIST", cli = "--enable-blacklist")]
   pub enabled: bool,
   /// Blocklist file in CIDR, P2P or DAT format, read again when a blocklist setting changes. Listed
   /// users also have their private messages dropped and room messages hidden, once their address is
