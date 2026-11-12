@@ -291,7 +291,9 @@ export interface paths {
         /**
          * Where the provider ends sessions it started, with a signed logout token naming its session
          *     or its user. Answered 404 for a provider that takes no back-channel logout whatever the
-         *     body, else always 200, a body that is not a logout form included.
+         *     body, and 503 while the provider's discovery document, which the token is checked with,
+         *     cannot be read, so a provider that retries sends the logout again. Else always 200, a body
+         *     that is not a logout form included.
          */
         post: operations["backchannel"];
         delete?: never;
@@ -2433,8 +2435,8 @@ export interface paths {
         put: operations["update"];
         post?: never;
         /**
-         * Revokes a token; the owner's or, for an administrator, anyone's. The record is kept a month
-         *     for the audit view.
+         * Revokes a token, closing the event streams it opened; the owner's or, for an administrator,
+         *     anyone's. The record is kept a month for the audit view.
          */
         delete: operations["revoke_token"];
         options?: never;
@@ -9951,6 +9953,14 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
