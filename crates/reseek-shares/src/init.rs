@@ -62,20 +62,22 @@ fn loadable(
   finished: &Scan,
   stopped: &[Scan],
   current: Option<&serde_json::Value>,
-) -> Result<(), String> {
+) -> Result<(), Unloaded> {
   if finished.suspect || stopped.iter().any(|scan| scan.suspect) {
-    return Err("Previous share scan was marked as suspect".into());
+    return Err(Unloaded::Stale("Previous share scan was marked as suspect"));
   }
   let recorded = |scan: &Scan| {
     scanner::content(&scan.options)
       .map_err(|e| format!("Previous share scan recorded options that cannot be read: {e}"))
   };
   if recorded(finished)?.as_ref() != current {
-    return Err("Share options changed since previous scan".into());
+    return Err(Unloaded::Stale("Share options changed since previous scan"));
   }
   for scan in stopped {
     if recorded(scan)?.as_ref() != current {
-      return Err("A share scan with other options stopped before it completed".into());
+      return Err(Unloaded::Stale(
+        "A share scan with other options stopped before it completed",
+      ));
     }
   }
   Ok(())
@@ -93,6 +95,22 @@ pub(super) async fn end_interrupted(db: &Database) {
     Err(e) => {
       warn!(error = %e, "share scans cut off by the last stop not ended; they read as running")
     }
+  }
+}
+
+/// Why the startup load serves no index.
+#[derive(Debug, PartialEq)]
+enum Unloaded {
+  /// there is none yet, as on a first start, or it is out of date in a way the scan that
+  /// follows puts right: the share options changed, or the disk drifted from it
+  Stale(&'static str),
+  /// the one there is cannot be read or trusted
+  Unusable(String),
+}
+
+impl From<String> for Unloaded {
+  fn from(reason: String) -> Self {
+    Self::Unusable(reason)
   }
 }
 
@@ -114,7 +132,7 @@ impl Shares {
     info!("Initializing shares");
     // the scan logs why it failed; these say that sharing is off because of it
     if force {
-      warn!("Performing a forced re-scan of shares");
+      info!("Performing a forced re-scan of shares");
       if !self.scan_at_startup(true).await {
         error!("Failed to initialize shares. Sharing is disabled");
       }
@@ -141,9 +159,16 @@ impl Shares {
           );
           return;
         }
-        Err(e) => {
-          warn!(error = e, "Error initializing shares");
-          info!("Re-attempting initialization");
+        Err(unloaded) => {
+          match unloaded {
+            Unloaded::Stale(reason) => {
+              info!(reason, "share index not loaded, so the shares are scanned");
+            }
+            Unloaded::Unusable(e) => {
+              warn!(error = e, "Error initializing shares");
+              info!("Re-attempting initialization");
+            }
+          }
           let (_, origin) = handed(&self.hold(Edge::Loaded(None)));
           // the index that failed to load is not trusted, so no row of it is reused
           let repaired = self
@@ -179,19 +204,25 @@ impl Shares {
 
   /// Loads the index from its backup or its file and checks the last scan that finished filled
   /// it as the shares are configured now, returning the settings it covers and its totals; says
-  /// why when it cannot be used.
-  async fn load(&self, mode: StorageMode) -> Result<(Arc<Settings>, SharedCounts), String> {
+  /// why when there is none or it cannot be used.
+  async fn load(&self, mode: StorageMode) -> Result<(Arc<Settings>, SharedCounts), Unloaded> {
     if self.in_memory {
       info!("Share cache StorageMode is 'Memory'. Attempting to load from backup...");
       let backup = self
         .backup
         .clone()
-        .ok_or("Share cache backup is missing, corrupt, or is out of date")?;
+        .expect("an index kept in memory without a backup is scanned at startup, not loaded");
+      let exists = tokio::fs::try_exists(&backup)
+        .await
+        .map_err(|e| format!("Share cache backup was not checked: {e}"))?;
+      if !exists {
+        return Err(Unloaded::Stale("Share cache backup is missing"));
+      }
       let checked = backup.clone();
       tokio::task::spawn_blocking(move || storage::valid(&checked))
         .await
         .map_err(|e| format!("Share cache backup was not checked: {e}"))?
-        .map_err(|e| format!("Share cache backup is missing, corrupt, or is out of date: {e}"))?;
+        .map_err(|e| format!("Share cache backup is corrupt or out of date: {e}"))?;
       info!("Share cache backup validated. Attempting to restore...");
       storage::restore(&self.db, &backup).await.map_err(|e| {
         format!("Share cache backup not used; the scan that follows writes a new one: {e}")
@@ -206,7 +237,7 @@ impl Shares {
       .read(repository::since_last_finished)
       .await
       .map_err(|e| e.to_string())?
-      .ok_or("No share scan has completed")?;
+      .ok_or(Unloaded::Stale("No share scan has completed"))?;
     let settings = Arc::new(self.scan_settings());
     loadable(&finished, &stopped, settings.snapshot.get("content"))?;
     if !stopped.is_empty() {
@@ -364,7 +395,7 @@ mod tests {
 
   /// What a load decides from the scans `db` records under the share options whose content is
   /// `current`; `None` when no scan finished.
-  async fn verdict(db: &Database, current: &Value) -> Option<Result<(), String>> {
+  async fn verdict(db: &Database, current: &Value) -> Option<Result<(), Unloaded>> {
     let (finished, stopped) = db.read(repository::since_last_finished).await.unwrap()?;
     Some(loadable(&finished, &stopped, Some(current)))
   }
@@ -411,12 +442,16 @@ mod tests {
     );
     assert_eq!(
       verdict(&db, &other).await,
-      Some(Err("Share options changed since previous scan".into()))
+      Some(Err(Unloaded::Stale(
+        "Share options changed since previous scan"
+      )))
     );
     db.write(|conn| mark_latest_suspect(conn)).await.unwrap();
     assert_eq!(
       verdict(&db, &now).await,
-      Some(Err("Previous share scan was marked as suspect".into())),
+      Some(Err(Unloaded::Stale(
+        "Previous share scan was marked as suspect"
+      ))),
       "a drift reported after it, on a scan that stopped"
     );
 
@@ -431,7 +466,9 @@ mod tests {
     .unwrap();
     assert_eq!(
       verdict(&db, &now).await,
-      Some(Err("Previous share scan was marked as suspect".into())),
+      Some(Err(Unloaded::Stale(
+        "Previous share scan was marked as suspect"
+      ))),
       "the finished scan itself"
     );
 
@@ -446,9 +483,9 @@ mod tests {
     .unwrap();
     assert_eq!(
       verdict(&db, &now).await,
-      Some(Err(
-        "A share scan with other options stopped before it completed".into()
-      )),
+      Some(Err(Unloaded::Stale(
+        "A share scan with other options stopped before it completed"
+      ))),
       "its rows may be of a share no longer configured"
     );
   }
