@@ -18,7 +18,9 @@ use api_types::relay::{LoginFailure, RELAY_PROTOCOL, RelayEnvelope, RelayMessage
 use api_types::state::State;
 use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
 use reseek_relay_proto::credential::{Key, Purpose};
-use soulseek_client::{ClientOptions, DownloadOutput, DownloadRequest, UploadInput, UploadRequest};
+use soulseek_client::{
+  ClientError, ClientOptions, DownloadOutput, DownloadRequest, UploadInput, UploadRequest,
+};
 use support::soulfind::{self, Soulfind};
 use support::transfers::{self, asked, content, file, scratch};
 use support::{
@@ -208,6 +210,142 @@ async fn an_agent_comes_back_after_its_controller_restarts_and_leaves_with_its_s
   })
   .await;
   assert_eq!(left.shares.hosts.unwrap(), ["local"]);
+}
+
+/// A peer asking for a file an agent had when it left, while it is away but still configured, is
+/// told the upload failed, which it takes as a reason to ask again, across a restart of the
+/// controller too, and gets the file once the agent is back; a file the agent never had is not
+/// shared, and neither is any once the agent is no longer configured.
+#[tokio::test]
+async fn an_away_agents_file_is_failed_until_the_agent_is_back_or_no_longer_configured() {
+  let Some(server) = soulfind::server() else {
+    return;
+  };
+  let (controller_dir, agent_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+  let album = agent_dir.path().join("share").join("album");
+  std::fs::create_dir_all(&album).unwrap();
+  file(&album, "one.flac", 1_000);
+  let name = soulfind::username("controller");
+  let port = free_port();
+  let first = controller(controller_dir.path(), &server, &name, port);
+  let api = signed_in(&first).await;
+  until(&api, "logged in", support::logged_in).await;
+  let mut away = agent(agent_dir.path(), port, "");
+  until(&api, "serving the agent", |s| serving(s, 1)).await;
+  away.child.kill().unwrap();
+  away.child.wait().unwrap();
+  until(&api, "the agent gone", |s| s.relay.agents.is_empty()).await;
+
+  let options = ClientOptions {
+    listen_port: free_port(),
+    ..ClientOptions::default()
+  };
+  let other = server.login("other", options).await;
+  let into = scratch().join("away");
+  let ask = |filename: &'static str| {
+    let request = DownloadRequest::new(&name, filename, 1_000, DownloadOutput::File(into.clone()));
+    let client = other.client.clone();
+    async move {
+      tokio::time::timeout(
+        PATIENCE,
+        client.download(request, &CancellationToken::new()),
+      )
+      .await
+      .expect("the download ends")
+    }
+  };
+  let theirs = "share\\album\\one.flac";
+  let failed =
+    |answer: &Result<_, ClientError>| matches!(answer, Err(ClientError::TransferReportedFailed(_)));
+  let not_shared = |answer: &Result<_, ClientError>| matches!(answer, Err(ClientError::TransferRejected(reason)) if reason == "File not shared.");
+  let answer = ask(theirs).await;
+  assert!(failed(&answer), "{answer:?}");
+  let answer = ask("share\\album\\never.flac").await;
+  assert!(not_shared(&answer), "{answer:?}");
+
+  drop(first);
+  let second = controller(controller_dir.path(), &server, &name, port);
+  let api = signed_in(&second).await;
+  until(&api, "logged in again", support::logged_in).await;
+  let answer = ask(theirs).await;
+  assert!(failed(&answer), "after the restart: {answer:?}");
+
+  let _back = agent(agent_dir.path(), port, "");
+  until(&api, "serving the agent again", |s| serving(s, 1)).await;
+  let done = ask(theirs).await.unwrap();
+  assert_eq!(done.bytes_transferred, 1_000);
+  assert_eq!(std::fs::read(&into).unwrap(), content(1_000));
+
+  let unconfigured = CONTROLLER.replace(
+    "[relay.agents.nas]\ninstance_name = \"nas\"\nsecret = \"nas-secret-0123456789\"\n",
+    "",
+  );
+  assert_ne!(unconfigured, CONTROLLER);
+  std::fs::write(controller_dir.path().join("config.toml"), unconfigured).unwrap();
+  until(&api, "the unconfigured agent gone", |s| {
+    s.relay.agents.is_empty()
+  })
+  .await;
+  let answer = ask(theirs).await;
+  assert!(not_shared(&answer), "{answer:?}");
+}
+
+/// The files under `dir` that hold the index of the agent `nas`.
+fn kept_indexes(dir: &Path) -> Vec<std::path::PathBuf> {
+  let mut found = Vec::new();
+  for entry in std::fs::read_dir(dir).unwrap() {
+    let path = entry.unwrap().path();
+    if path.is_dir() {
+      found.extend(kept_indexes(&path));
+    } else if path
+      .file_name()
+      .is_some_and(|name| name.to_string_lossy().starts_with("shares.nas."))
+    {
+      found.push(path);
+    }
+  }
+  found
+}
+
+/// A daemon started with relay mode off deletes the index an earlier run kept for an agent
+/// that was away.
+#[tokio::test]
+async fn a_daemon_without_relay_mode_deletes_the_kept_agent_indexes() {
+  let Some(server) = soulfind::server() else {
+    return;
+  };
+  let (controller_dir, agent_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+  let album = agent_dir.path().join("share").join("album");
+  std::fs::create_dir_all(&album).unwrap();
+  file(&album, "one.flac", 1_000);
+  let name = soulfind::username("controller");
+  let port = free_port();
+  let first = controller(controller_dir.path(), &server, &name, port);
+  let api = signed_in(&first).await;
+  let mut away = agent(agent_dir.path(), port, "");
+  until(&api, "serving the agent", |s| serving(s, 1)).await;
+  away.child.kill().unwrap();
+  away.child.wait().unwrap();
+  until(&api, "the agent gone", |s| s.relay.agents.is_empty()).await;
+  assert!(!kept_indexes(controller_dir.path()).is_empty());
+
+  drop(first);
+  let off = CONTROLLER.replace("enabled = true", "enabled = false");
+  assert_ne!(off, CONTROLLER);
+  std::fs::write(controller_dir.path().join("config.toml"), off).unwrap();
+  let _plain = daemon_on(
+    port,
+    controller_dir.path(),
+    &server,
+    &name,
+    free_port(),
+    &[],
+  );
+  let started = Instant::now();
+  while !kept_indexes(controller_dir.path()).is_empty() {
+    assert!(started.elapsed() < PATIENCE, "the kept index stays");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+  }
 }
 
 #[cfg(unix)]
@@ -405,6 +543,7 @@ async fn a_wrong_or_replayed_login_is_refused_and_a_right_one_listed() {
   std::fs::write(dir.path().join("config.toml"), CONTROLLER).unwrap();
   let controller = Daemon::start(dir.path(), &[], &ACCOUNT);
   let api = Client::new(&controller.url())
+    .await
     .unwrap()
     .with_credential(Credential::ApiKey(KEY.to_string()));
 
