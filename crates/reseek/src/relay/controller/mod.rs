@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use api_types::events::{Event, RelayAgentConnected, RelayAgentDisconnected};
 use api_types::relay::{LoginFailure, RelayAgentState, RelayFileUploadResult};
 use cascade::Watcher;
-use reseek_shares::lock;
+use reseek_shares::{View, lock};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
@@ -184,6 +184,19 @@ impl Controller {
       .agents
       .get(name)
       .is_some_and(|r| r.record.ready)
+  }
+
+  /// Whether `filename`, which no loaded share holds, was in the last index of an agent that is
+  /// configured but is not serving its files now, away or loading them again, and `view` sees
+  /// it. A peer asking for it can be told to ask again later.
+  pub async fn away_holds(&self, filename: &str, view: &View) -> bool {
+    let holding = self.shares.away_holding(filename, view).await;
+    let options = self.config.current();
+    let registry = lock(&self.registry);
+    holding.iter().any(|name| {
+      Self::configured(&options.values, name).is_some()
+        && !registry.agents.get(name).is_some_and(|r| r.record.ready)
+    })
   }
 
   /// Closes the socket of the agent `name` and unloads its shares; false when it is not logged
@@ -425,6 +438,8 @@ impl Controller {
   /// daemon stops.
   async fn follow_configuration(self: Arc<Self>) {
     let mut changes = self.config.changes();
+    // the indexes an earlier run kept include those of agents configured no more
+    self.drop_unconfigured();
     loop {
       let change = tokio::select! {
         () = self.shutdown.cancelled() => return,
@@ -453,7 +468,8 @@ impl Controller {
     }
   }
 
-  /// Disconnects each logged-in agent that [`Controller::admits`] no more.
+  /// Disconnects each logged-in agent that [`Controller::admits`] no more, and deletes the kept
+  /// index of each agent no longer configured.
   fn drop_unconfigured(&self) {
     let options = self.config.current();
     let unconfigured: Vec<(String, u64)> = lock(&self.registry)
@@ -468,6 +484,11 @@ impl Controller {
         "agent's configuration changed; disconnecting it"
       );
       self.leave(&name, socket, close::KICKED, "configuration changed");
+    }
+    for name in self.shares.away_hosts() {
+      if Self::configured(&options.values, &name).is_none() {
+        self.shares.forget_away(&name);
+      }
     }
   }
 
