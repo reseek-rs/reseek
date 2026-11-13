@@ -310,11 +310,13 @@ async fn handle(app: &AppState, event: Event, session: &mut Session) {
       previous_state,
       transfer,
     } => transfer_state(app, previous_state, &transfer),
+    // a download these end logs its own end; they also come for a file we have no download
+    // of, such as one sent unasked that we refused
     Event::DownloadDenied {
       username,
       filename,
       message,
-    } => warn!(
+    } => debug!(
       username,
       %filename,
       message,
@@ -330,7 +332,7 @@ async fn handle(app: &AppState, event: Event, session: &mut Session) {
         .place_sent(username, filename.as_str().to_string(), place)
         .await;
     }
-    Event::DownloadFailed { username, filename } => warn!(
+    Event::DownloadFailed { username, filename } => debug!(
       username,
       %filename,
       "Download was reported as failed by the remote user"
@@ -582,8 +584,9 @@ fn disconnected(app: &AppState, message: &str, error: Option<&ClientError>, reac
     _ if intent == Some(Intent::Shutdown) => {
       info!("Disconnected from the Soulseek server: the client is shutting down");
     }
+    // the request that asked for it logged who asked and why
     _ if intent == Some(Intent::User) => {
-      info!(
+      debug!(
         message,
         "Disconnected from the Soulseek server: disconnected by the user"
       );
