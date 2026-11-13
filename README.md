@@ -95,6 +95,17 @@ sudo chown -R 1001:1001 ./reseek
 
 Alternatively, a Home Manager module is available in `homeManagerModules.default` if you'd rather run it as your user.
 
+Every push to `main` and every release is built and pushed to [tetra-fox.cachix.org](https://tetra-fox.cachix.org). Add it as a substituter to download reseek instead of building it:
+
+```nix
+nix.settings = {
+  substituters = [ "https://tetra-fox.cachix.org" ];
+  trusted-public-keys = [ "tetra-fox.cachix.org-1:l70MnHbfeZm2unwKH47I42/imLanZMMSxJbqoS0FvEs=" ];
+};
+```
+
+The cached build uses reseek's own pinned nixpkgs, so leave out `inputs.reseek.inputs.nixpkgs.follows` if you want it. Following your own nixpkgs builds reseek from source.
+
 ### Plain binary
 
 Download the one for your system from [Releases](https://github.com/tetra-fox/reseek/releases), there's Linux amd64, arm64, and a universal macOS binary.
@@ -170,7 +181,7 @@ slskr is another Rust implementation, with a much bigger scope than I wanted.
 
 ## AI usage disclaimer
 
-A lot of this code was written with the use of coding agents (Claude Opus 5.5, with Claude Fable 5.1 as a reviewer). They work from a written spec of the Soulseek protocol and slskd's behavior, and every milestone is reviewed against it by a second model and then by me for structure and readability. The protocol decoders have round-trip tests, property tests and fuzz targets.
+A lot of this code was written with the use of coding agents (Claude Opus 5.5, with Claude Fable 5.1, & Mythos 5.2 as a reviewer). They work from a written spec of the Soulseek protocol and slskd's behavior, and every milestone is reviewed against it by a second model and then by me for structure and readability. The protocol decoders have round-trip tests, property tests and fuzz targets.
 
 I review the shape of the code, not every line of it. If something isn't clear or the review missed it, please open an issue.
 
