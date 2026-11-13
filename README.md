@@ -127,14 +127,14 @@ Then open <http://localhost:5030>.
 
 ### Relay agent
 
-To share files from another machine through your server, run `reseek-agent` there. It's next to `reseek` on the Releases page and in the Nix package. Turn on relay mode on the server and list the agent under `relay.agents` with a secret, then give the agent the server's address, an API key for it, and that secret:
+Relay lets other machines share their files through your reseek. The main reseek is the controller, and each machine sharing through it runs an agent, `reseek-agent`, which you'll find next to `reseek` on the Releases page and in the Nix package. Turn on relay mode on the controller and list the agent under `relay.agents` with a secret, then give the agent the controller's address, an API key for it, and that secret:
 
 ```sh
 RESEEK_CONTROLLER_API_KEY=key RESEEK_CONTROLLER_SECRET=secret ./reseek-agent-linux-amd64 \
   --instance-name pc --controller-address https://server:5031 -s /path/to/music
 ```
 
-It only dials out, so it needs no open port. On NixOS, `services.reseek-agent` runs it as its own user.
+It only dials out, so it needs no open port. On NixOS, `services.reseek-agent` runs it as its own user. Over https it trusts the certificate authorities it carries and the system's, so a server with a certificate from your own CA works once the agent's machine trusts that CA (NixOS `security.pki.certificateFiles`, `update-ca-certificates`, or `SSL_CERT_FILE`).
 
 ### Desktop
 
