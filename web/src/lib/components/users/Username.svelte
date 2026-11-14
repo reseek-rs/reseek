@@ -2,6 +2,7 @@
   import { goto } from "$app/navigation";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import { DropdownMenu, Popover } from "bits-ui";
+  import type { HTMLAttributes } from "svelte/elements";
 
   import { SERVER } from "#lib/chat/notices.js";
   import * as Menu from "#lib/components/ui/menu/menu.js";
@@ -36,10 +37,15 @@
      * names in a chat do; elsewhere a click goes to the profile
      */
     card?: boolean;
+    /**
+     * the name in its look with no link, card or menu, where a link can't go: an option a click
+     * picks, a tooltip
+     */
+    plain?: boolean;
     class?: string;
   };
 
-  let { name, folder, card = false, class: className }: Props = $props();
+  let { name, folder, card = false, plain = false, class: className }: Props = $props();
 
   const me = Symbol("username");
   let link = $state<HTMLAnchorElement | null>(null);
@@ -133,26 +139,36 @@
     }
   };
 
+  /** the box a name sits in, no wider than its text or than the room it has */
+  const box = "inline-flex max-w-full min-w-0 items-center align-baseline";
+  /** the name's own look, as a link or as text; the server's name has no color of a user's */
+  const look: HTMLAttributes<HTMLElement> = $derived({
+    dir: "auto",
+    class: "truncate font-medium",
+    style: name === SERVER ? undefined : `color: ${nameColor(name)}`
+  });
+
   const blockOrAsk = () => {
     shown = null;
     toggleBlock(name, !!user?.block);
   };
 </script>
 
-<!-- a name takes only its text's width: its menu opens from a right-click, a long press,
-     Shift+F10 or the card's More button, never from a control beside it -->
-<span class={cn("inline-flex max-w-full min-w-0 items-center align-baseline", className)}>
-  {#if name === SERVER}
-    <!-- where the name the server's notices come from turns up, as in the events: no user -->
-    <span class="truncate font-medium">{name}</span>
-  {:else}
+<!-- a name as text: a plain one, or where the name the server's notices come from turns up, as
+     in the events, which is no user. Written with nothing between its tags, so text around it, as
+     in a tooltip, reads on from the name without a space -->
+{#if plain || name === SERVER}
+  <span class={cn(box, className)}><span {...look}><NameText {name} /></span></span>
+{:else}
+  <!-- a name takes only its text's width: its menu opens from a right-click, a long press,
+       Shift+F10 or the card's More button, never from a control beside it -->
+  <span class={cn(box, className)}>
     <a
       bind:this={link}
       href={userHref(name)}
-      dir="auto"
+      {...look}
       aria-label={name.trim() === name ? undefined : name}
-      class="truncate font-medium underline-offset-2 hover:underline"
-      style:color={nameColor(name)}
+      class={[look.class, "underline-offset-2 hover:underline"]}
       onpointerenter={enter}
       onpointerleave={leave}
       onpointerdown={down}
@@ -178,66 +194,66 @@
         show("menu");
       }}
       onkeydown={keydown}><NameText {name} /></a>
-  {/if}
 
-  <!-- the card and the menu render elsewhere through portals; kept inside the flex box, whose
+    <!-- the card and the menu render elsewhere through portals; kept inside the flex box, whose
        whitespace between children is not drawn, the name has no space after it -->
-  {#if active === "card"}
-    <Popover.Root open onOpenChange={(o) => !o && hide()}>
-      <Popover.Portal>
-        <Popover.Content
-          bind:ref={cardBox}
-          customAnchor={link}
-          hideWhenDetached
-          side="bottom"
-          align="start"
-          sideOffset={4}
-          collisionPadding={safeArea.padding(8)}
-          trapFocus={keyboard}
-          onOpenAutoFocus={(e) => !keyboard && e.preventDefault()}
-          onCloseAutoFocus={(e) => e.preventDefault()}
-          onpointerenter={() => clearTimeout(timer)}
-          onpointerleave={(e: PointerEvent) =>
-            e.pointerType !== "touch" && !clicked && later(hide, CLOSE_DELAY_MS)}
-          onclick={(e: MouseEvent) => {
-            // following a link in the card closes it, opening one in another tab does not
-            const followed = e.target instanceof Element && e.target.closest("a[href]");
-            if (followed && !e.ctrlKey && !e.metaKey && !e.shiftKey) hide();
-          }}
-          role="dialog"
-          aria-label={`Profile of ${name}`}
-          class="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-card border bg-overlay p-3 text-fg shadow-raised outline-none motion-safe:animate-popover-in">
-          <UserCard {name} {user} onblock={blockOrAsk} onmenu={() => show("menu", keyboard)} />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  {/if}
+    {#if active === "card"}
+      <Popover.Root open onOpenChange={(o) => !o && hide()}>
+        <Popover.Portal>
+          <Popover.Content
+            bind:ref={cardBox}
+            customAnchor={link}
+            hideWhenDetached
+            side="bottom"
+            align="start"
+            sideOffset={4}
+            collisionPadding={safeArea.padding(8)}
+            trapFocus={keyboard}
+            onOpenAutoFocus={(e) => !keyboard && e.preventDefault()}
+            onCloseAutoFocus={(e) => e.preventDefault()}
+            onpointerenter={() => clearTimeout(timer)}
+            onpointerleave={(e: PointerEvent) =>
+              e.pointerType !== "touch" && !clicked && later(hide, CLOSE_DELAY_MS)}
+            onclick={(e: MouseEvent) => {
+              // following a link in the card closes it, opening one in another tab does not
+              const followed = e.target instanceof Element && e.target.closest("a[href]");
+              if (followed && !e.ctrlKey && !e.metaKey && !e.shiftKey) hide();
+            }}
+            role="dialog"
+            aria-label={`Profile of ${name}`}
+            class="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-card border bg-overlay p-3 text-fg shadow-raised outline-none motion-safe:animate-popover-in">
+            <UserCard {name} {user} onblock={blockOrAsk} onmenu={() => show("menu", keyboard)} />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    {/if}
 
-  {#if active === "menu"}
-    <DropdownMenu.Root open onOpenChange={(o) => !o && hide()}>
-      <Menu.Content customAnchor={link} align="start" class="min-w-52">
-        <div class="flex items-center gap-2 px-2 py-1.5 text-xs">
-          <span
-            class={[
-              "size-2 rounded-full",
-              user?.presence === "Online"
-                ? "bg-success"
-                : user?.presence === "Away"
-                  ? "bg-warning"
-                  : "bg-fg-subtle/50"
-            ]}></span>
-          <span class="truncate font-mono font-medium" style:color={nameColor(name)}>{name}</span>
-          {#if queue}<span class="ml-auto"><GroupBadge group={queue} queue /></span>{/if}
-        </div>
-        <Menu.Separator />
-        <UserMenuItems {name} {folder} />
-        {#if canManage(name)}
+    {#if active === "menu"}
+      <DropdownMenu.Root open onOpenChange={(o) => !o && hide()}>
+        <Menu.Content customAnchor={link} align="start" class="min-w-52">
+          <div class="flex items-center gap-2 px-2 py-1.5 text-xs">
+            <span
+              class={[
+                "size-2 rounded-full",
+                user?.presence === "Online"
+                  ? "bg-success"
+                  : user?.presence === "Away"
+                    ? "bg-warning"
+                    : "bg-fg-subtle/50"
+              ]}></span>
+            <span class="truncate font-mono font-medium" style:color={nameColor(name)}>{name}</span>
+            {#if queue}<span class="ml-auto"><GroupBadge group={queue} queue /></span>{/if}
+          </div>
           <Menu.Separator />
-          <UserManageItems {name} />
-        {/if}
-        <Menu.Separator />
-        <Menu.Item onSelect={() => void copyText(name)}><CopyIcon />Copy username</Menu.Item>
-      </Menu.Content>
-    </DropdownMenu.Root>
-  {/if}
-</span>
+          <UserMenuItems {name} {folder} />
+          {#if canManage(name)}
+            <Menu.Separator />
+            <UserManageItems {name} />
+          {/if}
+          <Menu.Separator />
+          <Menu.Item onSelect={() => void copyText(name)}><CopyIcon />Copy username</Menu.Item>
+        </Menu.Content>
+      </DropdownMenu.Root>
+    {/if}
+  </span>
+{/if}
