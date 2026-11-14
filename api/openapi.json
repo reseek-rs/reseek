@@ -18890,7 +18890,7 @@
       },
       "EnqueueDownloadGroup": {
         "type": "object",
-        "description": "Files from one user, one group of a download job. Each of its downloads keeps the group's\ndestination and search.",
+        "description": "Files from one user, one group of a download job. Each of its downloads keeps the group's\ndestination, folder and search.",
         "required": [
           "username",
           "files"
@@ -18901,7 +18901,7 @@
               "string",
               "null"
             ],
-            "description": "a relative path under the downloads directory that every file of the group goes to, in\nplace of the directory the download pattern gives; null for the pattern",
+            "description": "a relative path under the downloads directory that every file of the group goes to as\nwritten, in place of the directory the download pattern gives; null for the pattern. Not\ngiven with `folder`",
             "example": "Artist/Album"
           },
           "files": {
@@ -18910,6 +18910,14 @@
               "$ref": "#/components/schemas/EnqueueDownloadFile"
             },
             "description": "the files, at least one, no filename twice"
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the remote folder the files were picked in, such as a folder downloaded whole, which every\nfile is under: each file's folders from this one down, `Album/CD1` for\n`@@abcde\\Music\\Album\\CD1\\01.flac` in `@@abcde\\Music\\Album`, take the place of the download\npattern's `${SOURCE_DIRECTORY}`, or go after the pattern's directory when it names neither\n`${SOURCE_DIRECTORY}` nor `${SOURCE_PATH}`, so the folder keeps its tree wherever the pattern\nputs it. A root such as `/` names its files from their first folder down. Null for each\nfile's own folder name",
+            "example": "@@abcde\\Music\\Artist\\Album"
           },
           "searchId": {
             "type": [
