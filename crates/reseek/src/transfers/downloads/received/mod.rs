@@ -1,13 +1,13 @@
-//! Files other users send us without being asked. The client holds such an offer while we
-//! decide: the file is taken when its sender is in one of the groups `transfers.download.received`
-//! lets send files, under a name their address confirms unless everyone may, the file is no
-//! larger than allowed and not one the download filters skip, the sender is sending fewer files
-//! than allowed (counted by the address they send from when their name is not checked), no
-//! download of the file from them is unfinished and none was canceled within the hour. A file
-//! taken is downloaded like any other, but always at the size it was offered with and never in
-//! place of a file. The files one sender sends close together are one job they started, whose
-//! downloads' first tries take the offers; a file whose job cannot be listed is refused, since
-//! the job is what marks its download as sent unasked.
+//! Files other users send us without being asked. The client holds such an offer while we decide:
+//! the file is taken when its sender is in one of the groups `transfers.download.received` lets
+//! send files, the server asked about them first when its word could put them in one, under a name
+//! their address confirms unless everyone may, the file is no larger than allowed and not one the
+//! download filters skip, the sender is sending fewer files than allowed (counted by the address
+//! they send from when their name is not checked), no download of the file from them is unfinished
+//! and none was canceled within the hour. A file taken is downloaded like any other, but always at
+//! the size it was offered with and never in place of a file. The files one sender sends close
+//! together are one job they started, whose downloads' first tries take the offers; a file whose
+//! job cannot be listed is refused, since the job is what marks its download as sent unasked.
 
 mod senders;
 
@@ -99,7 +99,10 @@ impl Downloads {
     }
     let options = self.config.current();
     let received = &options.values.transfers.download.received;
-    let placement = self.users.placement(username);
+    let placement = self
+      .users
+      .placement_letting_in(self.network.client(), username, &received.from)
+      .await;
     if let Some(reason) = refusal(received, |group| placement.is_in(group), size) {
       return refused(reason);
     }

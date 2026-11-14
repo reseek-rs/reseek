@@ -3,7 +3,9 @@
 //! server at once. An answer that cannot be delivered is kept for a few minutes under the token
 //! of that connection request, so it still reaches a searcher who acts on the request late;
 //! answers that waited on one attempt are kept together under its request, and one that comes to
-//! be kept after the searcher's late connection took the others goes out on that connection.
+//! be kept after the searcher's late connection took the others goes out on that connection. A
+//! request is known as the searcher's from the moment an answer waits on its attempt, so a late
+//! connection that comes before any answer is kept under it is taken too.
 //! How many requests wait for an answer at once is the resolver's to bound.
 
 use std::collections::HashMap;
@@ -53,6 +55,9 @@ pub(crate) struct SearchResponder {
   /// so an answer that comes to be kept after goes out at once; taken with `undelivered` held,
   /// and forgotten once the last answer waiting on the searcher is done
   arrived: Mutex<BoundedCache<u32, ()>>,
+  /// the connection requests whose attempts answers wait on, with their searcher; forgotten
+  /// once the last answer waiting on the searcher is done
+  riding: Mutex<BoundedCache<u32, String>>,
   /// how many answers wait for a connection to each searcher
   waiting: Mutex<HashMap<String, usize>>,
 }
@@ -64,6 +69,7 @@ impl SearchResponder {
       next_kept: AtomicU64::new(0),
       refused: Mutex::new(BoundedCache::new(cache_size as usize, KEEP_UNDELIVERED)),
       arrived: Mutex::new(BoundedCache::new(cache_size as usize, KEEP_UNDELIVERED)),
+      riding: Mutex::new(BoundedCache::new(cache_size as usize, KEEP_UNDELIVERED)),
       waiting: Mutex::new(HashMap::new()),
     }
   }
@@ -130,12 +136,14 @@ impl SearchResponder {
     }
   }
 
-  /// the searcher the undelivered answers kept under `response_token` are for
-  pub(crate) fn kept_for(&self, response_token: u32) -> Option<String> {
-    self
+  /// the searcher answers ride on the connection request `response_token` for: answers kept
+  /// under it, or waiting on its attempt
+  pub(crate) fn searcher_for(&self, response_token: u32) -> Option<String> {
+    let kept = self
       .undelivered()
       .find(|(rode_on, _)| *rode_on == response_token)
-      .map(|kept| kept.username.clone())
+      .map(|kept| kept.username.clone());
+    kept.or_else(|| crate::lock(&self.riding).get(&response_token).cloned())
   }
 
   /// follows a change of the cache bound
@@ -143,11 +151,12 @@ impl SearchResponder {
     self.undelivered().set_capacity(cache_size as usize);
     crate::lock(&self.refused).set_capacity(cache_size as usize);
     crate::lock(&self.arrived).set_capacity(cache_size as usize);
+    crate::lock(&self.riding).set_capacity(cache_size as usize);
   }
 }
 
 /// One answer waiting for a connection to its searcher. The last one for a searcher to be done
-/// forgets the refusal or the late connection of the request it rode on.
+/// forgets the request it rode on: the attempt, its refusal or its late connection.
 struct Waiting<'a> {
   responder: &'a SearchResponder,
   username: String,
@@ -169,7 +178,17 @@ impl Drop for Waiting<'_> {
     if let Some(request) = self.request {
       crate::lock(&self.responder.refused).remove(&request);
       crate::lock(&self.responder.arrived).remove(&request);
+      crate::lock(&self.responder.riding).remove(&request);
     }
+  }
+}
+
+impl Waiting<'_> {
+  /// The answer waits on the attempt that had the server relay the connection request
+  /// `request`, which a connection answering it late is known by from now on.
+  fn rides_on(&mut self, request: u32) {
+    self.request = Some(request);
+    crate::lock(&self.responder.riding).insert(request, self.username.clone());
   }
 }
 
@@ -209,10 +228,17 @@ impl Client {
       }
     };
     let mut waiting = self.responder().wait_for(username);
-    let conn = match self
-      .reach(username, Some(endpoint), &CancellationToken::new())
-      .await
-    {
+    let reached = self
+      .reach(
+        username,
+        Some(endpoint),
+        &CancellationToken::new(),
+        |request| {
+          waiting.rides_on(request);
+        },
+      )
+      .await;
+    let conn = match reached {
       Ok(conn) => conn,
       Err(Unreached { error, request }) => {
         waiting.request = request;
@@ -502,8 +528,9 @@ mod tests {
     }
   }
 
-  #[tokio::test]
-  async fn a_refused_connection_request_that_carried_no_answer_leaves_nothing_behind() {
+  /// A client logged in as alice to a server played by the test, with what the server has read
+  /// from it and not yet taken.
+  async fn logged_in() -> (Client, TcpStream, Vec<u8>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let client = Client::new(ClientOptions {
@@ -529,8 +556,15 @@ mod tests {
       server.write_all(&accepted.encode()).await.unwrap();
       server
     };
-    let (connected, mut server) = tokio::join!(connecting, serving);
+    let (connected, server) = tokio::join!(connecting, serving);
     connected.unwrap();
+    (client, server, buffer)
+  }
+
+  #[tokio::test]
+  async fn a_refused_connection_request_that_carried_no_answer_leaves_nothing_behind() {
+    let (client, mut server, mut buffer) = logged_in().await;
+    let cancel = CancellationToken::new();
     // nothing listens where bob is said to be, and bob refuses the request the server relays
     let nowhere = std::net::TcpListener::bind("127.0.0.1:0")
       .unwrap()
@@ -552,6 +586,82 @@ mod tests {
     let (asked, ()) = tokio::join!(asking, refusing);
     assert!(asked.is_err());
     assert_eq!(crate::lock(&client.responder().refused).len(), 0);
+  }
+
+  /// Wakes a task, noting first whether the connection request `token` is refused by then.
+  struct Woken {
+    client: crate::client::WeakClient,
+    token: u32,
+    refused: std::sync::Mutex<Option<bool>>,
+    told: tokio::sync::Notify,
+  }
+
+  impl std::task::Wake for Woken {
+    fn wake(self: Arc<Self>) {
+      self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+      let client = self.client.upgrade().expect("the test holds the client");
+      let refused = crate::lock(&client.responder().refused)
+        .get(&self.token)
+        .is_some();
+      crate::lock(&self.refused).get_or_insert(refused);
+      self.told.notify_one();
+    }
+  }
+
+  #[tokio::test]
+  async fn a_request_the_searcher_cannot_act_on_is_refused_before_its_attempt_is_woken() {
+    use crate::options::ConnectionOptions;
+    use soulseek_proto::PeerConnectionType;
+    use std::future::Future;
+
+    let (client, mut server, mut buffer) = logged_in().await;
+    // an answer to carol's search waits on the attempt to reach her
+    let _waiting = client.responder().wait_for("carol");
+    let cancel = CancellationToken::new();
+    let token = 77;
+    let mut soliciting = Box::pin(client.solicit(
+      "carol",
+      token,
+      PeerConnectionType::Peer,
+      ConnectionOptions::default(),
+      Duration::from_secs(30),
+      &cancel,
+    ));
+    tokio::select! {
+      biased;
+      _ = &mut soliciting => panic!("the attempt ended before the server had its request"),
+      () = request(&mut server, &mut buffer, |request| {
+        matches!(request, ServerRequest::ConnectToPeer(_)).then_some(())
+      }) => {}
+    }
+    // from here the attempt is woken through a waker that looks at the refusals first
+    let woken = Arc::new(Woken {
+      client: client.downgrade(),
+      token,
+      refused: std::sync::Mutex::new(None),
+      told: tokio::sync::Notify::new(),
+    });
+    let waker = std::task::Waker::from(woken.clone());
+    let polled = soliciting
+      .as_mut()
+      .poll(&mut std::task::Context::from_waker(&waker));
+    assert!(polled.is_pending());
+    let refusal = ServerResponse::CannotConnect(CannotConnectResponse {
+      token,
+      username: Some("carol".into()),
+    });
+    server.write_all(&refusal.encode()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), woken.told.notified())
+      .await
+      .expect("the attempt was never woken");
+    assert_eq!(
+      *crate::lock(&woken.refused),
+      Some(true),
+      "woken before the request was refused, so an answer could be kept under it"
+    );
   }
 
   /// carol's answer to the search `token`, as a kept answer
@@ -603,9 +713,15 @@ mod tests {
         .await
     );
     assert_eq!(client.undelivered_search_responses(), 0);
+    assert_eq!(answers_read(&mut carol, 2).await, [1, 2]);
+  }
+
+  /// What carol's message connection `carol` reads, as the tokens of the search answers on it,
+  /// once `count` came.
+  async fn answers_read(carol: &mut TcpStream, count: usize) -> Vec<u32> {
     let mut buffer = Vec::new();
     let mut tokens = Vec::new();
-    while tokens.len() < 2 {
+    while tokens.len() < count {
       if let Some((_, consumed)) = frame::split(FrameKind::Peer, &buffer, &Limits::DEFAULT).unwrap()
       {
         let frame: Vec<u8> = buffer.drain(..consumed).collect();
@@ -620,7 +736,52 @@ mod tests {
       assert!(read > 0, "the connection closed after {tokens:?}");
       buffer.extend_from_slice(&chunk[..read]);
     }
-    assert_eq!(tokens, [1, 2]);
+    tokens
+  }
+
+  #[tokio::test]
+  async fn a_searcher_who_acts_late_before_any_answer_is_kept_is_known_and_gets_it() {
+    use crate::options::ConnectionOptions;
+    use crate::peers::Via;
+
+    let client = Client::new(ClientOptions {
+      enable_listener: false,
+      ..ClientOptions::default()
+    })
+    .unwrap();
+    let nowhere = std::net::TcpListener::bind("127.0.0.1:0")
+      .unwrap()
+      .local_addr()
+      .unwrap();
+    let mut waiting = client.responder().wait_for("carol");
+    // the attempt fails at once, since the client is not logged in
+    let reached = client
+      .reach(
+        "carol",
+        Some(nowhere),
+        &CancellationToken::new(),
+        |request| {
+          waiting.rides_on(request);
+        },
+      )
+      .await;
+    let request = reached.err().unwrap().request.unwrap();
+    // carol acts on the request now, before the answer is kept: what the connection is taken as
+    let searcher = client.responder().searcher_for(request);
+    assert_eq!(searcher.as_deref(), Some("carol"));
+    let (conn, mut carol) = crate::conn::tests::pair(ConnectionOptions::default()).await;
+    client
+      .add_or_update_message_connection("carol", conn, Via::Indirect.kind())
+      .unwrap();
+    client.try_respond_cached(request).await;
+    let unreached = ClientError::Timeout("carol".into());
+    assert!(
+      client
+        .keep_undelivered(request, for_carol(1), &unreached)
+        .await
+    );
+    assert_eq!(answers_read(&mut carol, 1).await, [1]);
+    drop(waiting);
   }
 
   #[tokio::test]
