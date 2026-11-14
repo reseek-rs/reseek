@@ -1,4 +1,5 @@
 import { api, byRoom, byUser, type Schemas } from "#lib/api/client.js";
+import { Freeze } from "#lib/lists/interaction.svelte.js";
 import { Keyed } from "#lib/lists/keyed.svelte.js";
 import { live } from "#lib/live/live.svelte.js";
 import { call } from "#lib/request.js";
@@ -30,10 +31,12 @@ export const paneOf = (key: string): { kind: "user" | "room"; name: string } => 
  * loaded, then patched by their frames; `chat.unread` frames carry the counts
  */
 class Chat {
+  /** holds the chat list still, which shows the conversations and the rooms as one */
+  readonly freeze = new Freeze();
   /** the open conversations, by peer */
-  readonly conversations = new Keyed<Conversation>((c) => c.username);
+  readonly conversations = new Keyed<Conversation>((c) => c.username, this.freeze);
   /** the joined rooms, by name */
-  readonly rooms = new Keyed<JoinedRoom>((r) => r.name);
+  readonly rooms = new Keyed<JoinedRoom>((r) => r.name, this.freeze);
   /** the newest stored notice from the server, held apart as it is no conversation */
   latestNotice = $state.raw<Schemas["PrivateMessage"] | null>(null);
   /**
