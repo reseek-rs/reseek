@@ -262,16 +262,69 @@ impl Watchdog {
     if was {
       info!("(Re)connection process restarted");
     }
-    // the session number is read after the cancel, so a session numbered above it began once
-    // the canceled turn was told to stop
+    self.start_over(true);
+    was
+  }
+
+  /// Turns the watchdog off and cancels its wait or attempt, for a reconnect the caller makes
+  /// with [`Watchdog::resume`]; false, changing nothing, while a disconnect asked for holds it.
+  pub fn pause(&self) -> bool {
+    let turns = lock(&self.inner.turns);
+    let mut held = false;
+    self.inner.mode.send_if_modified(|mode| match mode {
+      Mode::Held => {
+        held = true;
+        false
+      }
+      Mode::Off => false,
+      Mode::On => {
+        *mode = Mode::Off;
+        true
+      }
+    });
+    if held {
+      return false;
+    }
+    turns.cancel();
+    drop(turns);
+    self.publish();
+    true
+  }
+
+  /// Starts over at once as a restart does, unless a disconnect asked for holds the watchdog;
+  /// whether it did.
+  pub fn resume(&self) -> bool {
+    self.start_over(false)
+  }
+
+  /// Turns the watchdog on, cancels the running loop and its back-off and forgets the waits
+  /// after unanswered logins; a new loop starts as soon as the old one has ended. A watchdog
+  /// held off stays so unless `release`; whether it turned on.
+  fn start_over(&self, release: bool) -> bool {
     {
       let mut turns = lock(&self.inner.turns);
+      let mut on = true;
+      self.inner.mode.send_if_modified(|mode| {
+        if *mode == Mode::Held && !release {
+          on = false;
+          return false;
+        }
+        let changed = *mode != Mode::On;
+        *mode = Mode::On;
+        changed
+      });
+      if !on {
+        return false;
+      }
       turns.clear();
       turns.cancel();
+      // read after the cancel, so a session numbered above it began once the canceled turn was
+      // told to stop
       turns.superseded = self.inner.client.session().number;
     }
-    self.start();
-    was
+    self.publish();
+    self.attempt_connection();
+    true
   }
 
   /// Forgets the failed attempts, the unanswered logins and the failures warned of, once a login
@@ -366,7 +419,7 @@ impl Watchdog {
         return;
       }
       let span = info_span!("server_connect", attempt = failed + 1);
-      match self.attempt(&attempt, failed > 0).instrument(span).await {
+      match self.attempt(&attempt).instrument(span).await {
         Attempt::Connected | Attempt::Canceled => return,
         Attempt::Stop => {
           self.stop(&attempt);
@@ -382,15 +435,11 @@ impl Watchdog {
     }
   }
 
-  /// One attempt with the current options, once the shares are initialized. A `retry` follows
-  /// the wait that was logged, so it is told at debug.
-  async fn attempt(&self, cancel: &CancellationToken, retry: bool) -> Attempt {
+  /// One attempt with the current options, once the shares are initialized. The client logs
+  /// the connect itself, so this is told at debug.
+  async fn attempt(&self, cancel: &CancellationToken) -> Attempt {
     let inner = &self.inner;
-    if retry {
-      debug!("Attempting to connect to the Soulseek server");
-    } else {
-      info!("Attempting to connect to the Soulseek server");
-    }
+    debug!("Attempting to connect to the Soulseek server");
     tokio::select! {
       () = cancel.cancelled() => {
         debug!("Reconnection attempt canceled");
@@ -560,7 +609,7 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn a_server_that_stays_down_is_one_info_line_per_wait() {
+  async fn a_server_that_stays_down_is_one_info_line_per_attempt() {
     use api_types::logs::LogLevel;
 
     let (logs, _capturing) = crate::testing::captured_logs();
@@ -595,6 +644,13 @@ mod tests {
       .filter(|(_, record)| record.message.starts_with("Failed to reconnect"))
       .map(|(i, _)| i)
       .collect();
+    let first: Vec<&str> = records[..failed[0]]
+      .iter()
+      .filter(|record| record.level == LogLevel::Information)
+      .map(|record| record.message.as_str())
+      .filter(|line| line.starts_with("Attempting to connect") || line.starts_with("connecting"))
+      .collect();
+    assert_eq!(first.len(), 1, "{first:#?}");
     let retries = &records[failed[0]..failed[2]];
     let told: Vec<&str> = retries
       .iter()
