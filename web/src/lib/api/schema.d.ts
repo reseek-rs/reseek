@@ -4764,17 +4764,29 @@ export interface components {
         };
         /**
          * @description Files from one user, one group of a download job. Each of its downloads keeps the group's
-         *     destination and search.
+         *     destination, folder and search.
          */
         EnqueueDownloadGroup: {
             /**
-             * @description a relative path under the downloads directory that every file of the group goes to, in
-             *     place of the directory the download pattern gives; null for the pattern
+             * @description a relative path under the downloads directory that every file of the group goes to as
+             *     written, in place of the directory the download pattern gives; null for the pattern. Not
+             *     given with `folder`
              * @example Artist/Album
              */
             destination?: string | null;
             /** @description the files, at least one, no filename twice */
             files: components["schemas"]["EnqueueDownloadFile"][];
+            /**
+             * @description the remote folder the files were picked in, such as a folder downloaded whole, which every
+             *     file is under: each file's folders from this one down, `Album/CD1` for
+             *     `@@abcde\Music\Album\CD1\01.flac` in `@@abcde\Music\Album`, take the place of the download
+             *     pattern's `${SOURCE_DIRECTORY}`, or go after the pattern's directory when it names neither
+             *     `${SOURCE_DIRECTORY}` nor `${SOURCE_PATH}`, so the folder keeps its tree wherever the pattern
+             *     puts it. A root such as `/` names its files from their first folder down. Null for each
+             *     file's own folder name
+             * @example @@abcde\Music\Artist\Album
+             */
+            folder?: string | null;
             /**
              * Format: uuid
              * @description the search the files were found by, null when there is none

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "#lib/api/client.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 
-import { downloadFolderPlan, downloadPlan, enqueueJob } from "./downloads";
+import { downloadFolderPlan, downloadPlan, enqueueJob, enqueueSelection } from "./downloads";
 
 const file = (filename: string, size = 10): Schemas["File"] => ({
   filename,
@@ -20,24 +20,30 @@ const plan = (files: string[], topOf: (path: string) => string, separator: "\\" 
     files.map((f) => file(f)),
     topOf,
     separator
-  ).map((g): [string | null, string[]] => [g.destination, g.files.map((f) => f.filename)]);
+  ).map((g): [string | null, string[]] => [g.folder, g.files.map((f) => f.filename)]);
 
 describe("downloading a selection", () => {
-  it("splits it from the deepest folder holding it: its own files, then one group per folder below", () => {
-    const groups = plan(
+  it("sends it in the deepest folder holding it when it has folders below, its own files first", () => {
+    expect(
+      plan(
+        [
+          "C:\\Music\\Album\\Disc 1\\Extras\\x.mp3",
+          "C:\\Music\\Album\\Disc 1\\01.mp3",
+          "C:\\Music\\Album\\cover.jpg",
+          "C:\\Music\\Album\\Disc 1\\Extras\\y.mp3"
+        ],
+        () => "C:"
+      )
+    ).toEqual([
       [
-        "C:\\Music\\Album\\Disc 1\\Extras\\x.mp3",
-        "C:\\Music\\Album\\cover.jpg",
-        "C:\\Music\\Album\\Disc 1\\01.mp3",
-        "C:\\Music\\Album\\Disc 2\\01.mp3"
-      ],
-      () => "C:"
-    );
-    expect(groups.map(([destination, files]) => [destination, files.length])).toEqual([
-      ["Album", 1],
-      ["Album/Disc 1/Extras", 1],
-      ["Album/Disc 1", 1],
-      ["Album/Disc 2", 1]
+        "C:\\Music\\Album",
+        [
+          "C:\\Music\\Album\\cover.jpg",
+          "C:\\Music\\Album\\Disc 1\\Extras\\x.mp3",
+          "C:\\Music\\Album\\Disc 1\\Extras\\y.mp3",
+          "C:\\Music\\Album\\Disc 1\\01.mp3"
+        ]
+      ]
     ]);
     // the files of one folder, with nothing below it, go where the pattern puts them
     expect(plan(["top/sub/a", "top/sub/b"], () => "top", "/")).toEqual([
@@ -45,14 +51,13 @@ describe("downloading a selection", () => {
     ]);
   });
 
-  it("names every top's folder once anything in the selection is nested, so no pattern splits it", () => {
+  it("sends every top's files in their folder once anything in the selection is nested", () => {
     const top = (path: string) => path.split("\\").slice(0, 2).join("\\");
     expect(
       plan(["@@a\\Music\\A\\1.flac", "@@a\\Video\\x.mkv", "@@a\\Music\\A\\CD2\\2.flac"], top)
     ).toEqual([
-      ["A", ["@@a\\Music\\A\\1.flac"]],
-      ["A/CD2", ["@@a\\Music\\A\\CD2\\2.flac"]],
-      ["Video", ["@@a\\Video\\x.mkv"]]
+      ["@@a\\Music\\A", ["@@a\\Music\\A\\1.flac", "@@a\\Music\\A\\CD2\\2.flac"]],
+      ["@@a\\Video", ["@@a\\Video\\x.mkv"]]
     ]);
     // with nothing nested anywhere, every top's files go where the pattern puts them
     expect(plan(["@@a\\Music\\A\\1.flac", "@@a\\Video\\x.mkv"], top)).toEqual([
@@ -60,57 +65,80 @@ describe("downloading a selection", () => {
       [null, ["@@a\\Video\\x.mkv"]]
     ]);
   });
+
+  it("sends files that are in no folder in none", () => {
+    expect(plan(["a.flac", "b.flac"], () => "")).toEqual([[null, ["a.flac", "b.flac"]]]);
+    // a file at a peer's root is below no folder but the root
+    expect(plan(["\\x.flac"], () => "\\")).toEqual([[null, ["\\x.flac"]]]);
+    expect(plan(["/x.flac"], () => "/", "/")).toEqual([[null, ["/x.flac"]]]);
+    expect(plan(["/x.flac", "/home/y.flac"], () => "/", "/")).toEqual([
+      [null, ["/x.flac", "/home/y.flac"]]
+    ]);
+  });
+});
+
+describe("downloading loose files of several users", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends each user's files in no folder, so each goes where the pattern puts it", async () => {
+    const net = fakeNetwork(() => ({ id: "j", groups: [] }));
+    await enqueueSelection(
+      [
+        { username: "alice", file: file("@@a\\Music\\Rock\\A\\01.flac") },
+        { username: "bob", file: file("/home/bob/Album/01.flac") },
+        { username: "alice", file: file("@@a\\Music\\Jazz\\B\\01.flac") }
+      ],
+      "s1"
+    );
+    const body = net.requests[0].body as {
+      groups: { username: string; folder?: string | null; searchId: string; files: unknown[] }[];
+    };
+    expect(
+      body.groups.map((g) => [g.username, g.folder ?? null, g.searchId, g.files.length])
+    ).toEqual([
+      ["alice", null, "s1", 2],
+      ["bob", null, "s1", 1]
+    ]);
+  });
 });
 
 describe("downloading a folder", () => {
+  it("sends a peer's root as the folder of the files below it", () => {
+    const root = (name: string, files: string[], separator: "\\" | "/") =>
+      downloadFolderPlan(
+        name,
+        files.map((f) => file(f)),
+        separator
+      ).map((g) => g.folder);
+    expect(root("/", ["/x.flac", "/home/y.flac"], "/")).toEqual(["/"]);
+    expect(root("\\", ["\\x.flac"], "\\")).toEqual(["\\"]);
+  });
+
   const folder = (name: string, files: string[]) =>
     downloadFolderPlan(
       name,
       files.map((f) => file(f)),
       "\\"
-    ).map((g): [string | null, string[]] => [g.destination, g.files.map((f) => f.filename)]);
+    ).map((g): [string | null, string[]] => [g.folder, g.files.map((f) => f.filename)]);
 
-  it("keeps each subfolder under the folder's name, so two discs' files never meet", () => {
-    expect(folder("@@a\\Album", ["@@a\\Album\\CD1\\01.flac", "@@a\\Album\\CD2\\01.flac"])).toEqual([
-      ["Album/CD1", ["@@a\\Album\\CD1\\01.flac"]],
-      ["Album/CD2", ["@@a\\Album\\CD2\\01.flac"]]
-    ]);
-    // a folder holding one subfolder still names itself, unlike a selection of that subfolder
-    expect(folder("@@a\\Album", ["@@a\\Album\\cover.jpg", "@@a\\Album\\CD1\\01.flac"])).toEqual([
-      ["Album", ["@@a\\Album\\cover.jpg"]],
-      ["Album/CD1", ["@@a\\Album\\CD1\\01.flac"]]
-    ]);
-  });
-
-  it("puts its own files under its name beside its subfolders", () => {
-    expect(
-      folder("@@a\\Artist", [
-        "@@a\\Artist\\notes.txt",
-        "@@a\\Artist\\Album\\cover.jpg",
-        "@@a\\Artist\\Album\\CD1\\01.flac"
-      ])
-    ).toEqual([
-      ["Artist", ["@@a\\Artist\\notes.txt"]],
-      ["Artist/Album", ["@@a\\Artist\\Album\\cover.jpg"]],
-      ["Artist/Album/CD1", ["@@a\\Artist\\Album\\CD1\\01.flac"]]
-    ]);
-  });
-
-  it("names itself when nothing is below it, so a folder download never follows the pattern", () => {
-    expect(folder("@@a\\Album", ["@@a\\Album\\01.flac", "@@a\\Album\\02.flac"])).toEqual([
-      ["Album", ["@@a\\Album\\01.flac", "@@a\\Album\\02.flac"]]
-    ]);
-  });
-
-  it("keeps folders below its subfolders too", () => {
+  it("sends every file in the folder, its own files first, each folder's below together", () => {
     expect(
       folder("@@a\\Artist", [
         "@@a\\Artist\\Album\\CD1\\01.flac",
-        "@@a\\Artist\\Album\\CD2\\01.flac"
+        "@@a\\Artist\\Album\\cover.jpg",
+        "@@a\\Artist\\notes.txt",
+        "@@a\\Artist\\Album\\CD1\\02.flac"
       ])
     ).toEqual([
-      ["Artist/Album/CD1", ["@@a\\Artist\\Album\\CD1\\01.flac"]],
-      ["Artist/Album/CD2", ["@@a\\Artist\\Album\\CD2\\01.flac"]]
+      [
+        "@@a\\Artist",
+        [
+          "@@a\\Artist\\notes.txt",
+          "@@a\\Artist\\Album\\CD1\\01.flac",
+          "@@a\\Artist\\Album\\CD1\\02.flac",
+          "@@a\\Artist\\Album\\cover.jpg"
+        ]
+      ]
     ]);
   });
 });
