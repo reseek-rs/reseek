@@ -23,8 +23,10 @@
     type FolderNode,
     folderTree,
     itemsUnder,
+    lineTicked,
     separatorOf,
     tickedCounts,
+    tickedWhole,
     treeLines
   } from "#lib/tree/folders.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
@@ -62,29 +64,50 @@
     const filters = parseFilters(text);
     return files.filter((f) => fileMatches(filters, f));
   });
-  const lines = $derived(
-    treeLines(
-      folderTree(
-        shown,
-        (f) => f.filename,
-        (f) => f.size
-      ),
-      expansion.isOpen,
-      (f) => f.filename
+  const tree = $derived(
+    folderTree(
+      shown,
+      (f) => f.filename,
+      (f) => f.size
     )
   );
+  const lines = $derived(treeLines(tree, expansion.isOpen, (f) => f.filename));
+  /** each folder of the tree by its path */
+  const byPath = $derived.by(() => {
+    const found = new Map<string, FolderNode<Schemas["File"]>>();
+    const stack = [...tree];
+    while (stack.length) {
+      const node = stack.pop()!;
+      found.set(node.path, node);
+      stack.push(...node.children);
+    }
+    return found;
+  });
   const columns = $derived(fileColumns({ quality: true, phone: viewport.phone }));
   const chosen = $derived(shown.filter((f) => selected.has(f.filename)));
-  const ticked = $derived(tickedCounts(selected));
+  /** the ticked files under each folder, of those the filter keeps */
+  const ticked = $derived(tickedCounts(chosen.map((f) => f.filename)));
   const separator = $derived(separatorOf(folder));
 
   const tell = (result: Enqueued) => toast(result.text, result.kind === "done" ? "info" : "error");
 
-  /** Downloads files as one job that keeps their folders below the deepest one holding them */
-  const download = (list: Schemas["File"][]): Promise<Enqueued> =>
+  /** A folder line's tick: how many of the files under it are ticked, of how many are shown */
+  const tickOf = (node: FolderNode<Schemas["File"]>) => ({
+    on: ticked.get(node.path) ?? 0,
+    of: node.count
+  });
+
+  /**
+   * Downloads files as one job that keeps their folders below the deepest one holding them, or
+   * that folder itself when `whole` says its line is ticked
+   */
+  const download = (
+    list: Schemas["File"][],
+    whole?: (folder: string) => boolean
+  ): Promise<Enqueued> =>
     enqueuePlan(
       username,
-      downloadPlan(list, () => folder, separator),
+      downloadPlan(list, () => folder, separator, whole),
       searchId
     );
   const downloadNow = async (list: Schemas["File"][]) => tell(await download(list));
@@ -120,14 +143,14 @@
       <FileHeader {columns} {all} />
     {/snippet}
     {#snippet folder(node, depth)}
+      {@const state = tickOf(node)}
       <FolderLine
         {node}
         open={expansion.isOpen(node.key)}
         {depth}
         tick={{
-          checked: (ticked.get(node.path) ?? 0) === node.count,
-          indeterminate:
-            (ticked.get(node.path) ?? 0) > 0 && (ticked.get(node.path) ?? 0) < node.count,
+          checked: tickedWhole(state),
+          indeterminate: state.on > 0 && state.on < state.of,
           ontick: (on) => {
             for (const f of itemsUnder(node)) {
               if (on) selected.add(f.filename);
@@ -164,7 +187,7 @@
   {#if write && chosen.length}
     <SelectionBar
       files={chosen}
-      ondownload={() => download(chosen)}
+      ondownload={() => download(chosen, (path) => lineTicked(byPath, tickOf, path))}
       onclear={() => selected.clear()} />
   {/if}
   {#snippet footer()}
