@@ -227,28 +227,12 @@ impl Download {
         })?;
       return self.take(offer).await;
     }
-    // The user's downloads take their slots in the order they started, then connect side by
-    // side and ask in that order. A download holding its slot waits only for earlier ones that
-    // hold theirs, so nothing waits on a download that waits for a slot.
+    // The user's downloads connect side by side and ask in the order they started.
     let turn = self
       .request_turn
       .take()
       .expect("a download that asks for the file holds its turn until it does");
-    self
-      .stop
-      .run(async {
-        turn.slot_reached().await;
-        Ok(())
-      })
-      .await?;
-    let limit = self.client.options().maximum_concurrent_downloads;
-    let transfers = self.client.transfers().clone();
     let cancel = self.stop.cancel().clone();
-    let _slot = self
-      .stop
-      .run(transfers.download_slots.acquire(limit, &cancel))
-      .await?;
-    turn.slotted();
     let endpoint = self
       .stop
       .run(self.client.get_user_endpoint(&self.username))
@@ -282,14 +266,14 @@ impl Download {
         let request = PeerMessage::QueueDownload(QueueDownload {
           filename: self.filename.clone(),
         });
-        self.stop.run(write_peer(&conn, request)).await?;
+        self.request(&conn, endpoint, request, || {}).await?;
         drop(turn);
         self.tracker.emit_state(TransferState::Requested, None)?;
         // the peer does not answer this request; refusing it later is all it can do
         self.queued()?;
       }
       RequestStyle::TransferRequest => {
-        if let Some(size) = self.ask(&conn, turn).await? {
+        if let Some(size) = self.ask(&conn, endpoint, turn).await? {
           // the peer sends at once, and expects us to connect with our own token
           self.tracker.emit_state(TransferState::Initializing, None)?;
           let conn = self
@@ -330,6 +314,38 @@ impl Download {
     Ok(())
   }
 
+  /// Writes `request`, a request for the file or the answer to the peer's offer, to the peer at
+  /// `endpoint` on `conn`. A cached connection that closed between being taken and the write is
+  /// no fault of the peer's: the message goes once more, on a new connection, after `renew` has
+  /// made again what the close undid, and a failure there stands.
+  async fn request(
+    &mut self,
+    conn: &MessageConn,
+    endpoint: SocketAddr,
+    request: PeerMessage,
+    renew: impl FnOnce(),
+  ) -> Result<(), ClientError> {
+    let error = match self.stop.run(write_peer(conn, request.clone())).await {
+      Ok(()) => return Ok(()),
+      Err(error) => error,
+    };
+    // a write's only refusal of this kind is the connection's not being connected, and a
+    // connection error is a write the close cut
+    let closed = matches!(
+      error,
+      ClientError::InvalidOperation(_) | ClientError::Connection { .. }
+    ) && !conn.handle().is_open();
+    if !closed {
+      return Err(error);
+    }
+    tracing::debug!(%error, "the message connection closed under the message; sending it on a new one");
+    // the closed connection's entry left the cache in the same step as its user's waits failed,
+    // so once a new connection is had, what renew makes is not failed by that close
+    let fresh = self.message_connection(endpoint).await?;
+    renew();
+    self.stop.run(write_peer(&fresh, request)).await
+  }
+
   /// the cached message connection to the peer, or a new one
   async fn message_connection(&mut self, endpoint: SocketAddr) -> Result<MessageConn, ClientError> {
     let cancel = self.stop.cancel().clone();
@@ -348,24 +364,34 @@ impl Download {
   async fn ask(
     &mut self,
     conn: &MessageConn,
+    endpoint: SocketAddr,
     turn: RequestTurn,
   ) -> Result<Option<u64>, ClientError> {
-    let answer = self.client.waiter().wait::<TransferResponse>(
-      WaitKey::PeerToken {
-        code: PeerCode::TransferResponse,
-        username: self.username.clone(),
-        token: self.token,
-      },
-      Some(self.client.options().transfer_response_timeout),
-      self.stop.cancel().clone(),
-    );
+    // registered before the request is written, and again before it is written anew, since a
+    // closed connection fails the waits on its user's replies
+    let (client, username, token) = (self.client.clone(), self.username.clone(), self.token);
+    let cancel = self.stop.cancel().clone();
+    let answer_wait = || {
+      client.waiter().wait::<TransferResponse>(
+        WaitKey::PeerToken {
+          code: PeerCode::TransferResponse,
+          username: username.clone(),
+          token,
+        },
+        Some(client.options().transfer_response_timeout),
+        cancel.clone(),
+      )
+    };
+    let mut answer = answer_wait();
     let request = PeerMessage::TransferRequest(TransferRequest {
       direction: TransferDirection::Download,
       token: self.token,
       filename: self.filename.clone(),
       file_size: None,
     });
-    self.stop.run(write_peer(conn, request)).await?;
+    self
+      .request(conn, endpoint, request, || answer = answer_wait())
+      .await?;
     drop(turn);
     self.tracker.emit_state(TransferState::Requested, None)?;
     match self.stop.run(answer).await? {
@@ -402,7 +428,8 @@ impl Download {
       token: remote_token,
       file_size: None,
     });
-    self.stop.run(write_peer(&conn, accepted)).await?;
+    // the wait for its transfer connection is not one a closed message connection fails
+    self.request(&conn, endpoint, accepted, || {}).await?;
     let incoming = self.stop.run(async { Ok(incoming.await) }).await?;
     match incoming {
       Ok(conn) => Ok(conn),

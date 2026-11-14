@@ -674,24 +674,20 @@ async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
 async fn a_reorder_of_the_local_queue_is_written_to_the_database() {
   let app = app(TRUSTED, &[]).await;
   let downloads = &app.state.downloads;
-  // no slot, so every resumed download waits in the queue
-  downloads.starts.set_limit(Some(0));
+  // waiting in the local queue for a request none of whose files may take a turn
+  let request = downloads.starts.request();
   let mut ids = Vec::new();
+  // kept to the end, as the tasks that wait would be
+  let mut _waiting = Vec::new();
   for name in ["1.flac", "2.flac", "3.flac"] {
-    let mut held = Record::download("alice", &format!("@@a\\Album\\{name}"), 10);
-    held.paused = true;
-    insert(&app, &held).await;
-    ids.push(held.id);
-  }
-  let resume = json!({ "ids": ids, "action": "resume" });
-  app
-    .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
-    .await;
-  for _ in 0..1000 {
-    if downloads.queue_order().len() == 3 {
-      break;
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    let record = Record::download("alice", &format!("@@a\\Album\\{name}"), 10);
+    insert(&app, &record).await;
+    let position = read(&app, record.id).await.queue_position.unwrap();
+    let wait = downloads
+      .starts
+      .wait(record.id, "alice", position, Some((request, 0)));
+    _waiting.push(wait);
+    ids.push(record.id);
   }
   assert_eq!(downloads.queue_order(), ids);
 
@@ -1180,6 +1176,708 @@ async fn an_albums_files_are_asked_of_their_user_in_the_order_enqueued() {
   }
   assert!(enqueued.await.unwrap()[0].is_ok());
   assert_eq!(asked, album);
+}
+
+/// A peer the daemon reaches at a loopback listener of the test's, through a scripted server
+/// that says where each listener's user is while they are online, and that they are offline
+/// otherwise.
+struct Peers {
+  server: crate::testing::soulseek::Server,
+  listeners: std::collections::HashMap<&'static str, tokio::net::TcpListener>,
+  online: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
+}
+
+impl Peers {
+  /// `usernames`, online, for a daemon `app` logs in to the server.
+  async fn start(app: &TestApp, usernames: &[&'static str]) -> Self {
+    use soulseek_proto::server::{
+      GetPeerAddressResponse, UserStats, UserStatus, WatchUserResponse, WatchedUser,
+    };
+    use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
+
+    let mut listeners = std::collections::HashMap::new();
+    let mut ports = std::collections::HashMap::new();
+    for username in usernames {
+      let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+      ports.insert(username.to_string(), listener.local_addr().unwrap().port());
+      listeners.insert(*username, listener);
+    }
+    let online = std::sync::Arc::new(std::sync::Mutex::new(
+      usernames
+        .iter()
+        .map(|u| u.to_string())
+        .collect::<std::collections::HashSet<_>>(),
+    ));
+    let seen = online.clone();
+    let server = crate::testing::soulseek::Server::start(move |request| {
+      let is_online = |username: &str| reseek_shares::lock(&seen).contains(username);
+      let presence = |username: &str| {
+        if is_online(username) {
+          UserPresence::Online
+        } else {
+          UserPresence::Offline
+        }
+      };
+      match request {
+        ServerRequest::GetPeerAddress(asked) => {
+          let here = is_online(&asked.username);
+          vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
+            username: asked.username.clone(),
+            ip: if here {
+              std::net::Ipv4Addr::LOCALHOST
+            } else {
+              std::net::Ipv4Addr::UNSPECIFIED
+            },
+            port: if here {
+              ports[&asked.username].into()
+            } else {
+              0
+            },
+            obfuscation: None,
+          })]
+        }
+        ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
+          username: asked.username.clone(),
+          presence: presence(&asked.username),
+          is_privileged: false,
+        })],
+        ServerRequest::WatchUser(asked) => vec![ServerResponse::WatchUser(WatchUserResponse {
+          username: asked.username.clone(),
+          // a name with no listener is no user at all
+          user: ports.contains_key(&asked.username).then(|| WatchedUser {
+            status: presence(&asked.username),
+            stats: UserStats::default(),
+            country_code: None,
+          }),
+        })],
+        _ => Vec::new(),
+      }
+    })
+    .await;
+    server.login(app).await;
+    Self {
+      server,
+      listeners,
+      online,
+    }
+  }
+
+  /// Sets `username` online or offline, and has the server say so.
+  fn presence(&self, username: &str, online: bool) {
+    use soulseek_proto::server::UserStatus;
+    use soulseek_proto::{ServerResponse, UserPresence};
+
+    let mut users = reseek_shares::lock(&self.online);
+    if online {
+      users.insert(username.to_string());
+    } else {
+      users.remove(username);
+    }
+    drop(users);
+    self.server.send(vec![ServerResponse::GetStatus(UserStatus {
+      username: username.to_string(),
+      presence: if online {
+        UserPresence::Online
+      } else {
+        UserPresence::Offline
+      },
+      is_privileged: false,
+    })]);
+  }
+
+  /// The daemon's next message connection to `username`, past its introduction.
+  async fn connected(&self, username: &str) -> Peer {
+    let within = std::time::Duration::from_secs(10);
+    let (stream, _) = tokio::time::timeout(within, self.listeners[username].accept())
+      .await
+      .expect("the daemon connects")
+      .unwrap();
+    let mut peer = Peer {
+      stream,
+      buffer: Vec::new(),
+    };
+    let init = crate::testing::soulseek::next_frame(
+      &mut peer.stream,
+      &mut peer.buffer,
+      soulseek_proto::frame::FrameKind::Init,
+    )
+    .await;
+    assert!(matches!(
+      soulseek_proto::InitMessage::decode(&init).unwrap(),
+      soulseek_proto::InitMessage::PeerInit(_)
+    ));
+    peer
+  }
+}
+
+/// Connects to `app`'s daemon as `username` for the transfer `token`, reads where it asks to
+/// start, and sends the first `sent` bytes of a file of ten from there.
+async fn sending(app: &TestApp, username: &str, token: u32, sent: usize) -> tokio::net::TcpStream {
+  use soulseek_proto::init::{FileTransferInit, PeerInit};
+  use soulseek_proto::{InitMessage, PeerConnectionType};
+  use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+  let port = app.state.config.current().values.soulseek.listen_port;
+  let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+    .await
+    .unwrap();
+  let mut init = InitMessage::PeerInit(PeerInit {
+    username: username.into(),
+    connection_type: PeerConnectionType::Transfer,
+    token: 0,
+  })
+  .encode();
+  init.extend(FileTransferInit { token }.encode());
+  stream.write_all(&init).await.unwrap();
+  let mut offset = [0; 8];
+  stream.read_exact(&mut offset).await.unwrap();
+  assert_eq!(u64::from_le_bytes(offset), 0);
+  stream.write_all(&[7; 10][..sent]).await.unwrap();
+  stream
+}
+
+/// The test's side of a message connection the daemon made.
+struct Peer {
+  stream: tokio::net::TcpStream,
+  buffer: Vec<u8>,
+}
+
+impl Peer {
+  /// The next peer message the daemon sends, within `within`; none when none comes.
+  async fn next_within(
+    &mut self,
+    within: std::time::Duration,
+  ) -> Option<soulseek_proto::PeerMessage> {
+    let frame = tokio::time::timeout(
+      within,
+      crate::testing::soulseek::next_frame(
+        &mut self.stream,
+        &mut self.buffer,
+        soulseek_proto::frame::FrameKind::Peer,
+      ),
+    )
+    .await
+    .ok()?;
+    Some(soulseek_proto::PeerMessage::decode(&frame).unwrap())
+  }
+
+  /// Whether the daemon sends nothing for `within`, and whether it closed the connection
+  /// meanwhile; not quiet when a message comes.
+  async fn quiet_for(&mut self, within: std::time::Duration) -> (bool, bool) {
+    use tokio::io::AsyncReadExt;
+    let mut chunk = [0; 4096];
+    match tokio::time::timeout(within, self.stream.read(&mut chunk)).await {
+      Err(_) => (true, false),
+      Ok(Ok(0)) => (true, true),
+      Ok(read) => {
+        self.buffer.extend_from_slice(&chunk[..read.unwrap()]);
+        (false, false)
+      }
+    }
+  }
+
+  /// The next peer message the daemon sends, other than a question of its place in the queue.
+  async fn next(&mut self) -> soulseek_proto::PeerMessage {
+    loop {
+      let message = self
+        .next_within(std::time::Duration::from_secs(10))
+        .await
+        .expect("the daemon sends a message");
+      if !matches!(message, soulseek_proto::PeerMessage::PlaceInQueueRequest(_)) {
+        return message;
+      }
+    }
+  }
+
+  /// Reads the daemon's question of the place of `filename`, and answers `place`.
+  async fn place_asked(&mut self, filename: &str, place: u32) {
+    use soulseek_proto::peer::PlaceInQueueResponse;
+    match self.next_within(std::time::Duration::from_secs(10)).await {
+      Some(soulseek_proto::PeerMessage::PlaceInQueueRequest(asked)) => {
+        assert_eq!(asked.filename.as_str(), filename);
+      }
+      other => panic!("not a question of the place of {filename}: {other:?}"),
+    }
+    let answer = soulseek_proto::PeerMessage::PlaceInQueueResponse(PlaceInQueueResponse {
+      filename: filename.into(),
+      place,
+    });
+    self.send(answer).await;
+  }
+
+  /// Reads the daemon's request for `filename`.
+  async fn asked_for(&mut self, filename: &str) {
+    match self.next().await {
+      soulseek_proto::PeerMessage::QueueDownload(asked) => {
+        assert_eq!(asked.filename.as_str(), filename);
+      }
+      other => panic!("not a request for {filename}: {other:?}"),
+    }
+  }
+
+  async fn send(&mut self, message: soulseek_proto::PeerMessage) {
+    use tokio::io::AsyncWriteExt;
+    self.stream.write_all(&message.encode()).await.unwrap();
+  }
+
+  /// Offers `filename` under `token`, and returns the daemon's answer.
+  async fn offer(&mut self, filename: &str, token: u32) -> soulseek_proto::peer::TransferResponse {
+    use soulseek_proto::peer::TransferRequest;
+    self
+      .send(soulseek_proto::PeerMessage::TransferRequest(
+        TransferRequest {
+          direction: soulseek_proto::TransferDirection::Upload,
+          token,
+          filename: filename.into(),
+          file_size: Some(10),
+        },
+      ))
+      .await;
+    match self.next().await {
+      soulseek_proto::PeerMessage::TransferResponse(answer) => answer,
+      other => panic!("not an answer to the offer: {other:?}"),
+    }
+  }
+}
+
+/// Enqueues `filename` from `username` and returns its download.
+async fn enqueued(app: &TestApp, username: &str, filename: &str) -> Uuid {
+  let group = super::Group {
+    username: username.into(),
+    files: vec![super::FileRequest {
+      filename: filename.into(),
+      size: 10,
+      position: None,
+    }],
+    destination: None,
+    folder: None,
+    search_id: None,
+  };
+  let results = app
+    .state
+    .downloads
+    .enqueue(Uuid::new_v4(), vec![group], false)
+    .await;
+  let enqueued = results.into_iter().next().unwrap().unwrap();
+  enqueued.enqueued[0].id
+}
+
+/// A user who goes offline while their file waits in their queue is waited for, and the try
+/// they were gone for does not count; once they are back the file is asked for again, and a
+/// failure while they are online counts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_download_whose_user_goes_offline_waits_for_them_without_spending_its_tries() {
+  let config = format!(
+    "[transfers.download.retry]\nattempts = 2\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}"
+  );
+  let app = crate::testing::soulseek::app(&config).await;
+  let peers = Peers::start(&app, &["bob"]).await;
+  let file = "@@b\\Album\\1.flac";
+  let id = enqueued(&app, "bob", file).await;
+  let mut bob = peers.connected("bob").await;
+  bob.asked_for(file).await;
+  read_until(&app, id, |r| {
+    r.state.kind() == TransferStates::QueuedRemotely
+  })
+  .await;
+
+  peers.presence("bob", false);
+  let waiting = read_until(&app, id, Record::waits_for_user).await;
+  assert_eq!(
+    waiting.attempts, 1,
+    "the try bob was gone for does not count"
+  );
+  assert_eq!(waiting.next_attempt_at(), None);
+  assert!(waiting.transfer().waiting_for_user);
+
+  peers.presence("bob", true);
+  bob.asked_for(file).await;
+  let asked = read_until(&app, id, |r| !r.waits_for_user()).await;
+  assert_eq!(asked.attempts, 1);
+
+  // bob, online, fails it: that try counts
+  bob
+    .send(soulseek_proto::PeerMessage::UploadFailed(
+      soulseek_proto::peer::UploadFailed {
+        filename: file.into(),
+      },
+    ))
+    .await;
+  let retrying = read_until(&app, id, |r| r.next_attempt_at().is_some()).await;
+  assert_eq!(retrying.attempts, 2);
+  assert!(!retrying.waits_for_user());
+}
+
+/// A try that finds its user offline does not count: the download waits for them to come back,
+/// and is asked of them then.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_download_whose_try_finds_its_user_offline_waits_for_them() {
+  let config = format!(
+    "[transfers.download.retry]\nattempts = 2\ndelay = \"1s\"\nmax_delay = \"30s\"\n{TRUSTED}"
+  );
+  let app = crate::testing::soulseek::app(&config).await;
+  let peers = Peers::start(&app, &["bob"]).await;
+  // bob went offline without the server telling us
+  reseek_shares::lock(&peers.online).remove("bob");
+  let file = "@@b\\Album\\1.flac";
+  let mut held = Record::download("bob", file, 10);
+  held.paused = true;
+  insert(&app, &held).await;
+  let resume = json!({ "ids": [held.id], "action": "resume" });
+  app
+    .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
+    .await;
+  let waiting = read_until(&app, held.id, Record::waits_for_user).await;
+  assert_eq!(waiting.attempts, 1);
+  // longer than the retries would have taken
+  tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+  let still = read(&app, held.id).await;
+  assert!(still.waits_for_user(), "{:?}", still.state);
+  assert_eq!(still.attempts, 1);
+
+  // bob comes back without the server saying so: the status the download asks for finds him
+  reseek_shares::lock(&peers.online).insert("bob".into());
+  let mut bob = peers.connected("bob").await;
+  bob.asked_for(file).await;
+}
+
+/// A login has the downloads waiting for a user who was offline try them again, since the
+/// session that said so is over.
+#[tokio::test]
+async fn a_login_has_the_downloads_waiting_for_an_offline_user_try_them_again() {
+  let app = crate::testing::soulseek::app(TRUSTED).await;
+  let server = crate::testing::soulseek::Server::silent().await;
+  let downloads = &app.state.downloads;
+  let mut away = downloads.away.follow("bob");
+  downloads.away.heard("bob", true);
+  assert_eq!(*away.borrow_and_update(), super::away::Heard::Offline);
+  server.login(&app).await;
+  let back = tokio::time::timeout(
+    std::time::Duration::from_secs(5),
+    away.wait_for(|heard| *heard == super::away::Heard::Nothing),
+  )
+  .await;
+  assert!(back.is_ok(), "the login left bob offline");
+}
+
+/// A user who goes offline while their file moves does not stop it: it arrives.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_file_moving_when_its_user_goes_offline_keeps_moving() {
+  use soulseek_proto::peer::TransferResponse;
+  use tokio::io::AsyncWriteExt;
+
+  let app = crate::testing::soulseek::app(TRUSTED).await;
+  let peers = Peers::start(&app, &["alice"]).await;
+  let file = "@@a\\Album\\1.flac";
+  let id = enqueued(&app, "alice", file).await;
+  let mut alice = peers.connected("alice").await;
+  alice.asked_for(file).await;
+  assert!(matches!(
+    alice.offer(file, 1).await,
+    TransferResponse::Allowed { token: 1, .. }
+  ));
+  let mut transfer = sending(&app, "alice", 1, 4).await;
+  read_until(&app, id, |r| r.state == State::InProgress).await;
+  peers.presence("alice", false);
+  tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+  let moving = read(&app, id).await;
+  assert_eq!(moving.state, State::InProgress, "stopped though it moves");
+  transfer.write_all(&[7; 6]).await.unwrap();
+  read_until(&app, id, |r| {
+    r.state == State::Completed(TransferOutcome::Succeeded)
+  })
+  .await;
+}
+
+/// A file whose transfer breaks because its user logged off, before the server says so, does
+/// not count the try: the server is asked, and the download waits for them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_file_cut_off_by_its_user_logging_off_waits_for_them_without_counting() {
+  use soulseek_proto::peer::TransferResponse;
+
+  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  let app = crate::testing::soulseek::app(&config).await;
+  let peers = Peers::start(&app, &["alice"]).await;
+  let file = "@@a\\Album\\1.flac";
+  let id = enqueued(&app, "alice", file).await;
+  let mut alice = peers.connected("alice").await;
+  alice.asked_for(file).await;
+  assert!(matches!(
+    alice.offer(file, 1).await,
+    TransferResponse::Allowed { token: 1, .. }
+  ));
+  let transfer = sending(&app, "alice", 1, 4).await;
+  read_until(&app, id, |r| r.state == State::InProgress).await;
+  reseek_shares::lock(&peers.online).remove("alice");
+  drop(transfer);
+  let waiting = read_until(&app, id, Record::waits_for_user).await;
+  assert_eq!(waiting.attempts, 1, "the try cut off does not count");
+}
+
+/// With two download slots and five idle users, each offering a file as it is asked for: two
+/// are asked and move, and the other three wait here, not asked, until a slot is free. A file
+/// asked for holds its slot until it is offered, not merely once its request is written.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn idle_users_get_no_more_requests_than_there_are_slots() {
+  use soulseek_proto::peer::TransferResponse;
+
+  let config = format!("[transfers.download]\nslots = 2\n{TRUSTED}");
+  let app = crate::testing::soulseek::app(&config).await;
+  let names = ["u1", "u2", "u3", "u4", "u5"];
+  let peers = Peers::start(&app, &names).await;
+  let mut ids = Vec::new();
+  let mut sides = Vec::new();
+  for name in names {
+    ids.push(enqueued(&app, name, &format!("@@{name}\\1.flac")).await);
+    sides.push(peers.connected(name).await);
+  }
+  let idle = std::time::Duration::from_secs(1);
+  let mut asked = Vec::new();
+  for (n, side) in sides.iter_mut().enumerate() {
+    if let Some(soulseek_proto::PeerMessage::QueueDownload(_)) = side.next_within(idle).await {
+      asked.push(n);
+    }
+  }
+  assert_eq!(asked, [0, 1], "two asked in the two slots");
+  for n in [0, 1] {
+    let file = format!("@@{}\\1.flac", names[n]);
+    let token = n as u32 + 1;
+    assert!(matches!(
+      sides[n].offer(&file, token).await,
+      TransferResponse::Allowed { .. }
+    ));
+    read_until(&app, ids[n], |r| r.state == State::Initializing).await;
+  }
+  for side in &mut sides[2..] {
+    let early = side.next_within(idle).await;
+    assert!(early.is_none(), "asked while two move: {early:?}");
+  }
+  app
+    .state
+    .downloads
+    .cancel(names[0], ids[0], false)
+    .await
+    .unwrap();
+  sides[2].asked_for("@@u3\\1.flac").await;
+  let next = sides[3].next_within(idle).await;
+  assert!(next.is_none(), "one asked per free slot: {next:?}");
+}
+
+/// With one download slot, a file whose peer neither offers it nor says its place holds the
+/// slot for the settle window from its question, and no longer: the next file is asked then.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_silent_peer_holds_the_asking_slot_for_the_window_only() {
+  use super::attempt::SETTLED_AFTER;
+
+  // peer connections stay open well past the window, so bob is asked on the one his enqueue
+  // made
+  let config = format!(
+    "[transfers.download]\nslots = 1\n[soulseek.connection.timeout]\ninactivity = \"60s\"\n{TRUSTED}"
+  );
+  let app = crate::testing::soulseek::app(&config).await;
+  let peers = Peers::start(&app, &["alice", "bob"]).await;
+  let (alices, bobs) = ("@@a\\1.flac", "@@b\\1.flac");
+  enqueued(&app, "alice", alices).await;
+  let mut alice = peers.connected("alice").await;
+  alice.asked_for(alices).await;
+  let asked = tokio::time::Instant::now();
+  enqueued(&app, "bob", bobs).await;
+  let mut bob = peers.connected("bob").await;
+  let margin = std::time::Duration::from_secs(2);
+  let until = |at: tokio::time::Instant| at.saturating_duration_since(tokio::time::Instant::now());
+  let (quiet, closed) = bob.quiet_for(until(asked + SETTLED_AFTER - margin)).await;
+  assert!(quiet, "asked within the window");
+  assert!(!closed, "the connection closed in the window");
+  match bob.next_within(until(asked + SETTLED_AFTER + margin)).await {
+    Some(soulseek_proto::PeerMessage::QueueDownload(request)) => {
+      assert_eq!(request.filename.as_str(), bobs);
+    }
+    other => panic!("not asked once the window passed: {other:?}"),
+  }
+  let after = asked.elapsed();
+  assert!(
+    after <= SETTLED_AFTER + margin,
+    "asked {after:?} after the first, past the window"
+  );
+  let second = tokio::time::timeout(
+    std::time::Duration::from_millis(200),
+    peers.listeners["bob"].accept(),
+  )
+  .await;
+  assert!(second.is_err(), "bob was reached on a second connection");
+}
+
+/// A user the server says does not exist ends their downloads, failed with a reason that says
+/// so, and is said once, not every time their status would be asked.
+#[tokio::test]
+async fn the_downloads_of_a_user_who_does_not_exist_end_failed() {
+  let config =
+    format!("[transfers.download.retry]\ndelay = \"1s\"\nmax_delay = \"30s\"\n{TRUSTED}");
+  let app = crate::testing::soulseek::app(&config).await;
+  let (logs, _capturing) = crate::testing::captured_logs();
+  let _peers = Peers::start(&app, &["alice"]).await;
+  let mut ids = Vec::new();
+  for track in ["1", "2"] {
+    let mut held = Record::download("ghost", &format!("@@g\\{track}.flac"), 10);
+    held.paused = true;
+    insert(&app, &held).await;
+    ids.push(held.id);
+  }
+  let resume = json!({ "ids": ids, "action": "resume" });
+  app
+    .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
+    .await;
+  for id in &ids {
+    let ended = read_until(&app, *id, Record::is_completed).await;
+    assert_eq!(ended.state, State::Completed(TransferOutcome::Errored));
+    assert_eq!(ended.exception.as_deref(), Some("The user doesn't exist"));
+  }
+  tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+  let said: Vec<_> = logs
+    .snapshot()
+    .into_iter()
+    .filter(|line| line.message.contains("ghost") && line.message.contains("not"))
+    .filter(|line| line.message.contains("exist") || line.message.contains("watched"))
+    .collect();
+  assert_eq!(said.len(), 1, "{said:?}");
+  assert_eq!(said[0].level, api_types::logs::LogLevel::Information);
+}
+
+/// A file sent unasked holds a slot while it moves, as any download does: with one slot,
+/// nothing else is asked for meanwhile.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_file_sent_unasked_takes_a_slot_while_it_moves() {
+  use soulseek_proto::init::PeerInit;
+  use soulseek_proto::peer::{TransferRequest, TransferResponse};
+  use soulseek_proto::{InitMessage, PeerConnectionType};
+  use tokio::io::AsyncWriteExt;
+
+  let config = format!(
+    "[transfers.download]\nslots = 1\n[transfers.download.received]\nfrom = [\"default\"]\n{TRUSTED}"
+  );
+  let app = crate::testing::soulseek::app(&config).await;
+  let peers = Peers::start(&app, &["alice", "bob"]).await;
+  // alice reaches us and offers a file we did not ask for
+  let port = app.state.config.current().values.soulseek.listen_port;
+  let mut alice = Peer {
+    stream: tokio::net::TcpStream::connect(("127.0.0.1", port))
+      .await
+      .unwrap(),
+    buffer: Vec::new(),
+  };
+  let init = InitMessage::PeerInit(PeerInit {
+    username: "alice".into(),
+    connection_type: PeerConnectionType::Peer,
+    token: 0,
+  });
+  alice.stream.write_all(&init.encode()).await.unwrap();
+  let gift = "@@a\\gift.flac";
+  alice
+    .send(soulseek_proto::PeerMessage::TransferRequest(
+      TransferRequest {
+        direction: soulseek_proto::TransferDirection::Upload,
+        token: 9,
+        filename: gift.into(),
+        file_size: Some(10),
+      },
+    ))
+    .await;
+  assert!(matches!(
+    alice.next().await,
+    soulseek_proto::PeerMessage::TransferResponse(TransferResponse::Allowed { token: 9, .. })
+  ));
+  let _moving = sending(&app, "alice", 9, 4).await;
+
+  let bobs = "@@b\\1.flac";
+  enqueued(&app, "bob", bobs).await;
+  let mut bob = peers.connected("bob").await;
+  let early = bob.next_within(std::time::Duration::from_secs(1)).await;
+  assert!(early.is_none(), "asked while the gift moves: {early:?}");
+}
+
+/// Downloads of one offline user waiting for them share one status ask per period.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_downloads_waiting_for_one_user_ask_their_status_once_a_period() {
+  let config =
+    format!("[transfers.download.retry]\ndelay = \"2s\"\nmax_delay = \"30s\"\n{TRUSTED}");
+  let app = crate::testing::soulseek::app(&config).await;
+  let mut peers = Peers::start(&app, &["bob"]).await;
+  reseek_shares::lock(&peers.online).remove("bob");
+  let mut ids = Vec::new();
+  for track in ["1", "2", "3", "4"] {
+    let mut held = Record::download("bob", &format!("@@b\\{track}.flac"), 10);
+    held.paused = true;
+    insert(&app, &held).await;
+    ids.push(held.id);
+  }
+  let resume = json!({ "ids": ids, "action": "resume" });
+  app
+    .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
+    .await;
+  for id in &ids {
+    read_until(&app, *id, Record::waits_for_user).await;
+  }
+  // each waits its first period, under a second of jitter apart
+  let mut asked = 0;
+  let until = tokio::time::Instant::now() + std::time::Duration::from_millis(3500);
+  loop {
+    let left = until.saturating_duration_since(tokio::time::Instant::now());
+    let status = |request: &soulseek_proto::ServerRequest| matches!(request, soulseek_proto::ServerRequest::GetStatus(asked) if asked.username == "bob");
+    if left.is_zero() || !peers.server.receives(left, status).await {
+      break;
+    }
+    asked += 1;
+  }
+  assert!(asked <= 2, "{asked} status asks for one user");
+}
+
+/// With one download slot: files waiting in their users' queues hold none, so alice's and bob's
+/// are both asked; an offer is accepted though the slot is taken, so both move; and a file
+/// enqueued meanwhile is not asked until neither moves.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_offer_is_taken_past_the_slots_and_nothing_new_is_asked_until_one_is_free() {
+  use soulseek_proto::peer::TransferResponse;
+
+  let config = format!("[transfers.download]\nslots = 1\n{TRUSTED}");
+  let app = crate::testing::soulseek::app(&config).await;
+  let peers = Peers::start(&app, &["alice", "bob", "carol"]).await;
+  let (alices, bobs, carols) = (
+    "@@a\\Album\\1.flac",
+    "@@b\\Album\\1.flac",
+    "@@c\\Album\\1.flac",
+  );
+  let first = enqueued(&app, "alice", alices).await;
+  let mut alice = peers.connected("alice").await;
+  alice.asked_for(alices).await;
+  // alice has it queued, so its ask is over and the slot free to ask in
+  alice.place_asked(alices, 3).await;
+  let second = enqueued(&app, "bob", bobs).await;
+  let mut bob = peers.connected("bob").await;
+  bob.asked_for(bobs).await;
+
+  assert!(matches!(
+    alice.offer(alices, 1).await,
+    TransferResponse::Allowed { token: 1, .. }
+  ));
+  read_until(&app, first, |r| r.state == State::Initializing).await;
+  assert!(matches!(
+    bob.offer(bobs, 2).await,
+    TransferResponse::Allowed { token: 2, .. }
+  ));
+  read_until(&app, second, |r| r.state == State::Initializing).await;
+
+  enqueued(&app, "carol", carols).await;
+  let mut carol = peers.connected("carol").await;
+  let idle = std::time::Duration::from_secs(1);
+  let early = carol.next_within(idle).await;
+  assert!(early.is_none(), "asked while two move: {early:?}");
+  let downloads = &app.state.downloads;
+  downloads.cancel("alice", first, false).await.unwrap();
+  read_until(&app, first, Record::is_completed).await;
+  let early = carol.next_within(idle).await;
+  assert!(early.is_none(), "asked while one moves: {early:?}");
+  downloads.cancel("bob", second, false).await.unwrap();
+  carol.asked_for(carols).await;
 }
 
 #[tokio::test]
