@@ -35,9 +35,14 @@ pub struct Web {
   /// Serves the web UI.
   #[cascade(env = "RESEEK_WEB_UI", cli = "--web-ui", apply = "restart")]
   pub ui: bool,
-  /// Directory to serve the UI from, instead of the UI built into the program. Relative to
-  /// the program directory.
-  #[cascade(env = "RESEEK_CONTENT_PATH", cli = "--content-path", apply = "restart")]
+  /// Directory to serve the UI from, instead of the UI built into the program. A relative path
+  /// counts from the file that sets it.
+  #[cascade(
+    env = "RESEEK_CONTENT_PATH",
+    cli = "--content-path",
+    apply = "restart",
+    path
+  )]
   pub content_path: Option<PathBuf>,
   /// Logs one line per HTTP request.
   #[cascade(env = "RESEEK_HTTP_LOGGING", cli = "--http-logging", apply = "restart")]

@@ -1,6 +1,7 @@
 //! The layers a configuration is loaded from, lowest first: the defaults, environment
 //! variables, the files, the command line, and the runtime overrides. A later layer replaces an
-//! earlier one's value per key; a list or user-keyed map is one value, replaced whole.
+//! earlier one's value per key; a list or user-keyed map is one value, replaced whole, except a
+//! user-keyed map's runtime override, which is kept over the files entry by entry.
 
 mod declare;
 
@@ -21,7 +22,7 @@ use crate::loaded::Loaded;
 use crate::overrides::{Override, Overrides};
 use crate::schema::Schema;
 use crate::source::Source;
-use crate::{Error, Invalid, Key, Root, tree};
+use crate::{Error, Invalid, Key, Root, paths, tree};
 
 /// What a message about a secret's value says instead of quoting it.
 pub(crate) const SECRET_VALUE: &str = "the value does not fit the key (not shown, it is secret)";
@@ -270,8 +271,9 @@ impl<T: Root> Layers<T> {
     Ok(loaded)
   }
 
-  /// Puts the runtime layer on `declared`: drops the overrides that no longer apply, then
-  /// those the configuration cannot load with, saving both removals.
+  /// Puts the runtime layer on `declared`: drops the overrides that no longer apply and sets
+  /// each user-keyed map's override over the files as they are now, then drops those the
+  /// configuration cannot load with, saving each change.
   pub(crate) fn apply(
     &mut self,
     declared: &Declared,
@@ -281,10 +283,10 @@ impl<T: Root> Layers<T> {
       self
         .overrides
         .pruned(&self.schema, &declared.tree, &declared.sources, now);
-    if !dropped.is_empty() {
-      for (key, reason) in &dropped {
-        info!(key, reason, "runtime override dropped");
-      }
+    for (key, reason) in &dropped {
+      info!(key, reason, "runtime override dropped");
+    }
+    if kept != *self.overrides.items() {
       self.overrides.keep_only(kept);
     }
     loop {
@@ -319,7 +321,18 @@ impl<T: Root> Layers<T> {
     let mut tree = declared.tree.clone();
     let mut sources = declared.sources.clone();
     for (key, o) in overrides {
-      tree::set(&mut tree, key, o.value.clone());
+      let field = self
+        .schema
+        .field(key)
+        .expect("an override in effect is of a key the schema has");
+      // an override is stored resolved, but the store may be written by hand
+      let mut value = o.value.clone();
+      paths::resolve_runtime(field, &mut value).map_err(|message| Error::Value {
+        key: key.clone(),
+        by: "a runtime override".into(),
+        message,
+      })?;
+      tree::set(&mut tree, key, value);
       sources.insert(
         key.clone(),
         Source::Runtime {

@@ -39,7 +39,7 @@ impl<T: Root> State<T> {
     for key in unset {
       items.remove(key);
     }
-    for (key, value) in set {
+    for (key, mut value) in set {
       let field = schema
         .field(&key)
         .ok_or_else(|| Error::UnknownKey(key.clone()))?;
@@ -62,6 +62,11 @@ impl<T: Root> State<T> {
           message: "an override needs a value; remove it to go back to the declared one".into(),
         });
       }
+      paths::resolve_runtime(field, &mut value).map_err(|message| Error::Value {
+        key: key.clone(),
+        by: "a runtime override".into(),
+        message,
+      })?;
       // null when nothing below sets the key
       let declared_value = tree::get(&declared.tree, &key).cloned().unwrap_or_default();
       let item = Override {
@@ -353,6 +358,81 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn runtime_entries_of_a_user_keyed_map_outlast_a_file_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let file = |port: u16, a: &str, gone: &str, more: &str| {
+      let text = format!(
+        "[server]\nport = {port}\n[api_keys.a]\n{a}\n[api_keys.gone]\nkey = \"{gone}\"\nrole = \"keeper\"\n{more}"
+      );
+      fs::write(&path, text).unwrap();
+    };
+    file(2000, "key = \"a1\"\nrole = \"reader\"", "g1", "");
+    let watcher = watched(dir.path());
+    // a client changes a's role, adds b and deletes gone, sending the whole map as it read it
+    let mut keys = watcher.current().redacted()["api_keys"].clone();
+    keys["a"]["role"] = json!("writer");
+    keys["b"] = json!({ "key": "b1", "role": "reader" });
+    keys.as_object_mut().unwrap().remove("gone");
+    watcher
+      .set_overrides(
+        values(&[("api_keys", keys)]),
+        vec![],
+        "admin",
+        Lasts::UntilRemoved,
+        None,
+      )
+      .await
+      .unwrap();
+    let names = |watcher: &Watcher<crate::testing::Example>| {
+      let current = watcher.current();
+      let keys = &current.values.api_keys;
+      keys
+        .iter()
+        .map(|(name, k)| format!("{name}:{}:{}", k.key, k.role))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&watcher), ["a:a1:writer", "b:b1:reader"]);
+
+    file(
+      3000,
+      "key = \"a2\"\nrole = \"reader\"",
+      "g1",
+      "[api_keys.c]\nkey = \"c1\"\n",
+    );
+    watcher.reload().await.unwrap();
+    assert_eq!(watcher.current().values.server.port, 3000);
+    assert_eq!(
+      names(&watcher),
+      ["a:a2:writer", "b:b1:reader", "c:c1:"],
+      "the file's changes to keys the runtime layer leaves alone show, its own stay"
+    );
+    assert!(matches!(
+      watcher.current().sources["api_keys"],
+      Source::Runtime { .. }
+    ));
+
+    file(3000, "key = \"a2\"\nrole = \"admin\"", "g2", "");
+    watcher.reload().await.unwrap();
+    assert_eq!(
+      names(&watcher),
+      ["a:a2:admin", "b:b1:reader", "gone:g2:keeper"],
+      "a key the file moves under the runtime layer's change takes the file's value, and an \
+       entry deleted at run time comes back when the file changes it"
+    );
+
+    let restarted = watched(dir.path());
+    assert_eq!(
+      names(&restarted),
+      names(&watcher),
+      "the runtime entries are kept across a restart"
+    );
+
+    watcher.remove_override("api_keys", None).await.unwrap();
+    assert_eq!(names(&watcher), ["a:a2:admin", "gone:g2:keeper"]);
+  }
+
+  #[tokio::test]
   async fn a_map_entry_keeps_the_secret_it_shows_hidden() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");
@@ -397,6 +477,72 @@ mod tests {
       .await
       .unwrap();
     assert_eq!(watcher.current().values.api_keys["robot"].key, "real");
+  }
+
+  #[tokio::test]
+  async fn a_path_set_at_run_time_must_be_absolute() {
+    let dir = tempfile::tempdir().unwrap();
+    let stored = dir.path().join("overrides.toml");
+    let layers = || {
+      crate::Layers::<Located>::new()
+        .files(dir.path(), ["config.toml"])
+        .overrides(Overrides::load(&stored).unwrap())
+    };
+    let watcher = Watcher::new(layers()).unwrap();
+    let set = async |key: &str, value: Value| {
+      watcher
+        .set_overrides(
+          values(&[(key, value)]),
+          vec![],
+          "admin",
+          Lasts::UntilRemoved,
+          None,
+        )
+        .await
+    };
+    let e = set("data", json!("dl")).await.unwrap_err();
+    assert!(
+      matches!(&e, Error::Value { key, by, .. } if key == "data" && by == "a runtime override"),
+      "{e}"
+    );
+    let e = set("providers", json!({ "home": { "ca": "ca.pem" } }))
+      .await
+      .unwrap_err();
+    assert_eq!(
+      e.to_string(),
+      "providers (set by a runtime override): a path set at run time must be absolute (at \
+       providers.home.ca)",
+      "the entry and its field are named, the path is not"
+    );
+    let e = set("mirrors", json!([{ "ca": "/m.pem" }, { "ca": "m.pem" }]))
+      .await
+      .unwrap_err();
+    assert!(e.to_string().ends_with("(at mirrors[1].ca)"), "{e}");
+    assert!(watcher.current().overrides.is_empty());
+
+    let resolved = dir.path().join("dl");
+    set(
+      "data",
+      json!(format!("{}/sub/./../dl", dir.path().display())),
+    )
+    .await
+    .unwrap();
+    assert_eq!(watcher.current().values.data, Some(resolved.clone()));
+    assert_eq!(
+      watcher.current().overrides["data"].value,
+      json!(resolved.to_str()),
+      "kept as it applies"
+    );
+
+    // a relative one in the store, written by hand or by an older version, is dropped
+    fs::write(
+      &stored,
+      "[data]\nvalue = \"dl\"\nset_by = \"a\"\nset_at = \"2026-01-01T00:00:00Z\"\n",
+    )
+    .unwrap();
+    let restarted = Watcher::new(layers()).unwrap();
+    assert_eq!(restarted.current().values.data, None);
+    assert!(restarted.current().overrides.is_empty());
   }
 
   #[tokio::test]
@@ -478,6 +624,36 @@ mod tests {
       written["providers"]["home"]["ca"].as_str(),
       Some("/srv/ca.pem")
     );
+
+    // a client that reorders a list, or puts an element before the others, sends the paths
+    // that stay at other places
+    fs::write(
+      &path,
+      "[[mirrors]]\nca = \"a.pem\"\n[[mirrors]]\nca = \"b.pem\"\n",
+    )
+    .unwrap();
+    watcher.reload().await.unwrap();
+    let current = watcher.current();
+    let shown = current.tree()["mirrors"].as_array().unwrap().clone();
+    let mirrors = json!([{ "ca": "/srv/new.pem" }, shown[1], shown[0]]);
+    watcher
+      .patch_file(
+        "config.toml",
+        current.files[0].revision.as_deref(),
+        None,
+        values(&[("mirrors", mirrors)]),
+        vec![],
+      )
+      .await
+      .unwrap();
+    let written: toml::Table = fs::read_to_string(&path).unwrap().parse().unwrap();
+    let cas: Vec<&str> = written["mirrors"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|m| m["ca"].as_str().unwrap())
+      .collect();
+    assert_eq!(cas, ["/srv/new.pem", "b.pem", "a.pem"]);
   }
 
   #[tokio::test]
