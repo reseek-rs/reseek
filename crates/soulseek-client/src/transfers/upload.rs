@@ -2,8 +2,9 @@
 //! user, then the application's slot policy, then the bound on uploads at once. We then offer the
 //! file to the peer; once it accepts we open the transfer connection, the peer says where to
 //! start, and we write the rest of the file. The peer closes the connection when it has every
-//! byte; we close it ourselves only after a grace period. An upload that does not succeed tells
-//! the peer, which queues the file again unless we canceled it.
+//! byte; we close it ourselves only after a grace period, and a reset then fails the upload. An
+//! upload that does not succeed tells the peer, which queues the file again unless we canceled
+//! it; a peer that refused it or closed the transfer connection itself is told nothing.
 
 use std::io::SeekFrom;
 use std::sync::Arc;
@@ -24,7 +25,7 @@ use super::task::{self, Stop, TransferTask};
 use super::{NewTransfer, Registration};
 use crate::client::{Client, non_blank};
 use crate::conn::{Conn, ConnHandle};
-use crate::error::{ClientError, ErrorSource, MessageErrorKind};
+use crate::error::{ClientError, ConnectionErrorKind, ErrorSource, MessageErrorKind};
 use crate::limit::Permit;
 use crate::peers::write_peer;
 use crate::state::ClientState;
@@ -134,6 +135,38 @@ impl Client {
       registration: Some(registration),
     };
     Ok(tokio::spawn(upload.run().instrument(span)))
+  }
+
+  /// Tells `username` that an upload of `filename` they asked for will not come, with `reason`,
+  /// as a refusal of their request would have: their client drops the file. Best effort and
+  /// bounded, as when an upload ends.
+  pub async fn deny_upload(&self, username: &str, filename: RemoteFilename, reason: String) {
+    let denied = PeerMessage::UploadDenied(UploadDenied { filename, reason });
+    self.tell_upload_ended(username, denied).await;
+  }
+
+  /// Sends `username` the `message` that says an upload to them ended. Best effort and bounded;
+  /// skipped while the client disconnects or once it is disposed, but not because the server
+  /// session was lost.
+  async fn tell_upload_ended(&self, username: &str, message: PeerMessage) {
+    if self.state() == ClientState::Disconnecting || self.cancellation().is_cancelled() {
+      tracing::debug!(
+        "the client is disconnecting or disposed; the peer is not told the upload ended"
+      );
+      return;
+    }
+    let tell = async {
+      // the address is looked up only when there is no connection to the peer to reuse
+      let conn = self
+        .message_connection(username, None, &CancellationToken::new())
+        .await?;
+      write_peer(&conn, message).await
+    };
+    match tokio::time::timeout(COURTESY_BUDGET, tell).await {
+      Ok(Ok(())) => tracing::debug!("the peer was told the upload ended"),
+      Ok(Err(error)) => tracing::debug!(%error, "the peer could not be told the upload ended"),
+      Err(_) => tracing::debug!("telling the peer the upload ended took too long; given up"),
+    }
   }
 }
 
@@ -357,6 +390,12 @@ impl Upload {
       Linger::Closed | Linger::Forced => {}
       // every byte was written, so the upload counts as delivered
       Linger::Canceled => tracing::debug!("canceled after the last byte; the upload stands"),
+      Linger::Reset => {
+        return Err(ClientError::connection(
+          ConnectionErrorKind::RemoteClosed,
+          format!("Transfer failed: {DOWNLOADER} reset the connection before reading every byte"),
+        ));
+      }
     }
     Ok(())
   }
@@ -445,22 +484,19 @@ impl Upload {
   }
 
   /// Tells the peer an upload did not succeed: that we canceled it, so it drops the file, or
-  /// that it failed, so it queues the file again. A peer that refused the offer is told nothing.
-  /// Best effort and bounded; skipped while the client disconnects or once it is disposed, but
-  /// not because the server session was lost.
+  /// that it failed, so it queues the file again. A peer that refused the offer or closed the
+  /// transfer connection is told nothing.
   async fn tell_peer(&mut self, error: &ClientError) {
-    if self.client.state() == ClientState::Disconnecting
-      || self.client.cancellation().is_cancelled()
-    {
-      tracing::debug!(
-        "the client is disconnecting or disposed; the peer is not told the upload ended"
-      );
-      return;
-    }
-    // an offline peer cannot hear it, and one that refused the file has said it does not want it
+    // an offline peer cannot hear it, one that refused the file has said it does not want it,
+    // and one that closed the transfer connection under the upload left on its own
     if matches!(
       error,
-      ClientError::UserOffline(_) | ClientError::TransferRejected(_)
+      ClientError::UserOffline(_)
+        | ClientError::TransferRejected(_)
+        | ClientError::Connection {
+          kind: ConnectionErrorKind::RemoteClosed,
+          ..
+        }
     ) {
       return;
     }
@@ -473,18 +509,6 @@ impl Upload {
         filename: self.filename.clone(),
       }),
     };
-    let tell = async {
-      // the address is looked up only when there is no connection to the peer to reuse
-      let conn = self
-        .client
-        .message_connection(&self.username, None, &CancellationToken::new())
-        .await?;
-      write_peer(&conn, message).await
-    };
-    match tokio::time::timeout(COURTESY_BUDGET, tell).await {
-      Ok(Ok(())) => tracing::debug!("the peer was told the upload ended"),
-      Ok(Err(error)) => tracing::debug!(%error, "the peer could not be told the upload ended"),
-      Err(_) => tracing::debug!("telling the peer the upload ended took too long; given up"),
-    }
+    self.client.tell_upload_ended(&self.username, message).await;
   }
 }
