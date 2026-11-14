@@ -63,8 +63,9 @@
 //!   given. On a section it is the default for every field inside.
 //! - `secret`: shown as `*****`, never logged. On a section, every field inside.
 //! - `path`: a filesystem path, a string. A relative one set in a file counts from that file's
-//!   directory, one set by an environment variable or a flag from the working directory; one
-//!   set at run time is kept as given.
+//!   directory, one set by an environment variable or a flag from the working directory, and
+//!   `.` and `..` are resolved as the system would ([`absolute`]); one set at run time is kept
+//!   as given.
 //! - `doc = "..."`: the field's help, the doc comment when not given.
 //! - `kind = "bool" | "integer" | "float" | "string" | "duration" | "size"`: the field's kind
 //!   when its type does not say, such as a size type or an enum written as a string.
@@ -92,6 +93,7 @@ mod files;
 mod layers;
 mod loaded;
 mod overrides;
+mod paths;
 mod schema;
 mod source;
 mod tree;
@@ -111,6 +113,7 @@ pub use files::LoadedFile;
 pub use layers::{Checked, Layers};
 pub use loaded::{Loaded, NotApplied};
 pub use overrides::{Lasts, Override, Overrides};
+pub use paths::absolute;
 pub use schema::{Field, REDACTED, Schema};
 pub use source::Source;
 pub use view::{ConfigView, EntryView, FieldView, FileView, OverrideView};
