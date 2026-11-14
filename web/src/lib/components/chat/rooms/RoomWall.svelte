@@ -73,7 +73,7 @@
     aria-activedescendant={list.activeId}
     tabindex="0"
     {@attach list.attach}
-    {@attach freezesWhileUsed}>
+    {@attach freezesWhileUsed(members.wallFreeze)}>
     {#each members.shownWall as line, i (line.username)}
       <div role="row" {...list.line(line, i)} class="list-row px-1 py-1.5 text-sm">
         <div role="gridcell">

@@ -1,10 +1,10 @@
 import { mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { layout } from "#lib/chat/messages/messages.js";
+import { fromPrivate, layout } from "#lib/chat/messages/messages.js";
 import { MessagePane, PAGE } from "#lib/chat/pane.svelte.js";
 import { dismiss, toasts } from "#lib/feedback/toast.svelte.js";
-import { interaction } from "#lib/lists/interaction.svelte.js";
+import { Freeze, freezesWhileUsed, interaction } from "#lib/lists/interaction.svelte.js";
 import { ListWindow } from "#lib/lists/virtual.svelte.js";
 import { flush } from "#lib/testing/flush.js";
 import { press } from "#lib/testing/keys.js";
@@ -18,7 +18,7 @@ const stored = (localId: number) => ({
   id: localId,
   timestamp: new Date(Date.UTC(2026, 9, 27, 0, 0, localId)).toISOString(),
   username: "alice",
-  direction: "In",
+  direction: "In" as const,
   message: `line ${localId}`,
   isAcknowledged: true,
   wasReplayed: false,
@@ -167,9 +167,14 @@ describe("the message list", () => {
     expect(onMessage.defaultPrevented).toBe(true);
     expect(document.querySelector('[role="menuitem"]')?.textContent).toContain("Copy text");
     expect(interaction.frozen).toBe(true);
+    // the line menu marks the message as every list's lines are marked
+    expect([...document.querySelectorAll("[data-menu-open]")]).toEqual([message]);
+    // of the three messages, only the one right-clicked opens its menu
+    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
     press(document.querySelector('[role="menuitem"]')!, "Escape");
     await flush();
     expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.querySelector("[data-menu-open]")).toBeNull();
     expect(interaction.frozen).toBe(false);
     // the pointer leaves the keys where they were: no message became the one they are on
     expect(document.querySelector("[data-message][tabindex]")).toBeNull();
@@ -217,5 +222,35 @@ describe("the message list", () => {
     await flush();
     expect(document.querySelector("[data-message]")).toBeNull();
     expect(document.activeElement).toBe(box);
+  });
+
+  it("follows a new message unless text in the messages is selected", async () => {
+    history(3);
+    const { pane } = await open();
+    const trim = vi.spyOn(pane, "trim");
+    const arrive = async (localId: number) => {
+      pane.messages.upsert(fromPrivate(stored(localId), "me"));
+      await flush();
+    };
+    const select = (element: Element) => {
+      document.getSelection()!.selectAllChildren(element);
+      document.dispatchEvent(new Event("selectionchange"));
+    };
+
+    // a selection in another list leaves the messages to follow
+    const other = document.body.appendChild(document.createElement("div"));
+    other.textContent = "elsewhere";
+    const detach = freezesWhileUsed(new Freeze())(other);
+    select(other);
+    await arrive(4);
+    expect(trim).toHaveBeenCalledOnce();
+
+    // one in a message holds the view and the oldest messages where they are
+    select(document.querySelector('[data-message="1"] p')!);
+    await arrive(5);
+    expect(trim).toHaveBeenCalledOnce();
+    expect(document.querySelector('[data-message="5"]')).not.toBeNull();
+    detach();
+    document.getSelection()!.removeAllRanges();
   });
 });
