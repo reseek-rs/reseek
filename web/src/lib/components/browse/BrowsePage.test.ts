@@ -118,6 +118,45 @@ describe("browse progress", () => {
     );
   });
 
+  it("downloads a folder whose line is ticked in it, and some of its files loose", async () => {
+    const net = fakeNetwork((url) => {
+      if (url.pathname.endsWith("/transfers/downloads/jobs")) return { id: "j", groups: [] };
+      if (!url.pathname.endsWith("/users/alice/browse")) return undefined;
+      return {
+        directories: [
+          { name: "Album", fileCount: 2, files: [sharedFile("1.flac"), sharedFile("2.flac")] }
+        ],
+        directoryCount: 1,
+        lockedDirectories: [],
+        lockedDirectoryCount: 0
+      };
+    });
+    session.principal = { name: "me", role: "Administrator" } as never;
+    app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
+    component = mount(BrowsePage, {
+      target: document.body,
+      props: { user: "alice", path: null }
+    });
+    await flushFaked();
+    await flushFaked();
+    /** ticks `label`, downloads the selection and gives the folder the job was asked in */
+    const download = async (label: string) => {
+      document.querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click();
+      flushSync();
+      [...document.querySelectorAll("button")]
+        .find((b) => b.textContent?.trim() === "Download")!
+        .click();
+      await flushFaked();
+      const jobs = net.requests.filter((r) => r.url.pathname.endsWith("/transfers/downloads/jobs"));
+      const body = jobs.at(-1)!.body as { groups: { folder: string | null }[] };
+      return body.groups.map((g) => g.folder);
+    };
+    document.querySelector<HTMLElement>("[aria-label='Open Album']")!.click();
+    flushSync();
+    expect(await download("Select 1.flac")).toEqual([null]);
+    expect(await download("Select every file in Album")).toEqual(["Album"]);
+  });
+
   it("leaves the next user's tree where it is when the one before answers late", async () => {
     let answerAlice!: (listing: Schemas["BrowseResponse"]) => void;
     const folders = (...names: string[]): Schemas["BrowseResponse"] => ({
