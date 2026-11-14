@@ -115,8 +115,9 @@ async fn get_debug(
 }
 
 /// Sets and removes runtime overrides. They last across restarts until they expire, are
-/// removed, or the files change the value under them; with `expiresIn` `restart` they are kept
-/// in memory only and end when the daemon stops. A change sent with a `revision` the options
+/// removed, or the files change the value under them; for a map of named entries only the keys
+/// of entries the files change too give way. With `expiresIn` `restart` they are kept in memory
+/// only and end when the daemon stops. A change sent with a `revision` the options
 /// have changed since is refused with 409, the current revision as its detail.
 #[utoipa::path(
   patch, path = "/options", tag = "options", request_body = OptionsPatch,
@@ -541,6 +542,14 @@ mod tests {
       .await;
     assert_eq!(env.status, 409);
     assert_eq!(env.json()["error"], "Set by RESEEK_SLSK_DESCRIPTION");
+    let relative = app
+      .send(set(json!({ "set": { "blacklist.file": "list.txt" } })))
+      .await;
+    assert_eq!(relative.status, 400);
+    assert_eq!(
+      relative.json()["detail"],
+      "blacklist.file: a path set at run time must be absolute"
+    );
     let empty = app.send(set(json!({}))).await;
     assert_eq!(empty.status, 204);
     let nested = app
