@@ -11,15 +11,15 @@ use chrono::Utc;
 use openidconnect::core::{CoreAuthenticationFlow, CoreGenderClaim, CoreJwsSigningAlgorithm};
 use openidconnect::{
   AuthorizationCode, ClaimsVerificationError, CsrfToken, IdTokenClaims, Nonce, OAuth2TokenResponse,
-  PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, SignatureVerificationError,
-  TokenResponse,
+  PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, RequestTokenError, Scope,
+  SignatureVerificationError, TokenResponse,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::debug;
 
 use super::{ExtraClaims, Keys, LEEWAY, Metadata, OidcClient, OidcIdToken, Provider};
-use crate::auth::roles::{Mapping, claim_strings};
+use crate::auth::roles::{claim_strings, provider_role};
 use crate::auth::secret::Secret;
 use crate::crypto;
 use crate::http::outbound::error_chain;
@@ -121,7 +121,8 @@ pub struct Claims {
 pub enum NotSignedIn {
   /// the provider refused the code, or what it sent did not check out
   Refused(String),
-  /// the provider's signing keys could not be read to check the ID token
+  /// the token endpoint could not be reached or failed, or the provider's signing keys could
+  /// not be read to check the ID token
   Unavailable(String),
 }
 
@@ -148,7 +149,16 @@ pub async fn exchange(
     .set_pkce_verifier(PkceCodeVerifier::new(login.verifier.clone()))
     .request_async(provider.http())
     .await
-    .map_err(|e| format!("the token endpoint refused the code: {}", error_chain(&e)))?;
+    .map_err(|e| match e {
+      RequestTokenError::Request(_) => NotSignedIn::Unavailable(format!(
+        "the token endpoint could not be reached: {}",
+        error_chain(&e)
+      )),
+      _ => NotSignedIn::Refused(format!(
+        "the token endpoint refused the code: {}",
+        error_chain(&e)
+      )),
+    })?;
   let id_token = response
     .id_token()
     .ok_or_else(|| "the provider sent no ID token".to_string())?
@@ -237,7 +247,8 @@ pub struct Admitted {
   pub role: Role,
   /// the name to show
   pub name: String,
-  /// their email address
+  /// their email address when the provider verified it, which the allowed emails are checked
+  /// against again on each request
   pub email: Option<String>,
   /// their groups
   pub groups: Vec<String>,
@@ -255,18 +266,8 @@ pub fn admit(provider: &Provider, claims: &Claims) -> Result<Admitted, String> {
       .and_then(Value::as_bool)
       .unwrap_or(false)
   });
-  if !options.allowed_subjects.is_empty() && !options.allowed_subjects.contains(&claims.subject) {
-    return Err("the subject is not in allowed_subjects".to_string());
-  }
-  if !options.allowed_emails.is_empty()
-    && !verified_email.is_some_and(|email| options.allowed_emails.iter().any(|e| e == email))
-  {
-    return Err("no verified email in allowed_emails".to_string());
-  }
   let groups = claim_strings(&claims.claims, &options.role_mapping.claim);
-  let role = Mapping::from(&options.role_mapping)
-    .role(&groups)
-    .ok_or_else(|| "in no group that grants a role".to_string())?;
+  let role = provider_role(options, &claims.subject, verified_email, &groups)?;
   let name = claim(&options.username_claim)
     .or_else(|| claim("email"))
     .unwrap_or(&claims.subject)
@@ -274,7 +275,7 @@ pub fn admit(provider: &Provider, claims: &Claims) -> Result<Admitted, String> {
   Ok(Admitted {
     role,
     name,
-    email: claim("email").map(str::to_string),
+    email: verified_email.map(str::to_string),
     groups,
   })
 }

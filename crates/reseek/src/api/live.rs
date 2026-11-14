@@ -1,7 +1,7 @@
 //! The event stream route: `GET /live` as server-sent events, for the topics asked for.
 
-use api_types::auth::PrincipalSummary;
-use api_types::live::{Hello, Lagged, LiveFrame, LiveQuery};
+use api_types::auth::{PrincipalSummary, Role};
+use api_types::live::{ByeReason, Hello, Lagged, LiveFrame, LiveQuery};
 use axum::Extension;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -45,10 +45,7 @@ async fn stream(
     .iter()
     .find(|topic| caller.principal.role < topic.role())
   {
-    return Err(ApiError::forbidden(format!(
-      "The {topic} topic requires the {:?} role",
-      topic.role()
-    )));
+    return Err(ApiError::topic_forbidden(&topic.to_string()));
   }
   let asked = headers
     .get("last-event-id")
@@ -110,12 +107,20 @@ async fn stream(
       "event stream opened"
     )
   });
-  let needed = topics
-    .iter()
-    .map(|topic| topic.role())
-    .max()
-    .unwrap_or(api_types::auth::Role::ReadOnly);
-  let revalidate = recheck(&app, presented, caller.principal.subject.clone(), needed);
+  // the topics were checked against the role it opens with, and the page against it too
+  let opened = caller.principal.role;
+  let revalidate = recheck(
+    &app,
+    presented,
+    caller.principal.subject.clone(),
+    move |role| {
+      if role == opened {
+        Ok(())
+      } else {
+        Err(ByeReason::RoleChanged)
+      }
+    },
+  );
   let body = span.in_scope(|| live::body(registered, first, revalidate));
   Ok(
     (
@@ -149,31 +154,37 @@ fn holder(principal: &api_types::auth::Principal, presented: &Presented) -> Stri
 }
 
 /// Checks again that what a long-lived request presented, the event stream's or an agent's
-/// socket, still names the principal `subject` with at least the role `needed`.
+/// socket, still names the principal `subject` with a role `accept` takes. A session whose user
+/// has no role right now is withheld rather than unauthorized: it goes on, and is let in again
+/// once the configuration gives a role back.
 pub(super) fn recheck(
   app: &AppState,
   presented: Presented,
   subject: String,
-  needed: api_types::auth::Role,
+  accept: impl Fn(Role) -> Result<(), ByeReason> + Send + Sync + 'static,
 ) -> Revalidate {
   let app = app.clone();
   let presented = Arc::new(presented);
+  let accept = Arc::new(accept);
   Arc::new(move || {
     let app = app.clone();
     let presented = presented.clone();
     let subject = subject.clone();
+    let accept = accept.clone();
     Box::pin(async move {
       match identify(&app, &presented, Check::Again).await {
-        Ok(identified) => identified
-          .principal
-          .is_some_and(|principal| principal.subject == subject && principal.role >= needed),
+        Ok(identified) if identified.withheld => Err(ByeReason::Withheld),
+        Ok(identified) => match identified.principal {
+          Some(principal) if principal.subject == subject => accept(principal.role),
+          _ => Err(ByeReason::Unauthorized),
+        },
         // logged under the span of the stream or the agent's socket that checks it
         Err(e) => {
           debug!(
             error = e.status().as_u16(),
             "the credential checked again was refused"
           );
-          false
+          Err(ByeReason::Unauthorized)
         }
       }
     })
@@ -378,16 +389,21 @@ mod tests {
       .unwrap()
       .to_string();
     let logs = app
-      .stream_from(
+      .send_from(
         OUTSIDE,
         request(
           "GET",
-          &format!("/api/v0/live?topics=logs&access_token={viewer}"),
+          &format!("/api/v0/live?topics=users,logs&access_token={viewer}"),
           None,
         ),
       )
       .await;
     assert_eq!(logs.status, 403, "the log is for administrators");
+    assert_eq!(
+      logs.json(),
+      json!({ "error": "topic_forbidden", "detail": "logs" }),
+      "the answer names the topic, so a client can ask again without it"
+    );
     let mut held = open(&app, "/api/v0/live").await;
     assert_eq!(held.status, 200);
     held.next().await.unwrap();
@@ -468,18 +484,17 @@ mod tests {
     let presented =
       crate::auth::Presented::read(&peer, &uri, &axum::http::HeaderMap::new(), &current.values);
     let subject = format!("token:{}", created["token"]["id"].as_str().unwrap());
-    let check = super::recheck(
-      &app.state,
-      presented,
-      subject,
-      crate::live::Topic::Users.role(),
-    );
-    assert!(check().await);
+    let check = super::recheck(&app.state, presented, subject, |_| Ok(()));
+    assert_eq!(check().await, Ok(()));
     let id = created["token"]["id"].as_str().unwrap();
     app
       .send(request("DELETE", &format!("/api/v0/tokens/{id}"), None))
       .await;
-    assert!(!check().await, "a revoked token ends the stream");
+    assert_eq!(
+      check().await,
+      Err(api_types::live::ByeReason::Unauthorized),
+      "a revoked token ends the stream"
+    );
   }
 
   #[tokio::test]
@@ -558,6 +573,57 @@ mod tests {
     );
   }
 
+  #[tokio::test]
+  async fn a_role_changed_or_gone_in_the_configuration_ends_its_streams_at_once() {
+    let account = |role: Option<&str>| match role {
+      Some(role) => {
+        format!("[web.authentication.local.users.alice]\npassword = \"pw\"\nrole = \"{role}\"\n")
+      }
+      None => String::new(),
+    };
+    let app = app(&account(Some("administrator")), &[]).await;
+    let login = app
+      .send_from(
+        OUTSIDE,
+        request(
+          "POST",
+          "/api/v0/session",
+          Some(json!({ "username": "alice", "password": "pw" })),
+        ),
+      )
+      .await;
+    let cookie = crate::testing::set_cookie(&login.headers, "reseek_session").unwrap();
+    let open = async || {
+      let mut stream = app
+        .stream_from(
+          OUTSIDE,
+          with(
+            request("GET", "/api/v0/live?topics=users", None),
+            "cookie",
+            &cookie,
+          ),
+        )
+        .await;
+      assert_eq!(stream.status, 200);
+      stream.next().await.unwrap();
+      stream
+    };
+    // well inside the 30 s between the checks a stream makes by itself
+    let ends_with = async |role: Option<&str>, reason: &str| {
+      let mut stream = open().await;
+      let started = tokio::time::Instant::now();
+      std::fs::write(app.dir.path().join("config.toml"), account(role)).unwrap();
+      app.state.config.reload().await.unwrap();
+      let bye = stream.until("bye").await.pop().unwrap();
+      assert_eq!(bye.data, json!({ "reason": reason }), "{role:?}");
+      assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    };
+    // the topics still fit the lower role, and the stream ends all the same
+    ends_with(Some("readonly"), "roleChanged").await;
+    ends_with(Some("readwrite"), "roleChanged").await;
+    ends_with(None, "withheld").await;
+  }
+
   // a session's uses are wall-clock times in the database, which paused time does not move, so
   // the session is moved back instead
   #[tokio::test(start_paused = true)]
@@ -626,9 +692,9 @@ mod tests {
       &app.state,
       presented,
       "local:reseek".to_string(),
-      crate::live::Topic::Application.role(),
+      |_| Ok(()),
     );
-    assert!(check().await);
+    assert_eq!(check().await, Ok(()));
     // a use would be recorded by a task of its own. Paused time moves on only once every task
     // waits, a database call among them, so such a write is in before this ends
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -638,7 +704,11 @@ mod tests {
       "neither the stream's opening nor its check is a use"
     );
     used_ago(idle + Duration::milliseconds(200)).await;
-    assert!(!check().await, "the session went idle under the stream");
+    assert_eq!(
+      check().await,
+      Err(api_types::live::ByeReason::Unauthorized),
+      "the session went idle under the stream"
+    );
   }
 
   // the clock's ticks run on paused time, which moves on whenever every task waits

@@ -24,8 +24,8 @@ use crate::auth::oidc::external_base;
 use crate::auth::oidc::logout::end_session_url;
 use crate::auth::sessions::{self, NewSession, Origin, StoredSession};
 use crate::auth::{
-  Administrator, AnyRole, Authorized, Client, Presented, RequestSession, end_sessions, networks,
-  session_cookie, start_session,
+  Administrator, AnyRole, Authentication, Authorized, Client, Presented, RequestSession,
+  end_sessions, networks, session_cookie, start_session,
 };
 use crate::config::Options;
 
@@ -47,7 +47,13 @@ pub fn routes() -> OpenApiRouter<AppState> {
 /// Who the caller is, with the browser session it came with.
 #[utoipa::path(
   get, path = "/session", tag = "session",
-  responses((status = 200, body = CurrentPrincipal), (status = 401, body = api_types::ErrorBody))
+  responses(
+    (status = 200, body = CurrentPrincipal), (status = 401, body = api_types::ErrorBody),
+    (
+      status = 403, body = api_types::ErrorBody,
+      description = "`access_withheld`: the session's user has no role right now; the session goes on"
+    )
+  )
 )]
 async fn get_session(
   caller: Authorized<AnyRole>,
@@ -55,7 +61,7 @@ async fn get_session(
 ) -> Json<CurrentPrincipal> {
   let session = session.map(|Extension(RequestSession(session))| session);
   Json(CurrentPrincipal {
-    provider: session.as_ref().map(|s| s.origin.provider()),
+    provider: session.as_ref().map(|s| s.sign_in.origin.provider()),
     session: session.map(|s| CurrentSession {
       id: s.id,
       created_at: s.created_at,
@@ -65,7 +71,8 @@ async fn get_session(
   })
 }
 
-/// Signs in with a local account's username and password and sets the session cookie.
+/// Signs in with a local account's username and password and sets the session cookie. A session
+/// the browser signed in with before is ended, as its cookie is replaced.
 #[utoipa::path(
   operation_id = "session_login",
   post, path = "/session", tag = "session", request_body = LoginRequest,
@@ -79,6 +86,7 @@ async fn get_session(
 async fn login(
   State(app): State<AppState>,
   Extension(presented): Extension<Presented>,
+  replaced: Option<Extension<RequestSession>>,
   Json(login): Json<LoginRequest>,
 ) -> Result<Response, ApiError> {
   if login.username.trim().is_empty() || login.password.trim().is_empty() {
@@ -97,8 +105,8 @@ async fn login(
   let mut current = app.config.current();
   let client = &presented.client;
   password_login_offered(&current.values, client)?;
-  // counted as a failure from the start, so attempts made at the same time are limited too
-  let Some(attempt) = app.auth.limits.logins.attempt(client.ip) else {
+  // a failure unless forgiven, so attempts made at the same time are limited too
+  let Some(attempt) = app.auth.limits.logins.attempt(client.ip).await else {
     return Err(ApiError::rate_limited());
   };
   let username = login.username.clone();
@@ -120,20 +128,20 @@ async fn login(
     }
     current = now;
     if let Err(e) = password_login_offered(&current.values, client) {
-      app.auth.limits.logins.forgive(attempt);
+      attempt.forgive();
       return Err(e);
     }
   };
   let options = &current.values;
   let account = match checked {
     Ok(Some(account)) => {
-      app.auth.limits.logins.forgive(attempt);
+      attempt.forgive();
       account
     }
     Ok(None) => return Err(failed_login(&app, &username, client)),
     Err(Busy) => {
       // a check that never ran is not a failed one
-      app.auth.limits.logins.forgive(attempt);
+      attempt.forgive();
       if let Some(suppressed) = LOGIN_BUSY.allow() {
         warn!(
           suppressed,
@@ -159,6 +167,7 @@ async fn login(
       ip: Some(client.ip.to_string()),
       user_agent: presented.user_agent(),
     },
+    replaced.map(|Extension(RequestSession(replaced))| replaced),
   )
   .await?;
   let scope = Scope::new(&app.url_base, client.https);
@@ -237,8 +246,9 @@ async fn providers(
   })
 }
 
-/// Ends the caller's browser session and clears its cookie. For a session from an OpenID
-/// Connect provider that has a logout page, that page is returned for the browser to go to.
+/// Ends the caller's browser session and clears its cookie, also a session whose user has no role
+/// right now. For a session from an OpenID Connect provider that has a logout page, that page is
+/// returned for the browser to go to.
 #[utoipa::path(
   post, path = "/session/logout", tag = "session",
   responses(
@@ -248,19 +258,26 @@ async fn providers(
 )]
 async fn logout(
   State(app): State<AppState>,
-  caller: Authorized<AnyRole>,
+  Extension(Authentication { principal, .. }): Extension<Authentication>,
   Extension(presented): Extension<Presented>,
   session: Option<Extension<RequestSession>>,
 ) -> Result<Response, ApiError> {
+  let session = session.map(|Extension(RequestSession(session))| session);
+  // a session whose user has no role right now comes without a principal
+  let by = match (&principal, &session) {
+    (Some(principal), _) => principal.subject.clone(),
+    (None, Some(session)) => session.subject.clone(),
+    (None, None) => return Err(ApiError::unauthorized("Authentication required")),
+  };
   let scope = Scope::new(&app.url_base, presented.client.https);
   let mut redirect = None;
-  if let Some(Extension(RequestSession(session))) = session {
+  if let Some(session) = session {
     // revoked before the provider is asked for its logout page, which can take seconds, so a
     // caller that leaves meanwhile is still logged out
     end_sessions(
       &app,
       vec![session.id.clone()],
-      Some(caller.principal.subject.clone()),
+      Some(by),
       SessionRevokeReason::Logout,
     )
     .await?;
@@ -291,10 +308,17 @@ async fn list(
   let active = sessions::active(&app.auth.db, whose, crate::auth::idle(&app))
     .await
     .map_err(ApiError::internal)?;
+  let options = app.config.current();
+  let authentication = &options.values.web.authentication;
+  // a session whose user the configuration gives no role is ended once the configuration
+  // stands, so it is not listed
   Ok(Json(
     active
       .iter()
-      .map(|session| session.to_api(current.as_deref() == Some(session.id.as_str())))
+      .filter_map(|session| {
+        let role = session.role(authentication)?;
+        Some(session.to_api(current.as_deref() == Some(session.id.as_str()), role))
+      })
       .collect(),
   ))
 }
@@ -375,7 +399,7 @@ async fn provider_logout(
   session: &StoredSession,
   client: &Client,
 ) -> Option<String> {
-  let Origin::Oidc(name) = &session.origin else {
+  let Origin::Oidc(name) = &session.sign_in.origin else {
     return None;
   };
   let current = app.config.current();
@@ -592,6 +616,198 @@ mod tests {
       )
       .await;
     assert_eq!(missing.status, 400);
+  }
+
+  #[tokio::test]
+  async fn a_lowered_or_removed_user_loses_the_role_on_the_next_request() {
+    let config = |role: Option<&str>| match role {
+      Some(role) => format!(
+        "[web.authentication.local.users.viewer]\npassword = \"look\"\nrole = \"{role}\"\n\
+         [web.authentication.api_keys.robot]\nkey = \"robot-key-0123456789\"\nrole = \"{role}\"\n"
+      ),
+      None => String::new(),
+    };
+    let app = app(&config(Some("administrator")), &[]).await;
+    let reload = async |text: String| {
+      std::fs::write(app.dir.path().join("config.toml"), text).unwrap();
+      app.state.config.reload().await.unwrap();
+    };
+    let admin = signed_in(&app).await;
+    let viewer_login = async || {
+      let signed = app
+        .send_from(
+          OUTSIDE,
+          request(
+            "POST",
+            "/api/v0/session",
+            Some(json!({ "username": "viewer", "password": "look" })),
+          ),
+        )
+        .await;
+      set_cookie(&signed.headers, "reseek_session").unwrap()
+    };
+    let cookie = viewer_login().await;
+    let created = app
+      .send_from(
+        OUTSIDE,
+        with(
+          with(
+            request(
+              "POST",
+              "/api/v0/tokens",
+              Some(json!({ "name": "script", "role": "Administrator" })),
+            ),
+            "cookie",
+            &cookie,
+          ),
+          "origin",
+          "http://localhost",
+        ),
+      )
+      .await;
+    assert_eq!(created.status, 201, "{:?}", created.body);
+    let token = format!("Bearer {}", created.json()["secret"].as_str().unwrap());
+    let credentials = [
+      ("cookie", cookie.as_str()),
+      ("x-api-key", "robot-key-0123456789"),
+      ("authorization", token.as_str()),
+    ];
+    let send = |uri: &str, (name, value): (&'static str, &str)| {
+      app.send_from(OUTSIDE, with(request("GET", uri, None), name, value))
+    };
+    for credential in credentials {
+      let answer = send("/api/v0/options/view", credential).await;
+      assert_eq!(answer.status, 200, "{credential:?}");
+    }
+
+    reload(config(Some("readonly"))).await;
+    for credential in credentials {
+      let answer = send("/api/v0/options/view", credential).await;
+      assert_eq!(answer.status, 403, "{credential:?} is no administrator now");
+    }
+    for credential in [credentials[0], credentials[2]] {
+      let me = send("/api/v0/session", credential).await.json();
+      assert_eq!(me["role"], "ReadOnly", "{credential:?}");
+    }
+    let listed = send("/api/v0/sessions", ("cookie", admin.as_str()))
+      .await
+      .json();
+    let roles: Vec<&str> = listed
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|session| session["role"].as_str().unwrap())
+      .collect();
+    assert_eq!(roles, ["ReadOnly", "Administrator"]);
+
+    reload(config(None)).await;
+    for credential in &credentials[1..] {
+      let answer = send("/api/v0/session", *credential).await;
+      assert_eq!(answer.status, 401, "{credential:?} is gone");
+    }
+    // the session goes on until the removal stands, its cookie kept
+    let withheld = send("/api/v0/session", credentials[0]).await;
+    assert_eq!(withheld.status, 403);
+    assert_eq!(withheld.json()["error"], "access_withheld");
+    assert!(set_cookie(&withheld.headers, "reseek_session").is_none());
+    let listed = send("/api/v0/sessions", ("cookie", admin.as_str()))
+      .await
+      .json();
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
+
+    reload(config(Some("readonly"))).await;
+    let me = send("/api/v0/session", credentials[2]).await.json();
+    assert_eq!(me["role"], "ReadOnly", "the token follows its owner again");
+  }
+
+  #[tokio::test]
+  async fn a_session_whose_user_has_no_role_now_may_sign_out_or_in_and_nothing_else() {
+    use crate::auth::sessions;
+
+    let viewer = "[web.authentication.local.users.viewer]\npassword = \"look\"\n";
+    let app = app(viewer, &[]).await;
+    let reload = async |text: &str| {
+      std::fs::write(app.dir.path().join("config.toml"), text).unwrap();
+      app.state.config.reload().await.unwrap();
+    };
+    let as_cookie = |r, cookie: &str| with(with(r, "cookie", cookie), "origin", "http://localhost");
+    let withheld = async || {
+      reload(viewer).await;
+      let login = json!({ "username": "viewer", "password": "look" });
+      let signed = app
+        .send_from(OUTSIDE, request("POST", "/api/v0/session", Some(login)))
+        .await;
+      let cookie = set_cookie(&signed.headers, "reseek_session").unwrap();
+      reload("").await;
+      cookie
+    };
+    let ended = async |cookie: &str| {
+      let id = cookie.split_once('=').unwrap().1.split_once('.').unwrap().0;
+      let session = sessions::find(&app.state.auth.db, id).await.unwrap();
+      session.unwrap().revoked_at.is_some()
+    };
+
+    let cookie = withheld().await;
+    let refused = app
+      .send_from(
+        OUTSIDE,
+        as_cookie(request("GET", "/api/v0/sessions", None), &cookie),
+      )
+      .await;
+    assert_eq!(refused.status, 403);
+    let out = app
+      .send_from(
+        OUTSIDE,
+        as_cookie(request("POST", "/api/v0/session/logout", None), &cookie),
+      )
+      .await;
+    assert_eq!(out.status, 200, "{:?}", out.body);
+    assert_eq!(
+      set_cookie(&out.headers, "reseek_session").as_deref(),
+      Some("reseek_session=")
+    );
+    assert!(ended(&cookie).await);
+
+    let cookie = withheld().await;
+    let other = as_cookie(
+      request("POST", "/api/v0/session", Some(credentials("reseek"))),
+      &cookie,
+    );
+    let signed = app.send_from(OUTSIDE, other).await;
+    assert_eq!(signed.status, 204, "{:?}", signed.body);
+    assert!(set_cookie(&signed.headers, "reseek_session").is_some());
+    assert!(ended(&cookie).await, "the new session replaces it");
+  }
+
+  #[tokio::test]
+  async fn correct_logins_at_once_wait_their_turn_and_wrong_ones_still_count() {
+    use std::time::Duration;
+
+    let app = app("", &[]).await;
+    let login = |password: &str| {
+      app.send_from(
+        OUTSIDE,
+        request("POST", "/api/v0/session", Some(credentials(password))),
+      )
+    };
+    // the password checks wait until the hold drops, so every login is under way at once
+    let at_once = async |password: &str, count: usize| {
+      let held = app.state.auth.accounts.hold_checks().await;
+      let logins = futures_util::future::join_all((0..count).map(|_| login(password)));
+      tokio::pin!(logins);
+      let waited = tokio::time::timeout(Duration::from_millis(200), &mut logins).await;
+      assert!(waited.is_err(), "the logins wait for the held checks");
+      drop(held);
+      let mut statuses: Vec<u16> = logins.await.iter().map(|a| a.status.as_u16()).collect();
+      statuses.sort_unstable();
+      statuses
+    };
+    assert_eq!(at_once("reseek", 10).await, [204; 10]);
+    assert_eq!(
+      at_once("wrong", 8).await,
+      [401, 401, 401, 401, 401, 429, 429, 429]
+    );
+    assert_eq!(login("reseek").await.status, 429, "the failures count");
   }
 
   #[tokio::test]
@@ -871,7 +1087,10 @@ mod tests {
       }
     });
     let app = app(
-      &format!("[web.authentication.oidc.home]\nissuer = \"{issuer}\"\nclient_id = \"reseek\"\n"),
+      &format!(
+        "[web.authentication.oidc.home]\nissuer = \"{issuer}\"\nclient_id = \"reseek\"\n\
+         [web.authentication.oidc.home.role_mapping]\nreadwrite = [\"users\"]\n"
+      ),
       &[],
     )
     .await;
@@ -882,7 +1101,7 @@ mod tests {
         subject: "oidc:home:u1".to_string(),
         name: "alice".to_string(),
         email: None,
-        groups: None,
+        groups: Some(vec!["users".to_string()]),
         role: api_types::auth::Role::ReadWrite,
         origin: Origin::Oidc("home".to_string()),
         ttl: chrono::Duration::hours(1),

@@ -4,9 +4,11 @@
 //! order: an API token, a configuration API key, the session cookie, a trusted reverse proxy's
 //! forwarded identity, a trusted network. A token or key that is presented but not valid fails
 //! the request at once rather than falling through to a weaker way in; a session cookie that is
-//! not valid is cleared and the next ways are tried. A request that changes something on the
-//! strength of the session cookie alone must come from a page of this site, and no request let
-//! in by a trusted network or a proxy's forwarded identity may come from a page of another site.
+//! not valid is cleared and the next ways are tried. A session whose user the configuration
+//! gives no role right now is kept, and answered 403 where a principal is needed. A
+//! request that changes something on the strength of the session cookie alone must come from a
+//! page of this site, and no request let in by a trusted network or a proxy's forwarded identity
+//! may come from a page of another site.
 //! The principal, or its absence, is put on the request as an [`Authentication`]; a handler
 //! takes an [`Authorized`] to require a role.
 
@@ -41,8 +43,8 @@ use crate::app::AppState;
 use crate::db::{Database, DbError, Location};
 use crate::http::Peer;
 pub use chain::{
-  Check, Identified, Presented, end_sessions, identify, idle, page_session, session_cookie,
-  start_session,
+  Check, Identified, Presented, end_sessions, end_sessions_without_role, identify, idle,
+  owner_role, page_session, session_cookie, start_session,
 };
 pub use client::Client;
 use limits::Limits;
@@ -83,9 +85,26 @@ impl Auth {
   }
 }
 
-/// The principal of a request, `None` when it presented nothing that identifies it.
+/// Who a request is.
 #[derive(Clone, Debug)]
-pub struct Authentication(pub Option<Principal>);
+pub struct Authentication {
+  /// the principal, `None` when the request presented nothing that identifies it
+  pub principal: Option<Principal>,
+  /// it came with a session whose user the configuration gives no role right now
+  pub withheld: bool,
+}
+
+impl Authentication {
+  /// The answer to a request that needs a principal and has none: 403 for a session whose user
+  /// has no role right now, which goes on, else 401.
+  pub fn refusal(&self) -> ApiError {
+    if self.withheld {
+      ApiError::withheld()
+    } else {
+      ApiError::unauthorized("Authentication required")
+    }
+  }
+}
 
 /// The browser session a request came with, when its cookie was valid.
 #[derive(Clone, Debug)]
@@ -130,9 +149,10 @@ pub async fn authenticate(
     tracing::Span::current().record("principal", principal.subject.as_str());
   }
   request.extensions_mut().insert(presented.client.clone());
-  request
-    .extensions_mut()
-    .insert(Authentication(identified.principal));
+  request.extensions_mut().insert(Authentication {
+    principal: identified.principal,
+    withheld: identified.withheld,
+  });
   if let Some(session) = identified.session {
     request.extensions_mut().insert(RequestSession(session));
   }
@@ -191,7 +211,8 @@ impl MinimumRole for Administrator {
 }
 
 /// The principal of a request that has at least the role `R`: a request without one is
-/// answered 401, one whose role is too low 403.
+/// answered 401, or 403 `access_withheld` when its session's user has no role right now, and
+/// one whose role is too low 403.
 pub struct Authorized<R> {
   /// the principal
   pub principal: Principal,
@@ -202,14 +223,13 @@ impl<S: Send + Sync, R: MinimumRole> FromRequestParts<S> for Authorized<R> {
   type Rejection = ApiError;
 
   async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, ApiError> {
-    let principal = match parts.extensions.get::<Authentication>() {
-      Some(Authentication(Some(principal))) => principal.clone(),
-      Some(Authentication(None)) => return Err(ApiError::unauthorized("Authentication required")),
-      None => {
-        return Err(ApiError::internal(
-          "a route that needs a role is not authenticated",
-        ));
-      }
+    let Some(authentication) = parts.extensions.get::<Authentication>() else {
+      return Err(ApiError::internal(
+        "a route that needs a role is not authenticated",
+      ));
+    };
+    let Some(principal) = authentication.principal.clone() else {
+      return Err(authentication.refusal());
     };
     if principal.role < R::ROLE {
       return Err(ApiError::forbidden(format!(

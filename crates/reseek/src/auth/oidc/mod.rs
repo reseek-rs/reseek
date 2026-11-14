@@ -382,6 +382,14 @@ impl<'c> AsyncHttpClient<'c> for ProviderHttp {
         .execute(request.try_into().map_err(Box::new)?)
         .await
         .map_err(Box::new)?;
+      // a server error is the provider failing rather than answering, so callers take it as a
+      // provider they could not reach
+      if response.status().is_server_error() {
+        return Err(HttpClientError::Other(format!(
+          "the provider answered {}",
+          response.status()
+        )));
+      }
       let mut answer = openidconnect::http::Response::builder()
         .status(response.status())
         .version(response.version());
@@ -392,6 +400,19 @@ impl<'c> AsyncHttpClient<'c> for ProviderHttp {
       answer.body(body.to_vec()).map_err(HttpClientError::Http)
     })
   }
+}
+
+/// The subject the user `sub` of the provider `provider` signs in as.
+pub fn subject_of(provider: &str, sub: &str) -> String {
+  format!("oidc:{provider}:{sub}")
+}
+
+/// The provider's id for its user in `subject`, when [`subject_of`] made it for `provider`.
+pub fn provider_subject<'a>(provider: &str, subject: &'a str) -> Option<&'a str> {
+  subject
+    .strip_prefix("oidc:")?
+    .strip_prefix(provider)?
+    .strip_prefix(':')
 }
 
 /// The public base URL of the daemon: `web.external_url` when set, else the scheme and host

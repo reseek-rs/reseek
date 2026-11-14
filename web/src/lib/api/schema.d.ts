@@ -311,7 +311,8 @@ export interface paths {
         };
         /**
          * Where the provider sends the browser back to: checks the login, signs the user in with a
-         *     session cookie and returns them to the page they came from.
+         *     session cookie, ending the one the browser had before, and returns them to the page they came
+         *     from.
          */
         get: operations["callback"];
         put?: never;
@@ -2008,7 +2009,10 @@ export interface paths {
         /** Who the caller is, with the browser session it came with. */
         get: operations["get_session"];
         put?: never;
-        /** Signs in with a local account's username and password and sets the session cookie. */
+        /**
+         * Signs in with a local account's username and password and sets the session cookie. A session
+         *     the browser signed in with before is ended, as its cookie is replaced.
+         */
         post: operations["session_login"];
         delete?: never;
         options?: never;
@@ -2066,8 +2070,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ends the caller's browser session and clears its cookie. For a session from an OpenID
-         *     Connect provider that has a logout page, that page is returned for the browser to go to.
+         * Ends the caller's browser session and clears its cookie, also a session whose user has no role
+         *     right now. For a session from an OpenID Connect provider that has a logout page, that page is
+         *     returned for the browser to go to.
          */
         post: operations["logout"];
         delete?: never;
@@ -2433,7 +2438,9 @@ export interface paths {
         put?: never;
         /**
          * Creates a token with at most the caller's own role. Its secret is in the answer and is
-         *     never shown again. Needs a login session: a token cannot make tokens.
+         *     never shown again. Needs a login session: a token cannot make tokens. Refused to a caller
+         *     whose role cannot be read again later, such as a proxy user with no web UI session, since
+         *     the token acts with no more than its owner's role on each request.
          */
         post: operations["create"];
         delete?: never;
@@ -4128,7 +4135,7 @@ export interface components {
          * @description Why the server closes a stream.
          * @enum {string}
          */
-        ByeReason: "unauthorized" | "lagged" | "shutdown";
+        ByeReason: "unauthorized" | "withheld" | "roleChanged" | "lagged" | "shutdown";
         /** @description A user the in-memory user cache holds, as `GET /users/cache` lists it. */
         CachedUser: {
             /** @description the last statistics fetched or pushed, null before any */
@@ -7687,7 +7694,7 @@ export interface components {
             lastSeenAt: string;
             /** @description the name to show for who signed in */
             name: string;
-            /** @description the role, fixed at login */
+            /** @description the role the configuration in effect gives its user */
             role: components["schemas"]["Role"];
             /**
              * @description the stable id of who signed in, such as `local:admin`
@@ -7708,7 +7715,7 @@ export interface components {
             ip?: string | null;
             /** @description the name to show for who signed in */
             name: string;
-            /** @description the session's role, fixed for its lifetime */
+            /** @description the role they signed in with; each request reads it again from the configuration */
             role: components["schemas"]["Role"];
             /**
              * @description the stable id of who signed in
@@ -7727,7 +7734,7 @@ export interface components {
          * @description Why a session ended.
          * @enum {string}
          */
-        SessionRevokeReason: "logout" | "admin" | "backchannel" | "proxy" | "expired";
+        SessionRevokeReason: "logout" | "admin" | "backchannel" | "proxy" | "expired" | "configuration";
         /** @description The data of `SessionRevoked`. */
         SessionRevoked: {
             /**
@@ -16512,6 +16519,15 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `access_withheld`: the session's user has no role right now; the session goes on */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

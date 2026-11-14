@@ -34,8 +34,9 @@ const STATE_GAP: Duration = Duration::from_millis(100);
 /// How many written pieces wait for the connection to take them.
 const OUTPUT: usize = 16;
 
-/// Asks whether the stream's credential is still good.
-pub type Revalidate = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync>;
+/// Asks whether the stream's credential is still good; why the stream closes when it is not.
+pub type Revalidate =
+  Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Result<(), ByeReason>> + Send>> + Send + Sync>;
 
 /// The frames published for one stream and not yet written.
 pub struct Queue {
@@ -171,9 +172,9 @@ async fn write(
   output: mpsc::Sender<Bytes>,
 ) {
   let queue = registered.queue.clone();
-  let mut ended = registered.hub.ended.subscribe();
-  // a session or token that ended while the stream opened is caught by checking once at the start
-  ended.mark_changed();
+  let mut credentials = registered.hub.credentials.subscribe();
+  // a credential that changed while the stream opened is caught by checking once at the start
+  credentials.mark_changed();
   let mut last_id = registered.at;
   for bytes in std::iter::once(Bytes::from_static(b"retry: 1000\n\n")).chain(first) {
     if output.send(bytes).await.is_err() {
@@ -234,12 +235,12 @@ async fn write(
         false
       }
       () = sleep_until(recheck) => true,
-      Ok(()) = ended.changed() => true,
+      Ok(()) = credentials.changed() => true,
     };
     if check {
-      if !revalidate().await {
-        debug!("event stream credential no longer valid");
-        break ByeReason::Unauthorized;
+      if let Err(reason) = revalidate().await {
+        debug!(?reason, "event stream credential no longer lets it in");
+        break reason;
       }
       recheck = Instant::now() + RECHECK;
     }

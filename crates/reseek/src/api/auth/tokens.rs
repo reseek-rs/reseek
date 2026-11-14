@@ -22,7 +22,7 @@ use crate::app::AppState;
 use crate::auth::keys::PRIMARY;
 use crate::auth::sessions::lifetime;
 use crate::auth::tokens::{self, NewToken, StoredToken};
-use crate::auth::{AnyRole, Authorized, ReadWrite, require_interactive};
+use crate::auth::{AnyRole, Authorized, ReadWrite, owner_role, require_interactive};
 use crate::config::cidr::parse_list;
 use crate::db::{latest, shifted};
 
@@ -81,7 +81,9 @@ async fn list(
 }
 
 /// Creates a token with at most the caller's own role. Its secret is in the answer and is
-/// never shown again. Needs a login session: a token cannot make tokens.
+/// never shown again. Needs a login session: a token cannot make tokens. Refused to a caller
+/// whose role cannot be read again later, such as a proxy user with no web UI session, since
+/// the token acts with no more than its owner's role on each request.
 #[utoipa::path(
   post, path = "/tokens", tag = "tokens", request_body = CreateToken,
   responses(
@@ -96,6 +98,15 @@ async fn create(
 ) -> Result<Response, ApiError> {
   require_interactive(&caller.principal)?;
   check_name(&request.name)?;
+  let current = app.config.current();
+  let owner = owner_role(&app, &caller.principal.subject, &current.values)
+    .await
+    .map_err(ApiError::internal)?;
+  if owner.is_none() {
+    return Err(ApiError::forbidden(
+      "Your role cannot be read again on later requests, so a token of yours would not work",
+    ));
+  }
   if request.role > caller.principal.role {
     return Err(ApiError::forbidden(
       "A token cannot have a higher role than its creator",
@@ -210,7 +221,7 @@ async fn revoke(
     return Err(ApiError::not_found("No such token"));
   }
   info!(id = %id, by = caller.principal.subject, "API token revoked");
-  app.live.credentials_ended();
+  app.live.credentials_changed();
   raise(&app, &token, &caller.principal.subject, false);
   Ok(StatusCode::NO_CONTENT)
 }
@@ -505,5 +516,65 @@ mod tests {
       .await;
     assert_eq!(expired.status, 401);
     assert_eq!(expired.json()["error"], "token_expired");
+  }
+
+  #[tokio::test]
+  async fn a_networks_token_follows_the_configuration_and_a_header_only_proxy_user_gets_none() {
+    let config = |networks: &str, trusted_role: &str| {
+      format!(
+        "[web]\ntrusted_proxies = [\"192.0.2.7/32\"]\n[web.authentication]\n\
+         trusted_networks = [{networks}]\ntrusted_role = \"{trusted_role}\"\n\
+         [web.authentication.proxy]\nenabled = true\n\
+         [web.authentication.proxy.role_mapping]\nadministrator = [\"admins\"]\n"
+      )
+    };
+    let app = app(&config("\"127.0.0.0/8\"", "administrator"), &[]).await;
+    let reload = async |text: String| {
+      std::fs::write(app.dir.path().join("config.toml"), text).unwrap();
+      app.state.config.reload().await.unwrap();
+    };
+    let by_network = create(&app, json!({ "name": "lan", "role": "Administrator" })).await;
+    let by_network = by_network["secret"].as_str().unwrap().to_string();
+    // a proxy user who never had a page session, so no groups of theirs are stored to read a
+    // token's role from later
+    let by_proxy = app
+      .send_from(
+        "192.0.2.7:1",
+        with(
+          with(
+            request(
+              "POST",
+              "/api/v0/tokens",
+              Some(json!({ "name": "proxied", "role": "ReadOnly" })),
+            ),
+            "x-authentik-username",
+            "alice",
+          ),
+          "x-authentik-groups",
+          "admins",
+        ),
+      )
+      .await;
+    assert_eq!(by_proxy.status, 403, "{:?}", by_proxy.body);
+    assert_eq!(
+      by_proxy.json()["error"],
+      "Your role cannot be read again on later requests, so a token of yours would not work"
+    );
+    let me = async |secret: &str| {
+      app
+        .send_from(
+          OUTSIDE,
+          bearer(request("GET", "/api/v0/session", None), secret),
+        )
+        .await
+    };
+    assert_eq!(me(&by_network).await.json()["role"], "Administrator");
+
+    reload(config("\"127.0.0.0/8\"", "readonly")).await;
+    assert_eq!(me(&by_network).await.json()["role"], "ReadOnly");
+    reload(config("\"10.0.0.0/8\"", "administrator")).await;
+    let refused = me(&by_network).await;
+    assert_eq!(refused.status, 401, "the network is trusted no more");
+    assert_eq!(refused.json()["error"], "token_owner_without_role");
   }
 }
