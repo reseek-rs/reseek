@@ -5807,6 +5807,11 @@ export interface components {
             /** @description which messages notify */
             notify: components["schemas"]["NotifyLevel"];
             /**
+             * @description no try to join the room again after a login got us in, refused or unanswered, and reseek
+             *     stopped trying: it is not joined until someone joins it
+             */
+            refused: boolean;
+            /**
              * Format: int32
              * @description messages after the read marker, not ours and not hidden
              */
