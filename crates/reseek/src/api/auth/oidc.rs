@@ -22,10 +22,10 @@ use crate::app::AppState;
 use crate::auth::cookies::{self, Scope};
 use crate::auth::oidc::flow::{self, LOGIN_TIME, NotSignedIn, is_local_path};
 use crate::auth::oidc::logout::{NotTaken, check_token, end_session_url};
-use crate::auth::oidc::{Provider, external_base};
+use crate::auth::oidc::{Provider, external_base, subject_of};
 use crate::auth::sessions::{self, NewSession, Origin};
 use crate::auth::{
-  Administrator, Authorized, Presented, end_sessions, session_cookie, start_session,
+  Administrator, Authorized, Presented, RequestSession, end_sessions, session_cookie, start_session,
 };
 
 static CALLBACK_FAILED: LogLimiter = LogLimiter::new();
@@ -87,7 +87,8 @@ async fn login(
 }
 
 /// Where the provider sends the browser back to: checks the login, signs the user in with a
-/// session cookie and returns them to the page they came from.
+/// session cookie, ending the one the browser had before, and returns them to the page they came
+/// from.
 #[utoipa::path(
   get, path = "/auth/oidc/{name}/callback", tag = "auth", params(
     ("name" = String, Path, description = "the provider's name in the configuration"),
@@ -104,15 +105,15 @@ async fn login(
 async fn callback(
   State(app): State<AppState>,
   Extension(presented): Extension<Presented>,
+  replaced: Option<Extension<RequestSession>>,
   Path(name): Path<String>,
   Query(query): Query<OidcCallbackQuery>,
   headers: axum::http::HeaderMap,
 ) -> Result<Response, ApiError> {
   let provider = provider(&app, &name).await?;
   let client = &presented.client;
-  let logins = &app.auth.limits.logins;
-  // counted as a failure from the start, so callbacks made at the same time are limited too
-  let Some(attempt) = logins.attempt(client.ip) else {
+  // a failure unless forgiven, so callbacks made at the same time are limited too
+  let Some(attempt) = app.auth.limits.logins.attempt(client.ip).await else {
     return Err(ApiError::rate_limited());
   };
   let scope = Scope::new(&app.url_base, client.https);
@@ -164,14 +165,14 @@ async fn callback(
   let callback = match callback_url(&app, &presented, &name) {
     Ok(callback) => callback,
     Err(e) => {
-      logins.forgive(attempt);
+      attempt.forgive();
       return Err(e);
     }
   };
   let metadata = match provider.metadata().await {
     Ok(metadata) => metadata,
     Err(e) => {
-      logins.forgive(attempt);
+      attempt.forgive();
       return Err(unavailable(&name, &e));
     }
   };
@@ -182,7 +183,7 @@ async fn callback(
     Ok(claims) => claims,
     // the provider's fault, not the client's failed login
     Err(NotSignedIn::Unavailable(why)) => {
-      logins.forgive(attempt);
+      attempt.forgive();
       return Err(unavailable(&name, &why));
     }
     Err(NotSignedIn::Refused(reason)) => {
@@ -196,7 +197,7 @@ async fn callback(
   };
   let admitted = match flow::admit(&provider, &claims) {
     Ok(admitted) => {
-      logins.forgive(attempt);
+      attempt.forgive();
       admitted
     }
     Err(reason) => {
@@ -214,10 +215,10 @@ async fn callback(
     &app,
     &presented,
     NewSession {
-      subject: format!("oidc:{name}:{}", claims.subject),
+      subject: subject_of(&name, &claims.subject),
       name: admitted.name,
       email: admitted.email,
-      groups: serde_json::to_string(&admitted.groups).ok(),
+      groups: Some(admitted.groups),
       role: admitted.role,
       origin: Origin::Oidc(name.clone()),
       ttl: sessions::lifetime(provider.options.session_ttl),
@@ -226,6 +227,7 @@ async fn callback(
       ip: Some(client.ip.to_string()),
       user_agent: presented.user_agent(),
     },
+    replaced.map(|Extension(RequestSession(replaced))| replaced),
   )
   .await?;
   drop(signing_in);
@@ -313,7 +315,7 @@ async fn backchannel(
     }
   };
   let origin = Origin::Oidc(name.clone());
-  let subject = logged_out.sub.map(|sub| format!("oidc:{name}:{sub}"));
+  let subject = logged_out.sub.map(|sub| subject_of(&name, &sub));
   let _logging_out = app.auth.oidc.logging_out().await;
   let ids = sessions::of_provider_login(&app.auth.db, &origin, logged_out.sid, subject)
     .await
@@ -374,8 +376,8 @@ async fn test(
   }))
 }
 
-/// The 503 for a provider whose discovery document, or the signing keys a login needs, cannot
-/// be read, logged with why.
+/// The 503 for a provider whose discovery document, token endpoint or signing keys a login
+/// needs cannot be reached, logged with why.
 fn unavailable(name: &str, error: &str) -> ApiError {
   if let Some(suppressed) = PROVIDER_DOWN.allow() {
     warn!(
@@ -810,6 +812,152 @@ mod tests {
       assert_eq!(expired().await.status, 400);
     }
     assert_eq!(expired().await.status, 429);
+  }
+
+  #[tokio::test]
+  async fn a_token_endpoint_that_fails_or_cannot_be_reached_counts_no_failed_login() {
+    // bound and not listening, so the port refuses connections and nothing else takes it
+    let held = tokio::net::TcpSocket::new_v4().unwrap();
+    held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let closed = format!("http://{}/token", held.local_addr().unwrap());
+    for broken in ["cannot be reached", "answers 502"] {
+      let (issuer, app) = setup("readonly").await;
+      match broken {
+        "cannot be reached" => issuer.move_token_endpoint(&closed),
+        _ => issuer.fail_tokens(axum::http::StatusCode::BAD_GATEWAY),
+      }
+      for n in 0..6 {
+        let started = start(&app, "/").await;
+        let answer = back(&app, &started, &format!("c{n}")).await;
+        assert_eq!(answer.status, 503, "{broken}: {:?}", answer.body);
+        assert_eq!(
+          answer.json()["error"],
+          "The identity provider is unavailable"
+        );
+      }
+      let expired = || {
+        app.send_from(
+          OUTSIDE,
+          request(
+            "GET",
+            "/api/v0/auth/oidc/home/callback?code=x&state=y",
+            None,
+          ),
+        )
+      };
+      for _ in 0..5 {
+        assert_eq!(expired().await.status, 400, "{broken}");
+      }
+      assert_eq!(expired().await.status, 429, "{broken}");
+    }
+  }
+
+  #[tokio::test]
+  async fn a_provider_users_role_follows_the_configuration_on_each_request() {
+    let (issuer, app) = setup("deny").await;
+    let reload = async |extra: &str, readwrite: &str| {
+      let text = format!(
+        "[web.authentication.oidc.home]\nissuer = \"{}\"\nclient_id = \"{CLIENT_ID}\"\n\
+         client_secret = \"{CLIENT_SECRET}\"\n{extra}[web.authentication.oidc.home.role_mapping]\n\
+         administrator = [\"admins\"]\nreadwrite = [{readwrite}]\ndefault = \"deny\"\n",
+        issuer.url
+      );
+      std::fs::write(app.dir.path().join("config.toml"), text).unwrap();
+      app.state.config.reload().await.unwrap();
+    };
+    let sign_in = async |code: &str, verified: bool| {
+      let started = start(&app, "/").await;
+      let nonce = started.params["nonce"].clone();
+      grant(
+        &issuer,
+        &started,
+        code,
+        json!({
+          "sub": "u1", "nonce": nonce, "groups": ["users"], "email": "a@example.net",
+          "email_verified": verified,
+        }),
+      );
+      set_cookie(&back(&app, &started, code).await.headers, "reseek_session").unwrap()
+    };
+    let users = "\"users\"";
+    let cookie = sign_in("c1", true).await;
+    assert_eq!(me(&app, &cookie).await.json()["role"], "ReadWrite");
+    reload("", "").await;
+    assert_eq!(
+      me(&app, &cookie).await.status,
+      403,
+      "no group grants a role now"
+    );
+    reload("", users).await;
+    assert_eq!(
+      me(&app, &cookie).await.json()["role"],
+      "ReadWrite",
+      "a removal that did not stand ends nothing"
+    );
+
+    let cookie = sign_in("c2", true).await;
+    reload("allowed_emails = [\"a@example.net\"]\n", users).await;
+    assert_eq!(me(&app, &cookie).await.json()["role"], "ReadWrite");
+    reload("allowed_emails = [\"b@example.net\"]\n", users).await;
+    assert_eq!(me(&app, &cookie).await.status, 403, "not an allowed email");
+
+    reload("", users).await;
+    let cookie = sign_in("c3", true).await;
+    // a later sign-in without a verified email leaves none to check the allowed emails against
+    sign_in("c4", false).await;
+    reload("allowed_emails = [\"a@example.net\"]\n", users).await;
+    assert_eq!(
+      me(&app, &cookie).await.status,
+      403,
+      "the last sign-in's email is not verified"
+    );
+
+    reload("", users).await;
+    let cookie = sign_in("c5", true).await;
+    reload("allowed_subjects = [\"u2\"]\n", users).await;
+    assert_eq!(
+      me(&app, &cookie).await.status,
+      403,
+      "not an allowed subject"
+    );
+
+    reload("", users).await;
+    let cookie = sign_in("c6", true).await;
+    std::fs::write(app.dir.path().join("config.toml"), "").unwrap();
+    app.state.config.reload().await.unwrap();
+    assert_eq!(me(&app, &cookie).await.status, 403, "the provider is gone");
+  }
+
+  #[tokio::test]
+  async fn a_provider_sign_in_ends_the_session_the_browser_had() {
+    let (issuer, app) = setup("readonly").await;
+    let sign_in = async |code: &str, had: Option<&str>| {
+      let started = start(&app, "/").await;
+      let nonce = started.params["nonce"].clone();
+      grant(
+        &issuer,
+        &started,
+        code,
+        json!({ "sub": "u1", "nonce": nonce }),
+      );
+      let started = match had {
+        Some(cookie) => Started {
+          params: started.params.clone(),
+          cookie: format!("{}; {cookie}", started.cookie),
+        },
+        None => started,
+      };
+      set_cookie(&back(&app, &started, code).await.headers, "reseek_session").unwrap()
+    };
+    let first = sign_in("c1", None).await;
+    assert_eq!(me(&app, &first).await.status, 200);
+    let second = sign_in("c2", Some(&first)).await;
+    assert_eq!(me(&app, &second).await.status, 200);
+    assert_eq!(
+      me(&app, &first).await.status,
+      401,
+      "the new session replaced it"
+    );
   }
 
   #[tokio::test]

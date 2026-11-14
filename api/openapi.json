@@ -961,7 +961,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Where the provider sends the browser back to: checks the login, signs the user in with a\nsession cookie and returns them to the page they came from.",
+        "summary": "Where the provider sends the browser back to: checks the login, signs the user in with a\nsession cookie, ending the one the browser had before, and returns them to the page they came\nfrom.",
         "operationId": "callback",
         "parameters": [
           {
@@ -9290,6 +9290,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "`access_withheld`: the session's user has no role right now; the session goes on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       },
@@ -9297,7 +9307,7 @@
         "tags": [
           "session"
         ],
-        "summary": "Signs in with a local account's username and password and sets the session cookie.",
+        "summary": "Signs in with a local account's username and password and sets the session cookie. A session\nthe browser signed in with before is ended, as its cookie is replaced.",
         "operationId": "session_login",
         "requestBody": {
           "content": {
@@ -9461,7 +9471,7 @@
         "tags": [
           "session"
         ],
-        "summary": "Ends the caller's browser session and clears its cookie. For a session from an OpenID\nConnect provider that has a logout page, that page is returned for the browser to go to.",
+        "summary": "Ends the caller's browser session and clears its cookie, also a session whose user has no role\nright now. For a session from an OpenID Connect provider that has a logout page, that page is\nreturned for the browser to go to.",
         "operationId": "logout",
         "responses": {
           "200": {
@@ -10915,7 +10925,7 @@
         "tags": [
           "tokens"
         ],
-        "summary": "Creates a token with at most the caller's own role. Its secret is in the answer and is\nnever shown again. Needs a login session: a token cannot make tokens.",
+        "summary": "Creates a token with at most the caller's own role. Its secret is in the answer and is\nnever shown again. Needs a login session: a token cannot make tokens. Refused to a caller\nwhose role cannot be read again later, such as a proxy user with no web UI session, since\nthe token acts with no more than its owner's role on each request.",
         "operationId": "create",
         "requestBody": {
           "content": {
@@ -17706,6 +17716,8 @@
         "description": "Why the server closes a stream.",
         "enum": [
           "unauthorized",
+          "withheld",
+          "roleChanged",
           "lagged",
           "shutdown"
         ]
@@ -25344,7 +25356,7 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role",
-            "description": "the role, fixed at login"
+            "description": "the role the configuration in effect gives its user"
           },
           "subject": {
             "type": "string",
@@ -25388,7 +25400,7 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role",
-            "description": "the session's role, fixed for its lifetime"
+            "description": "the role they signed in with; each request reads it again from the configuration"
           },
           "subject": {
             "type": "string",
@@ -25415,7 +25427,8 @@
           "admin",
           "backchannel",
           "proxy",
-          "expired"
+          "expired",
+          "configuration"
         ]
       },
       "SessionRevoked": {
