@@ -2,9 +2,12 @@
 //! once wherever they are asked: whether the server calls them privileged, their presence and
 //! their statistics with when they came, and the groups we put them in. A user enters on a
 //! fetch, a watch or the server's list of privileged users, and every user we put in a group is
-//! loaded at startup; nobody leaves. What the server pushes on its own is taken only for users
-//! known already. Whatever it says that moves the groups a user with a row is shown in pushes
-//! their summary.
+//! loaded at startup. Those in no group of ours, not privileged, not watched and not in the
+//! upload queue leave once more than [`KEPT`] of them are known, the ones read or changed
+//! longest ago first, so names a peer makes up do not pile up; a user the queue holds whom the
+//! cache does not know is asked about again. What the server pushes on its own is taken only
+//! for users known already. Whatever it says that moves the groups a user with a row is shown
+//! in pushes their summary.
 //!
 //! The server pushes a watched user's presence, never their statistics, so those are asked for
 //! again when the presence changes on its own, when a user's page is opened or a transfer with
@@ -13,7 +16,10 @@
 //! of a server session forgets which users the server was watching for us, not what it said.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{
+  Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard,
+};
 use std::time::{Duration, Instant};
 
 use api_types::state::UserStatistics;
@@ -22,7 +28,6 @@ use chrono::Utc;
 use reseek_shares::lock;
 use soulseek_client::{Client, ClientError, LogLimiter};
 use soulseek_proto::server::UserStats;
-use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, info, trace, warn};
 
 use super::groups::{self, Facts, Placement};
@@ -35,22 +40,68 @@ use crate::turns::Turns;
 /// for again.
 const STALE: Duration = Duration::from_secs(4 * 3600);
 
+/// How many users the cache keeps that it may forget. A user we put in a group, one the server
+/// calls privileged, one it watches for us and one the upload queue holds are kept however
+/// many there are.
+const KEPT: usize = 10_000;
+
+/// Lists the users the upload queue holds now, waiting or uploading.
+pub type Queued = Box<dyn Fn() -> Vec<String> + Send + Sync>;
+
 static REFETCH_FAILED: LogLimiter = LogLimiter::new();
+
+/// What is known of one user, and when it was last read or changed, by the cache's clock.
+struct Entry {
+  facts: Facts,
+  used: AtomicU64,
+}
+
+impl Entry {
+  fn new(facts: Facts, used: u64) -> Self {
+    Self {
+      facts,
+      used: AtomicU64::new(used),
+    }
+  }
+}
+
+/// Every user known, and when the cache is trimmed next.
+struct Entries {
+  by_user: HashMap<String, Entry>,
+  /// how many users past which the cache is trimmed
+  trim_past: usize,
+}
+
+impl Default for Entries {
+  fn default() -> Self {
+    Self {
+      by_user: HashMap::new(),
+      trim_past: KEPT,
+    }
+  }
+}
 
 /// What the server last said of each user known, with the groups we put them in, by user, and
 /// the users it watches for us. It is shared with the database writes that make a user's row,
 /// which start the row with it.
 #[derive(Clone, Default)]
 pub struct Reported {
-  facts: Arc<RwLock<HashMap<String, Facts>>>,
+  entries: Arc<RwLock<Entries>>,
   /// the users the server watches for us in this session, whose presence it keeps current
   watched: Arc<Mutex<HashSet<String>>>,
+  /// counts every read and change, so each entry says how recently it was used
+  clock: Arc<AtomicU64>,
+  /// the users the upload queue holds, once the upload engine is built
+  queued: Arc<OnceLock<Queued>>,
 }
 
 impl Reported {
   /// What is known of `username`, when anything is.
   pub fn of(&self, username: &str) -> Option<Facts> {
-    self.read().get(username).cloned()
+    let entries = self.read();
+    let entry = entries.by_user.get(username)?;
+    entry.used.store(self.tick(), Ordering::Relaxed);
+    Some(entry.facts.clone())
   }
 
   /// What a row made now for `username` starts with: their statistics, which carry the time
@@ -69,17 +120,77 @@ impl Reported {
   /// when it exists; returns whether there was one to change.
   pub fn update(&self, username: &str, create: bool, change: impl FnOnce(&mut Facts)) -> bool {
     // every change is made whole before the lock is let go
-    let mut facts = self.facts.write().unwrap_or_else(PoisonError::into_inner);
-    match facts.get_mut(username) {
-      Some(known) => change(known),
-      None if create => change(facts.entry(username.to_string()).or_default()),
+    let mut entries = self.write();
+    let used = self.tick();
+    match entries.by_user.get_mut(username) {
+      Some(entry) => {
+        change(&mut entry.facts);
+        *entry.used.get_mut() = used;
+      }
+      None if create => {
+        let mut facts = Facts::default();
+        change(&mut facts);
+        let entry = Entry::new(facts, used);
+        entries.by_user.insert(username.to_string(), entry);
+        if entries.by_user.len() > entries.trim_past {
+          drop(entries);
+          self.trim();
+        }
+      }
       None => return false,
     }
     true
   }
 
-  fn read(&self) -> RwLockReadGuard<'_, HashMap<String, Facts>> {
-    self.facts.read().unwrap_or_else(PoisonError::into_inner)
+  /// Forgets the users read or changed longest ago among those the cache may forget, down to
+  /// nine tenths of [`KEPT`], and trims again a tenth of [`KEPT`] later. Reads the queue's users
+  /// before taking any lock of the cache's, as the queue looks up groups here with its own lock
+  /// held, then takes the watched users before the entries, in the order
+  /// [`Reported::for_new_row`] does.
+  fn trim(&self) {
+    let queued: HashSet<String> = self
+      .queued
+      .get()
+      .map_or_else(HashSet::new, |users| users().into_iter().collect());
+    let watched = lock(&self.watched);
+    let mut entries = self.write();
+    let mut forgettable: Vec<(u64, String)> = entries
+      .by_user
+      .iter()
+      .filter(|(username, entry)| {
+        !entry.facts.privileged
+          && entry.facts.memberships.is_empty()
+          && !watched.contains(*username)
+          && !queued.contains(*username)
+      })
+      .map(|(username, entry)| (entry.used.load(Ordering::Relaxed), username.clone()))
+      .collect();
+    let keep = KEPT - KEPT / 10;
+    if forgettable.len() > keep {
+      let over = forgettable.len() - keep;
+      forgettable.sort_unstable();
+      for (_, username) in &forgettable[..over] {
+        entries.by_user.remove(username);
+      }
+      debug!(
+        forgotten = over,
+        kept = entries.by_user.len(),
+        "users cache trimmed"
+      );
+    }
+    entries.trim_past = entries.by_user.len() + KEPT / 10;
+  }
+
+  fn tick(&self) -> u64 {
+    self.clock.fetch_add(1, Ordering::Relaxed)
+  }
+
+  fn read(&self) -> RwLockReadGuard<'_, Entries> {
+    self.entries.read().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  fn write(&self) -> RwLockWriteGuard<'_, Entries> {
+    self.entries.write().unwrap_or_else(PoisonError::into_inner)
   }
 }
 
@@ -95,8 +206,6 @@ pub struct GroupCache {
   watching: Turns,
   /// how many watches of each user completed, so a caller that waited for another's knows
   watches: Mutex<HashMap<String, u64>>,
-  /// how many replies to our own status requests are still to come, by user
-  asked: Arc<Mutex<HashMap<String, u32>>>,
   /// the users whose statistics are being asked for again
   refetching: Mutex<HashSet<String>>,
   /// the presence of each buddy as we knew it when a server session ended, until a status of
@@ -110,13 +219,17 @@ pub struct GroupCache {
 impl GroupCache {
   /// The cache knowing the groups `memberships` puts users in, each as the user and the group.
   pub fn new(memberships: impl IntoIterator<Item = (String, String)>) -> Self {
-    let mut facts: HashMap<String, Facts> = HashMap::new();
+    let mut entries = Entries::default();
     for (username, group) in memberships {
-      facts.entry(username).or_default().memberships.push(group);
+      let entry = entries
+        .by_user
+        .entry(username)
+        .or_insert_with(|| Entry::new(Facts::default(), 0));
+      entry.facts.memberships.push(group);
     }
     Self {
       facts: Reported {
-        facts: Arc::new(RwLock::new(facts)),
+        entries: Arc::new(RwLock::new(entries)),
         ..Reported::default()
       },
       ..Self::default()
@@ -161,53 +274,10 @@ pub struct Unwatched {
 
 /// What a status the server sent tells beside itself.
 pub struct StatusReceived {
-  /// it answered our own request
-  pub asked: bool,
+  /// the server watches the user for us, so the status is theirs to touch their row with
+  pub watched: bool,
   /// the user's presence before it, when it was known in this server session
   pub previous: Option<UserPresence>,
-}
-
-/// One status request of ours, counted in `asked` from the start. One that ends without its
-/// reply, failed or given up by its caller, gives its count back: no reply of its own comes to
-/// count it off, and the next status the server pushes would be taken for one.
-struct Asking {
-  asked: Arc<Mutex<HashMap<String, u32>>>,
-  username: String,
-  /// its reply came, and the reply's event counts it off
-  answered: bool,
-}
-
-impl Asking {
-  fn new(asked: &Arc<Mutex<HashMap<String, u32>>>, username: &str) -> Self {
-    *lock(asked).entry(username.to_string()).or_default() += 1;
-    Self {
-      asked: asked.clone(),
-      username: username.to_string(),
-      answered: false,
-    }
-  }
-
-  /// The reply came; its event counts the request off.
-  fn answered(mut self) {
-    self.answered = true;
-  }
-}
-
-impl Drop for Asking {
-  fn drop(&mut self) {
-    if self.answered {
-      return;
-    }
-    let mut asked = lock(&self.asked);
-    // the end of the session clears every count
-    let Some(count) = asked.get_mut(&self.username) else {
-      return;
-    };
-    *count -= 1;
-    if *count == 0 {
-      asked.remove(&self.username);
-    }
-  }
 }
 
 /// Statistics as the server said them, now.
@@ -259,28 +329,47 @@ impl Directory {
   /// The groups `username` is in by what is known now, without waiting for anyone; statistics
   /// older than four hours are asked for again meanwhile.
   pub fn placement(self: &Arc<Self>, username: &str) -> Placement {
-    let facts = self.groups.facts(username).unwrap_or_default();
-    if facts.statistics.as_ref().is_some_and(|s| {
-      (Utc::now() - s.updated_at)
-        .to_std()
-        .is_ok_and(|age| age > STALE)
-    }) {
+    self.placed(username, false)
+  }
+
+  /// [`Directory::placement`], also asking again for the statistics of a user the cache does
+  /// not know when the upload queue holds them, `queued`.
+  fn placed(self: &Arc<Self>, username: &str, queued: bool) -> Placement {
+    let known = self.groups.facts(username);
+    let stale = known
+      .as_ref()
+      .and_then(|facts| facts.statistics.as_ref())
+      .is_some_and(|s| {
+        (Utc::now() - s.updated_at)
+          .to_std()
+          .is_ok_and(|age| age > STALE)
+      });
+    if stale || (queued && known.is_none()) {
       self.refetch_statistics(username);
     }
     let buddy = self.buddy(username).is_some();
+    let facts = known.unwrap_or_default();
     groups::place(&self.config.current().values, &facts, buddy)
   }
 
-  /// The group whose queue `username` waits in, by what is known now, without waiting for
-  /// anyone.
+  /// The group whose queue `username`, whom the upload queue holds, waits in, by what is known
+  /// now, without waiting for anyone.
   pub fn queue_group(self: &Arc<Self>, username: &str) -> String {
-    self.placement(username).queue
+    self.placed(username, true).queue
   }
 
-  /// The group whose speed limit `username`'s uploads count against, by what is known now,
-  /// without waiting for anyone.
+  /// The group whose speed limit the uploads of `username`, whom the upload queue holds, count
+  /// against, by what is known now, without waiting for anyone.
   pub fn speed_group(self: &Arc<Self>, username: &str) -> String {
-    self.placement(username).speed
+    self.placed(username, true).speed
+  }
+
+  /// Keeps the users `queued` lists, those the upload queue holds, in the cache however many
+  /// others it forgets.
+  pub fn keep_queued(&self, queued: Queued) {
+    if self.groups.facts.queued.set(queued).is_err() {
+      warn!("the upload queue was attached to the users cache already");
+    }
   }
 
   /// The groups `username` is in, after asking the server for their statistics and their
@@ -401,17 +490,18 @@ impl Directory {
   /// Statistics we asked for, kept for the user's groups.
   async fn statistics_kept(&self, username: &str, stats: &UserStats) -> StatisticsSnapshot {
     let taken = snapshot(stats);
-    self
-      .learned(username, true, |facts| {
-        facts.statistics = Some(taken.clone());
-      })
-      .await;
+    if self.learned(username, true, |facts| {
+      facts.statistics = Some(taken.clone());
+    }) {
+      self.push(username).await;
+    }
     taken
   }
 
   /// Changes what the server said of `username` with `change`, making their entry when `create`
-  /// or when it exists, and pushes the summary of a user with a row whose groups it moves.
-  async fn learned(&self, username: &str, create: bool, change: impl FnOnce(&mut Facts)) {
+  /// or when it exists. Says whether it moved the groups of a user with a row, whose cached
+  /// summary is dropped then; pushing it is the caller's.
+  fn learned(&self, username: &str, create: bool, change: impl FnOnce(&mut Facts)) -> bool {
     let options = self.config.current();
     let mut moved = false;
     self.groups.update(username, create, |facts| {
@@ -419,40 +509,21 @@ impl Directory {
       change(facts);
       moved = groups::moves(&options.values, &before, facts);
     });
-    if moved && self.known.has(username) {
+    let shown = moved && self.known.has(username);
+    if shown {
       self.forget(username);
-      self.push(username).await;
     }
+    shown
   }
 
   /// Asks the server for `username`'s status now and keeps it. The reply is also raised as a
-  /// status change, which [`Directory::status_received`] then knows we asked for.
+  /// status change, which the client marks as asked for when this call took it.
   pub async fn status_of(
     &self,
     client: &Client,
     username: &str,
   ) -> Result<UserStatus, ClientError> {
-    let asking = Asking::new(&self.groups.asked, username);
-    // the request runs to its end on a task of its own, and a caller that gives up cancels it,
-    // which still returns a reply that had come, so its count is left for the reply's event
-    let given_up = CancellationToken::new();
-    let _gives_up = given_up.clone().drop_guard();
-    let (client, name) = (client.clone(), username.to_string());
-    let asked = self.tasks.spawn(
-      async move {
-        let status = client.get_user_status(&name, &given_up).await;
-        if status.is_ok() {
-          asking.answered();
-        }
-        status
-      }
-      .in_current_span(),
-    );
-    let status = match asked.await {
-      Ok(status) => status?,
-      Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
-      Err(e) => return Err(ClientError::client(e.to_string(), None)),
-    };
+    let status = client.get_user_status(username).await?;
     let presence = UserPresence::from(status.presence);
     self
       .status_fetched(username, presence, status.is_privileged)
@@ -465,6 +536,8 @@ impl Directory {
 
   /// The status we asked for of `username`, kept. The same reply is also raised as a status
   /// change, and either may be taken first, so both tell of a change missed while disconnected.
+  /// A watched user's summary is pushed by the touch the reply's event makes, so here only the
+  /// summary of a user nobody watches is.
   pub(super) async fn status_fetched(
     &self,
     username: &str,
@@ -472,12 +545,14 @@ impl Directory {
     is_privileged: bool,
   ) {
     self.tell_missed(username, presence);
-    self
-      .learned(username, true, |facts| {
-        facts.presence = Some(presence);
-        facts.privileged = is_privileged;
-      })
-      .await;
+    let watched = self.is_watched(username);
+    let moved = self.learned(username, true, |facts| {
+      facts.presence = Some(presence);
+      facts.privileged = is_privileged;
+    });
+    if moved && !watched {
+      self.push(username).await;
+    }
   }
 
   /// Tells of a buddy's move from the presence we knew when the last server session ended to
@@ -638,18 +713,18 @@ impl Directory {
   /// Every user on the server's list of privileged users is privileged from now on.
   pub async fn privileged_listed(&self, usernames: &[String]) {
     for username in usernames {
-      self
-        .learned(username, true, |facts| facts.privileged = true)
-        .await;
+      if self.learned(username, true, |facts| facts.privileged = true) {
+        self.push(username).await;
+      }
     }
     debug!(users = usernames.len(), "privileged users listed");
   }
 
-  /// A status the server sent of `username`: kept when we know them, and counted off when it
-  /// answered our own request. Says whether we asked for it and the presence known before in
-  /// this session, or none when this is the first word on a buddy after a reconnect, whose
-  /// change while we were not connected is told of here unless our own request's reply was
-  /// taken first.
+  /// A status the server sent of `username`: kept when we know them, and their summary pushed
+  /// when it moves their groups, unless the server watches them: the touch of their row with it
+  /// pushes that one. Says whether it watches them, and the presence known before in this
+  /// session, or none for the first word on a buddy after a reconnect, whose change while we
+  /// were not connected is told of here unless our own request's reply was taken first.
   pub async fn status_received(
     &self,
     username: &str,
@@ -657,39 +732,28 @@ impl Directory {
     is_privileged: bool,
   ) -> StatusReceived {
     let first = self.tell_missed(username, presence);
-    let asked = {
-      let mut asked = lock(&self.groups.asked);
-      match asked.get_mut(username) {
-        Some(count) => {
-          *count -= 1;
-          if *count == 0 {
-            asked.remove(username);
-          }
-          true
-        }
-        None => false,
-      }
-    };
+    let watched = self.is_watched(username);
     let mut previous = None;
-    self
-      .learned(username, false, |facts| {
-        previous = facts.presence.replace(presence);
-        facts.privileged = is_privileged;
-      })
-      .await;
+    let moved = self.learned(username, false, |facts| {
+      previous = facts.presence.replace(presence);
+      facts.privileged = is_privileged;
+    });
+    if moved && !watched {
+      self.push(username).await;
+    }
     if first {
       previous = None;
     }
-    StatusReceived { asked, previous }
+    StatusReceived { watched, previous }
   }
 
   /// Statistics the server sent of `username` on its own: kept when we know them.
   pub async fn statistics_received(&self, username: &str, stats: &UserStats) {
-    self
-      .learned(username, false, |facts| {
-        facts.statistics = Some(snapshot(stats));
-      })
-      .await;
+    if self.learned(username, false, |facts| {
+      facts.statistics = Some(snapshot(stats));
+    }) {
+      self.push(username).await;
+    }
   }
 
   /// Whether the server watches `username` for us in this session.
@@ -706,10 +770,11 @@ impl Directory {
 
   /// Every user the cache knows, by name, with what the server last said of them.
   pub fn cached_users(&self) -> Vec<CachedUser> {
-    let facts = self.groups.facts.read();
-    let mut users: Vec<CachedUser> = facts
+    let entries = self.groups.facts.read();
+    let mut users: Vec<CachedUser> = entries
+      .by_user
       .iter()
-      .map(|(username, facts)| CachedUser {
+      .map(|(username, Entry { facts, .. })| CachedUser {
         username: username.clone(),
         statistics: facts.statistics.clone(),
         status: facts.presence.map(|presence| UserStatus {
@@ -727,7 +792,6 @@ impl Directory {
   /// on them is told of.
   pub fn session_ended(&self) {
     self.groups.watched().clear();
-    lock(&self.groups.asked).clear();
     let known: HashMap<String, UserPresence> = self
       .buddy_names()
       .into_iter()
@@ -786,22 +850,42 @@ mod tests {
   use super::*;
 
   #[test]
-  fn an_answered_status_request_stays_counted_for_its_reply_and_one_given_up_does_not() {
-    let asked = Arc::new(Mutex::new(HashMap::new()));
-    Asking::new(&asked, "alice").answered();
-    assert_eq!(
-      lock(&asked).get("alice"),
-      Some(&1),
-      "the reply's event counts it off"
+  fn fresh_names_keep_the_cache_bounded_and_the_users_it_must_keep() {
+    let reported = Reported::default();
+    lock(&reported.watched).insert("watched".to_string());
+    reported.update("watched", true, |_| {});
+    reported.update("privileged", true, |facts| facts.privileged = true);
+    reported.update("member", true, |facts| {
+      facts.memberships.push("friends".to_string());
+    });
+    reported.update("alice", true, |_| {});
+    let fresh = |n: usize| format!("fresh{n}");
+    let known = |reported: &Reported| reported.read().by_user.len();
+    // up to the bound nothing is forgotten, and alice is read last
+    let mut next = 0;
+    while known(&reported) < KEPT {
+      reported.update(&fresh(next), true, |_| {});
+      next += 1;
+    }
+    assert!(reported.of("alice").is_some());
+    reported.update(&fresh(next), true, |_| {});
+    assert!(
+      reported.of("alice").is_some(),
+      "read after every fresh name but one"
     );
-    drop(Asking::new(&asked, "alice"));
-    assert_eq!(
-      lock(&asked).get("alice"),
-      Some(&1),
-      "only the answered one is left"
+    assert!(
+      reported.of(&fresh(0)).is_none(),
+      "the one used longest ago goes first"
     );
-    lock(&asked).clear();
-    drop(Asking::new(&asked, "alice"));
-    assert!(lock(&asked).is_empty());
+
+    for n in next + 1..next + 5 * KEPT {
+      reported.update(&fresh(n), true, |_| {});
+    }
+    let kept = known(&reported);
+    assert!(kept <= KEPT + KEPT / 10 + 3, "{kept} users kept");
+    for name in ["watched", "privileged", "member"] {
+      assert!(reported.of(name).is_some(), "{name} was forgotten");
+    }
+    assert!(reported.of(&fresh(next + 5 * KEPT - 1)).is_some());
   }
 }

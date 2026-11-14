@@ -927,77 +927,6 @@ async fn a_buddy_online_across_a_reconnect_is_told_of_no_change() {
   );
 }
 
-#[tokio::test]
-async fn a_status_request_given_up_leaves_the_next_pushed_status_unasked() {
-  let app = crate::testing::soulseek::app(CONFIG).await;
-  // alice's status is never answered
-  let server = crate::testing::soulseek::Server::silent().await;
-  server.login(&app).await;
-  let users = &app.state.users;
-  let client = app.state.network.client();
-  let asking = users.status_of(client, "alice");
-  let given_up = tokio::time::timeout(std::time::Duration::from_millis(100), asking).await;
-  assert!(given_up.is_err());
-  // the request ends on its own task once it sees the caller gave up, well before the client's
-  // own five-second wait would end it
-  tokio::time::timeout(std::time::Duration::from_secs(1), async {
-    while !users.tasks.is_empty() {
-      tokio::task::yield_now().await;
-    }
-  })
-  .await
-  .expect("the request given up never ended");
-  let pushed = users
-    .status_received("alice", UserPresence::Away, false)
-    .await;
-  assert!(
-    !pushed.asked,
-    "taken as the answer to a request given up on"
-  );
-}
-
-#[tokio::test]
-async fn of_two_status_requests_one_dropped_after_its_reply_leaves_the_others_reply_asked() {
-  use soulseek_proto::ServerRequest;
-
-  let app = crate::testing::soulseek::app(CONFIG).await;
-  // alice's status is answered only when the test says
-  let mut server = crate::testing::soulseek::Server::silent().await;
-  server.login(&app).await;
-  let users = &app.state.users;
-  // known to the cache, so the status the follower handles is kept where the test sees it
-  users.privileged_listed(&["alice".to_string()]).await;
-  let client = app.state.network.client();
-  let asked_of_alice = |request: &ServerRequest| {
-    matches!(request, ServerRequest::GetStatus(asked) if asked.username == "alice").then_some(())
-  };
-  let mut first = Box::pin(users.status_of(client, "alice"));
-  let mut second = Box::pin(users.status_of(client, "alice"));
-  for asking in [&mut first, &mut second] {
-    tokio::select! {
-      biased;
-      _ = asking => panic!("answered before the server was asked"),
-      () = server.received(asked_of_alice) => {}
-    }
-  }
-  // the first request's reply comes, and its event is handled before the request is polled
-  server.send(vec![alice_is(soulseek_proto::UserPresence::Online).0]);
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while alice_cached(&app).await["status"]["presence"] != "Online" {
-      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-  })
-  .await
-  .expect("the reply's event was never handled");
-  drop(first);
-  // the second request's reply
-  let replied = users
-    .status_received("alice", UserPresence::Online, false)
-    .await;
-  assert!(replied.asked, "taken for a status the server sent unasked");
-  drop(second);
-}
-
 /// Alice, whose row says she is privileged when `stored`, and of whom nothing was heard in this
 /// run, has her status asked, which says the opposite: her summary is pushed with it.
 async fn a_status_asked_moves_alice(stored: bool) {
@@ -1271,6 +1200,88 @@ async fn a_buddy_watched_at_login_is_shown_with_the_presence_the_server_gives_th
 }
 
 #[tokio::test]
+async fn a_status_that_moves_a_watched_users_groups_pushes_them_once_with_their_row() {
+  use soulseek_proto::server::UserStatus;
+  use soulseek_proto::{ServerRequest, ServerResponse};
+
+  let app = crate::testing::soulseek::app(CONFIG).await;
+  let users = &app.state.users;
+  users.set_buddy("alice", Default::default()).await.unwrap();
+  let online = || alice_is(soulseek_proto::UserPresence::Online);
+  let server = crate::testing::soulseek::Server::start(move |request| match request {
+    ServerRequest::WatchUser(_) => vec![online().1],
+    ServerRequest::GetStatus(_) => vec![online().0],
+    _ => Vec::new(),
+  })
+  .await;
+  server.login(&app).await;
+  tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    while alice(&app).await["presence"] != "Online" {
+      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("the buddy was never watched");
+  let mut stream = app
+    .stream_from(
+      "127.0.0.1:1",
+      request("GET", "/api/v0/live?topics=users", None),
+    )
+    .await;
+  stream.until("hello").await;
+  // alice goes away holding privileges, which moves her into the privileged group
+  server.send(vec![ServerResponse::GetStatus(UserStatus {
+    username: "alice".into(),
+    presence: soulseek_proto::UserPresence::Away,
+    is_privileged: true,
+  })]);
+  let pushed = next_pushed(&mut stream).await;
+  assert_eq!(
+    (&pushed["presence"], &pushed["isPrivileged"]),
+    (&json!("Away"), &json!(true)),
+    "pushed before her row took the status"
+  );
+}
+
+#[tokio::test]
+async fn our_own_status_ask_of_a_watched_user_leaves_the_push_to_the_touch() {
+  let app = crate::testing::soulseek::app(CONFIG).await;
+  let users = &app.state.users;
+  users.set_buddy("alice", Default::default()).await.unwrap();
+  let online = || alice_is(soulseek_proto::UserPresence::Online);
+  let server = crate::testing::soulseek::Server::start(move |request| match request {
+    soulseek_proto::ServerRequest::WatchUser(_) => vec![online().1],
+    soulseek_proto::ServerRequest::GetStatus(_) => vec![online().0],
+    _ => Vec::new(),
+  })
+  .await;
+  server.login(&app).await;
+  tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    while alice(&app).await["presence"] != "Online" {
+      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("the buddy was never watched");
+  // what the watch touched is written and pushed before the stream opens
+  tokio::time::sleep(touch::WINDOW * 2).await;
+  let mut stream = app
+    .stream_from(
+      "127.0.0.1:1",
+      request("GET", "/api/v0/live?topics=users", None),
+    )
+    .await;
+  stream.until("hello").await;
+  // the reply to our own ask, which moves her into the privileged group; its event, which would
+  // touch her row, is not raised here
+  users
+    .status_fetched("alice", UserPresence::Away, true)
+    .await;
+  let pushed = tokio::time::timeout(touch::WINDOW, stream.until("users.updated")).await;
+  assert!(pushed.is_err(), "pushed before her row took the status");
+}
+
+#[tokio::test]
 async fn forgetting_a_watched_user_unwatches_them_and_a_later_status_makes_no_row() {
   use soulseek_proto::ServerRequest;
 
@@ -1436,18 +1447,19 @@ async fn statistics_asked_before_a_watched_user_is_forgotten_and_answered_after_
   users.set_buddy("alice", Default::default()).await.unwrap();
   let online = || alice_is(soulseek_proto::UserPresence::Online);
   // alice's statistics are answered only when the test says
-  let mut server = crate::testing::soulseek::Server::start(move |request| match request {
-    ServerRequest::WatchUser(_) => vec![online().1],
-    ServerRequest::GetStatus(_) => vec![online().0],
-    ServerRequest::GetUserStats(asked) if asked.username != "alice" => {
-      vec![ServerResponse::GetUserStats(UserStatistics {
-        username: asked.username.clone(),
-        stats: UserStats::default(),
-      })]
-    }
-    _ => Vec::new(),
-  })
-  .await;
+  let mut server =
+    crate::testing::soulseek::Server::start_scripting_statistics(move |request| match request {
+      ServerRequest::WatchUser(_) => vec![online().1],
+      ServerRequest::GetStatus(_) => vec![online().0],
+      ServerRequest::GetUserStats(asked) if asked.username != "alice" => {
+        vec![ServerResponse::GetUserStats(UserStatistics {
+          username: asked.username.clone(),
+          stats: UserStats::default(),
+        })]
+      }
+      _ => Vec::new(),
+    })
+    .await;
   server.login(&app).await;
   tokio::time::timeout(std::time::Duration::from_secs(5), async {
     while !users.is_watched("alice") {

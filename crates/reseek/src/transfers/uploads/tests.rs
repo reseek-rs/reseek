@@ -481,3 +481,71 @@ async fn canceling_an_upload_no_task_runs_ends_it() {
   );
   assert!(ended.ended_at.is_some());
 }
+
+#[tokio::test]
+async fn a_waiting_leecher_stays_in_leechers_however_many_names_the_cache_takes() {
+  use api_types::state::UserStatistics;
+  use api_types::users::StatisticsSnapshot;
+
+  let (_files, app) = shared_app("[transfers.groups.leechers.upload]\nslots = 1\n").await;
+  let users = &app.state.users;
+  let reported = users.reported();
+  let shares_nothing = StatisticsSnapshot {
+    statistics: UserStatistics {
+      average_speed: 0,
+      directory_count: 0,
+      file_count: 0,
+      upload_count: 0,
+    },
+    updated_at: chrono::Utc::now(),
+  };
+  reported.update("leecher", true, |facts| {
+    facts.statistics = Some(shares_nothing);
+  });
+  assert_eq!(users.queue_group("leecher"), "leechers");
+  app
+    .state
+    .uploads
+    .queue
+    .enqueue(Uuid::new_v4(), "leecher", SHARED);
+  // names a peer makes up, many times what the cache keeps
+  for n in 0..30_000 {
+    reported.update(&format!("fresh{n}"), true, |_| {});
+  }
+  assert!(reported.of("leecher").is_some(), "forgotten while queued");
+  assert_eq!(users.queue_group("leecher"), "leechers");
+}
+
+#[tokio::test]
+async fn a_forecast_for_someone_not_queued_asks_nobody_about_them() {
+  use soulseek_proto::ServerRequest;
+
+  let app = crate::testing::soulseek::app("").await;
+  let mut server = crate::testing::soulseek::Server::silent().await;
+  server.login(&app).await;
+  assert_eq!(app.state.uploads.forecast("stranger").group, "default");
+  let asked = server
+    .receives(std::time::Duration::from_millis(500), |request| {
+      matches!(request, ServerRequest::GetUserStats(asked) if asked.username == "stranger")
+    })
+    .await;
+  assert!(!asked, "the stranger's statistics were asked for");
+}
+
+#[tokio::test]
+async fn a_queued_user_the_cache_does_not_know_is_asked_about_again() {
+  use soulseek_proto::ServerRequest;
+
+  let app = crate::testing::soulseek::app("").await;
+  let mut server = crate::testing::soulseek::Server::silent().await;
+  server.login(&app).await;
+  // bob's upload waits in the queue, and the cache knows nothing of him
+  let uploads = &app.state.uploads;
+  uploads.queue.enqueue(Uuid::new_v4(), "bob", SHARED);
+  assert_eq!(uploads.queue.place("bob", SHARED), Some(1));
+  server
+    .received(|request| {
+      matches!(request, ServerRequest::GetUserStats(asked) if asked.username == "bob").then_some(())
+    })
+    .await;
+}
