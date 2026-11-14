@@ -3,7 +3,8 @@
 //! their statistics with when they came, and the groups we put them in. A user enters on a
 //! fetch, a watch or the server's list of privileged users, and every user we put in a group is
 //! loaded at startup; nobody leaves. What the server pushes on its own is taken only for users
-//! known already.
+//! known already. Whatever it says that moves the groups a user with a row is shown in pushes
+//! their summary.
 //!
 //! The server pushes a watched user's presence, never their statistics, so those are asked for
 //! again when the presence changes on its own, when a user's page is opened or a transfer with
@@ -21,6 +22,7 @@ use chrono::Utc;
 use reseek_shares::lock;
 use soulseek_client::{Client, ClientError, LogLimiter};
 use soulseek_proto::server::UserStats;
+use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, info, trace, warn};
 
 use super::groups::{self, Facts, Placement};
@@ -94,7 +96,7 @@ pub struct GroupCache {
   /// how many watches of each user completed, so a caller that waited for another's knows
   watches: Mutex<HashMap<String, u64>>,
   /// how many replies to our own status requests are still to come, by user
-  asked: Mutex<HashMap<String, u32>>,
+  asked: Arc<Mutex<HashMap<String, u32>>>,
   /// the users whose statistics are being asked for again
   refetching: Mutex<HashSet<String>>,
   /// the presence of each buddy as we knew it when a server session ended, until a status of
@@ -165,36 +167,45 @@ pub struct StatusReceived {
   pub previous: Option<UserPresence>,
 }
 
-/// One status request of ours, counted in `asked` from the start. One that fails, or is dropped
-/// before its reply as by a caller's timeout, gives its count back: no reply of its own comes to
+/// One status request of ours, counted in `asked` from the start. One that ends without its
+/// reply, failed or given up by its caller, gives its count back: no reply of its own comes to
 /// count it off, and the next status the server pushes would be taken for one.
-struct Asking<'a> {
-  asked: &'a Mutex<HashMap<String, u32>>,
-  username: &'a str,
+struct Asking {
+  asked: Arc<Mutex<HashMap<String, u32>>>,
+  username: String,
+  /// its reply came, and the reply's event counts it off
+  answered: bool,
 }
 
-impl<'a> Asking<'a> {
-  fn new(asked: &'a Mutex<HashMap<String, u32>>, username: &'a str) -> Self {
+impl Asking {
+  fn new(asked: &Arc<Mutex<HashMap<String, u32>>>, username: &str) -> Self {
     *lock(asked).entry(username.to_string()).or_default() += 1;
-    Self { asked, username }
+    Self {
+      asked: asked.clone(),
+      username: username.to_string(),
+      answered: false,
+    }
   }
 
   /// The reply came; its event counts the request off.
-  fn answered(self) {
-    std::mem::forget(self);
+  fn answered(mut self) {
+    self.answered = true;
   }
 }
 
-impl Drop for Asking<'_> {
+impl Drop for Asking {
   fn drop(&mut self) {
-    let mut asked = lock(self.asked);
+    if self.answered {
+      return;
+    }
+    let mut asked = lock(&self.asked);
     // the end of the session clears every count
-    let Some(count) = asked.get_mut(self.username) else {
+    let Some(count) = asked.get_mut(&self.username) else {
       return;
     };
     *count -= 1;
     if *count == 0 {
-      asked.remove(self.username);
+      asked.remove(&self.username);
     }
   }
 }
@@ -273,14 +284,44 @@ impl Directory {
   }
 
   /// The groups `username` is in, after asking the server for their statistics and their
-  /// status when it has said neither yet, or always with `force`. A question that fails is
-  /// logged and what is known stands, so a user who could not be asked about is neither
-  /// privileged nor a leecher.
+  /// status when it has said neither yet, or always with `force`; asking makes their row. A
+  /// question that fails is logged and what is known stands, so a user who could not be asked
+  /// about is neither privileged nor a leecher.
   pub async fn fetch_placement(
     self: &Arc<Self>,
     client: &Client,
     username: &str,
     force: bool,
+  ) -> Placement {
+    self.asked_placement(client, username, force, true).await
+  }
+
+  /// The groups `username` is in, to let them in when they are in any of `allowed`. When what
+  /// is known puts them in none of those and the server's word could, it is asked first as
+  /// [`Directory::fetch_placement`] asks, without making their row: a user refused is no reason
+  /// to know them, and the name may be one they picked for the occasion.
+  pub async fn placement_letting_in(
+    self: &Arc<Self>,
+    client: &Client,
+    username: &str,
+    allowed: &[String],
+  ) -> Placement {
+    let placement = self.placement(username);
+    if allowed.iter().any(|group| placement.is_in(group))
+      || !allowed.iter().any(|group| groups::decided_by_server(group))
+    {
+      return placement;
+    }
+    self.asked_placement(client, username, false, false).await
+  }
+
+  /// [`Directory::fetch_placement`], making the user's row when it asks only with `makes_row`.
+  async fn asked_placement(
+    self: &Arc<Self>,
+    client: &Client,
+    username: &str,
+    force: bool,
+    makes_row: bool,
   ) -> Placement {
     let known = self
       .groups
@@ -288,11 +329,16 @@ impl Directory {
       .is_some_and(|facts| facts.statistics.is_some() || facts.presence.is_some());
     if !known || force {
       self.groups.update(username, true, |_| {});
-      if let Err(e) = self.statistics_of(client, username).await {
-        warn!(username, error = %e, "statistics for the upload groups not fetched");
+      let statistics = if makes_row {
+        self.statistics_of(client, username).await
+      } else {
+        self.statistics_reported(client, username).await
+      };
+      if let Err(e) = statistics {
+        warn!(username, error = %e, "statistics for the user's groups not fetched");
       }
       if let Err(e) = self.status_of(client, username).await {
-        warn!(username, error = %e, "status for the upload groups not fetched");
+        warn!(username, error = %e, "status for the user's groups not fetched");
       }
     }
     let placement = self.placement(username);
@@ -300,21 +346,25 @@ impl Directory {
       username,
       queue = placement.queue,
       speed = placement.speed,
-      "upload groups"
+      "user's groups"
     );
     placement
   }
 
   /// Asks the server for `username`'s statistics now for ourselves, through the API or for
-  /// their upload groups, keeps them and touches the user, which makes their row when there is
-  /// none.
+  /// their groups, keeps them and touches the user, which makes their row when there was none
+  /// when asked. A user with a row then is only filled in, so forgetting them while the answer
+  /// is on its way is not undone.
   pub async fn statistics_of(
     &self,
     client: &Client,
     username: &str,
   ) -> Result<StatisticsSnapshot, ClientError> {
+    let known = self.known.has(username);
     let taken = self.statistics_reported(client, username).await?;
-    self.touch(username, Touch::Asked).await;
+    if !known {
+      self.touch(username, Touch::Asked).await;
+    }
     Ok(taken)
   }
 
@@ -329,7 +379,7 @@ impl Directory {
     Ok(self.statistics_fetched(username, &fetched.stats).await)
   }
 
-  /// Asks the server for `username`'s statistics now and keeps them for the upload groups,
+  /// Asks the server for `username`'s statistics now and keeps them for the user's groups,
   /// leaving the user's row to the caller.
   pub(super) async fn statistics_untouched(
     &self,
@@ -337,66 +387,97 @@ impl Directory {
     username: &str,
   ) -> Result<StatisticsSnapshot, ClientError> {
     let fetched = client.get_user_statistics(username).await?;
-    Ok(self.statistics_kept(username, &fetched.stats))
+    Ok(self.statistics_kept(username, &fetched.stats).await)
   }
 
   /// Statistics the server gave: kept, and filled into the user's row when there is one.
   async fn statistics_fetched(&self, username: &str, stats: &UserStats) -> StatisticsSnapshot {
-    let taken = self.statistics_kept(username, stats);
+    let taken = self.statistics_kept(username, stats).await;
     let touch = Touch::Statistics(taken.statistics.clone());
     self.touch(username, touch).await;
     taken
   }
 
-  /// Statistics we asked for, kept for the upload groups.
-  fn statistics_kept(&self, username: &str, stats: &UserStats) -> StatisticsSnapshot {
+  /// Statistics we asked for, kept for the user's groups.
+  async fn statistics_kept(&self, username: &str, stats: &UserStats) -> StatisticsSnapshot {
     let taken = snapshot(stats);
-    self.groups.update(username, true, |facts| {
-      facts.statistics = Some(taken.clone());
-    });
+    self
+      .learned(username, true, |facts| {
+        facts.statistics = Some(taken.clone());
+      })
+      .await;
     taken
   }
 
-  /// Asks the server for `username`'s status now and keeps it, pushing the summary of a user
-  /// with a row whose groups it moves. The reply is also raised as a status change, which
-  /// [`Directory::status_received`] then knows we asked for.
+  /// Changes what the server said of `username` with `change`, making their entry when `create`
+  /// or when it exists, and pushes the summary of a user with a row whose groups it moves.
+  async fn learned(&self, username: &str, create: bool, change: impl FnOnce(&mut Facts)) {
+    let options = self.config.current();
+    let mut moved = false;
+    self.groups.update(username, create, |facts| {
+      let before = facts.clone();
+      change(facts);
+      moved = groups::moves(&options.values, &before, facts);
+    });
+    if moved && self.known.has(username) {
+      self.forget(username);
+      self.push(username).await;
+    }
+  }
+
+  /// Asks the server for `username`'s status now and keeps it. The reply is also raised as a
+  /// status change, which [`Directory::status_received`] then knows we asked for.
   pub async fn status_of(
     &self,
     client: &Client,
     username: &str,
   ) -> Result<UserStatus, ClientError> {
     let asking = Asking::new(&self.groups.asked, username);
-    let status = client.get_user_status(username).await?;
-    asking.answered();
+    // the request runs to its end on a task of its own, and a caller that gives up cancels it,
+    // which still returns a reply that had come, so its count is left for the reply's event
+    let given_up = CancellationToken::new();
+    let _gives_up = given_up.clone().drop_guard();
+    let (client, name) = (client.clone(), username.to_string());
+    let asked = self.tasks.spawn(
+      async move {
+        let status = client.get_user_status(&name, &given_up).await;
+        if status.is_ok() {
+          asking.answered();
+        }
+        status
+      }
+      .in_current_span(),
+    );
+    let status = match asked.await {
+      Ok(status) => status?,
+      Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+      Err(e) => return Err(ClientError::client(e.to_string(), None)),
+    };
     let presence = UserPresence::from(status.presence);
-    if self.status_fetched(username, presence, status.is_privileged) && self.known.has(username) {
-      self.forget(username);
-      self.push(username).await;
-    }
+    self
+      .status_fetched(username, presence, status.is_privileged)
+      .await;
     Ok(UserStatus {
       presence,
       is_privileged: status.is_privileged,
     })
   }
 
-  /// The status we asked for of `username`, kept; says whether it moves the groups they are
-  /// shown in, as the first word on them in this run or a change of privileges. The same reply
-  /// is also raised as a status change, and either may be taken first, so both tell of a change
-  /// missed while disconnected.
-  pub(super) fn status_fetched(
+  /// The status we asked for of `username`, kept. The same reply is also raised as a status
+  /// change, and either may be taken first, so both tell of a change missed while disconnected.
+  pub(super) async fn status_fetched(
     &self,
     username: &str,
     presence: UserPresence,
     is_privileged: bool,
-  ) -> bool {
+  ) {
     self.tell_missed(username, presence);
-    let mut moved = false;
-    self.groups.update(username, true, |facts| {
-      moved = !facts.heard() || facts.privileged != is_privileged;
-      facts.presence = Some(presence);
-      facts.privileged = is_privileged;
-    });
-    moved
+    self
+      .learned(username, true, |facts| {
+        facts.presence = Some(presence);
+        facts.privileged = is_privileged;
+      })
+      .await;
   }
 
   /// Tells of a buddy's move from the presence we knew when the last server session ended to
@@ -555,11 +636,11 @@ impl Directory {
   }
 
   /// Every user on the server's list of privileged users is privileged from now on.
-  pub fn privileged_listed(&self, usernames: &[String]) {
+  pub async fn privileged_listed(&self, usernames: &[String]) {
     for username in usernames {
       self
-        .groups
-        .update(username, true, |facts| facts.privileged = true);
+        .learned(username, true, |facts| facts.privileged = true)
+        .await;
     }
     debug!(users = usernames.len(), "privileged users listed");
   }
@@ -569,40 +650,46 @@ impl Directory {
   /// this session, or none when this is the first word on a buddy after a reconnect, whose
   /// change while we were not connected is told of here unless our own request's reply was
   /// taken first.
-  pub fn status_received(
+  pub async fn status_received(
     &self,
     username: &str,
     presence: UserPresence,
     is_privileged: bool,
   ) -> StatusReceived {
     let first = self.tell_missed(username, presence);
+    let asked = {
+      let mut asked = lock(&self.groups.asked);
+      match asked.get_mut(username) {
+        Some(count) => {
+          *count -= 1;
+          if *count == 0 {
+            asked.remove(username);
+          }
+          true
+        }
+        None => false,
+      }
+    };
     let mut previous = None;
-    self.groups.update(username, false, |facts| {
-      previous = facts.presence.replace(presence);
-      facts.privileged = is_privileged;
-    });
+    self
+      .learned(username, false, |facts| {
+        previous = facts.presence.replace(presence);
+        facts.privileged = is_privileged;
+      })
+      .await;
     if first {
       previous = None;
     }
-    let mut asked = lock(&self.groups.asked);
-    let asked = match asked.get_mut(username) {
-      Some(count) => {
-        *count -= 1;
-        if *count == 0 {
-          asked.remove(username);
-        }
-        true
-      }
-      None => false,
-    };
     StatusReceived { asked, previous }
   }
 
   /// Statistics the server sent of `username` on its own: kept when we know them.
-  pub fn statistics_received(&self, username: &str, stats: &UserStats) {
-    self.groups.update(username, false, |facts| {
-      facts.statistics = Some(snapshot(stats));
-    });
+  pub async fn statistics_received(&self, username: &str, stats: &UserStats) {
+    self
+      .learned(username, false, |facts| {
+        facts.statistics = Some(snapshot(stats));
+      })
+      .await;
   }
 
   /// Whether the server watches `username` for us in this session.
@@ -700,7 +787,7 @@ mod tests {
 
   #[test]
   fn an_answered_status_request_stays_counted_for_its_reply_and_one_given_up_does_not() {
-    let asked = Mutex::new(HashMap::new());
+    let asked = Arc::new(Mutex::new(HashMap::new()));
     Asking::new(&asked, "alice").answered();
     assert_eq!(
       lock(&asked).get("alice"),
