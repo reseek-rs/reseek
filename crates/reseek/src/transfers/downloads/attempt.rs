@@ -1,6 +1,6 @@
 //! One try of a download: where in the incomplete file it starts, the client's download with
-//! each state written as it comes and the progress at most every [`PROGRESS_EVERY`], and what
-//! its outcome means for the record.
+//! each state written as it comes and the progress at most every [`PROGRESS_EVERY`], the slot
+//! it holds once its peer's offer is accepted, and what its outcome means for the record.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -21,8 +21,9 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, trace, warn};
 
+use super::away::Heard;
 use super::destination::incomplete_path;
-use super::starts::Ask;
+use super::starts::{Ask, Slot};
 use super::task::Gate;
 use super::{Downloads, FileRequest};
 use crate::config::enums::RetryPartial;
@@ -39,6 +40,13 @@ const OVERFLOWED_SIZE: u64 = i32::MAX as u64;
 /// Why a download that held its turn too long failed.
 const HARD_LIMITED: &str = "Download failed to enqueue remotely after hard time limit of 180 secs";
 
+/// How long a file the peer took into its queue holds the slot it asked in when the peer
+/// neither offers it nor says its place, from the question to the end of the wait. A peer with
+/// a free upload slot offers the file as it takes the request, and one that waits to look at
+/// its queue again does so within ten seconds, so an offer is not waited for past that and a
+/// margin.
+pub(super) const SETTLED_AFTER: Duration = Duration::from_secs(12);
+
 /// Progress not written, which a failing database would repeat four times a second.
 static PROGRESS_UNWRITTEN: LogLimiter = LogLimiter::new();
 
@@ -49,6 +57,9 @@ pub(super) enum Attempted {
   Succeeded(WriteGuard),
   /// the try failed
   Failed(Failure),
+  /// the try ended because its user is offline, which does not count as a try: the download
+  /// waits for them to come back
+  UserOffline,
   /// the daemon is stopping
   Abandoned,
 }
@@ -244,10 +255,12 @@ impl Downloads {
   /// user made unasked rather than asking for the file. A try of a file `pushed` unasked fails
   /// when the peer names another size than the record's, which is the one its offer was checked
   /// for; any other takes the peer's size. With `ask`, the client is given the download once
-  /// the ones of its user granted before it were.
+  /// the ones of its user granted before it were. `away` follows whether its user is offline:
+  /// their going offline stops a try that has not started moving, and a try they are offline
+  /// for does not count.
   #[allow(
     clippy::too_many_arguments,
-    reason = "a try takes its record, its file, its stops, its turns and how it asks"
+    reason = "a try takes its record, its file, its stops, its turns, how it asks and its user"
   )]
   pub(super) async fn attempt(
     &self,
@@ -258,6 +271,7 @@ impl Downloads {
     offered: bool,
     pushed: bool,
     ask: Option<Ask>,
+    away: &mut watch::Receiver<Heard>,
   ) -> Attempted {
     let options = self.config.current().values.clone();
     let download = &options.transfers.download;
@@ -347,25 +361,66 @@ impl Downloads {
     let first = std::future::poll_fn(|cx| Poll::Ready(running.as_mut().poll(cx))).await;
     drop(ask);
     // a turn the download no longer holds never fires
-    let deadline = tokio::time::sleep_until(gate.as_ref().map_or_else(
-      || Instant::now() + Duration::from_secs(86_400),
-      |g| g.deadline,
-    ));
+    let limited = gate.as_ref().and_then(|g| g.deadline);
+    let deadline = tokio::time::sleep_until(
+      limited.unwrap_or_else(|| Instant::now() + Duration::from_secs(86_400)),
+    );
     tokio::pin!(deadline);
     let throttle = tokio::time::sleep(Duration::ZERO);
     tokio::pin!(throttle);
     let mut throttled = false;
     let mut hard_limited = false;
+    let mut went_offline = false;
     let mut ended: Option<Snapshot> = None;
+    // the slot it holds once its offer is accepted, to the end of the try
+    let mut moving: Option<Slot> = None;
+    // the question of its place, which ends its ask once the peer has it queued
+    let mut settling: Option<std::pin::Pin<Box<dyn Future<Output = Option<u32>> + Send>>> = None;
+    // only word that comes during the try stops it
+    away.borrow_and_update();
     let result = if let Poll::Ready(result) = first {
       result
     } else {
       loop {
+        let asking = gate.as_ref().is_some_and(|g| g.pending.is_some());
+        if !asking {
+          // the ask is over; a question still out would take the file's next place answer
+          settling = None;
+        }
+        let queued = matches!(record.state, State::QueuedRemotely { .. });
+        if queued && asking && settling.is_none() {
+          settling = Some(self.settling(record, &stop));
+        }
         tokio::select! {
           biased;
-          Some(snapshot) = states.recv() => self.state_changed(record, snapshot, gate, &mut ended).await,
+          Some(snapshot) = states.recv() => {
+            self.state_changed(record, snapshot, gate, &mut moving, &mut ended).await;
+          }
           result = &mut running => break result,
-          () = &mut deadline, if gate.is_some() => {
+          place = async { settling.as_mut().expect("polled only while set").await },
+            if settling.is_some() && gate.as_ref().is_some_and(|g| g.pending.is_some()) =>
+          {
+            if let Some(gate) = gate {
+              gate.pending = None;
+            }
+            if let Some(place) = place {
+              self.place_answered(record, place).await;
+            }
+          }
+          // a user who goes offline before their file moves is waited for; one who offered a
+          // file unasked is online
+          Ok(()) = away.changed(), if !went_offline && !offered => {
+            let asking = matches!(
+              record.state,
+              State::QueuedLocally { .. } | State::Requested | State::QueuedRemotely { .. }
+            );
+            if *away.borrow_and_update() != Heard::Nothing && asking {
+              debug!(state = %record.state, "the user went offline; the download stops asking");
+              went_offline = true;
+              stop.cancel();
+            }
+          }
+          () = &mut deadline, if gate.as_ref().is_some_and(|g| g.turn.is_some()) => {
             let history = self.history(record.id).await;
             warn!(
               state = %record.state,
@@ -388,9 +443,12 @@ impl Downloads {
     };
     // the states the client reported before its task ended are all queued by now
     while let Ok(snapshot) = states.try_recv() {
-      self.state_changed(record, snapshot, gate, &mut ended).await;
+      self
+        .state_changed(record, snapshot, gate, &mut moving, &mut ended)
+        .await;
     }
     gate.take();
+    drop(moving);
     if self.shutdown.is_cancelled() {
       return Attempted::Abandoned;
     }
@@ -422,7 +480,11 @@ impl Downloads {
           record.take_figures(snapshot);
         }
         debug!(%error, "download try ended");
-        Attempted::Failed(if hard_limited {
+        let found_offline = matches!(error, ClientError::UserOffline(_));
+        if found_offline {
+          self.away.heard(&record.username, true);
+        }
+        let failed = if hard_limited {
           Failure {
             outcome: TransferOutcome::TimedOut,
             message: HARD_LIMITED.to_string(),
@@ -430,19 +492,77 @@ impl Downloads {
           }
         } else {
           failure(&error)
-        })
+        };
+        // a try canceled meanwhile ends as the cancel asked
+        let offline = (went_offline && !cancel.is_cancelled())
+          || (failed.retryable && (found_offline || *away.borrow() != Heard::Nothing));
+        // a file moving when its user logs off fails before word of it comes, so the server
+        // is asked
+        let offline = offline
+          || (failed.retryable
+            && self
+              .check_user(&record.username, download.retry.delay)
+              .await
+              == Some(true));
+        if offline {
+          Attempted::UserOffline
+        } else {
+          Attempted::Failed(failed)
+        }
       }
     }
   }
 
+  /// The settling of the ask of `record`, which its peer has taken into its queue: its place
+  /// in that queue, asked of the peer, or none once [`SETTLED_AFTER`] passed without an
+  /// answer. Stopped with `stop`.
+  fn settling(
+    &self,
+    record: &Record,
+    stop: &CancellationToken,
+  ) -> std::pin::Pin<Box<dyn Future<Output = Option<u32>> + Send>> {
+    let client = self.network.client().clone();
+    let (username, filename) = (record.username.clone(), record.filename.clone());
+    let asked = stop.child_token();
+    let settled = Instant::now() + SETTLED_AFTER;
+    Box::pin(async move {
+      // the question stops with the try or the window, whichever ends first
+      let _stops = asked.clone().drop_guard();
+      let place = client.get_download_place_in_queue(&username, filename, &asked);
+      match tokio::time::timeout_at(settled, place).await {
+        Ok(Ok(place)) => Some(place),
+        // a question that failed early still waits out the window, in which an offer may come
+        Ok(Err(e)) => {
+          debug!(error = %e, "place in the peer's queue not answered");
+          tokio::time::sleep_until(settled).await;
+          None
+        }
+        Err(_) => None,
+      }
+    })
+  }
+
+  /// Keeps `place`, the place in its peer's queue the peer answered for `record`.
+  async fn place_answered(&self, record: &mut Record, place: u32) {
+    if !matches!(record.state, State::QueuedRemotely { .. }) {
+      return;
+    }
+    record.state = State::QueuedRemotely {
+      place_in_queue: Some(place),
+    };
+    debug!(place, "place in the peer's queue");
+    self.save(record, false).await;
+  }
+
   /// Takes a state the client reported into `record` and writes it; a final state is kept in
   /// `ended` for the task to write with the outcome. A state past the peer's queue ends the
-  /// download's turn in `gate`.
+  /// download's turn in `gate`, and an accepted offer its ask and takes a slot into `moving`.
   async fn state_changed(
     &self,
     record: &mut Record,
     snapshot: Snapshot,
     gate: &mut Option<Gate>,
+    moving: &mut Option<Slot>,
     ended: &mut Option<Snapshot>,
   ) {
     let state = state::reported(snapshot.state);
@@ -450,8 +570,21 @@ impl Downloads {
       state,
       TransferStates::QueuedLocally | TransferStates::Requested
     );
-    if !asking {
-      gate.take();
+    let accepted = matches!(
+      state,
+      TransferStates::Initializing | TransferStates::InProgress
+    );
+    if accepted && moving.is_none() {
+      *moving = Some(self.starts.moving());
+    }
+    // after the slot is taken, so the ask it ends frees no slot for another
+    if let Some(gate) = gate {
+      if !asking {
+        gate.turn = None;
+      }
+      if accepted || state.is_completed() {
+        gate.pending = None;
+      }
     }
     if state.is_completed() {
       *ended = Some(snapshot);
@@ -489,6 +622,26 @@ impl Downloads {
       );
     }
     self.save(record, previous != state).await;
+  }
+
+  /// Whether the server says `username` is offline now, kept for their downloads; none when it
+  /// cannot be asked or does not answer.
+  pub(super) async fn status_offline(&self, username: &str) -> Option<bool> {
+    let client = self.network.client();
+    if !client.state().is_logged_in() {
+      return None;
+    }
+    match self.users.status_of(client, username).await {
+      Ok(status) => {
+        let offline = status.presence == api_types::users::UserPresence::Offline;
+        self.away.heard(username, offline);
+        Some(offline)
+      }
+      Err(e) => {
+        debug!(username, error = %e, "status of a download's user not read");
+        None
+      }
+    }
   }
 
   /// The states the download `id` entered, oldest first with when, as one line for a log.

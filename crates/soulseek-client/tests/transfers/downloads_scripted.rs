@@ -443,6 +443,209 @@ async fn an_offer_that_comes_while_the_download_still_looks_up_its_peer_is_allow
   assert!(in_time.is_ok(), "the offer was not answered");
 }
 
+/// Downloads from bob, each named long enough that bob, who does not read, soon leaves the
+/// connection full: the later ones take it and wait their turn to ask behind writes that cannot
+/// end. Each is shaped by `shape`.
+fn filling(
+  scripted: &Scripted,
+  shape: impl Fn(&mut DownloadRequest),
+) -> (Vec<String>, Vec<crate::support::scripted::Downloading>) {
+  let names: Vec<String> = (0..300)
+    .map(|n| format!("@@share\\{n:03} {}.flac", "x".repeat(60_000)))
+    .collect();
+  let running = names
+    .iter()
+    .map(|filename| scripted.download(filename, &shape))
+    .collect();
+  (names, running)
+}
+
+/// Reads frames from `side` until `pick` takes one.
+async fn until<T>(
+  side: &mut crate::support::peer::PeerSide,
+  mut pick: impl FnMut(PeerMessage) -> Option<T>,
+) -> T {
+  loop {
+    if let Some(picked) = pick(side.read_peer().await) {
+      return picked;
+    }
+  }
+}
+
+/// Downloads that took their connection to bob and wait their turn to ask find it closed when
+/// it comes, or close under the write they are in: each asks on a new connection, and none
+/// fails.
+#[tokio::test]
+async fn a_request_whose_connection_closed_under_it_goes_on_a_new_one() {
+  let mut scripted = Scripted::start().await;
+  let (names, running) = filling(&scripted, |_| {});
+  let mut bob = scripted.connected().await;
+  queued(&mut bob, &names[0]).await;
+  drop(bob);
+  let mut again = scripted.accept_message().await;
+  let last = names.last().unwrap();
+  until(&mut again, |message| match message {
+    PeerMessage::QueueDownload(asked) => (asked.filename.as_str() == last.as_str()).then_some(()),
+    _ => None,
+  })
+  .await;
+  let ended = running.iter().filter(|d| d.task.is_finished()).count();
+  assert_eq!(ended, 0, "downloads failed with the connection");
+}
+
+/// Bob takes the first transfer request of the downloads filling the connection and closes it;
+/// every download whose request goes out anew on the new connection keeps running, and the
+/// first of them takes the answer bob gives there. A request whose write ended before the close
+/// is not sent anew, and the close fails its wait as before.
+async fn transfer_requests_sent_anew() {
+  let mut scripted = Scripted::start().await;
+  let (names, running) = filling(&scripted, |request| {
+    request.options.request_style = RequestStyle::TransferRequest;
+  });
+  let mut bob = scripted.connected().await;
+  let PeerMessage::TransferRequest(_) = bob.read_peer().await else {
+    panic!("a transfer request");
+  };
+  drop(bob);
+  let mut again = scripted.accept_message().await;
+  let mut asked = Vec::new();
+  let mut anew = Vec::new();
+  let last = names.last().unwrap();
+  until(&mut again, |message| match message {
+    PeerMessage::TransferRequest(request) => {
+      asked.push(request.token);
+      anew.push(
+        names
+          .iter()
+          .position(|n| n.as_str() == request.filename.as_str())
+          .unwrap(),
+      );
+      (request.filename.as_str() == last.as_str()).then_some(())
+    }
+    _ => None,
+  })
+  .await;
+  let ended: Vec<usize> = anew
+    .iter()
+    .copied()
+    .filter(|&n| running[n].task.is_finished())
+    .collect();
+  assert!(ended.is_empty(), "downloads asked anew failed: {ended:?}");
+  // the first asked anew held the turn as the connection closed, its write held up by the full
+  // connection, so the close failed its first wait and the answer comes to the renewed one
+  let queued = PeerMessage::TransferResponse(TransferResponse::Denied {
+    token: asked[0],
+    message: "Queued".into(),
+  });
+  again.send(&queued.encode()).await;
+  let answered = tokio::time::timeout(PATIENCE, async {
+    loop {
+      let remote = scripted
+        .client()
+        .downloads()
+        .into_iter()
+        .any(|t| t.token == asked[0] && t.state == TransferState::QueuedRemotely);
+      if remote {
+        return;
+      }
+      tokio::task::yield_now().await;
+    }
+  })
+  .await;
+  assert!(
+    answered.is_ok(),
+    "the answer on the new connection was not taken"
+  );
+}
+
+/// In the transfer request style the answer is waited for on a request sent anew: the close of
+/// the connection it first went to failed the wait registered for the first, and the one made
+/// again before the request goes anew takes the peer's answer on the new connection.
+#[tokio::test]
+async fn a_transfer_request_sent_anew_is_answered_on_the_new_connection() {
+  transfer_requests_sent_anew().await;
+}
+
+/// [`a_transfer_request_sent_anew_is_answered_on_the_new_connection`] with the close handled on
+/// another worker than the download's, for the order of removing the closed connection and
+/// failing its user's waits: done apart, the failing could reach a wait made again after the
+/// removal. This catches that split only when the connection's own watcher removes the entry,
+/// not when the download finds it closed first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_transfer_request_sent_anew_keeps_its_wait_whichever_worker_closes() {
+  transfer_requests_sent_anew().await;
+}
+
+/// The acceptance of an offer goes on a new connection when the one it was written to closes.
+/// Bob reads nothing, so the requests fill the connection; once the client has stopped getting
+/// requests out, bob offers the first file there, closes once the download takes the offer, and
+/// the file arrives.
+#[tokio::test]
+async fn an_offers_acceptance_whose_connection_closed_goes_on_a_new_one() {
+  use tokio::sync::broadcast::error::RecvError;
+
+  let mut scripted = Scripted::start().await;
+  let mut events = scripted.client().subscribe();
+  let (names, mut running) = filling(&scripted, |_| {});
+  let mut bob = scripted.connected().await;
+  // the requests written so far; none for a while means the connection is full, since bob
+  // reads none of them. A window too short leaves room for the acceptance, whose write then ends
+  // and is not sent anew, so the test fails; it cannot pass falsely
+  let quiet = Duration::from_secs(1);
+  loop {
+    let requested = tokio::time::timeout(quiet, async {
+      loop {
+        match events.recv().await {
+          Ok(Event::TransferStateChanged { transfer, .. })
+            if transfer.state == TransferState::Requested =>
+          {
+            return;
+          }
+          Ok(_) | Err(RecvError::Lagged(_)) => {}
+          Err(RecvError::Closed) => panic!("the client is gone"),
+        }
+      }
+    })
+    .await;
+    if requested.is_err() {
+      break;
+    }
+  }
+  let offered = PeerMessage::TransferRequest(TransferRequest {
+    direction: TransferDirection::Upload,
+    token: 7,
+    filename: names[0].as_str().into(),
+    file_size: Some(SIZE),
+  });
+  bob.send(&offered.encode()).await;
+  tokio::time::timeout(PATIENCE, async {
+    loop {
+      match events.recv().await {
+        Ok(Event::TransferStateChanged { transfer, .. })
+          if transfer.state == TransferState::Initializing =>
+        {
+          return;
+        }
+        Ok(_) | Err(RecvError::Lagged(_)) => {}
+        Err(RecvError::Closed) => panic!("the client is gone"),
+      }
+    }
+  })
+  .await
+  .expect("the offer is taken");
+  drop(bob);
+  let mut again = scripted.accept_message().await;
+  until(&mut again, |message| match message {
+    PeerMessage::TransferResponse(TransferResponse::Allowed { token: 7, .. }) => Some(()),
+    _ => None,
+  })
+  .await;
+  let mut transfer = scripted.connect_for_transfer(7).await;
+  send_file(&mut transfer, 0, SIZE as usize).await;
+  let first = running.remove(0);
+  assert!(first.result().await.is_ok());
+}
+
 #[tokio::test]
 async fn downloads_started_in_order_are_asked_of_the_peer_in_that_order() {
   let mut scripted = Scripted::start().await;
@@ -491,27 +694,32 @@ async fn a_failure_reported_for_an_attempt_that_ended_fails_the_attempt_queued_a
 /// it reports then is about an earlier download of the same file and leaves this one running.
 #[tokio::test]
 async fn a_failure_reported_before_the_download_asked_for_its_file_leaves_it_running() {
-  let mut options = crate::support::listening_options();
-  options.maximum_concurrent_downloads = 1;
-  let mut scripted = Scripted::with_options(options).await;
-  let (holding, mut bob) = scripted.queued_download("@@share\\first.mp3").await;
-  // the second waits for the slot the first holds, so it has not asked bob yet
+  let mut scripted = Scripted::start().await;
+  // the download looks up bob's address, which the server has not given yet, so it has not
+  // asked bob; bob reaches us on a connection of his own
   let filename = "@@share\\second.mp3";
   let waiting = scripted.download(filename, |_| {});
+  let mut early = crate::support::peer::PeerSide::connect(scripted.session.listen_address()).await;
+  let init = soulseek_proto::InitMessage::PeerInit(soulseek_proto::init::PeerInit {
+    username: BOB.into(),
+    connection_type: soulseek_proto::PeerConnectionType::Peer,
+    token: 0,
+  });
+  early.send(&init.encode()).await;
   let failed = PeerMessage::UploadFailed(UploadFailed {
     filename: filename.into(),
   });
-  bob.send(&failed.encode()).await;
+  early.send(&failed.encode()).await;
   // the client has handled the failure by the time it answers a request sent after it
-  bob.send(&PeerMessage::InfoRequest.encode()).await;
+  early.send(&PeerMessage::InfoRequest.encode()).await;
   assert!(matches!(
-    bob.read_peer().await,
+    early.read_peer().await,
     PeerMessage::InfoResponse(_)
   ));
-  holding.cancel.cancel();
-  assert!(holding.result().await.is_err());
-  queued(&mut bob, filename).await;
-  offer(&mut bob, filename, 23, Some(SIZE)).await;
+  // asked on bob's own connection once his address is known
+  scripted.give_address().await;
+  queued(&mut early, filename).await;
+  offer(&mut early, filename, 23, Some(SIZE)).await;
   let mut transfer = scripted.connect_for_transfer(23).await;
   send_file(&mut transfer, 0, SIZE as usize).await;
   let done = waiting.result().await.unwrap();

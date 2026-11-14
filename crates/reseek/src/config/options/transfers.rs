@@ -114,8 +114,10 @@ pub struct Limit {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
 #[serde(default)]
 pub struct Download {
-  /// Maximum number of downloads running at once. No limit when not set. Lowering it lets running
-  /// downloads finish and starts no new one until fewer run.
+  /// Number of downloads moving bytes at once. While that many move, no new file is asked for;
+  /// below it, one waiting file is asked for per free slot, in queue order, and holds it until
+  /// its user offers it or has it queued. A file waiting in a user's queue takes none, and its
+  /// offer is always accepted, so more may move for a while. No limit when not set.
   #[cascade(env = "RESEEK_DOWNLOAD_SLOTS", cli = "--download-slots")]
   pub slots: Option<u32>,
   /// Total download speed limit in KiB/s. No limit when not set.

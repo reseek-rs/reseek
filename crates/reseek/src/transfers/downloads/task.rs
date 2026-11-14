@@ -1,9 +1,11 @@
 //! One download's task: it waits its turn in the local queue, checks its record, then tries
-//! the download, waiting longer before each new try and for a slot before each, until the file
-//! arrives, the download fails for good or it is canceled, and writes how it ended. A file its
-//! user offered unasked is tried at once, taking the offer, since the sender waits for our
-//! answer; a later try asks for it like any other. A stop of the daemon leaves the record as it
-//! is, for the stop to end.
+//! the download, waiting longer before each new try, until the file arrives, the download fails
+//! for good or it is canceled, and writes how it ended. Each try that asks its peer waits for
+//! a free download slot in the local queue first. A try that finds its user offline, or that
+//! their going offline stops, does not count: the download waits for them to be back and tries
+//! again. A file its user offered unasked is tried at once, taking the offer, since the sender
+//! waits for our answer; a later try asks for it like any other. A stop of the daemon leaves the
+//! record as it is, for the stop to end.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,31 +15,62 @@ use api_types::events::{DownloadFailureStage, DownloadFileFailed, Event};
 use api_types::transfers::TransferOutcome;
 use chrono::Utc;
 use reseek_shares::{backoff, lock};
+use tokio::sync::watch;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, info, info_span, warn};
 use uuid::Uuid;
 
 use super::attempt::{Attempted, Failure};
+use super::away::Heard;
 use super::destination::incomplete_path;
-use super::starts::{Grant, Turn};
+use super::starts::{Ask, Grant, Pending, Turn};
 use super::{Downloads, InFlight};
 use crate::files::WriteGuard;
 use crate::safety::Os;
+use crate::transfers::record::USER_OFFLINE;
 use crate::transfers::state::State;
 use crate::transfers::store::Saved;
 use crate::transfers::{Record, removal, store};
+
+/// Why a download whose user the server says does not exist ended.
+const USER_MISSING: &str = "The user doesn't exist";
+
+/// How a wait for a user ended.
+enum Waited {
+  /// they are no longer known to be offline
+  Back,
+  /// the server says they do not exist
+  Missing,
+  /// the download was canceled meanwhile
+  Canceled,
+}
 
 /// How long a download may hold its turn among the files of its request before its peer has
 /// it queued.
 const HARD_LIMIT: Duration = Duration::from_secs(180);
 
-/// A download's turn among the files of its request, held from the start of its task until
-/// its peer has it queued or it ends, and for [`HARD_LIMIT`] at most.
+/// What a try that asks its peer holds: the free slot it asks in, until the peer offers the
+/// file or is known to have it queued, and for the first try its turn among the files of its
+/// request, until the peer has it queued, for [`HARD_LIMIT`] at most.
 pub(super) struct Gate {
-  _turn: Turn,
-  /// when the download is stopped if it still holds the turn
-  pub deadline: Instant,
+  pub pending: Option<Pending>,
+  pub turn: Option<Turn>,
+  /// when the download is stopped if it still holds its request's turn
+  pub deadline: Option<Instant>,
+}
+
+impl Gate {
+  /// What `grant` gives a try to hold while it asks.
+  fn of(grant: Grant) -> (Self, Ask) {
+    let deadline = grant.turn.is_some().then(|| Instant::now() + HARD_LIMIT);
+    let gate = Self {
+      pending: Some(grant.pending),
+      turn: grant.turn,
+      deadline,
+    };
+    (gate, grant.ask)
+  }
 }
 
 /// How a download task ended.
@@ -143,19 +176,12 @@ impl Downloads {
     cancel: &CancellationToken,
     mut offered: bool,
   ) -> Ended {
-    let (mut first_grant, mut gate) = match first {
-      None => (None, None),
-      Some(first) => {
-        let first = tokio::select! {
-          grant = first => grant,
-          () = cancel.cancelled() => return self.canceled(id, None).await,
-        };
-        let gate = first.turn.map(|turn| Gate {
-          _turn: turn,
-          deadline: Instant::now() + HARD_LIMIT,
-        });
-        (Some((first.slot, first.ask)), gate)
-      }
+    let mut first = match first {
+      None => None,
+      Some(first) => Some(tokio::select! {
+        grant = first => grant,
+        () = cancel.cancelled() => return self.canceled(id, None).await,
+      }),
     };
     let mut record = match self.db.read(move |conn| store::get(conn, id)).await {
       Ok(Some(record)) => record,
@@ -202,6 +228,7 @@ impl Downloads {
     };
     // a file sent unasked is downloaded at the size its offer was checked for, on every try
     let pushed = self.pushed(&record).await;
+    let mut away = self.away.follow(&record.username);
     record.attempts = 1;
     self.save(&record, false).await;
     let mut attempt = 1;
@@ -223,20 +250,34 @@ impl Downloads {
           .expect("a download waiting to retry may wait again");
         self.save(&record, false).await;
       }
-      // held for this try; a retry waits for one in its place in the queue, keeping its
-      // request's turn. Taking an offer holds none
-      let (_slot, ask) = match first_grant.take() {
-        Some((slot, ask)) => (Some(slot), Some(ask)),
-        None if offered => (None, None),
+      // a user known to be offline is not asked; an offer they made unasked is taken
+      let mut heard = *away.borrow_and_update();
+      if !offered && heard == Heard::Offline {
+        // the first grant is given up, so its slot and turn go to others while the user is
+        // away, and the hard limit does not run meanwhile
+        first = None;
+        heard = match self.wait_for_user(&mut record, &mut away, cancel).await {
+          Waited::Back => Heard::Nothing,
+          Waited::Missing => Heard::Missing,
+          Waited::Canceled => return self.canceled(id, Some(incomplete)).await,
+        };
+      }
+      if heard == Heard::Missing {
+        let missing = Failure::terminal(USER_MISSING.to_string());
+        return Ended::failed(Some(record), missing, Some(incomplete));
+      }
+      let grant = match first.take() {
+        Some(grant) => Some(grant),
+        None if offered => None,
         None => tokio::select! {
-          grant = self.starts.wait(id, &record.username, position, None) => {
-            (Some(grant.slot), Some(grant.ask))
-          }
+          grant = self.starts.wait(id, &record.username, position, None) => Some(grant),
           () = cancel.cancelled() => return self.canceled(id, Some(incomplete)).await,
         },
       };
+      let (mut gate, ask) = grant.map(Gate::of).unzip();
+      self.watch_user(&record.username);
       let taking = std::mem::take(&mut offered);
-      match self
+      let attempted = self
         .attempt(
           &mut record,
           &incomplete,
@@ -245,11 +286,14 @@ impl Downloads {
           taking,
           pushed,
           ask,
+          &mut away,
         )
-        .await
-      {
+        .await;
+      match attempted {
         Attempted::Succeeded(writing) => return Ended::Succeeded(record, incomplete, writing),
         Attempted::Abandoned => return Ended::Abandoned,
+        // the wait for the user is written at the top of the loop
+        Attempted::UserOffline => {}
         Attempted::Failed(failure) => {
           warn!(
             attempt,
@@ -280,11 +324,113 @@ impl Downloads {
             .expect("a try that failed may wait to be retried");
           record.attempts = attempt;
           record.exception = Some(failure.message);
-          delay = Some(wait);
           self.save(&record, true).await;
+          delay = Some(wait);
         }
       }
     }
+  }
+
+  /// Writes the download `record` as waiting for its user, who is offline, and waits until
+  /// `away` no longer says they are, then writes it as waiting for its turn. A status the
+  /// server pushes ends the wait, and so does one asked for as often as the download would
+  /// retry, since a watch lost, refused or never answered pushes nothing.
+  async fn wait_for_user(
+    &self,
+    record: &mut Record,
+    away: &mut watch::Receiver<Heard>,
+    cancel: &CancellationToken,
+  ) -> Waited {
+    if !record.waits_for_user() {
+      let entered = record.state != State::WAITING;
+      record
+        .enter(State::WAITING)
+        .expect("a download not completed may wait here");
+      record.exception = Some(USER_OFFLINE.to_string());
+      self.save(record, entered).await;
+    }
+    self.watch_user(&record.username);
+    debug!("download waits for its user to come back online");
+    let mut checks = 1;
+    let heard = loop {
+      checks += 1;
+      let retry = self
+        .config
+        .current()
+        .values
+        .transfers
+        .download
+        .retry
+        .clone();
+      let every = retry_wait(checks, retry.delay, retry.max_delay);
+      let checked = async {
+        tokio::time::sleep(every).await;
+        // the answer is kept for every download of theirs, which it ends the wait of
+        self.check_user(&record.username, every).await;
+      };
+      tokio::select! {
+        // the user's entry is kept while this follows it, so the wait ends with word of them
+        heard = away.wait_for(|heard| *heard != Heard::Offline) => {
+          if let Ok(heard) = heard {
+            break *heard;
+          }
+        }
+        () = cancel.cancelled() => return Waited::Canceled,
+        () = checked => {}
+      }
+    };
+    if heard == Heard::Missing {
+      return Waited::Missing;
+    }
+    debug!("the user of a waiting download is back; trying it again");
+    record
+      .enter(State::WAITING)
+      .expect("a download waiting for its user may wait here");
+    self.save(record, false).await;
+    Waited::Back
+  }
+
+  /// Whether `username` is offline: asked of the server unless one of their downloads asked
+  /// within `fresh`, whose answer stands then, and watched again; none when it cannot be told.
+  /// Their downloads asking at once ask once.
+  pub(super) async fn check_user(&self, username: &str, fresh: Duration) -> Option<bool> {
+    let mut asked = self.away.ask_turn(username).await?;
+    if asked.is_some_and(|at| at.elapsed() < fresh) {
+      return Some(self.away.now(username) == Heard::Offline);
+    }
+    *asked = Some(Instant::now());
+    self.watch_user(username);
+    self.status_offline(username).await
+  }
+
+  /// Asks the server to tell us of `username`'s status, so their downloads hear when they go
+  /// offline or come back; once a session, on a task of its own, so no try waits for it. A
+  /// user the server says does not exist ends their downloads, said once.
+  pub(super) fn watch_user(&self, username: &str) {
+    let client = self.network.client();
+    if !client.state().is_logged_in() || self.users.is_watched(username) {
+      return;
+    }
+    let this = self.this();
+    let (client, username) = (client.clone(), username.to_string());
+    self.tasks.spawn(
+      async move {
+        match this.users.try_watch(&client, &username).await {
+          Ok(()) => {}
+          Err(soulseek_client::ClientError::UserNotFound(_)) => {
+            if this.away.missing(&username) {
+              info!(
+                username,
+                "a user downloads wait on does not exist; they end"
+              );
+            }
+          }
+          // asked again at the next check
+          Err(e) => debug!(username, error = %e, "user of downloads not watched"),
+        }
+      }
+      .in_current_span(),
+    );
   }
 
   /// The end of a download canceled while it was not trying: left for the stop when the
