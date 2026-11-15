@@ -12,11 +12,12 @@ use std::net::IpAddr;
 use api_types::auth::{Principal, Role, Via};
 use api_types::events::{Event, SessionCreated, SessionRevokeReason, SessionRevoked};
 use axum::http::{HeaderMap, HeaderValue, Uri, header};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use soulseek_client::LogLimiter;
 use tracing::{Instrument, debug, info, warn};
 
 use super::cookies::{self, Scope};
+use super::passwords::Setter;
 use super::sessions::{self, NewSession, Origin, StoredSession};
 use super::{Client, TOKEN_PREFIX, client, keys, networks, proxy, tokens};
 use crate::api::error::ApiError;
@@ -495,6 +496,30 @@ pub async fn end_sessions_without_role(app: &AppState) -> Result<(), ApiError> {
     .map(|session| session.id)
     .collect();
   end_sessions(app, ids, None, SessionRevokeReason::Configuration).await
+}
+
+/// Ends the active sessions of the local account `account`, whose password last changed at
+/// `changed_at`, that began before then, but the one of `kept` that set it.
+pub async fn end_sessions_for_new_password(
+  app: &AppState,
+  account: &str,
+  changed_at: DateTime<Utc>,
+  kept: &[Setter],
+) -> Result<(), ApiError> {
+  let ids = sessions::active(&app.auth.db, Some(account.to_string()), idle(app))
+    .await
+    .map_err(ApiError::internal)?
+    .into_iter()
+    .filter(|session| session.created_at < changed_at)
+    .map(|session| session.id)
+    .filter(|id| !kept.iter().any(|setter| setter.set(id, account)))
+    .collect();
+  let mut setters = kept.iter().filter(|setter| setter.account == account);
+  let by = match (setters.next(), setters.next()) {
+    (Some(setter), None) => Some(setter.changer.subject.clone()),
+    _ => None,
+  };
+  end_sessions(app, ids, by, SessionRevokeReason::Password).await
 }
 
 /// Revokes the sessions `ids`, raising `SessionRevoked` for each one that was still going and
