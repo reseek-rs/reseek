@@ -4,6 +4,7 @@
 //! our shares, which depends on whether they are our buddy and ask from the address the server
 //! reports for them.
 
+use soulseek_client::soulseek_proto;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -12,8 +13,9 @@ use std::time::Instant;
 
 use api_types::activity::ActivityKind;
 use api_types::users::blocking::BlockScope;
+use reseek_shares::LogLimiter;
 use reseek_shares::{lock, traverses};
-use soulseek_client::{BrowseReply, EncodedFrame, LogLimiter};
+use soulseek_client::{BrowseReply, EncodedFrame};
 use soulseek_proto::RemoteFilename;
 use soulseek_proto::peer::{BrowseResponse, Directory};
 use tracing::{debug, error, trace, warn};
@@ -505,7 +507,7 @@ mod tests {
     let file = RemoteFilename::from("Music\\Album\\01.mp3");
     let queued = super::super::enqueue_download(&edges, "alice", peer, &file).await;
     assert!(
-      matches!(&queued, Err(soulseek_client::ClientError::UploadRefused(r)) if r == super::super::NOT_SHARED),
+      matches!(&queued, Err(crate::transfers::uploads::NotQueued::Refused(r)) if r == super::super::NOT_SHARED),
       "{queued:?}"
     );
   }
