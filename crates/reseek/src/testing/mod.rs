@@ -3,8 +3,6 @@
 //! a stand-in OpenID Connect provider; and a scripted Soulseek server.
 
 pub mod issuer;
-/// Free listening ports, picked as the client's and the program's tests pick theirs.
-#[path = "../../../soulseek-client/tests/support/ports.rs"]
 pub mod ports;
 pub mod routes;
 pub mod soulseek;
@@ -385,7 +383,7 @@ pub fn request(method: &str, uri: &str, body: Option<serde_json::Value>) -> Requ
 
 /// What `bucket` grants in a fresh 100 ms: on a paused clock moved past the next refill, so the
 /// limit in force then decides it, and `u32::MAX` for no limit.
-pub async fn grants(bucket: &soulseek_client::TokenBucket) -> u32 {
+pub async fn grants(bucket: &crate::transfers::bucket::TokenBucket) -> u32 {
   tokio::time::pause();
   tokio::time::advance(std::time::Duration::from_millis(100)).await;
   let granted = bucket.get(u32::MAX, &CancellationToken::new()).await;

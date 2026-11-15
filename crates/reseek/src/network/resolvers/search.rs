@@ -5,6 +5,7 @@
 //! the server exclude. Files found are offered to a requester who is online and not blocked at
 //! their address, with our upload speed and the place they would take in our upload queue.
 
+use soulseek_client::soulseek_proto;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -12,8 +13,9 @@ use std::time::{Duration, Instant};
 
 use api_types::users::blocking::BlockScope;
 use regex::Regex;
+use reseek_shares::LogLimiter;
 use reseek_shares::patterns;
-use soulseek_client::{ClientError, LogLimiter, SearchReply};
+use soulseek_client::{ClientError, SearchReply};
 use soulseek_proto::SearchQuery;
 use soulseek_proto::peer::{File, SearchResponse};
 use tokio::sync::Semaphore;

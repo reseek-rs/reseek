@@ -3,6 +3,7 @@
 //! retention. The engines are [`downloads`] and [`uploads`]; [`service::Transfers`] answers
 //! the API with both.
 
+pub mod bucket;
 pub mod categories;
 pub mod cleanup;
 pub mod downloads;
@@ -21,9 +22,9 @@ pub mod uploads;
 use std::time::Duration;
 
 use api_types::transfers::TransferDirection;
+use reseek_shares::LogLimiter;
 use rusqlite::Row;
 use rusqlite::types::Type;
-use soulseek_client::LogLimiter;
 use tracing::warn;
 
 use crate::db::{self, Database, DbError, Location, Schema};

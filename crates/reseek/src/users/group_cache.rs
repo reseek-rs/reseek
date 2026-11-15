@@ -15,6 +15,7 @@
 //! user takes one turn per user, so a burst of uploads from one user watches them once. The end
 //! of a server session forgets which users the server was watching for us, not what it said.
 
+use soulseek_client::soulseek_proto;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{
@@ -25,8 +26,9 @@ use std::time::Duration;
 use api_types::state::UserStatistics;
 use api_types::users::{CachedUser, StatisticsSnapshot, UserPresence, UserStatus};
 use chrono::Utc;
+use reseek_shares::LogLimiter;
 use reseek_shares::lock;
-use soulseek_client::{Client, ClientError, LogLimiter};
+use soulseek_client::{Client, ClientError};
 use soulseek_proto::server::UserStats;
 use tracing::{Instrument, debug, info, trace, warn};
 
@@ -636,7 +638,17 @@ impl Directory {
   ) -> Result<(UserStatus, bool), ClientError> {
     let before = self.groups.facts(username).unwrap_or_default();
     let status = client.get_user_status(username).await?;
-    let presence = UserPresence::from(status.presence);
+    let Some(presence) = UserPresence::known(status.presence) else {
+      let presence = format!("{:?}", status.presence);
+      debug!(
+        username,
+        presence, "user status with a presence the protocol does not name"
+      );
+      return Err(ClientError::client(
+        format!("the server gave {username} a presence the protocol does not name"),
+        None,
+      ));
+    };
     let moved = self.status_fetched(username, presence, status.is_privileged, &before);
     let status = UserStatus {
       presence,

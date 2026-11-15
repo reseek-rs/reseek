@@ -1,22 +1,19 @@
-//! A speed limit: a bucket of bytes refilled to its capacity at each 100 ms boundary, for an
-//! application to govern transfers with, one per direction or per group of users. A transfer asks
+//! A speed limit: a bucket of bytes refilled to its capacity at each 100 ms boundary, one per
+//! direction, per group of users and for the files the web serves. A transfer asks
 //! for what its next chunk needs and gets what is left, at most one interval's worth; when the
 //! bucket is empty it waits for the next boundary.
 //! Requesters are served one at a time in arrival order. Bytes granted but not moved are given
 //! back, which lets an interval spend up to twice its capacity; the refill drops any surplus.
 
+use std::sync::Mutex;
 use std::time::Duration;
 
+use reseek_shares::lock;
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 
-use crate::error::ClientError;
-use crate::lock;
-
 /// how often the bucket is refilled, in milliseconds
 const INTERVAL_MILLIS: u64 = 100;
-/// how often the bucket is refilled
-pub(crate) const INTERVAL: Duration = Duration::from_millis(INTERVAL_MILLIS);
 
 struct State {
   /// the capacity the next refill applies
@@ -32,7 +29,7 @@ struct State {
 /// A speed limit shared by whoever asks it for bytes.
 pub struct TokenBucket {
   start: Instant,
-  state: std::sync::Mutex<State>,
+  state: Mutex<State>,
   /// held by the requester being served, so the others wait in arrival order
   turn: tokio::sync::Mutex<()>,
 }
@@ -65,7 +62,7 @@ impl TokenBucket {
     let capacity = capacity.max(1);
     Self {
       start: Instant::now(),
-      state: std::sync::Mutex::new(State {
+      state: Mutex::new(State {
         capacity,
         current_capacity: capacity,
         count: capacity,
@@ -98,14 +95,14 @@ impl TokenBucket {
 
   /// Grants up to `requested` bytes, never more than one interval's capacity: what is left in
   /// the bucket, or what the next interval brings when it is empty. Asking for 0 returns 0 at
-  /// once. Fails with `Canceled`, taking nothing, when `cancel` fires first.
-  pub async fn get(&self, requested: u32, cancel: &CancellationToken) -> Result<u32, ClientError> {
+  /// once. `None`, taking nothing, when `cancel` fires first.
+  pub async fn get(&self, requested: u32, cancel: &CancellationToken) -> Option<u32> {
     if requested == 0 {
-      return Ok(0);
+      return Some(0);
     }
     let _turn = tokio::select! {
       biased;
-      () = cancel.cancelled() => return Err(ClientError::Cancelled),
+      () = cancel.cancelled() => return None,
       turn = self.turn.lock() => turn,
     };
     loop {
@@ -118,13 +115,13 @@ impl TokenBucket {
           let granted = wanted.min(state.count);
           state.count -= granted;
           tracing::trace!(requested, granted, "speed limit granted");
-          return Ok(u32::try_from(granted).expect("at most the u32 that was requested"));
+          return Some(u32::try_from(granted).expect("at most the u32 that was requested"));
         }
         self.boundary(state.interval + 1)
       };
       tokio::select! {
         biased;
-        () = cancel.cancelled() => return Err(ClientError::Cancelled),
+        () = cancel.cancelled() => return None,
         () = sleep_until(next_boundary) => {}
       }
     }
@@ -153,6 +150,8 @@ mod tests {
   use std::sync::Arc;
 
   use super::*;
+
+  const INTERVAL: Duration = Duration::from_millis(INTERVAL_MILLIS);
 
   fn never() -> CancellationToken {
     CancellationToken::new()
@@ -243,10 +242,7 @@ mod tests {
     });
     tokio::task::yield_now().await;
     cancel.cancel();
-    assert!(matches!(
-      waiting.await.unwrap(),
-      Err(ClientError::Cancelled)
-    ));
+    assert_eq!(waiting.await.unwrap(), None);
     tokio::time::advance(INTERVAL).await;
     assert_eq!(bucket.get(1000, &never()).await.unwrap(), 100);
   }
