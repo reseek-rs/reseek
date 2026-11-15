@@ -1,10 +1,10 @@
 //! Uploading a file to a peer that asked for it. An upload first waits for the application's slot
-//! policy, then we offer the file to the peer; once it accepts we open the transfer connection,
-//! the peer says where to start, and we write the rest of the file. The peer closes the connection when it has every
-//! byte, and we close it ourselves after a grace period; once every byte is written the upload
-//! stands however the connection ends. An upload that does not succeed tells the peer, which
-//! queues the file again unless we canceled it or it let the file go; a peer that refused it is
-//! told nothing.
+//! policy, then we offer the file to the peer; once it accepts we open the transfer connection, the
+//! peer says where to start, and we write the rest of the file. The peer closes the connection when
+//! it has every byte, and we close it ourselves after a grace period; once every byte is written
+//! the upload stands however the connection ends. An upload that does not succeed tells the peer,
+//! which queues the file again unless we canceled it or it let the file go; a peer that refused it
+//! is told nothing.
 
 use std::io::SeekFrom;
 use std::sync::Arc;
@@ -284,7 +284,7 @@ impl Upload {
     let slot = awaiter(&transfer, self.stop.cancel().clone());
     match self.stop.run(slot).await {
       Ok(()) => Ok(()),
-      Err(ClientError::Canceled) => Err(ClientError::Canceled),
+      Err(ClientError::Cancelled) => Err(ClientError::Cancelled),
       Err(error) => Err(ClientError::Transfer {
         message: format!(
           "Failed to acquire an upload slot for {} to {}: {error}",
@@ -299,12 +299,12 @@ impl Upload {
   /// downloader to close the connection
   async fn send(&mut self, conn: Conn) -> Result<(), ClientError> {
     let handle = conn.handle().clone();
-    self.tracker.set_ip_end_point(handle.remote());
+    self.tracker.set_ip_endpoint(handle.remote());
     let result = self.send_on(conn, &handle).await;
     // the downloader or the linger may have closed it already; the first reason given stands
     match &result {
       Ok(()) => handle.disconnect("Transfer complete", None),
-      Err(ClientError::Canceled) => handle.disconnect("Transfer canceled", None),
+      Err(ClientError::Cancelled) => handle.disconnect("Transfer canceled", None),
       Err(error) => handle.disconnect(error.to_string(), Some(error.clone())),
     };
     result
@@ -317,7 +317,7 @@ impl Upload {
       |error| match io::connection_failure(handle, error, DOWNLOADER) {
         // a downloader that closes before sending its offset left, as one that closes mid-file did
         error @ (ClientError::Timeout(_)
-        | ClientError::Canceled
+        | ClientError::Cancelled
         | ClientError::Connection {
           kind: ConnectionErrorKind::RemoteClosed,
           ..
@@ -464,7 +464,7 @@ impl Upload {
       return;
     }
     let message = match error {
-      ClientError::Canceled => PeerMessage::UploadDenied(UploadDenied {
+      ClientError::Cancelled => PeerMessage::UploadDenied(UploadDenied {
         filename: self.filename.clone(),
         reason: "Cancelled".into(),
       }),

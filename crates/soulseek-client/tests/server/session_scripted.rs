@@ -13,7 +13,8 @@ use soulseek_client::{
   Client, ClientError, ClientOptions, ClientOptionsPatch, ClientState, ConnectionErrorKind, Event,
 };
 use soulseek_proto::server::{
-  AcceptChildren, BranchLevel, BranchRoot, HaveNoParents, LoginResponse, NewPassword, SetListenPort,
+  AcceptChildren, BranchLevel, BranchRoot, GetUserStatsRequest, HaveNoParents, LoginResponse,
+  NewPassword, SetListenPort,
 };
 use soulseek_proto::{
   PROTOCOL_MAJOR_VERSION, PROTOCOL_MINOR_VERSION, Secret, ServerRequest, ServerResponse,
@@ -73,12 +74,41 @@ async fn the_login_and_the_configuration_sent_after_it() {
       ServerRequest::HaveNoParents(HaveNoParents {
         have_no_parents: true
       }),
+      ServerRequest::GetUserStats(GetUserStatsRequest {
+        username: USERNAME.into()
+      }),
     ]
   );
   connecting.await.unwrap().unwrap();
   assert_eq!(
     client.server_info().own_public_ip,
     Some(crate::support::PUBLIC_IP)
+  );
+}
+
+/// Our upload speed bounds the children we take, so a client that takes none does not ask for it
+#[tokio::test]
+async fn a_client_that_takes_no_children_does_not_ask_for_its_speed() {
+  let fake = FakeServer::start().await;
+  let client = Client::new(ClientOptions {
+    accept_distributed_children: false,
+    ..options()
+  })
+  .unwrap();
+  let connecting = connect(&client, &fake, CancellationToken::new());
+  let mut server = fake.accept().await;
+  server.accept_login().await;
+  for _ in 0..5 {
+    server.request().await;
+  }
+  connecting.await.unwrap().unwrap();
+  client.set_shared_counts(1, 2).await.unwrap();
+  assert!(
+    matches!(
+      server.request().await,
+      ServerRequest::SharedFoldersAndFiles(_)
+    ),
+    "the next request is ours"
   );
 }
 
@@ -149,10 +179,10 @@ async fn canceling_the_connect_while_logging_in() {
   server.read_login().await;
   cancel.cancel();
   let error = connecting.await.unwrap().unwrap_err();
-  assert!(matches!(error, ClientError::Canceled), "{error:?}");
+  assert!(matches!(error, ClientError::Cancelled), "{error:?}");
   assert!(matches!(
     disconnected(&drain(&mut events)).1,
-    Some(ClientError::Canceled)
+    Some(ClientError::Cancelled)
   ));
   assert_eq!(client.state(), ClientState::Disconnected);
   server.closed().await;
@@ -176,7 +206,7 @@ async fn a_connect_with_its_token_canceled_already_begins_nothing() {
     )
     .await;
   assert!(
-    matches!(connected, Err(ClientError::Canceled)),
+    matches!(connected, Err(ClientError::Cancelled)),
     "{connected:?}"
   );
   let raised = drain(&mut events);
@@ -195,7 +225,7 @@ async fn disconnecting_cancels_a_connect_in_progress() {
   server.read_login().await;
   client.disconnect(Some("user asked"), None).await;
   let error = connecting.await.unwrap().unwrap_err();
-  assert!(matches!(error, ClientError::Canceled), "{error:?}");
+  assert!(matches!(error, ClientError::Cancelled), "{error:?}");
   let (message, cause) = disconnected(&drain(&mut events));
   assert_eq!(message, "user asked");
   assert!(cause.is_none());
@@ -299,7 +329,7 @@ async fn a_disconnect_while_a_connect_waits_for_the_last_session_to_end_cancels_
     .map(|(_, state, _)| state)
     .collect();
   assert!(
-    matches!(connected, Ok(Err(ClientError::Canceled))),
+    matches!(connected, Ok(Err(ClientError::Cancelled))),
     "{connected:?}, through {states:?}"
   );
   assert_eq!(client.state(), ClientState::Disconnected);
@@ -398,7 +428,7 @@ async fn a_disconnect_cancels_a_connect_still_waiting_for_the_lock() {
     serve,
   );
   joined.unwrap();
-  assert!(matches!(queued, Err(ClientError::Canceled)), "{queued:?}");
+  assert!(matches!(queued, Err(ClientError::Cancelled)), "{queued:?}");
   assert_eq!(client.state(), ClientState::Disconnected);
   drop(server);
 }
@@ -499,7 +529,7 @@ async fn a_connect_dropped_while_sending_the_configuration_ends_the_logged_in_se
   })
   .await;
   assert_eq!(message, "connect dropped");
-  assert!(matches!(error, Some(ClientError::Canceled)), "{error:?}");
+  assert!(matches!(error, Some(ClientError::Cancelled)), "{error:?}");
   server.closed().await;
 }
 
@@ -586,10 +616,10 @@ async fn the_server_closing_the_connection_ends_the_session() {
   assert_eq!(session.client.ip_endpoint(), None);
 }
 
-/// The error an application gives with the disconnect it asks for is its reason, as when it
-/// stops, and the application logs it; only a session lost on its own is a warning
+/// A session that ends with an error is the application's to tell of, as it handles the
+/// `Disconnected` event: a disconnect it asked for with its reason, and a session lost on its own
 #[tokio::test]
-async fn a_disconnect_asked_for_is_no_warning_and_a_lost_session_is() {
+async fn a_session_ended_by_an_error_is_told_at_debug() {
   let logs = Logs::capture();
   let asked = Session::start().await;
   let reason = ClientError::client("the application is shutting down", None);
@@ -604,18 +634,10 @@ async fn a_disconnect_asked_for_is_no_warning_and_a_lost_session_is() {
     matches!(event, Event::Disconnected { .. }).then_some(())
   })
   .await;
-  let ended = logs.lines_with(&["disconnected from server"]);
+  let ended = logs.lines_with(&["DEBUG", "disconnected from server"]);
   assert_eq!(ended.len(), 2, "{}", logs.text());
-  assert!(
-    ended[0].contains("DEBUG") && ended[0].contains("Shutting down"),
-    "{}",
-    ended[0]
-  );
-  assert!(
-    ended[1].contains("WARN") && ended[1].contains("Read error"),
-    "{}",
-    ended[1]
-  );
+  assert!(ended[0].contains("Shutting down"), "{}", ended[0]);
+  assert!(ended[1].contains("Read error"), "{}", ended[1]);
 }
 
 /// A connect that fails is the caller's to tell of, and to try again: the client tells of it at

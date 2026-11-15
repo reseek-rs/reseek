@@ -9,7 +9,7 @@ mod message;
 mod socket;
 mod socks5;
 
-pub use handle::{ConnHandle, ConnKey, ConnKind, ConnState, Disconnect};
+pub use handle::{ConnHandle, ConnKind, ConnState, Disconnect};
 pub use message::{EncodedFrame, MessageConn, ReadEvent};
 pub(crate) use message::{FrameBody, HandlerPermit, written};
 pub(crate) use socket::{configure, resolve};
@@ -61,7 +61,7 @@ impl Conn {
     let attempt = timeout(connect_timeout, socket::connect(remote, handle.options()));
     let result = tokio::select! {
       biased;
-      () = cancel.cancelled() => Err(ClientError::Canceled),
+      () = cancel.cancelled() => Err(ClientError::Cancelled),
       attempt = attempt.instrument(span.clone()) => attempt.unwrap_or_else(|_| {
         Err(ClientError::Timeout(format!(
           "Operation timed out after {} milliseconds",
@@ -81,7 +81,7 @@ impl Conn {
       Err(error) => {
         handle.disconnect(format!("Connection Error: {error}"), Some(error.clone()));
         Err(match error {
-          ClientError::Timeout(_) | ClientError::Canceled => error,
+          ClientError::Timeout(_) | ClientError::Cancelled => error,
           error => {
             let message = format!("Failed to connect to {remote}: {error}");
             ClientError::Connection {

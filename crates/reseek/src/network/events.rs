@@ -372,12 +372,8 @@ async fn handle(app: &AppState, event: Event, session: &mut Session) {
         .await;
     }
     Event::PrivilegedUserListReceived(usernames) => app.users.privileged_listed(&usernames),
-    Event::PrivilegeNotificationReceived {
-      username,
-      id,
-      requires_acknowledgment,
-    } => {
-      if requires_acknowledgment && let Some(id) = id {
+    Event::PrivilegeNotificationReceived { username, id } => {
+      if let Some(id) = id {
         acknowledge_privileges(app, id);
       }
       privileges_granted(app, username);
@@ -413,6 +409,8 @@ async fn handle(app: &AppState, event: Event, session: &mut Session) {
     Event::SearchResponseReceived { search, .. } => {
       app.network.reachability.search_answered(search.token);
     }
+    // an event a newer client raises that the daemon has no use for yet
+    other => trace!(?other, "client event not followed"),
   }
 }
 
@@ -647,7 +645,7 @@ fn disconnected(app: &AppState, message: &str, error: Option<&ClientError>, reac
       );
     }
     // a restart or a disconnect asked for canceled the attempt
-    Some(ClientError::Canceled) => debug!("connection attempt canceled"),
+    Some(ClientError::Cancelled) => debug!("connection attempt canceled"),
     Some(ClientError::LoginRejected(reason)) => {
       error!(
         reason,
@@ -694,7 +692,7 @@ fn error_kind(error: &ClientError) -> &'static str {
     ClientError::InvalidArgument(_) => "InvalidArgument",
     ClientError::InvalidOperation(_) => "InvalidOperation",
     ClientError::Timeout(_) => "Timeout",
-    ClientError::Canceled => "Cancelled",
+    ClientError::Cancelled => "Cancelled",
     ClientError::Address(_) => "Address",
     ClientError::Listen { .. } => "Listen",
     ClientError::Connect { .. } => "Connect",
@@ -1012,7 +1010,7 @@ mod tests {
       end_time: None,
       elapsed_time: None,
       remaining_time: None,
-      ip_end_point: None,
+      ip_endpoint: None,
       error: None,
     }
   }

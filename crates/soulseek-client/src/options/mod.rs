@@ -13,13 +13,13 @@ use soulseek_proto::{Limits, PROTOCOL_MAJOR_VERSION, PROTOCOL_MINOR_VERSION};
 
 use crate::error::ClientError;
 use crate::resolvers::Resolvers;
-use crate::token::MAX_TOKEN;
 
 /// Everything that configures a [`Client`](crate::Client)
 #[derive(Clone, Debug)]
 pub struct ClientOptions {
   /// accept connections from peers on `listen_ip_address:listen_port` while connected
   pub enable_listener: bool,
+  /// the address the listener binds; every interface by default
   pub listen_ip_address: IpAddr,
   /// also the port the server tells other users to connect to, whether or not we listen
   pub listen_port: u16,
@@ -30,9 +30,8 @@ pub struct ClientOptions {
   /// let other users join the distributed search tree below us
   pub accept_distributed_children: bool,
   /// most children we keep at once; fewer when our upload speed over the server's speed ratio
-  /// allows fewer, a speed the client learns only from a reply to
-  /// [`Client::get_user_statistics`](crate::Client::get_user_statistics) about ourselves, so an
-  /// application that takes children asks for its own statistics once logged in
+  /// allows fewer, and none below the server's minimum speed. The client asks the server for our
+  /// statistics after each login while it takes children, to learn the speed.
   pub distributed_child_limit: u32,
   /// drop a distributed search identical to the one received just before it
   pub deduplicate_search_requests: bool,
@@ -44,12 +43,9 @@ pub struct ClientOptions {
   /// how long the offer of a file a user sends unasked is held for the download the application
   /// starts for it; one not taken by then is refused, as its sender no longer waits for an answer
   pub unasked_offer_timeout: Duration,
-  /// the first token handed out, at most [`MAX_TOKEN`](crate::MAX_TOKEN); `None` starts at a
-  /// random one, so a restarted client does not reuse tokens peers may still hold. Fixed for the
-  /// client's lifetime.
-  pub starting_token: Option<u32>,
-  /// the server connection. Its inactivity timeout is always off (the server can be silent for
-  /// a long time) and its keep-alive is always `server_keepalive`.
+  /// the server connection. Its inactivity timeout is always off, since the server can be silent
+  /// for a long time; the server never answers a ping either, so its TCP keep-alive is how a
+  /// dead server connection is noticed: after about `idle + probes * interval`.
   pub server_connection_options: ConnectionOptions,
   /// peer message connections, outbound and inbound once identified
   pub peer_connection_options: ConnectionOptions,
@@ -60,9 +56,6 @@ pub struct ClientOptions {
   pub incoming_connection_options: ConnectionOptions,
   /// parent and child connections in the distributed search tree
   pub distributed_connection_options: ConnectionOptions,
-  /// TCP keep-alive on the server socket. The server never answers a ping, so this is how a dead
-  /// server connection is noticed: after about `idle + probes * interval`.
-  pub server_keepalive: KeepAlive,
   /// the major version sent at login; fixed for the client's lifetime
   pub protocol_major_version: u32,
   /// the minor version sent at login; fixed for the client's lifetime
@@ -87,21 +80,20 @@ impl Default for ClientOptions {
       message_timeout: Duration::from_secs(5),
       transfer_response_timeout: Duration::from_secs(15),
       unasked_offer_timeout: Duration::from_secs(30),
-      starting_token: None,
       server_connection_options: ConnectionOptions {
         inactivity_timeout: None,
+        keepalive: KeepAlive {
+          enabled: true,
+          idle: Duration::from_secs(10),
+          interval: Duration::from_secs(2),
+          probes: 3,
+        },
         ..ConnectionOptions::default()
       },
       peer_connection_options: ConnectionOptions::default(),
       transfer_connection_options: ConnectionOptions::default(),
       incoming_connection_options: ConnectionOptions::default(),
       distributed_connection_options: ConnectionOptions::default(),
-      server_keepalive: KeepAlive {
-        enabled: true,
-        idle: Duration::from_secs(10),
-        interval: Duration::from_secs(2),
-        probes: 3,
-      },
       protocol_major_version: PROTOCOL_MAJOR_VERSION,
       protocol_minor_version: PROTOCOL_MINOR_VERSION,
       limits: ClientLimits::default(),
@@ -126,14 +118,6 @@ impl ClientOptions {
           i32::MAX,
           self.listen_backlog
         ),
-      ));
-    }
-    if let Some(start) = self.starting_token
-      && start > MAX_TOKEN
-    {
-      return Err(invalid(
-        "starting_token",
-        format!("Must be at most {MAX_TOKEN} (specified: {start})"),
       ));
     }
     if self.message_timeout.is_zero() {
@@ -166,20 +150,16 @@ impl ClientOptions {
     self
       .distributed_connection_options
       .validate("distributed_connection_options")?;
-    self.server_keepalive.validate("server_keepalive")?;
     if self.protocol_major_version == 0 {
       return Err(invalid(
         "protocol_major_version",
         "Must be greater than zero",
       ));
     }
-    if self.protocol_minor_version <= 100 {
+    if self.protocol_minor_version == 0 {
       return Err(invalid(
         "protocol_minor_version",
-        format!(
-          "Must be greater than 100 (specified: {})",
-          self.protocol_minor_version
-        ),
+        "Must be greater than zero",
       ));
     }
     self.limits.validate()
@@ -189,7 +169,6 @@ impl ClientOptions {
   pub(crate) fn effective_server_connection_options(&self) -> ConnectionOptions {
     ConnectionOptions {
       inactivity_timeout: None,
-      keepalive: self.server_keepalive.clone(),
       ..self.server_connection_options.clone()
     }
   }
@@ -304,5 +283,17 @@ mod tests {
       with(1, 0).validate(),
       Err(ClientError::InvalidArgument(message)) if message.starts_with("listen_backlog: Must be greater than or equal to 1")
     ));
+  }
+
+  #[test]
+  fn any_protocol_version_but_zero() {
+    let with = |protocol_major_version, protocol_minor_version| ClientOptions {
+      protocol_major_version,
+      protocol_minor_version,
+      ..ClientOptions::default()
+    };
+    with(1, 1).validate().unwrap();
+    assert!(with(0, 1).validate().is_err());
+    assert!(with(1, 0).validate().is_err());
   }
 }

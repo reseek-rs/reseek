@@ -374,7 +374,7 @@ impl Client {
     // a write the server is slow to take is left when the wait is canceled
     tokio::select! {
       written = self.write_server_message(&request) => written?,
-      () = cancel.cancelled() => return Err(ClientError::Canceled),
+      () = cancel.cancelled() => return Err(ClientError::Cancelled),
     }
     tracing::debug!(
       username,
@@ -413,7 +413,7 @@ mod tests {
   /// an attempt that never connects and ends once `stop` is canceled
   async fn stopped(stop: &CancellationToken) -> Result<Conn, ClientError> {
     stop.cancelled().await;
-    Err(ClientError::Canceled)
+    Err(ClientError::Cancelled)
   }
 
   #[tokio::test]
@@ -630,11 +630,13 @@ mod tests {
 
   #[tokio::test]
   async fn a_ticket_does_not_follow_the_count_search_tokens_come_from() {
-    let client = Client::new(crate::options::ClientOptions {
-      enable_listener: false,
-      starting_token: Some(100),
-      ..crate::options::ClientOptions::default()
-    })
+    let client = Client::counting_from(
+      crate::options::ClientOptions {
+        enable_listener: false,
+        ..crate::options::ClientOptions::default()
+      },
+      100,
+    )
     .unwrap();
     let searched = client.next_token();
     let timeout = Duration::from_secs(10);

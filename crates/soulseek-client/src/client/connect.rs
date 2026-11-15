@@ -86,14 +86,14 @@ impl Client {
   ) -> Result<(), ClientError> {
     let remote = tokio::select! {
       biased;
-      () = attempt.token.cancelled() => return Err(ClientError::Canceled),
+      () = attempt.token.cancelled() => return Err(ClientError::Cancelled),
       resolved = resolve(address, port) => resolved.map_err(|error| {
         ClientError::Address(format!("Failed to resolve address '{address}': {error}"))
       })?,
     };
     let _connecting = tokio::select! {
       biased;
-      () = attempt.token.cancelled() => return Err(ClientError::Canceled),
+      () = attempt.token.cancelled() => return Err(ClientError::Cancelled),
       guard = self.inner.state_lock.lock() => guard,
     };
     // declared after the lock so it drops first: a queued connect never sees this one's session
@@ -150,7 +150,7 @@ impl Client {
         tracing::debug!("a session whose connect was dropped is ended before connecting");
         if let Some(teardown) = self.inner.begin_disconnect(
           Some("connect dropped"),
-          Some(ClientError::Canceled),
+          Some(ClientError::Cancelled),
           Cause::Abandoned,
         ) {
           drop(teardown.spawn(self));
@@ -158,7 +158,7 @@ impl Client {
       }
       tokio::select! {
         biased;
-        () = attempt.token.cancelled() => return Err(ClientError::Canceled),
+        () = attempt.token.cancelled() => return Err(ClientError::Cancelled),
         // the client holds the sender for as long as this call can run
         _ = state.changed() => {}
       }
@@ -173,7 +173,7 @@ impl Client {
       return Ok(());
     };
     let error = if attempt.canceled() {
-      ClientError::Canceled
+      ClientError::Cancelled
     } else {
       connect_error(error)
     };
@@ -254,8 +254,27 @@ impl Client {
 
     self.login(username, password, &options, attempt).await?;
     self.send_configuration_messages().await?;
+    if options.enable_distributed_network && options.accept_distributed_children {
+      self.ask_own_speed(username);
+    }
     spawn_ping(server);
     Ok(())
+  }
+
+  /// Asks the server for our own statistics on a task of its own: our upload speed bounds how
+  /// many distributed children we take and whether we take any, and the reply is the only way
+  /// the client learns it.
+  fn ask_own_speed(&self, username: &str) {
+    let client = self.clone();
+    let username = username.to_owned();
+    tokio::spawn(
+      async move {
+        if let Err(error) = client.get_user_statistics(&username).await {
+          tracing::debug!(%error, "our own statistics not read; the child limit stays as set");
+        }
+      }
+      .in_current_span(),
+    );
   }
 
   async fn login(
@@ -505,7 +524,7 @@ impl Drop for Unfinished<'_> {
     }
     if let Some(teardown) = self.client.inner.begin_disconnect(
       Some("connect dropped"),
-      Some(ClientError::Canceled),
+      Some(ClientError::Cancelled),
       Cause::Abandoned,
     ) {
       drop(teardown.spawn(self.client));
@@ -559,7 +578,7 @@ impl Attempt<'_> {
   /// fails when the connect was canceled
   fn check(&self) -> Result<(), ClientError> {
     if self.canceled() {
-      return Err(ClientError::Canceled);
+      return Err(ClientError::Cancelled);
     }
     Ok(())
   }
@@ -589,7 +608,7 @@ fn connect_error(error: ClientError) -> ClientError {
   match error {
     ClientError::LoginRejected(_)
     | ClientError::LoginNoResponse(_)
-    | ClientError::Canceled
+    | ClientError::Cancelled
     | ClientError::Timeout(_)
     | ClientError::Listen { .. } => error,
     error => ClientError::Connect {
@@ -627,7 +646,7 @@ mod tests {
     let ended = client
       .connect_attempt("127.0.0.1", port, "alice", "secret", &attempt)
       .await;
-    assert!(matches!(ended, Err(ClientError::Canceled)), "{ended:?}");
+    assert!(matches!(ended, Err(ClientError::Cancelled)), "{ended:?}");
     assert!(events.try_recv().is_err(), "no session began");
   }
 

@@ -13,8 +13,8 @@ use api_types::transfers::{TransferOutcome, TransferStates};
 use chrono::Utc;
 use soulseek_client::{
   ClientError, DownloadOutput, DownloadRequest, DownloadSink, LogLimiter, OutputFactory,
-  ProgressUpdated, RequestStyle, SizeMismatchResolver, StateChanged, Transfer as Snapshot,
-  TransferOptions,
+  PeerRequestOptions, ProgressUpdated, RequestStyle, SizeMismatchResolver, StateChanged,
+  Transfer as Snapshot, TransferOptions,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
@@ -30,10 +30,10 @@ use crate::config::enums::RetryPartial;
 use crate::files::mode::to_unix_file_mode;
 use crate::files::{WriteGuard, create_file};
 use crate::network::options::request_style;
-use crate::network::peer_count;
 use crate::safety::Os;
 use crate::transfers::state::{self, State};
 use crate::transfers::{PROGRESS_EVERY, Record, STATES, store};
+use soulseek_client::peer_count;
 
 /// The smallest size an old 32-bit client reports as 0, one byte short of 2 GiB.
 const OVERFLOWED_SIZE: u64 = i32::MAX as u64;
@@ -131,7 +131,7 @@ pub(super) fn failure(error: &ClientError) -> Failure {
     retryable: true,
   };
   match error {
-    ClientError::Canceled => Failure::canceled(),
+    ClientError::Cancelled => Failure::canceled(),
     ClientError::Timeout(message) => retry(TransferOutcome::TimedOut, message.clone()),
     ClientError::TransferRejected(reason) => Failure {
       outcome: TransferOutcome::Rejected,
@@ -562,7 +562,12 @@ impl Downloads {
     Box::pin(async move {
       // the question stops with the try or the window, whichever ends first
       let _stops = stopped.clone().drop_guard();
-      let place = client.get_download_place_in_queue(&username, filename, &stopped);
+      let place = client.get_download_place_in_queue(
+        &username,
+        filename,
+        PeerRequestOptions::default(),
+        &stopped,
+      );
       // a question that ended early still waits out the window, in which an offer may come; one
       // still out when the window ends may not have been written yet
       let settled_as = match tokio::time::timeout_at(settled, place).await {
@@ -799,7 +804,7 @@ mod tests {
       end_time: None,
       elapsed_time: None,
       remaining_time: None,
-      ip_end_point: None,
+      ip_endpoint: None,
       error: None,
     }
   }

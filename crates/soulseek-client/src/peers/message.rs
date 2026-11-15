@@ -46,16 +46,6 @@ impl Client {
   /// directly and asks the server to have the user dial us, and keeps whichever connects first.
   /// The address is looked up when not given; a given one is taken as the server's word for the
   /// user. `cancel` stops this caller waiting; an attempt others share runs on.
-  pub async fn get_or_add_message_connection(
-    &self,
-    username: &str,
-    endpoint: Option<SocketAddr>,
-    cancel: &CancellationToken,
-  ) -> Result<MessageConn, ClientError> {
-    self.message_connection(username, endpoint, cancel).await
-  }
-
-  /// [`Client::get_or_add_message_connection`] for the client's own requests
   pub(crate) async fn message_connection(
     &self,
     username: &str,
@@ -95,7 +85,7 @@ impl Client {
             Some(endpoint) => endpoint,
             None => tokio::select! {
               biased;
-              () = cancel.cancelled() => return Err(unreached(ClientError::Canceled)),
+              () = cancel.cancelled() => return Err(unreached(ClientError::Cancelled)),
               endpoint = self.get_user_endpoint(username) => endpoint.map_err(unreached)?,
             },
           };
@@ -111,7 +101,7 @@ impl Client {
       }
       let conn = tokio::select! {
         biased;
-        () = cancel.cancelled() => return Err(unreached(ClientError::Canceled)),
+        () = cancel.cancelled() => return Err(unreached(ClientError::Cancelled)),
         settled = entry.settled() => settled.map_err(|error| Unreached { error, request })?,
       };
       let current = PeerConnections::is_current(&self.peers().cache(), username, id);
@@ -380,7 +370,7 @@ impl Client {
         match &result {
           Ok(conn) => client.start_peer_reading(conn),
           // a direct connection from the user replaced this one
-          Err(ClientError::Canceled) => {
+          Err(ClientError::Cancelled) => {
             tracing::debug!("inbound indirect message connection superseded")
           }
           Err(error) => {
@@ -533,7 +523,7 @@ mod tests {
     // the address given for bob is the newcomer's, so it is bob's, and nothing is dialed
     let given = SocketAddr::from((newcomer.ip(), 2234));
     let taken = client
-      .get_or_add_message_connection("bob", Some(given), &CancellationToken::new())
+      .message_connection("bob", Some(given), &CancellationToken::new())
       .await
       .unwrap();
     assert_eq!(taken.handle().remote(), newcomer);

@@ -4,7 +4,7 @@
 use std::net::IpAddr;
 
 use crate::error::ClientError;
-use crate::options::{ClientLimits, ClientOptions, ConnectionOptions, KeepAlive};
+use crate::options::{ClientLimits, ClientOptions, ConnectionOptions};
 use crate::resolvers::Resolvers;
 
 /// The options that can change while the client runs. Each field replaces the [`ClientOptions`]
@@ -14,22 +14,35 @@ use crate::resolvers::Resolvers;
 /// fewer run than the new limit.
 #[derive(Clone, Debug, Default)]
 pub struct ClientOptionsPatch {
+  /// see [`ClientOptions::enable_listener`]
   pub enable_listener: Option<bool>,
+  /// see [`ClientOptions::listen_ip_address`]
   pub listen_ip_address: Option<IpAddr>,
+  /// see [`ClientOptions::listen_port`]
   pub listen_port: Option<u16>,
+  /// see [`ClientOptions::listen_backlog`]
   pub listen_backlog: Option<u32>,
+  /// see [`ClientOptions::enable_distributed_network`]
   pub enable_distributed_network: Option<bool>,
+  /// see [`ClientOptions::accept_distributed_children`]
   pub accept_distributed_children: Option<bool>,
+  /// see [`ClientOptions::distributed_child_limit`]
   pub distributed_child_limit: Option<u32>,
+  /// see [`ClientOptions::transfer_response_timeout`]
   pub transfer_response_timeout: Option<std::time::Duration>,
+  /// see [`ClientOptions::deduplicate_search_requests`]
   pub deduplicate_search_requests: Option<bool>,
   /// its inactivity timeout is turned off, as for the options the client starts with
   pub server_connection_options: Option<ConnectionOptions>,
+  /// see [`ClientOptions::peer_connection_options`]
   pub peer_connection_options: Option<ConnectionOptions>,
+  /// see [`ClientOptions::transfer_connection_options`]
   pub transfer_connection_options: Option<ConnectionOptions>,
+  /// see [`ClientOptions::incoming_connection_options`]
   pub incoming_connection_options: Option<ConnectionOptions>,
+  /// see [`ClientOptions::distributed_connection_options`]
   pub distributed_connection_options: Option<ConnectionOptions>,
-  pub server_keepalive: Option<KeepAlive>,
+  /// see [`ClientOptions::limits`]
   pub limits: Option<ClientLimits>,
   /// each callback that is set replaces the current one
   pub resolvers: Resolvers,
@@ -53,7 +66,6 @@ impl ClientOptionsPatch {
       transfer_connection_options,
       incoming_connection_options,
       distributed_connection_options,
-      server_keepalive,
       limits,
       resolvers,
     } = self;
@@ -98,7 +110,6 @@ impl ClientOptionsPatch {
       &mut next.distributed_connection_options,
       distributed_connection_options,
     );
-    set(&mut next.server_keepalive, server_keepalive);
     set(&mut next.limits, limits);
     next.resolvers.merge(resolvers);
     next.validate()?;
@@ -136,6 +147,7 @@ mod tests {
   use std::time::Duration;
 
   use super::*;
+  use crate::options::KeepAlive;
 
   #[test]
   fn reconnect_required_only_for_turning_things_off_or_server_and_distributed_options() {
@@ -165,9 +177,12 @@ mod tests {
     assert!(!reconnect_required(&old, &peer));
 
     let keepalive = patched(ClientOptionsPatch {
-      server_keepalive: Some(KeepAlive {
-        probes: 5,
-        ..old.server_keepalive.clone()
+      server_connection_options: Some(ConnectionOptions {
+        keepalive: KeepAlive {
+          probes: 5,
+          ..old.server_connection_options.keepalive.clone()
+        },
+        ..old.server_connection_options.clone()
       }),
       ..ClientOptionsPatch::default()
     });
@@ -178,7 +193,10 @@ mod tests {
   fn server_options_from_a_patch_never_time_out() {
     let old = ClientOptions::default();
     let new = ClientOptionsPatch {
-      server_connection_options: Some(ConnectionOptions::default()),
+      server_connection_options: Some(ConnectionOptions {
+        inactivity_timeout: Some(Duration::from_secs(30)),
+        ..old.server_connection_options.clone()
+      }),
       ..ClientOptionsPatch::default()
     }
     .apply(&old)
