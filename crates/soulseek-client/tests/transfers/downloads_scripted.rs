@@ -11,9 +11,10 @@ use crate::support::peer::{FakePeer, PeerSide};
 use crate::support::scripted::{BOB, SIZE, Scripted, offer, queued, send_file};
 use crate::support::transfers::{self, content, reached, scratch, states};
 use crate::support::{Logs, PATIENCE, Session, listening_options};
+use soulseek_client::testing::Engine;
 use soulseek_client::{
-  ClientError, ClientOptions, DownloadOutput, DownloadRequest, Event, RequestStyle,
-  TransferOutcome, TransferState,
+  ClientError, ClientOptions, DownloadOutput, DownloadRequest, Event, PeerRequestOptions,
+  RequestStyle, TransferOutcome, TransferState,
 };
 use soulseek_proto::peer::{
   QueueDownload, TransferRequest, TransferResponse, UploadDenied, UploadFailed, UserInfo,
@@ -623,7 +624,7 @@ async fn a_request_refused_on_a_superseded_connection_goes_on_the_current_one() 
   let answers = Arc::new(AtomicU32::new(0));
   let mut options = listening_options();
   let counted = answers.clone();
-  options.resolvers.user_info_resolver = Some(Arc::new(move |_, _| {
+  options.resolvers.user_info = Some(Arc::new(move |_, _| {
     counted.fetch_add(1, Ordering::SeqCst);
     Box::pin(async {
       Ok(UserInfo {
@@ -743,9 +744,12 @@ async fn an_unanswered_place_question_differs_from_one_never_written() {
   let (_running, mut bob) = scripted.queued_download(filename).await;
   let cancel = CancellationToken::new();
   let (asked, read) = tokio::join!(
-    scripted
-      .client()
-      .get_download_place_in_queue(BOB, filename, &cancel),
+    scripted.client().get_download_place_in_queue(
+      BOB,
+      filename,
+      PeerRequestOptions::default(),
+      &cancel
+    ),
     bob.read_peer()
   );
   assert!(
@@ -768,7 +772,7 @@ async fn an_unanswered_place_question_differs_from_one_never_written() {
     .await;
   let asked = unaddressed
     .client()
-    .get_download_place_in_queue(BOB, filename, &cancel)
+    .get_download_place_in_queue(BOB, filename, PeerRequestOptions::default(), &cancel)
     .await;
   assert!(matches!(asked, Err(ClientError::Timeout(_))), "{asked:?}");
 }

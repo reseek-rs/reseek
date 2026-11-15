@@ -34,7 +34,7 @@ async fn session() -> Session {
 /// every search it is asked to answer
 fn asking(mut options: ClientOptions) -> (ClientOptions, mpsc::UnboundedReceiver<u32>) {
   let (tell, asked) = mpsc::unbounded_channel();
-  options.resolvers.search_response_resolver = Some(Arc::new(move |_, token, _| {
+  options.resolvers.search_response = Some(Arc::new(move |_, token, _| {
     // the test may have stopped listening
     let _ = tell.send(token);
     Box::pin(async { Ok(None) })
@@ -417,7 +417,7 @@ async fn without_parent_or_branch_the_server_is_asked_again_every_fifteen_minute
   assert!(status(&mut session.server).await.needs_parent);
   assert_eq!(
     logs
-      .lines_with(&["No distributed parent connected.  Requesting a list of candidates."])
+      .lines_with(&["no distributed parent; asking the server for candidates"])
       .len(),
     1
   );

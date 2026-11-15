@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
 use super::RemoteFailure;
+use crate::browse::PeerRequestOptions;
 use crate::client::{Client, failed, non_blank};
 use crate::conn::MessageConn;
 use crate::error::{ClientError, MessageErrorKind};
@@ -61,7 +62,7 @@ impl Client {
   ) -> bool {
     let filename = offer.filename.clone();
     let token = offer.token;
-    let Some(receive) = self.options().resolvers.receive_offer.clone() else {
+    let Some(receive) = self.options().resolvers.unasked_offer.clone() else {
       tracing::debug!(username, %filename, token, "file offered unasked refused; nothing receives such files");
       return false;
     };
@@ -89,8 +90,8 @@ impl Client {
     false
   }
 
-  /// Refuses the offer of `filename` with `token` from `username` once the unasked offer timeout has
-  /// passed, unless a download took it by then
+  /// Refuses the offer of `filename` with `token` from `username` once the unasked offer timeout
+  /// has passed, unless a download took it by then
   fn expire_offer(&self, conn: MessageConn, username: &str, filename: RemoteFilename, token: u32) {
     let held = self.options().unasked_offer_timeout;
     let client = self.downgrade();
@@ -191,6 +192,7 @@ impl Client {
     &self,
     username: &str,
     filename: impl Into<RemoteFilename>,
+    options: PeerRequestOptions,
     cancel: &CancellationToken,
   ) -> Result<u32, ClientError> {
     let filename = filename.into();
@@ -210,7 +212,7 @@ impl Client {
         username: username.to_owned(),
         filename: filename.clone(),
       },
-      Some(self.waiter().default_timeout()),
+      Some(self.answer_timeout(options.timeout)),
       cancel.clone(),
     );
     let ask = async {

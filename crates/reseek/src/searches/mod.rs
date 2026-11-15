@@ -1,7 +1,8 @@
 //! Searches we start on the network: each is recorded before it is sent, waits as `Queued` while
-//! `soulseek.search.max_concurrent` others run, is followed while peers answer, its responses
-//! saved as they come, and stored with every response it took once it ends. Searches that a stop left running are ended at the next start with the responses they
-//! saved, and finished ones older than `retention.search` are deleted every five minutes.
+//! `soulseek.search.max_concurrent` others run, is followed while peers answer, its responses saved
+//! as they come, and stored with every response it took once it ends. Searches that a stop left
+//! running are ended at the next start with the responses they saved, and finished ones older than
+//! `retention.search` are deleted every five minutes.
 //!
 //! [`Searches`] is the engine; it answers the API's search calls and the search topic's
 //! snapshot, and tells the download engine what a download's search was for. A search of the
@@ -123,7 +124,10 @@ fn options(
     file_limit: request.file_limit,
     filter_responses: request.filter_responses,
     minimum_response_file_count: request.minimum_response_file_count,
-    maximum_peer_queue_length: request.maximum_peer_queue_length.unwrap_or(u32::MAX),
+    // the client keeps a queue as long as its bound, the API drops one as long as its own
+    maximum_peer_queue_length: request
+      .maximum_peer_queue_length
+      .map_or(u32::MAX, |longest| longest.saturating_sub(1)),
     minimum_peer_upload_speed: request.minimum_peer_upload_speed,
     remove_single_character_search_terms: true,
     state_changed: Some(state_changed),
@@ -410,20 +414,22 @@ impl SearchService for Searches {
         let (live, users) = (this.live.clone(), this.users.clone());
         let search = async {
           // a search the client would refuse is refused before it waits for a slot
-          client.check_search(&text, &scope, &options)?;
+          let request = soulseek_client::SearchRequest::new(&text, scope, options)?;
+          if !client.state().is_logged_in() {
+            return Err(ClientError::InvalidOperation(format!(
+              "Search for {text} needs a logged-in session"
+            )));
+          }
           running.queued();
           let _slot = tokio::select! {
             biased;
-            () = running.cancel.cancelled() => return Err(ClientError::Canceled),
-            () = session.cancelled() => return Err(ClientError::Canceled),
+            () = running.cancel.cancelled() => return Err(ClientError::Cancelled),
+            () = session.cancelled() => return Err(ClientError::Cancelled),
             slot = slots.acquire_owned() => slot.expect("the slots are never closed"),
           };
           client
             .search_with(
-              &text,
-              scope,
-              Some(reserved),
-              options,
+              request.with_token(reserved),
               move |response| taker.response_taken(response, &live, &users),
               &running.cancel,
             )
@@ -731,6 +737,57 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn a_search_waiting_for_a_slot_is_cancelled_at_once_and_never_sent() {
+    use crate::testing::soulseek::{self, Server};
+    use soulseek_proto::ServerRequest;
+
+    let config = format!("{TRUSTED}[soulseek.search]\nmax_concurrent = 1\n");
+    let app = soulseek::app(&config).await;
+    let mut server = Server::silent().await;
+    server.login(&app).await;
+    let start = async |text: &str| {
+      let id = Uuid::new_v4();
+      let body = json!({ "id": id, "searchText": text, "searchTimeout": 60_000 });
+      let started = app
+        .send(request("POST", "/api/v0/searches", Some(body)))
+        .await;
+      assert_eq!(started.status, 200, "{:?}", started.body);
+      id
+    };
+    let sent = |request: &ServerRequest| match request {
+      ServerRequest::FileSearch(search) => Some(search.query.clone()),
+      _ => None,
+    };
+    start("first one").await;
+    assert_eq!(server.received(sent).await, "first one");
+    let waiting = start("second one").await;
+    let before = tokio::time::Instant::now();
+    let cancel = request("PUT", &format!("/api/v0/searches/{waiting}"), None);
+    assert_eq!(app.send(cancel).await.status, 200);
+    assert!(
+      before.elapsed() < ENDING,
+      "the cancel waited the search out"
+    );
+    // the end is written once the search's task has seen the cancel
+    let state = async || {
+      app
+        .send(request("GET", &format!("/api/v0/searches/{waiting}"), None))
+        .await
+        .json()["state"]
+        .clone()
+    };
+    let ended = tokio::time::timeout(ENDING, async {
+      while state().await != "Completed, Cancelled" {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+      }
+    })
+    .await;
+    assert!(ended.is_ok(), "{}", state().await);
+    let any_sent = |request: &ServerRequest| matches!(request, ServerRequest::FileSearch(_));
+    assert!(!server.receives(Duration::from_millis(300), any_sent).await);
+  }
+
+  #[tokio::test]
   async fn the_list_answers_with_the_other_searches_when_one_row_holds_an_unknown_state() {
     let app = app(TRUSTED, &[]).await;
     let known = "00000000-0000-4000-8000-0000000000aa";
@@ -763,6 +820,23 @@ mod tests {
       .filter_map(|search| search["id"].as_str())
       .collect();
     assert!(ids.contains(&known), "{ids:?}");
+  }
+
+  #[test]
+  fn the_apis_queue_bound_drops_a_queue_as_long_as_it() {
+    let bound = |longest: Option<u32>| {
+      let request = SearchRequest {
+        maximum_peer_queue_length: longest,
+        ..serde_json::from_value(json!({ "searchText": "x" })).unwrap()
+      };
+      options(&request, Duration::from_secs(1), Arc::new(|_, _| {})).maximum_peer_queue_length
+    };
+    assert_eq!(
+      bound(Some(3)),
+      2,
+      "the client keeps a queue as long as its bound"
+    );
+    assert_eq!(bound(None), u32::MAX);
   }
 
   #[test]

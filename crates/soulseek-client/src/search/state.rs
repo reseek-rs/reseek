@@ -38,7 +38,7 @@ pub enum SearchOutcome {
 }
 
 impl SearchState {
-  /// The state's name as the logs and the API write it, such as `"Completed, TimedOut"`.
+  /// The state's name, such as `"Completed, TimedOut"`.
   pub fn as_str(self) -> &'static str {
     match self {
       Self::Requested => "Requested",
@@ -77,8 +77,11 @@ impl fmt::Display for SearchState {
 pub struct Search {
   /// the query as sent, after short terms were dropped
   pub query: SearchQuery,
+  /// who it went to
   pub scope: SearchScope,
+  /// the token its responses name
   pub token: u32,
+  /// where it is in its life
   pub state: SearchState,
   /// responses taken
   pub response_count: u64,
@@ -114,17 +117,20 @@ pub struct SearchOptions {
   pub filter_responses: bool,
   /// drop a response with fewer files, locked ones included
   pub minimum_response_file_count: u32,
-  /// drop a response from a peer with this many uploads queued or more; a peer that does not
-  /// know its queue length is kept
+  /// drop a response from a peer with more uploads queued than this; a peer that does not know
+  /// its queue length, by [`peer_count`](crate::peer_count), is kept
   pub maximum_peer_queue_length: u32,
   /// drop a response from a peer that uploads slower than this, in bytes/second
   pub minimum_peer_upload_speed: u32,
   /// leave terms of one character out of the query
   pub remove_single_character_search_terms: bool,
+  /// keeps a response only when it returns true, after the filters above
   pub response_filter: Option<ResponseFilter>,
   /// applied to both file lists of a response, which is then counted again
   pub file_filter: Option<FileFilter>,
+  /// called on every state change
   pub state_changed: Option<SearchStateChanged>,
+  /// called for every response taken
   pub response_received: Option<SearchResponseReceived>,
 }
 
@@ -138,7 +144,7 @@ impl Default for SearchOptions {
       minimum_response_file_count: 1,
       maximum_peer_queue_length: u32::MAX,
       minimum_peer_upload_speed: 0,
-      remove_single_character_search_terms: true,
+      remove_single_character_search_terms: false,
       response_filter: None,
       file_filter: None,
       state_changed: None,

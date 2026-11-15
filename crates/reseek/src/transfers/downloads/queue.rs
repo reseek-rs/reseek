@@ -7,7 +7,7 @@ use std::time::Duration;
 use api_types::transfers::TransferStates;
 use api_types::users::blocking::BlockScope;
 use reseek_shares::lock;
-use soulseek_client::ClientError;
+use soulseek_client::{ClientError, PeerRequestOptions};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -17,10 +17,10 @@ use uuid::Uuid;
 use super::Downloads;
 use crate::api::error::ApiError;
 use crate::db::DbError;
-use crate::network::peer_count;
 use crate::transfers::categories::{Condition, IN_PROGRESS, QUEUED, UNFINISHED};
 use crate::transfers::state::column;
 use crate::transfers::store;
+use soulseek_client::peer_count;
 
 /// How long a place a peer gave is answered again without asking it.
 const ASK_EVERY: Duration = Duration::from_secs(10);
@@ -63,7 +63,12 @@ impl Downloads {
       .inactivity;
     let cancel = CancellationToken::new();
     let client = self.network.client();
-    let asked = client.get_download_place_in_queue(username, record.filename.clone(), &cancel);
+    let asked = client.get_download_place_in_queue(
+      username,
+      record.filename.clone(),
+      PeerRequestOptions::default(),
+      &cancel,
+    );
     let place = match tokio::time::timeout(timeout, asked).await {
       Ok(Ok(place)) => peer_count(place),
       Ok(Err(e)) => return Err(asked_failed(username, e)),

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::support::soulfind::{self, Soulfind, User};
 use crate::support::{PATIENCE, drain, free_port};
+use soulseek_client::testing::Engine;
 use soulseek_client::{
   ClientOptions, Event, SearchOptions, SearchReply, SearchResponseResolver, SearchScope,
 };
@@ -85,8 +86,7 @@ async fn responder_and_searcher(
     listen_port: free_port(),
     ..ClientOptions::default()
   };
-  options.resolvers.search_response_resolver =
-    Some(resolver(username.clone(), files, asked.clone(), made));
+  options.resolvers.search_response = Some(resolver(username.clone(), files, asked.clone(), made));
   let responder = server.login_as(username, options).await;
   let searcher = server
     .login(
@@ -140,10 +140,13 @@ async fn an_encoded_answer_is_sent_as_it_is() {
   let reserved = searcher.client.reserve_search_token();
   let token = reserved.token();
   let searched = searcher.client.search(
-    "encoded",
-    SearchScope::User(vec![responder.username.clone()]),
-    Some(reserved),
-    options,
+    soulseek_client::SearchRequest::new(
+      "encoded",
+      SearchScope::User(vec![responder.username.clone()]),
+      options,
+    )
+    .unwrap()
+    .with_token(reserved),
     &cancel,
   );
   let (_, responses) = tokio::time::timeout(PATIENCE, searched)

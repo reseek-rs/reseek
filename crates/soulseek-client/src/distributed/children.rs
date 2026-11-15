@@ -191,7 +191,7 @@ impl Tree {
       Ok(conn) => {
         conn.handle().disconnect("Superseded.", None);
       }
-      Err(ClientError::Canceled) => {}
+      Err(ClientError::Cancelled) => {}
       Err(error) => {
         tracing::debug!(username, %error, "Failed to establish an inbound indirect child connection");
         client.send_cannot_connect(token, &username);
@@ -222,7 +222,7 @@ impl Tree {
         reason,
       }
     });
-    tracing::info!(username, %endpoint, "Added/Updated child connection");
+    tracing::info!(username, %endpoint, "distributed child added");
     self
       .children
       .insert(username.clone(), Child { conn, endpoint });
