@@ -234,6 +234,19 @@ impl Tracker {
     }
   }
 
+  /// We left `name` to join it again at once: it is not joined, and nobody is in it until the
+  /// join's answer. False when it is not tracked.
+  pub fn out_of(&mut self, name: &str) -> bool {
+    match self.get_mut(name) {
+      Some(room) => {
+        room.joined = false;
+        room.users.clear();
+        true
+      }
+      None => false,
+    }
+  }
+
   /// We left `name`; false when it was not tracked.
   pub fn left(&mut self, name: &str) -> bool {
     *self.leaves.entry(name.to_string()).or_default() += 1;
