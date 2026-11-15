@@ -200,6 +200,14 @@
     return [...users.filter((u) => u.buddy), ...users.filter((u) => !u.buddy)];
   });
 
+  // a row that leaves the page sleeps again, so only the rows shown are ever awake
+  $effect(() => {
+    const on = new Set(shown.map((u) => u.username));
+    untrack(() => {
+      for (const name of awake) if (!on.has(name)) awake.delete(name);
+    });
+  });
+
   const list = new ListControl<UserSummary>({
     lines: () => shown,
     key: (u) => u.username,
@@ -531,24 +539,22 @@
                 {/snippet}
               </Tooltip>
             {/if}
-            <Menu.Root>
-              <Menu.Trigger>
-                {#snippet child({ props })}
-                  <Button
-                    {...props}
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`More for ${u.username}`}>
-                    <EllipsisIcon />
-                  </Button>
-                {/snippet}
-              </Menu.Trigger>
+            <Menu.LazyRoot>
+              {#snippet trigger({ props })}
+                <Button
+                  {...props}
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`More for ${u.username}`}>
+                  <EllipsisIcon />
+                </Button>
+              {/snippet}
               <Menu.Content align="end">
                 <UserMenuItems name={u.username} only={["profile", "search"]} />
                 <Menu.Item onSelect={() => void copyText(u.username)}
                   ><CopyIcon />Copy username</Menu.Item>
               </Menu.Content>
-            </Menu.Root>
+            </Menu.LazyRoot>
           </span>
         </div>
       {/each}
