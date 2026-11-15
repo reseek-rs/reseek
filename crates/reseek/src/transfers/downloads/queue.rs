@@ -17,6 +17,7 @@ use uuid::Uuid;
 use super::Downloads;
 use crate::api::error::ApiError;
 use crate::db::DbError;
+use crate::network::error_text;
 use crate::transfers::categories::{Condition, IN_PROGRESS, QUEUED, UNFINISHED};
 use crate::transfers::state::column;
 use crate::transfers::store;
@@ -63,6 +64,17 @@ impl Downloads {
       .inactivity;
     let cancel = CancellationToken::new();
     let client = self.network.client();
+    // the client asks a peer about any file, so a download it does not run is found here
+    let running = |transfer: &soulseek_client::Transfer| {
+      transfer.username == username && transfer.filename.as_str() == record.filename
+    };
+    if client.state().is_logged_in() && !client.downloads().iter().any(running) {
+      let detail = format!("no active download of {} from {username}", record.filename);
+      return Err(ApiError::conflict(
+        "Transfer is not queued remotely",
+        Some(detail),
+      ));
+    }
     let asked = client.get_download_place_in_queue(
       username,
       record.filename.clone(),
@@ -219,14 +231,30 @@ impl Downloads {
 /// The answer to a peer that could not say a place in its queue.
 fn asked_failed(username: &str, error: ClientError) -> ApiError {
   match error {
-    ClientError::Timeout(message) | ClientError::NoResponse(message) => {
-      ApiError::gateway_timeout(message)
+    ClientError::Timeout(_) | ClientError::NoResponse(_) => {
+      ApiError::gateway_timeout(error_text(&error))
     }
     ClientError::UserOffline(_) | ClientError::UserNotFound(_) => ApiError::offline(username),
     ClientError::InvalidOperation(message) => ApiError::unavailable(Some(message)),
     other => ApiError::upstream(
       format!("Could not get the queue position from {username}"),
-      Some(other.to_string()),
+      Some(error_text(&other)),
     ),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_peer_that_did_not_answer_in_time_is_a_timeout_in_plain_words() {
+    let timed_out = ClientError::Timeout("the wait for PeerFile { code: TransferRequest, username: \"bob\", filename: \"@@a\\\\b.flac\" } timed out after 15000 milliseconds".into());
+    let answer = asked_failed("bob", timed_out);
+    assert_eq!(answer.status(), axum::http::StatusCode::GATEWAY_TIMEOUT);
+    assert_eq!(
+      answer.message(),
+      "The wait timed out after 15000 milliseconds"
+    );
   }
 }

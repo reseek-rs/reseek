@@ -34,12 +34,14 @@ use crate::services::Connected;
 use crate::shares::Shares;
 use crate::state::StateOwner;
 use crate::telemetry::Telemetry;
+use crate::transfers::shown::ShownSpeeds;
 use crate::transfers::speed::Global;
 use crate::users::Directory;
 pub use changes::follow_changes;
 pub use events::{follow_shared_counts, observe_client, observe_transfers};
 use mapping::{NatPmp, PortMapper, Upnp};
 use reachability::Reachability;
+pub use resolvers::UserSearch;
 use resolvers::{Edges, IncomingSearches, resolvers};
 use watchdog::Watchdog;
 
@@ -86,6 +88,38 @@ impl Intent {
   }
 }
 
+/// What `error` says, as the API answers it and the records keep it: a wait that timed out says
+/// so in plain words, as "The wait timed out after 15000 milliseconds".
+pub fn error_text(error: &ClientError) -> String {
+  plain_waits(&error.to_string())
+}
+
+/// `text` with every wait the client names by its wait key said without the key, and a text that
+/// is only that wait capitalized. The client writes the key's `Debug` form into the message and
+/// carries the time in no field of its own.
+// TODO: take the words from the client once its timeout text no longer names its wait key
+fn plain_waits(text: &str) -> String {
+  const WAIT: &str = "the wait for ";
+  const TIMED_OUT: &str = " timed out after ";
+  let mut plain = String::with_capacity(text.len());
+  let mut rest = text;
+  while let Some(start) = rest.find(WAIT) {
+    // a username in the key may hold the words; the last one before the milliseconds ends it
+    let after = &rest[start + WAIT.len()..];
+    let Some(end) = after.rfind(TIMED_OUT) else {
+      break;
+    };
+    plain.push_str(&rest[..start]);
+    plain.push_str("the wait");
+    rest = &after[end..];
+  }
+  plain.push_str(rest);
+  match plain.strip_prefix("the wait timed out") {
+    Some(tail) => format!("The wait timed out{tail}"),
+    None => plain,
+  }
+}
+
 /// The username and password to log in with, when both are set and not empty.
 pub fn credentials(soulseek: &crate::config::Soulseek) -> Option<(&str, &str)> {
   let username = soulseek.username.as_deref().filter(|u| !u.is_empty())?;
@@ -127,6 +161,8 @@ pub struct Network {
   reconfiguring: tokio::sync::Mutex<()>,
   /// the global upload and download speed limits in force
   speeds: Global,
+  /// the speed each running transfer shows
+  shown: Arc<ShownSpeeds>,
   /// the configuration the client's options were last patched from, which a session that
   /// begins runs with
   applied: Mutex<Arc<Loaded<Options>>>,
@@ -191,6 +227,7 @@ impl Network {
         statistics: tokio::sync::Mutex::new(None),
         reconfiguring: tokio::sync::Mutex::new(()),
         speeds,
+        shown: Arc::default(),
         applied: Mutex::new(startup.clone()),
         events: Mutex::new(Some(events)),
         following: Mutex::new(None),
@@ -213,6 +250,12 @@ impl Network {
     self.edges.attach(uploads, downloads);
   }
 
+  /// Knows our search `token` as one asking `users` while the returned guard lives, so our own
+  /// search that asked us is answered.
+  pub fn user_search(&self, token: u32, users: Vec<String>) -> UserSearch {
+    self.edges.user_search(token, users)
+  }
+
   /// The Soulseek client, for the operations the engines start.
   pub fn client(&self) -> &Client {
     &self.client
@@ -226,6 +269,11 @@ impl Network {
   /// The global upload and download speed limits, which every transfer asks after its own.
   pub fn speeds(&self) -> &Global {
     &self.speeds
+  }
+
+  /// The speed each running transfer shows.
+  pub fn shown_speeds(&self) -> Arc<ShownSpeeds> {
+    self.shown.clone()
   }
 
   /// The loop that keeps the server connection up.
@@ -404,6 +452,30 @@ mod tests {
   use soulseek_client::ClientState;
 
   use super::*;
+
+  #[test]
+  fn a_wait_that_timed_out_is_said_without_its_key() {
+    let said = |error: ClientError| error_text(&error);
+    assert_eq!(
+      said(ClientError::Timeout(
+        "the wait for ServerUser { code: GetStatus, username: \"a\" } timed out after 5000 \
+         milliseconds"
+          .into()
+      )),
+      "The wait timed out after 5000 milliseconds"
+    );
+    let wrapped = ClientError::client(
+      "failed to get the status of x: the wait for ServerUser { code: GetStatus, username: \
+       \"x timed out after y\" } timed out after 5000 milliseconds",
+      None,
+    );
+    assert_eq!(
+      said(wrapped),
+      "failed to get the status of x: the wait timed out after 5000 milliseconds"
+    );
+    let plain = ClientError::Timeout("operation timed out after 10000 milliseconds".into());
+    assert_eq!(said(plain), "operation timed out after 10000 milliseconds");
+  }
 
   /// The connect waits on its name lookup, which runs on the runtime's blocking pool: the test's
   /// runtime has one blocking thread and the test holds it, so the lookup cannot end on its own
