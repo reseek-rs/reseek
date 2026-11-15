@@ -1389,15 +1389,20 @@ impl Peer {
     }
   }
 
-  /// Reads the daemon's question of the place of `filename`, and answers `place`.
-  async fn place_asked(&mut self, filename: &str, place: u32) {
-    use soulseek_proto::peer::PlaceInQueueResponse;
+  /// Reads the daemon's question of the place of `filename`.
+  async fn asked_place(&mut self, filename: &str) {
     match self.next_within(std::time::Duration::from_secs(10)).await {
       Some(soulseek_proto::PeerMessage::PlaceInQueueRequest(asked)) => {
         assert_eq!(asked.filename.as_str(), filename);
       }
       other => panic!("not a question of the place of {filename}: {other:?}"),
     }
+  }
+
+  /// Reads the daemon's question of the place of `filename`, and answers `place`.
+  async fn place_asked(&mut self, filename: &str, place: u32) {
+    use soulseek_proto::peer::PlaceInQueueResponse;
+    self.asked_place(filename).await;
     let answer = soulseek_proto::PeerMessage::PlaceInQueueResponse(PlaceInQueueResponse {
       filename: filename.into(),
       place,
@@ -1541,6 +1546,91 @@ async fn a_download_whose_try_finds_its_user_offline_waits_for_them() {
   bob.asked_for(file).await;
 }
 
+/// Tells the downloads a user who went offline is back, as the server's word would, as soon as
+/// a download's try says it stops asking for them: the one step between the try seeing them go
+/// and its end, where nothing waits that a test could hold. It keys on that debug line's text,
+/// so rewording the line fails the test that uses it.
+struct BackAsTheTryStops {
+  downloads: std::sync::Arc<std::sync::OnceLock<std::sync::Arc<super::Downloads>>>,
+  username: &'static str,
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for BackAsTheTryStops {
+  fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+    struct Message(bool);
+    impl tracing::field::Visit for Message {
+      fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "message" {
+          self.0 = format!("{value:?}") == "the user went offline; the download stops asking";
+        }
+      }
+    }
+    let mut stops = Message(false);
+    event.record(&mut stops);
+    if let (true, Some(downloads)) = (stops.0, self.downloads.get()) {
+      downloads.presence(self.username, api_types::users::UserPresence::Online);
+    }
+  }
+}
+
+/// A try stopped for its user going offline, who is back before the try has ended, waits for
+/// its turn here behind a file that holds the only slot, and reads so, not as queued at the
+/// peer it no longer asks.
+#[test]
+fn a_try_stopped_for_a_user_back_already_reads_queued_here_while_it_waits() {
+  use soulseek_proto::peer::TransferResponse;
+  use tracing_subscriber::layer::SubscriberExt;
+
+  let downloads = std::sync::Arc::<std::sync::OnceLock<_>>::default();
+  let dispatch = tracing::Dispatch::new(tracing_subscriber::registry().with(BackAsTheTryStops {
+    downloads: downloads.clone(),
+    username: "bob",
+  }));
+  let threads = dispatch.clone();
+  let runtime = tokio::runtime::Builder::new_multi_thread()
+    .worker_threads(4)
+    .enable_all()
+    // the layer stays for each worker's life
+    .on_thread_start(move || std::mem::forget(tracing::dispatcher::set_default(&threads)))
+    .build()
+    .unwrap();
+  let _here = tracing::dispatcher::set_default(&dispatch);
+  runtime.block_on(async {
+    let config = format!(
+      "[transfers.download]\nslots = 1\n[transfers.download.retry]\ndelay = \"1h\"\n\
+       max_delay = \"1h\"\n{TRUSTED}"
+    );
+    let app = crate::testing::soulseek::app(&config).await;
+    downloads.set(app.state.downloads.clone()).ok().unwrap();
+    let peers = Peers::start(&app, &["alice", "bob"]).await;
+    let (alices, bobs) = ("@@a\\1.flac", "@@b\\1.flac");
+    let id = enqueued(&app, "bob", bobs).await;
+    let mut bob = peers.connected("bob").await;
+    bob.asked_for(bobs).await;
+    bob.place_asked(bobs, 3).await;
+    enqueued(&app, "alice", alices).await;
+    let mut alice = peers.connected("alice").await;
+    alice.asked_for(alices).await;
+    assert!(matches!(
+      alice.offer(alices, 1).await,
+      TransferResponse::Allowed { token: 1, .. }
+    ));
+    let _moving = sending(&app, "alice", 1, 4).await;
+    assert!(matches!(
+      read(&app, id).await.state,
+      State::QueuedRemotely { .. }
+    ));
+
+    peers.presence("bob", false);
+    let waiting = read_until(&app, id, |r| r.state == State::WAITING).await;
+    assert!(!waiting.waits_for_user(), "bob is back");
+    assert_eq!(
+      waiting.attempts, 1,
+      "the try bob was gone for does not count"
+    );
+  });
+}
+
 /// A login has the downloads waiting for a user who was offline try them again, since the
 /// session that said so is over.
 #[tokio::test]
@@ -1665,46 +1755,162 @@ async fn idle_users_get_no_more_requests_than_there_are_slots() {
 
 /// With one download slot, a file whose peer neither offers it nor says its place holds the
 /// slot for the settle window from its question, and no longer: the next file is asked then.
+/// That peer's next file is not waited for again, so the file after it is asked at once.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_silent_peer_holds_the_asking_slot_for_the_window_only() {
+async fn a_silent_peer_holds_the_asking_slot_for_the_window_only_and_once() {
   use super::attempt::SETTLED_AFTER;
 
-  // peer connections stay open well past the window, so bob is asked on the one his enqueue
-  // made
+  // peer connections stay open well past the window, so each peer is asked on the one its
+  // enqueue made
   let config = format!(
     "[transfers.download]\nslots = 1\n[soulseek.connection.timeout]\ninactivity = \"60s\"\n{TRUSTED}"
   );
   let app = crate::testing::soulseek::app(&config).await;
   let peers = Peers::start(&app, &["alice", "bob"]).await;
-  let (alices, bobs) = ("@@a\\1.flac", "@@b\\1.flac");
-  enqueued(&app, "alice", alices).await;
+  let alices = ["@@a\\1.flac", "@@a\\2.flac"];
+  let bobs = "@@b\\1.flac";
+  enqueued(&app, "alice", alices[0]).await;
   let mut alice = peers.connected("alice").await;
-  alice.asked_for(alices).await;
+  alice.asked_for(alices[0]).await;
   let asked = tokio::time::Instant::now();
+  enqueued(&app, "alice", alices[1]).await;
   enqueued(&app, "bob", bobs).await;
   let mut bob = peers.connected("bob").await;
   let margin = std::time::Duration::from_secs(2);
   let until = |at: tokio::time::Instant| at.saturating_duration_since(tokio::time::Instant::now());
   let (quiet, closed) = bob.quiet_for(until(asked + SETTLED_AFTER - margin)).await;
-  assert!(quiet, "asked within the window");
+  assert!(quiet, "bob asked within alice's window");
   assert!(!closed, "the connection closed in the window");
-  match bob.next_within(until(asked + SETTLED_AFTER + margin)).await {
-    Some(soulseek_proto::PeerMessage::QueueDownload(request)) => {
-      assert_eq!(request.filename.as_str(), bobs);
-    }
-    other => panic!("not asked once the window passed: {other:?}"),
-  }
+  alice.asked_for(alices[1]).await;
   let after = asked.elapsed();
   assert!(
     after <= SETTLED_AFTER + margin,
     "asked {after:?} after the first, past the window"
   );
-  let second = tokio::time::timeout(
+  let second = tokio::time::Instant::now();
+  match bob.next_within(margin).await {
+    Some(soulseek_proto::PeerMessage::QueueDownload(request)) => {
+      assert_eq!(request.filename.as_str(), bobs);
+    }
+    other => panic!("alice's second file was waited for: {other:?}"),
+  }
+  assert!(second.elapsed() <= margin);
+  let again = tokio::time::timeout(
     std::time::Duration::from_millis(200),
     peers.listeners["bob"].accept(),
   )
   .await;
-  assert!(second.is_err(), "bob was reached on a second connection");
+  assert!(again.is_err(), "bob was reached on a second connection");
+}
+
+/// A peer marked silent is waited for again once it says a file's place, to the try's question
+/// or to the API's, or offers a file: the next file asked of it gets its place question, which a
+/// silent peer's file does not.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_silent_peer_that_answers_or_offers_is_waited_for_again() {
+  use soulseek_proto::peer::{PlaceInQueueResponse, TransferResponse};
+
+  let config = format!(
+    "[transfers.download]\nslots = 2\n[transfers.download.retry]\ndelay = \"1h\"\n\
+     max_delay = \"1h\"\n[soulseek.connection.timeout]\ninactivity = \"60s\"\n{TRUSTED}"
+  );
+  let app = crate::testing::soulseek::app(&config).await;
+  let peers = Peers::start(&app, &["alice"]).await;
+  let away = &app.state.downloads.away;
+  // as if an earlier file's window had passed unanswered
+  let mark = || assert!(away.went_silent("alice", tokio::time::Instant::now()));
+  let files = ["@@a\\1.flac", "@@a\\2.flac", "@@a\\3.flac", "@@a\\4.flac"];
+
+  // a place said to the try's question
+  let first = enqueued(&app, "alice", files[0]).await;
+  let mut alice = peers.connected("alice").await;
+  alice.asked_for(files[0]).await;
+  alice.asked_place(files[0]).await;
+  mark();
+  let placed = PlaceInQueueResponse {
+    filename: files[0].into(),
+    place: 4,
+  };
+  alice
+    .send(soulseek_proto::PeerMessage::PlaceInQueueResponse(placed))
+    .await;
+  read_until(&app, first, |r| r.place_in_queue() == Some(4)).await;
+  let second = enqueued(&app, "alice", files[1]).await;
+  alice.asked_for(files[1]).await;
+  alice.place_asked(files[1], 5).await;
+  read_until(&app, second, |r| r.place_in_queue() == Some(5)).await;
+
+  // a place said to the API's question
+  mark();
+  let position = format!("/api/v0/transfers/downloads/alice/{second}/position");
+  let ((status, _), ()) = tokio::join!(
+    app.call("GET", &position, None),
+    alice.place_asked(files[1], 7)
+  );
+  assert_eq!(status, 200);
+  let third = enqueued(&app, "alice", files[2]).await;
+  alice.asked_for(files[2]).await;
+  alice.place_asked(files[2], 6).await;
+  read_until(&app, third, |r| r.place_in_queue() == Some(6)).await;
+
+  // an offer
+  mark();
+  assert!(matches!(
+    alice.offer(files[0], 1).await,
+    TransferResponse::Allowed { token: 1, .. }
+  ));
+  read_until(&app, first, |r| r.state == State::Initializing).await;
+  enqueued(&app, "alice", files[3]).await;
+  alice.asked_for(files[3]).await;
+  alice.place_asked(files[3], 8).await;
+}
+
+/// A peer is marked silent only for a place question written and left unanswered with no word
+/// from it in the window: alice answers seven seconds late, after the question's own wait but
+/// inside the window, and bob's connection closes under the question, so neither is marked and
+/// their next files get their place questions.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_late_answer_or_a_question_never_answered_for_a_close_leaves_no_mark() {
+  use super::attempt::SETTLED_AFTER;
+
+  let config = format!(
+    "[transfers.download]\nslots = 2\n[transfers.download.retry]\ndelay = \"1h\"\n\
+     max_delay = \"1h\"\n[soulseek.connection.timeout]\ninactivity = \"60s\"\n{TRUSTED}"
+  );
+  let app = crate::testing::soulseek::app(&config).await;
+  let peers = Peers::start(&app, &["alice", "bob"]).await;
+  let (alices, bobs) = (
+    ["@@a\\1.flac", "@@a\\2.flac"],
+    ["@@b\\1.flac", "@@b\\2.flac"],
+  );
+  enqueued(&app, "alice", alices[0]).await;
+  let mut alice = peers.connected("alice").await;
+  alice.asked_for(alices[0]).await;
+  alice.asked_place(alices[0]).await;
+  let asked = tokio::time::Instant::now();
+  enqueued(&app, "bob", bobs[0]).await;
+  let mut bob = peers.connected("bob").await;
+  bob.asked_for(bobs[0]).await;
+  bob.asked_place(bobs[0]).await;
+  drop(bob);
+  // both slots are held by the first files' windows, so the second files wait for them
+  enqueued(&app, "alice", alices[1]).await;
+  enqueued(&app, "bob", bobs[1]).await;
+  // past the question's own wait of five seconds, inside the window
+  tokio::time::sleep_until(asked + std::time::Duration::from_secs(7)).await;
+  assert!(asked.elapsed() < SETTLED_AFTER);
+  let late = soulseek_proto::peer::PlaceInQueueResponse {
+    filename: alices[0].into(),
+    place: 4,
+  };
+  alice
+    .send(soulseek_proto::PeerMessage::PlaceInQueueResponse(late))
+    .await;
+  alice.asked_for(alices[1]).await;
+  alice.asked_place(alices[1]).await;
+  let mut bob = peers.connected("bob").await;
+  bob.asked_for(bobs[1]).await;
+  bob.asked_place(bobs[1]).await;
 }
 
 /// A user the server says does not exist ends their downloads, failed with a reason that says
