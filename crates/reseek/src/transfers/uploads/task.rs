@@ -17,8 +17,7 @@ use reseek_shares::LogLimiter;
 use reseek_shares::lock;
 use soulseek_client::{
   ClientError, InputFactory, SlotAwaiter, SlotReleased, Transfer as Snapshot, TransferOptions,
-  TransferProgressUpdated as ProgressUpdated, TransferStateChanged as StateChanged, UploadInput,
-  UploadRequest, UploadSource,
+  TransferStateChanged as StateChanged, UploadInput, UploadRequest, UploadSource,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
@@ -35,6 +34,9 @@ use crate::transfers::{PROGRESS_EVERY, Record, STATES, removal, store};
 
 /// Why an upload whose file is gone when it starts ended.
 const FILE_GONE: &str = "File could not be found";
+
+/// Why an upload that was canceled ended.
+pub(super) const CANCELED: &str = "the operation was cancelled";
 
 /// Progress not written, which a failing database would repeat four times a second.
 static PROGRESS_UNWRITTEN: LogLimiter = LogLimiter::new();
@@ -67,13 +69,14 @@ fn outcome(error: &ClientError) -> TransferOutcome {
 }
 
 /// Why an upload that ended with `error` failed, as its record shows it: the peer's refusal as
-/// it sent it, why a relay agent's file did not come, else the error's text.
+/// it sent it, why a relay agent's file did not come, [`CANCELED`], else the error's text.
 fn reason(error: &ClientError) -> String {
   match error {
     ClientError::TransferRejected(reason) | ClientError::NotFound(reason) => reason.clone(),
+    ClientError::Canceled => CANCELED.to_string(),
     other => match input_error(other) {
       Some(input) => input.to_string(),
-      None => other.to_string(),
+      None => crate::network::error_text(other),
     },
   }
 }
@@ -163,6 +166,9 @@ impl Uploads {
     let ending = self.this();
     let id = record.id;
     let state_changed: StateChanged = Arc::new(move |_, snapshot: &Snapshot| {
+      if snapshot.state.is_terminal() {
+        ending.shown.ended(snapshot);
+      }
       // marked before the client tells the peer, which may ask again at once
       if snapshot.state.is_terminal()
         && let Some(entry) = lock(&ending.in_flight).get_mut(&id)
@@ -174,9 +180,7 @@ impl Uploads {
       }
     });
     let (progress_sent, mut progress) = watch::channel((0u64, 0.0f64));
-    let progress_updated: ProgressUpdated = Arc::new(move |_, snapshot: &Snapshot| {
-      progress_sent.send_replace((snapshot.bytes_transferred, snapshot.average_speed));
-    });
+    let progress_updated = self.shown.reporter(progress_sent);
     let username = record.username.clone();
     let users = self.users.clone();
     let (governor, reporter) = self
@@ -457,5 +461,13 @@ mod tests {
     assert_eq!(outcome(&late), TransferOutcome::TimedOut);
     let other = ClientError::io("read", Error::other("disk"));
     assert_eq!(outcome(&other), TransferOutcome::Errored);
+  }
+
+  #[test]
+  fn a_canceled_upload_says_so_as_it_always_has() {
+    assert_eq!(
+      reason(&ClientError::Canceled),
+      "the operation was cancelled"
+    );
   }
 }

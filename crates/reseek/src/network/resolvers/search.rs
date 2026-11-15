@@ -152,6 +152,10 @@ pub async fn search(
   token: u32,
   query: &SearchQuery,
 ) -> Option<SearchReply> {
+  if edges.own_unasked(username, token) {
+    debug!(token, "search from our own username dropped");
+    return None;
+  }
   let metrics = &edges.telemetry.metrics().search;
   metrics.requests_received.inc();
   metrics.request_receive_rate.count_up(1);
@@ -497,6 +501,23 @@ mod tests {
     assert!(!answerable(&edges, "alice", at("192.0.2.9")));
     let offline = ClientError::UserOffline("User alice appears to be offline".into());
     assert!(!answerable(&edges, "alice", Err(offline)));
+  }
+
+  #[tokio::test]
+  async fn our_own_search_that_did_not_ask_us_is_dropped_before_it_counts() {
+    use crate::testing::TRUSTED;
+    use crate::testing::soulseek::{self, Server, US};
+
+    let app = soulseek::app(TRUSTED).await;
+    let server = Server::silent().await;
+    server.login(&app).await;
+    let edges = edges(&app);
+    let received = || metric(&app, "reseek_search_incoming_requests_received");
+    let query = SearchQuery::parse("abbey");
+    assert_eq!(search(&edges, US, 7, &query).await, None);
+    assert_eq!(received(), 0.0, "our own search is not taken");
+    search(&edges, "alice", 8, &query).await;
+    assert_eq!(received(), 1.0, "another user's is");
   }
 
   #[tokio::test]
