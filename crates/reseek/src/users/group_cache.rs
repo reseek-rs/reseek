@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{
   Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use api_types::state::UserStatistics;
 use api_types::users::{CachedUser, StatisticsSnapshot, UserPresence, UserStatus};
@@ -34,7 +34,7 @@ use super::groups::{self, Facts, Placement};
 use super::store::Stored;
 use super::{Directory, Touch};
 use crate::config::Options;
-use crate::turns::Turns;
+use crate::turns::{Turn, Turns, Waiting};
 
 /// How old a user's statistics may be when their group is worked out before they are asked
 /// for again.
@@ -42,7 +42,7 @@ const STALE: Duration = Duration::from_secs(4 * 3600);
 
 /// How many users the cache keeps that it may forget. A user we put in a group, one the server
 /// calls privileged, one it watches for us and one the upload queue holds are kept however
-/// many there are.
+/// many there are; the queue bounds how many users it holds.
 const KEPT: usize = 10_000;
 
 /// Lists the users the upload queue holds now, waiting or uploading.
@@ -199,12 +199,14 @@ impl Reported {
 pub struct GroupCache {
   /// what the server said, and the users it watches for us
   facts: Reported,
-  /// when each user forgotten by hand in this run was forgotten, so a watch asked for before
-  /// does not watch them; taken with `watched` held
-  forgotten: Mutex<HashMap<String, Instant>>,
+  /// the users whose watch is on its way to the server, each with whether they were forgotten
+  /// by hand since it was asked for, so its answer does not watch them; taken with `watched`
+  /// held
+  asking: Mutex<HashMap<String, bool>>,
   /// one watch of a user at a time
   watching: Turns,
-  /// how many watches of each user completed, so a caller that waited for another's knows
+  /// how many watches of each user completed while another caller waited for their turn, so
+  /// that caller knows; a user's count goes once nobody waits
   watches: Mutex<HashMap<String, u64>>,
   /// the users whose statistics are being asked for again
   refetching: Mutex<HashSet<String>>,
@@ -256,6 +258,21 @@ impl GroupCache {
     lock(&self.facts.watched)
   }
 
+  /// In line for `username`'s watch, with the count of their watches completed while others
+  /// waited as it is then.
+  fn line_up<'a>(&'a self, username: &'a str) -> (WatchTurn<'a>, Option<u64>) {
+    // in line and the count read under its lock, under which the last place to end drops it
+    let watches = lock(&self.watches);
+    let turn = WatchTurn::line_up(self, username);
+    (turn, watches.get(username).copied())
+  }
+
+  /// How many watches of `username` completed while others waited for their turn; `None` when
+  /// nobody does.
+  fn watch_count(&self, username: &str) -> Option<u64> {
+    lock(&self.watches).get(username).copied()
+  }
+
   /// Waits until no other change to the groups we put users in runs, and holds off the next one
   /// until it is dropped.
   pub async fn regrouping(&self) -> tokio::sync::MutexGuard<'_, ()> {
@@ -268,8 +285,87 @@ impl GroupCache {
 pub struct Unwatched {
   /// the user was watched
   pub was: bool,
-  /// the mark an earlier forget had left
-  mark: Option<Instant>,
+  /// the watch on its way was marked forgotten already
+  marked: bool,
+}
+
+/// A watch of one user on its way to the server, from just before it is asked for until its
+/// answer is taken or it fails; a forget meanwhile marks it.
+struct Asking<'a> {
+  groups: &'a GroupCache,
+  username: String,
+}
+
+impl<'a> Asking<'a> {
+  fn new(groups: &'a GroupCache, username: &str) -> Self {
+    lock(&groups.asking).insert(username.to_string(), false);
+    Self {
+      groups,
+      username: username.to_string(),
+    }
+  }
+
+  /// Whether the user was forgotten since the watch was asked for.
+  fn forgotten(&self) -> bool {
+    lock(&self.groups.asking)
+      .get(&self.username)
+      .copied()
+      .unwrap_or(false)
+  }
+}
+
+impl Drop for Asking<'_> {
+  fn drop(&mut self) {
+    lock(&self.groups.asking).remove(&self.username);
+  }
+}
+
+/// A caller's place for one user's watch, in line and then holding the turn. It counts the
+/// watches completed under it for the callers waiting, and once it ends, taken or not, drops the
+/// user's count when nobody else holds or waits.
+struct WatchTurn<'a> {
+  groups: &'a GroupCache,
+  username: &'a str,
+  waiting: Option<Waiting>,
+  turn: Option<Turn>,
+}
+
+impl<'a> WatchTurn<'a> {
+  /// In line for `username`'s watch.
+  fn line_up(groups: &'a GroupCache, username: &'a str) -> Self {
+    Self {
+      groups,
+      username,
+      waiting: Some(groups.watching.wait(username)),
+      turn: None,
+    }
+  }
+
+  /// Waits for the turn.
+  async fn take(&mut self) {
+    if let Some(waiting) = self.waiting.take() {
+      self.turn = Some(waiting.take().await);
+    }
+  }
+
+  /// The watch made under this turn completed: counted when someone waits for the turn.
+  fn completed(&self) {
+    let mut watches = lock(&self.groups.watches);
+    if self.turn.as_ref().is_some_and(|turn| !turn.alone()) {
+      *watches.entry(self.username.to_string()).or_default() += 1;
+    }
+  }
+}
+
+impl Drop for WatchTurn<'_> {
+  fn drop(&mut self) {
+    // the place goes and the count with it in one step, as one lining up reads the count
+    let mut watches = lock(&self.groups.watches);
+    drop((self.turn.take(), self.waiting.take()));
+    if !self.groups.watching.held(self.username) {
+      watches.remove(self.username);
+    }
+  }
 }
 
 /// What a status the server sent tells beside itself.
@@ -278,6 +374,8 @@ pub struct StatusReceived {
   pub watched: bool,
   /// the user's presence before it, when it was known in this server session
   pub previous: Option<UserPresence>,
+  /// it moved the groups of a watched user with a row, whose summary the touch pushes
+  moved: bool,
 }
 
 /// Statistics as the server said them, now.
@@ -476,25 +574,24 @@ impl Directory {
     username: &str,
   ) -> Result<StatisticsSnapshot, ClientError> {
     let fetched = client.get_user_statistics(username).await?;
-    Ok(self.statistics_kept(username, &fetched.stats).await)
+    Ok(self.statistics_kept(username, &fetched.stats))
   }
 
   /// Statistics the server gave: kept, and filled into the user's row when there is one.
   async fn statistics_fetched(&self, username: &str, stats: &UserStats) -> StatisticsSnapshot {
-    let taken = self.statistics_kept(username, stats).await;
+    let taken = self.statistics_kept(username, stats);
     let touch = Touch::Statistics(taken.statistics.clone());
     self.touch(username, touch).await;
     taken
   }
 
-  /// Statistics we asked for, kept for the user's groups.
-  async fn statistics_kept(&self, username: &str, stats: &UserStats) -> StatisticsSnapshot {
+  /// Statistics we asked for, kept for the user's groups. Their summary is not pushed here: the
+  /// touch with them, or the refresh that asked for them, writes the row, which pushes it.
+  fn statistics_kept(&self, username: &str, stats: &UserStats) -> StatisticsSnapshot {
     let taken = snapshot(stats);
-    if self.learned(username, true, |facts| {
+    self.learned(username, true, |facts| {
       facts.statistics = Some(taken.clone());
-    }) {
-      self.push(username).await;
-    }
+    });
     taken
   }
 
@@ -523,36 +620,53 @@ impl Directory {
     client: &Client,
     username: &str,
   ) -> Result<UserStatus, ClientError> {
-    let status = client.get_user_status(username).await?;
-    let presence = UserPresence::from(status.presence);
-    self
-      .status_fetched(username, presence, status.is_privileged)
-      .await;
-    Ok(UserStatus {
-      presence,
-      is_privileged: status.is_privileged,
-    })
+    let (status, moved) = self.status_unpushed(client, username).await?;
+    if moved {
+      self.push(username).await;
+    }
+    Ok(status)
   }
 
-  /// The status we asked for of `username`, kept. The same reply is also raised as a status
-  /// change, and either may be taken first, so both tell of a change missed while disconnected.
-  /// A watched user's summary is pushed by the touch the reply's event makes, so here only the
-  /// summary of a user nobody watches is.
-  pub(super) async fn status_fetched(
+  /// [`Directory::status_of`] leaving the push to the caller: says whether the status moved
+  /// the groups of a user with a row whose summary is the caller's to push.
+  pub(super) async fn status_unpushed(
+    &self,
+    client: &Client,
+    username: &str,
+  ) -> Result<(UserStatus, bool), ClientError> {
+    let before = self.groups.facts(username).unwrap_or_default();
+    let status = client.get_user_status(username).await?;
+    let presence = UserPresence::from(status.presence);
+    let moved = self.status_fetched(username, presence, status.is_privileged, &before);
+    let status = UserStatus {
+      presence,
+      is_privileged: status.is_privileged,
+    };
+    Ok((status, moved))
+  }
+
+  /// The status we asked for of `username`, known as `before` when we asked, kept. The same
+  /// reply is also raised as a status change, and either may be taken first, so both tell of a
+  /// change missed while disconnected, and whether it moved the groups is worked out from
+  /// `before`. Says whether it moved the groups of a user with a row whose summary is the
+  /// caller's to push: a watched user's is pushed by the touch the reply's event makes.
+  pub(super) fn status_fetched(
     &self,
     username: &str,
     presence: UserPresence,
     is_privileged: bool,
-  ) {
+    before: &Facts,
+  ) -> bool {
     self.tell_missed(username, presence);
     let watched = self.is_watched(username);
-    let moved = self.learned(username, true, |facts| {
+    self.learned(username, true, |facts| {
       facts.presence = Some(presence);
       facts.privileged = is_privileged;
     });
-    if moved && !watched {
-      self.push(username).await;
-    }
+    let after = self.groups.facts(username).unwrap_or_default();
+    let options = self.config.current();
+    let moved = groups::moves(&options.values, before, &after) && self.known.has(username);
+    moved && !watched
   }
 
   /// Tells of a buddy's move from the presence we knew when the last server session ended to
@@ -604,17 +718,16 @@ impl Directory {
     username: &str,
     again: bool,
   ) -> Result<(), ClientError> {
-    let completed = |groups: &GroupCache| lock(&groups.watches).get(username).copied();
-    let before = completed(&self.groups);
-    let _turn = self.groups.watching.take(username).await;
-    if completed(&self.groups) != before || (!again && self.is_watched(username)) {
+    let (mut turn, before) = self.groups.line_up(username);
+    turn.take().await;
+    if self.groups.watch_count(username) != before || (!again && self.is_watched(username)) {
       return Ok(());
     }
-    let asked = Instant::now();
+    let asking = Asking::new(&self.groups, username);
     let watched = client.watch_user(username).await?;
     // the server watches them from its answer on, so the status asked for next, which the
     // follower of the client's events may take before this task does, finds them watched
-    if !self.watch_taken(username, asked) {
+    if !self.watch_taken(asking) {
       debug!(
         username,
         "user forgotten while the watch was asked for; not watched"
@@ -626,9 +739,7 @@ impl Directory {
     if let Err(e) = self.status_of(client, username).await {
       warn!(username, error = %e, "status of a watched user not fetched");
     }
-    *lock(&self.groups.watches)
-      .entry(username.to_string())
-      .or_default() += 1;
+    turn.completed();
     info!(username, "Added user to watch list");
     Ok(())
   }
@@ -641,42 +752,43 @@ impl Directory {
     Ok(())
   }
 
-  /// Puts `username`, whose watch was asked for at `asked`, among the watched users, unless
-  /// they were forgotten since; says whether they were. Decided with the watched users held,
-  /// as [`Directory::forget_watched`] forgets with them held, so the two never cross.
-  fn watch_taken(&self, username: &str, asked: Instant) -> bool {
+  /// Puts the user of the watch `asking`, answered now, among the watched users, unless they
+  /// were forgotten since it was asked for; says whether they were. Decided with the watched
+  /// users held, as [`Directory::forget_watched`] forgets with them held, so the two never
+  /// cross.
+  fn watch_taken(&self, asking: Asking<'_>) -> bool {
     let mut watched = self.groups.watched();
-    let forgotten = lock(&self.groups.forgotten).get(username).copied();
-    if forgotten.is_some_and(|forgotten| asked <= forgotten) {
+    if asking.forgotten() {
       return false;
     }
-    watched.insert(username.to_string());
+    watched.insert(asking.username.clone());
     true
   }
 
-  /// Forgets `username` for the watched users: off them, without telling the server, and
-  /// marked forgotten now, both with the watched users held. A status of theirs handled from
-  /// here on makes no touch, and a watch asked for before does not watch them. Says what
-  /// [`Directory::unforget_watched`] puts back.
+  /// Forgets `username` for the watched users: off them, without telling the server, and their
+  /// watch on its way to the server, if any, marked forgotten, both with the watched users held.
+  /// A status of theirs handled from here on makes no touch, and a watch asked for before does
+  /// not watch them. Says what [`Directory::unforget_watched`] puts back.
   pub(super) fn forget_watched(&self, username: &str) -> Unwatched {
     let mut watched = self.groups.watched();
     let was = watched.remove(username);
-    let mark = lock(&self.groups.forgotten).insert(username.to_string(), Instant::now());
-    Unwatched { was, mark }
+    let mut asking = lock(&self.groups.asking);
+    let marked = asking
+      .get_mut(username)
+      .is_some_and(|forgotten| std::mem::replace(forgotten, true));
+    Unwatched { was, marked }
   }
 
   /// Undoes [`Directory::forget_watched`] when there was nobody to forget: `username` is
-  /// watched again when they were, and an earlier forget's mark is kept as it was.
+  /// watched again when they were, and their watch on its way is marked as it was.
   pub(super) fn unforget_watched(&self, username: &str, before: Unwatched) {
     let mut watched = self.groups.watched();
     if before.was {
       watched.insert(username.to_string());
     }
-    let mut forgotten = lock(&self.groups.forgotten);
-    match before.mark {
-      Some(mark) => forgotten.insert(username.to_string(), mark),
-      None => forgotten.remove(username),
-    };
+    if let Some(forgotten) = lock(&self.groups.asking).get_mut(username) {
+      *forgotten = before.marked;
+    }
   }
 
   /// Tells the server to stop watching `username`, who was forgotten and is off the watched
@@ -719,26 +831,47 @@ impl Directory {
     );
   }
 
-  /// Every user on the server's list of privileged users is privileged from now on.
-  pub async fn privileged_listed(&self, usernames: &[String]) {
-    for username in usernames {
-      if self.learned(username, true, |facts| facts.privileged = true) {
-        self.push(username).await;
-      }
+  /// Every user on the server's list of privileged users is privileged from now on. The
+  /// summaries of the users with a row whose groups that moves are pushed in the background, as
+  /// the list the server sends at login names thousands, and the client's events wait meanwhile.
+  /// The stop waits for them.
+  pub fn privileged_listed(self: &Arc<Self>, usernames: &[String]) {
+    let moved: Vec<String> = usernames
+      .iter()
+      .filter(|username| self.learned(username, true, |facts| facts.privileged = true))
+      .cloned()
+      .collect();
+    debug!(
+      users = usernames.len(),
+      moved = moved.len(),
+      "privileged users listed"
+    );
+    if moved.is_empty() {
+      return;
     }
-    debug!(users = usernames.len(), "privileged users listed");
+    let this = self.clone();
+    self.tasks.spawn(
+      async move {
+        for username in &moved {
+          this.push(username).await;
+        }
+      }
+      .in_current_span(),
+    );
   }
 
   /// A status the server sent of `username`: kept when we know them, and their summary pushed
-  /// when it moves their groups, unless the server watches them: the touch of their row with it
-  /// pushes that one. Says whether it watches them, and the presence known before in this
-  /// session, or none for the first word on a buddy after a reconnect, whose change while we
-  /// were not connected is told of here unless our own request's reply was taken first.
+  /// when it moves their groups, unless the server watches them, as the touch of their row with
+  /// it pushes that one, or we `asked` for it, as the request that did pushes it. Says whether
+  /// it watches them, and the presence known before in this session, or none for the first word
+  /// on a buddy after a reconnect, whose change while we were not connected is told of here
+  /// unless our own request's reply was taken first.
   pub async fn status_received(
     &self,
     username: &str,
     presence: UserPresence,
     is_privileged: bool,
+    asked: bool,
   ) -> StatusReceived {
     let first = self.tell_missed(username, presence);
     let watched = self.is_watched(username);
@@ -747,20 +880,40 @@ impl Directory {
       previous = facts.presence.replace(presence);
       facts.privileged = is_privileged;
     });
-    if moved && !watched {
+    if moved && !watched && !asked {
       self.push(username).await;
     }
     if first {
       previous = None;
     }
-    StatusReceived { watched, previous }
+    StatusReceived {
+      watched,
+      previous,
+      moved: moved && watched,
+    }
   }
 
-  /// Statistics the server sent of `username` on its own: kept when we know them.
-  pub async fn statistics_received(&self, username: &str, stats: &UserStats) {
-    if self.learned(username, false, |facts| {
+  /// Touches the watched `username`'s row with the status `received` came from, which pushes
+  /// their summary. A touch dropped because the writer is behind pushes nothing, so the summary
+  /// of a user whose groups the status moved is pushed here then.
+  pub async fn touch_watched(&self, username: &str, received: &StatusReceived, touch: Touch) {
+    if !self.toucher.send(username, touch).await && received.moved {
+      debug!(
+        username,
+        "status touch dropped; the summary it moved pushed at once"
+      );
+      self.push(username).await;
+    }
+  }
+
+  /// Statistics the server sent of `username`: kept when we know them, and their summary pushed
+  /// when they move their groups, unless we `asked` for them: the request that did writes them
+  /// to the row, which pushes it. Either may be taken first.
+  pub async fn statistics_received(&self, username: &str, stats: &UserStats, asked: bool) {
+    let moved = self.learned(username, false, |facts| {
       facts.statistics = Some(snapshot(stats));
-    }) {
+    });
+    if moved && !asked {
       self.push(username).await;
     }
   }
@@ -857,6 +1010,208 @@ impl Directory {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use soulseek_proto::server::{UserStatus, WatchUserResponse, WatchedUser};
+  use soulseek_proto::{ServerRequest, ServerResponse};
+
+  /// The server's answer to a watch of `username`, who exists when `exists`.
+  fn watched(username: &str, exists: bool) -> ServerResponse {
+    ServerResponse::WatchUser(WatchUserResponse {
+      username: username.into(),
+      user: exists.then(|| WatchedUser {
+        status: soulseek_proto::UserPresence::Online,
+        stats: UserStats::default(),
+        country_code: Some(String::new()),
+      }),
+    })
+  }
+
+  /// How many watches each task of the stress test makes.
+  const ROUNDS: u64 = 20_000;
+
+  /// Polls `watch` up to `polls` times, yielding between, and gives it up if it is not done
+  /// by then; with `polls` 0, until it is done.
+  async fn polled<F: Future>(watch: F, polls: u64) -> Option<F::Output> {
+    let mut watch = std::pin::pin!(watch);
+    let mut polled = 0;
+    loop {
+      let poll = std::future::poll_fn(|cx| std::task::Poll::Ready(watch.as_mut().poll(cx)));
+      if let std::task::Poll::Ready(done) = poll.await {
+        return Some(done);
+      }
+      polled += 1;
+      if polled == polls {
+        return None;
+      }
+      tokio::task::yield_now().await;
+    }
+  }
+
+  // threads and tasks racing for two users' watch turns, some given up at a random poll, each
+  // doing what a watch does: in line, the count read, the turn, then the count read again, and
+  // asking unless it changed. The count never goes down under one in line, and once every watch
+  // is over nothing is left of them
+  #[test]
+  fn watch_turns_at_once_drop_no_count_and_leave_nothing() {
+    const USERS: [&str; 2] = ["alice", "bob"];
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+      .worker_threads(8)
+      .enable_all()
+      .build()
+      .unwrap();
+    let groups = Arc::new(GroupCache::default());
+    let dropped = Arc::new(AtomicU64::new(0));
+    runtime.block_on(async {
+      let tasks: Vec<_> = (0..16u64)
+        .map(|task| {
+          let (groups, dropped) = (groups.clone(), dropped.clone());
+          tokio::spawn(async move {
+            // xorshift, seeded per task
+            let mut seed = task * 2_654_435_761 + 1;
+            let mut next = move |below: u64| {
+              seed ^= seed << 13;
+              seed ^= seed >> 7;
+              seed ^= seed << 17;
+              seed % below
+            };
+            for _ in 0..ROUNDS {
+              let user = USERS[next(2) as usize];
+              let asking = next(3);
+              // one in four is given up at a random poll
+              let polls = if next(4) == 0 { 1 + next(4) } else { 0 };
+              let (groups, dropped) = (&groups, &dropped);
+              let watch = async move {
+                let (mut turn, before) = groups.line_up(user);
+                turn.take().await;
+                let after = groups.watch_count(user);
+                if after < before {
+                  dropped.fetch_add(1, Ordering::SeqCst);
+                }
+                if after == before {
+                  for _ in 0..asking {
+                    tokio::task::yield_now().await;
+                  }
+                  turn.completed();
+                }
+              };
+              polled(watch, polls).await;
+            }
+          })
+        })
+        .collect();
+      for task in tasks {
+        task.await.unwrap();
+      }
+    });
+    let dropped = dropped.load(Ordering::SeqCst);
+    let left = lock(&groups.watches).clone();
+    let held: Vec<&str> = USERS
+      .into_iter()
+      .filter(|u| groups.watching.held(u))
+      .collect();
+    assert_eq!(
+      (dropped, left, held),
+      (0, HashMap::new(), Vec::new()),
+      "counts dropped under one in line, counts and turns left"
+    );
+  }
+
+  #[tokio::test]
+  async fn a_watch_given_up_in_line_drops_the_count_it_waited_for() {
+    let app = crate::testing::soulseek::app("").await;
+    let users = &app.state.users;
+    // erin's watch is answered only when the test says
+    let mut server = crate::testing::soulseek::Server::start(|request| match request {
+      ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
+        username: asked.username.clone(),
+        presence: soulseek_proto::UserPresence::Online,
+        is_privileged: false,
+      })],
+      _ => Vec::new(),
+    })
+    .await;
+    server.login(&app).await;
+    let client = app.state.network.client();
+    let mut first = Box::pin(users.watch_again(client, "erin"));
+    let mut second = Box::pin(users.watch_again(client, "erin"));
+    let asked = |request: &ServerRequest| {
+      matches!(request, ServerRequest::WatchUser(asked) if asked.username == "erin").then_some(())
+    };
+    tokio::select! {
+      _ = &mut first => panic!("watched before the server answered"),
+      () = server.received(asked) => {}
+    }
+    // the second gets in line behind the first
+    let pending =
+      std::future::poll_fn(|cx| std::task::Poll::Ready(second.as_mut().poll(cx).is_pending()));
+    assert!(pending.await);
+    server.send(vec![watched("erin", true)]);
+    first.await.unwrap();
+    assert_eq!(
+      lock(&users.groups.watches).get("erin"),
+      Some(&1),
+      "counted for the one in line"
+    );
+    // given up before its turn comes
+    drop(second);
+    assert!(lock(&users.groups.watches).is_empty());
+  }
+
+  #[tokio::test]
+  async fn a_watch_answered_failed_or_forgotten_leaves_nothing_behind() {
+    let app = crate::testing::soulseek::app("").await;
+    let users = &app.state.users;
+    // dave's watch is answered only when the test says
+    let mut server = crate::testing::soulseek::Server::start(|request| match request {
+      ServerRequest::WatchUser(asked) if asked.username != "dave" => {
+        vec![watched(&asked.username, asked.username != "nobody")]
+      }
+      ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
+        username: asked.username.clone(),
+        presence: soulseek_proto::UserPresence::Online,
+        is_privileged: false,
+      })],
+      _ => Vec::new(),
+    })
+    .await;
+    server.login(&app).await;
+    let client = app.state.network.client();
+    let asking = || lock(&users.groups.asking).len();
+    users.watch(client, "alice").await;
+    assert!(users.is_watched("alice"));
+    assert!(users.try_watch(client, "nobody").await.is_err());
+    // the second waits for the first's turn and takes its watch
+    let (first, second) = tokio::join!(
+      users.watch_again(client, "erin"),
+      users.watch_again(client, "erin")
+    );
+    first.unwrap();
+    second.unwrap();
+    assert!(lock(&users.groups.watches).is_empty());
+    // a forget with no watch on its way marks nothing
+    users.set_notes("carol", "kind".into()).await.unwrap();
+    users.remove("carol", false).await.unwrap();
+    assert_eq!(asking(), 0);
+
+    users.set_notes("dave", "kind".into()).await.unwrap();
+    let watching = users.try_watch(client, "dave");
+    let forgetting = async {
+      let asked = |request: &ServerRequest| {
+        matches!(request, ServerRequest::WatchUser(asked) if asked.username == "dave").then_some(())
+      };
+      server.received(asked).await;
+      assert_eq!(asking(), 1, "the watch on its way");
+      users.remove("dave", false).await.unwrap();
+      server.send(vec![watched("dave", true)]);
+    };
+    let (watched, ()) = tokio::join!(watching, forgetting);
+    watched.unwrap();
+    assert!(
+      !users.is_watched("dave"),
+      "forgotten while it was asked for"
+    );
+    assert_eq!(asking(), 0);
+    assert!(lock(&users.groups.watches).is_empty());
+  }
 
   #[test]
   fn fresh_names_keep_the_cache_bounded_and_the_users_it_must_keep() {
