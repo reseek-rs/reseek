@@ -637,6 +637,120 @@ async fn one_address_posing_as_many_users_cannot_evict_other_connections() {
   assert_eq!(connected, expected);
 }
 
+/// Waits until `count` connections from `from` naming `username` were identified. An identified
+/// connection is counted against its address in the same turn, before it waits for anything.
+async fn identified(logs: &Logs, from: Ipv4Addr, username: &str, count: usize) {
+  let name = format!("username=\"{username}\"");
+  let address = format!("remote={from}:");
+  let reached = tokio::time::timeout(PATIENCE, async {
+    while logs
+      .lines_with(&["inbound connection identified", &address, &name])
+      .len()
+      < count
+    {
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+  })
+  .await;
+  assert!(reached.is_ok(), "{count} from {from} as {username}");
+}
+
+/// Whether the next lookup or privileges check the server reads is the privileges check this
+/// writes, so no lookup was asked for before it.
+async fn asked_nothing_more(session: &mut Session) -> bool {
+  let marker = ServerRequest::CheckPrivileges;
+  session.client.write_server_message(&marker).await.unwrap();
+  session
+    .server
+    .request_matching(|request| match request {
+      ServerRequest::GetPeerAddress(_) => Some(false),
+      ServerRequest::CheckPrivileges => Some(true),
+      _ => None,
+    })
+    .await
+}
+
+#[tokio::test]
+async fn connections_waiting_for_the_servers_word_count_against_their_address() {
+  let logs = Logs::capture();
+  let crowded = Ipv4Addr::new(127, 0, 0, 3);
+  let mut session = session().await;
+  let known = FakePeer::start().await;
+  let _bob = dialed_bob(&mut session, &known).await;
+  // eight claim bob from an address the cached one is not, and wait for a lookup never answered
+  let mut waiting = Vec::new();
+  for _ in 0..8 {
+    waiting.push(introduced_from(&session, crowded, "bob").await);
+  }
+  identified(&logs, crowded, "bob", 8).await;
+  introduced_from(&session, crowded, "carol")
+    .await
+    .closed()
+    .await;
+}
+
+#[tokio::test]
+async fn connections_waiting_for_the_servers_word_count_as_unidentified() {
+  let logs = Logs::capture();
+  let mut session = session().await;
+  let known = FakePeer::start().await;
+  let _bob = dialed_bob(&mut session, &known).await;
+  // 128 claim bob, eight from each of sixteen addresses, and wait for a lookup never answered
+  let mut waiting = Vec::new();
+  for host in 1..=16 {
+    let from = Ipv4Addr::new(127, 0, 1, host);
+    for _ in 0..8 {
+      waiting.push(introduced_from(&session, from, "bob").await);
+    }
+    identified(&logs, from, "bob", 8).await;
+  }
+  PeerSide::connect_from(Ipv4Addr::new(127, 0, 1, 17), session.listen_address())
+    .await
+    .closed()
+    .await;
+}
+
+#[tokio::test]
+async fn a_host_claiming_an_open_user_from_elsewhere_again_costs_no_second_lookup() {
+  let mut session = session().await;
+  let known = FakePeer::start().await;
+  let _bob = dialed_bob(&mut session, &known).await;
+  let mut first = introduced_from(&session, ELSEWHERE, "bob").await;
+  session.give_address("bob", known.address()).await;
+  answered(&mut first).await;
+  let mut again = introduced_from(&session, ELSEWHERE, "bob").await;
+  answered(&mut again).await;
+  assert!(asked_nothing_more(&mut session).await);
+  // what we write to bob still goes to the connection we dialed
+  assert_eq!(
+    session.client.message_connection_address("bob"),
+    Some(known.address())
+  );
+}
+
+#[tokio::test]
+async fn connections_kept_beside_never_push_out_the_users_own_replaced_ones() {
+  let mut session = session().await;
+  let known = FakePeer::start().await;
+  let mut dialed = dialed_bob(&mut session, &known).await;
+  assert!(matches!(dialed.read_init().await, InitMessage::PeerInit(_)));
+  // bob reconnects from where the server says he is, so the one we dialed is kept as replaced
+  let mut reconnected = session.peer("bob").await;
+  answered(&mut reconnected).await;
+  // a host elsewhere claims bob three times; asked once, the server gives bob's address
+  let mut impostors = vec![introduced_from(&session, ELSEWHERE, "bob").await];
+  session.give_address("bob", known.address()).await;
+  answered(&mut impostors[0]).await;
+  for _ in 0..2 {
+    let mut next = introduced_from(&session, ELSEWHERE, "bob").await;
+    answered(&mut next).await;
+    impostors.push(next);
+  }
+  // the oldest of them makes room, and bob's own replaced connection is still answered on
+  impostors[0].closed().await;
+  answered(&mut dialed).await;
+}
+
 #[tokio::test]
 async fn messages_past_the_handler_bound_wait_instead_of_being_dropped() {
   // user info answered only once the test lets it, so every handler stays busy
@@ -839,6 +953,8 @@ async fn a_search_takes_one_response_per_user_and_only_under_its_connections_nam
     response_limit: 2,
     ..SearchOptions::default()
   };
+  let reserved = session.client.reserve_search_token();
+  let token = reserved.token();
   let searching = tokio::spawn({
     let client = session.client.clone();
     async move {
@@ -846,7 +962,7 @@ async fn a_search_takes_one_response_per_user_and_only_under_its_connections_nam
         .search(
           "daft punk",
           SearchScope::Network,
-          Some(7),
+          Some(reserved),
           options,
           &CancellationToken::new(),
         )
@@ -864,7 +980,7 @@ async fn a_search_takes_one_response_per_user_and_only_under_its_connections_nam
   let answer = |username: &str| {
     PeerMessage::SearchResponse(SearchResponse {
       username: username.into(),
-      token: 7,
+      token,
       files: vec![File {
         code: 1,
         filename: "@@music\\around the world.mp3".into(),

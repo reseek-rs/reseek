@@ -9,7 +9,7 @@
 //! a request; another with its token is not taken.
 //! How many requests wait for an answer at once is the resolver's to bound.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -60,7 +60,8 @@ pub(crate) struct SearchResponder {
   /// once the last answer waiting on the searcher is done
   riding: Mutex<BoundedCache<u32, String>>,
   /// connection requests a connection has answered, awaited or late, so no other connection
-  /// is taken for them while answers may still be kept under them
+  /// is taken for them while answers may still be kept under them; a full cache never drops
+  /// one that answers wait on or are kept under to make room
   answered: Mutex<BoundedCache<u32, ()>>,
   /// the answers waiting for a connection to each searcher
   waiting: Mutex<HashMap<String, Waiters>>,
@@ -156,23 +157,43 @@ impl SearchResponder {
   /// taken once.
   pub(crate) fn claim(&self, response_token: u32) -> Option<String> {
     let undelivered = self.undelivered();
-    let mut answered = crate::lock(&self.answered);
-    if answered.peek(&response_token).is_some() {
+    if crate::lock(&self.answered).peek(&response_token).is_some() {
       return None;
     }
     let searcher = undelivered
       .find(|(rode_on, _)| *rode_on == response_token)
       .map(|kept| kept.username.clone())
       .or_else(|| crate::lock(&self.riding).get(&response_token).cloned())?;
-    answered.insert(response_token, ());
+    self.change_answered(&undelivered, |marks, held| {
+      marks.insert_unless_held(response_token, (), held);
+    });
     Some(searcher)
   }
 
   /// a connection answered the connection request `token`, which no other connection is taken
   /// for from now on
   pub(crate) fn answered(&self, token: u32) {
-    let _undelivered = self.undelivered();
-    crate::lock(&self.answered).insert(token, ());
+    let undelivered = self.undelivered();
+    self.change_answered(&undelivered, |marks, held| {
+      marks.insert_unless_held(token, (), held);
+    });
+  }
+
+  /// Changes the answered marks with `change`, which is told what it must not drop to make
+  /// room: the requests answers are kept under, in `undelivered`, or wait on the attempts of.
+  /// Every change to the marks comes here, with `undelivered` held.
+  fn change_answered(
+    &self,
+    undelivered: &BoundedCache<KeptAt, Undelivered>,
+    change: impl FnOnce(&mut BoundedCache<u32, ()>, &dyn Fn(&u32) -> bool),
+  ) {
+    let mut filed: HashSet<u32> = undelivered.keys().map(|(rode_on, _)| *rode_on).collect();
+    for waiters in crate::lock(&self.waiting).values() {
+      filed.extend(&waiters.requests);
+    }
+    change(&mut crate::lock(&self.answered), &|token| {
+      filed.contains(token)
+    });
   }
 
   /// whether anything is still filed under the connection request `token`: answers riding on
@@ -190,11 +211,14 @@ impl SearchResponder {
 
   /// follows a change of the cache bound
   pub(crate) fn resize(&self, cache_size: u32) {
-    self.undelivered().set_capacity(cache_size as usize);
+    let mut undelivered = self.undelivered();
+    undelivered.set_capacity(cache_size as usize);
     crate::lock(&self.refused).set_capacity(cache_size as usize);
     crate::lock(&self.arrived).set_capacity(cache_size as usize);
     crate::lock(&self.riding).set_capacity(cache_size as usize);
-    crate::lock(&self.answered).set_capacity(cache_size as usize);
+    self.change_answered(&undelivered, |marks, held| {
+      marks.set_capacity_unless_held(cache_size as usize, held);
+    });
   }
 }
 
@@ -746,7 +770,7 @@ mod tests {
     // carol acts on the request late: her connection takes what was kept under it
     let (conn, mut carol) = crate::conn::tests::pair(ConnectionOptions::default()).await;
     client
-      .add_or_update_message_connection("carol", conn, Via::Indirect.kind(), true)
+      .add_or_update_message_connection("carol", conn, Via::Indirect.kind(), true, None)
       .unwrap();
     client.try_respond_cached(request).await;
     // the answer that shared the attempt is kept only now
@@ -814,7 +838,7 @@ mod tests {
     assert_eq!(searcher.as_deref(), Some("carol"));
     let (conn, mut carol) = crate::conn::tests::pair(ConnectionOptions::default()).await;
     client
-      .add_or_update_message_connection("carol", conn, Via::Indirect.kind(), true)
+      .add_or_update_message_connection("carol", conn, Via::Indirect.kind(), true, None)
       .unwrap();
     client.try_respond_cached(request).await;
     let unreached = ClientError::Timeout("carol".into());
@@ -857,6 +881,62 @@ mod tests {
     responder.answered(8);
     assert!(responder.keep(8, for_carol(1)).is_none());
     assert_eq!(responder.claim(8), None);
+  }
+
+  #[tokio::test]
+  async fn a_request_is_held_while_anything_is_filed_under_it() {
+    let responder = SearchResponder::new(10);
+    assert!(responder.keep(1, for_carol(1)).is_none());
+    let waiting = responder.wait_for("carol");
+    waiting.rides_on(2);
+    responder.answered(3);
+    assert!(responder.take_arrived(4).is_empty());
+    responder.refuse(5);
+    for (token, filed) in [
+      (1, "a kept answer"),
+      (2, "an answer riding on its attempt"),
+      (3, "its answer"),
+      (4, "its late connection"),
+      (5, "its refusal"),
+    ] {
+      assert!(responder.holds(token), "{filed} holds {token}");
+    }
+    assert!(!responder.holds(6));
+    drop(waiting);
+  }
+
+  #[tokio::test]
+  async fn an_answered_request_an_answer_is_kept_under_stays_answered_past_the_bound() {
+    let responder = SearchResponder::new(3);
+    // carol answered 8 in time, but the connection failed after, so the answer is kept under it
+    responder.answered(8);
+    assert!(responder.keep(8, for_carol(1)).is_none());
+    // and 9 while an answer still waits on its attempt
+    let waiting = responder.wait_for("carol");
+    waiting.rides_on(9);
+    responder.answered(9);
+    // more requests are answered since than the bound holds
+    for token in 10..20 {
+      responder.answered(token);
+    }
+    assert_eq!(responder.claim(8), None);
+    assert_eq!(responder.claim(9), None);
+    drop(waiting);
+  }
+
+  #[tokio::test]
+  async fn a_request_claimed_since_does_not_drop_the_mark_of_one_an_answer_is_kept_under() {
+    let responder = SearchResponder::new(3);
+    responder.answered(8);
+    assert!(responder.keep(8, for_carol(1)).is_none());
+    // late connections take more requests than the bound holds
+    let waiting = responder.wait_for("dave");
+    for token in 10..14 {
+      waiting.rides_on(token);
+      assert_eq!(responder.claim(token).as_deref(), Some("dave"));
+    }
+    assert_eq!(responder.claim(8), None);
+    drop(waiting);
   }
 
   #[tokio::test]

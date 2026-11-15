@@ -11,7 +11,7 @@ pub use state::{
   SearchState, SearchStateChanged,
 };
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use soulseek_proto::peer::SearchResponse;
@@ -144,6 +144,9 @@ impl Running {
 /// What the client keeps for its searches
 pub(crate) struct Searches {
   running: Mutex<HashMap<u32, Arc<Running>>>,
+  /// tokens handed out for searches not started yet, which no other search and no ticket takes
+  /// meanwhile; locked after `running` when both are held
+  reserved: Mutex<HashSet<u32>>,
   slots: Limiter,
 }
 
@@ -163,6 +166,7 @@ impl Searches {
   pub(crate) fn new(max_concurrent: u32) -> Self {
     Self {
       running: Mutex::new(HashMap::new()),
+      reserved: Mutex::new(HashSet::new()),
       slots: Limiter::new(max_concurrent),
     }
   }
@@ -185,40 +189,57 @@ impl Searches {
     !self.running().is_empty()
   }
 
-  /// Runs `decide` with the running searches held, telling it whether a token is one of
-  /// theirs, so no search takes a token while it decides on one
+  /// Runs `decide` with the running and reserved searches held, telling it whether a token is
+  /// one of theirs, so no search takes a token while it decides on one
   pub(crate) fn holding_tokens<R>(&self, decide: impl FnOnce(&dyn Fn(u32) -> bool) -> R) -> R {
     let running = self.running();
-    decide(&|token| running.contains_key(&token))
+    let reserved = lock(&self.reserved);
+    decide(&|token| running.contains_key(&token) || reserved.contains(&token))
   }
 
-  /// Takes `token`, or a fresh one, for `search`, in one step so two callers cannot both take
-  /// one token. A token `ticketed` says is a connection request's ticket is never taken: the
-  /// search sends it to every user.
+  /// Draws a token no search runs or is reserved under and `ticketed` does not claim, and
+  /// reserves it
+  fn reserve(&self, tokens: &TokenGenerator, ticketed: impl Fn(u32) -> bool) -> u32 {
+    let running = self.running();
+    let mut reserved = lock(&self.reserved);
+    let token = tokens.next_free(|token| {
+      running.contains_key(&token) || reserved.contains(&token) || ticketed(token)
+    });
+    reserved.insert(token);
+    token
+  }
+
+  /// Takes the `reserved` token, or a fresh one, for `search`, in one step so two callers
+  /// cannot both take one token. A fresh token is never one `ticketed` says is a connection
+  /// request's ticket: the search sends it to every user.
   fn register(
     &self,
     tokens: &TokenGenerator,
-    token: Option<u32>,
+    reserved: Option<SearchToken>,
     ticketed: impl Fn(u32) -> bool,
     search: impl FnOnce(u32) -> Running,
-  ) -> Result<(Registration<'_>, Arc<Running>), ClientError> {
+  ) -> (Registration<'_>, Arc<Running>) {
     let mut running = self.running();
-    let token = match token {
-      Some(token) if running.contains_key(&token) || ticketed(token) => {
-        return Err(ClientError::DuplicateToken(token));
+    let token = match &reserved {
+      Some(reserved) => reserved.token,
+      None => {
+        let reserved = lock(&self.reserved);
+        tokens.next_free(|token| {
+          running.contains_key(&token) || reserved.contains(&token) || ticketed(token)
+        })
       }
-      Some(token) => token,
-      None => tokens.next_free(|token| running.contains_key(&token) || ticketed(token)),
     };
     let search = Arc::new(search(token));
     running.insert(token, search.clone());
-    Ok((
+    // the reservation lets go only once the search holds the token, under the same lock
+    drop(reserved);
+    (
       Registration {
         searches: self,
         token,
       },
       search,
-    ))
+    )
   }
 
   /// whether `token` is a search of ours that asked `own` directly, the one way our own search
@@ -246,15 +267,49 @@ impl Searches {
   }
 }
 
+/// A search token reserved with [`Client::reserve_search_token`], kept from other searches and
+/// from connection requests until the search started with it ends, or until this drops unused
+pub struct SearchToken {
+  client: Client,
+  token: u32,
+}
+
+impl SearchToken {
+  /// the token the search started with this goes out under
+  pub fn token(&self) -> u32 {
+    self.token
+  }
+}
+
+impl Drop for SearchToken {
+  fn drop(&mut self) {
+    lock(&self.client.searches().reserved).remove(&self.token);
+  }
+}
+
 impl Client {
-  /// Searches for `text` in `scope` and returns the search as it ended with every response it
-  /// took, in the order they arrived. The search's own end, a timeout or a limit, is a success;
-  /// a search canceled by the caller or by a disconnect fails with `Canceled`.
+  /// A token for a search to start later with [`Client::search`], for an application that
+  /// records the search first: no search runs under it, no connection request's ticket holds
+  /// it, and neither takes it while it is reserved or the search started with it runs.
+  pub fn reserve_search_token(&self) -> SearchToken {
+    let token = self
+      .searches()
+      .reserve(self.tokens(), |token| self.ticket_held(token));
+    SearchToken {
+      client: self.clone(),
+      token,
+    }
+  }
+
+  /// Searches for `text` in `scope` under the reserved `token`, or a fresh one, and returns the
+  /// search as it ended with every response it took, in the order they arrived. The search's
+  /// own end, a timeout or a limit, is a success; a search canceled by the caller or by a
+  /// disconnect fails with `Canceled`.
   pub async fn search(
     &self,
     text: &str,
     scope: SearchScope,
-    token: Option<u32>,
+    token: Option<SearchToken>,
     options: SearchOptions,
     cancel: &CancellationToken,
   ) -> Result<(Search, Vec<SearchResponse>), ClientError> {
@@ -276,7 +331,7 @@ impl Client {
     &self,
     text: &str,
     scope: SearchScope,
-    token: Option<u32>,
+    token: Option<SearchToken>,
     options: SearchOptions,
     handler: impl FnMut(SearchResponse) + Send + 'static,
     cancel: &CancellationToken,
@@ -301,7 +356,7 @@ impl Client {
         counts: Mutex::new(Counts::default()),
         handler: Mutex::new(Box::new(handler)),
         ended: watch::channel(false).0,
-      })?;
+      });
     let span = tracing::info_span!("search", token = search.token);
     self
       .run_search(&search, &search_text, cancel)
@@ -546,16 +601,20 @@ pub(crate) mod tests {
   }
 
   /// a search running under `token` until the returned guard is dropped
-  pub(crate) fn running(searches: &Searches, token: u32) -> impl Sized + '_ {
+  pub(crate) fn running(client: &Client, token: u32) -> impl Sized + '_ {
+    let searches = client.searches();
+    lock(&searches.reserved).insert(token);
+    let reserved = SearchToken {
+      client: client.clone(),
+      token,
+    };
     let tokens = TokenGenerator::new(None);
-    let (registration, _) = searches
-      .register(&tokens, Some(token), |_| false, search)
-      .unwrap();
+    let (registration, _) = searches.register(&tokens, Some(reserved), |_| false, search);
     registration
   }
 
   #[tokio::test]
-  async fn a_search_never_takes_a_connection_requests_ticket() {
+  async fn a_fresh_search_token_is_never_a_connection_requests_ticket() {
     let client = Client::new(ClientOptions {
       enable_listener: false,
       ..ClientOptions::default()
@@ -564,13 +623,55 @@ pub(crate) mod tests {
     let ticket = client.issue_ticket("bob", PeerConnectionType::Peer, Duration::from_secs(10));
     let held = ticket.token();
     let ticketed = |token| client.ticket_held(token);
-    let searches = client.searches();
-    let given = searches.register(&TokenGenerator::new(None), Some(held), ticketed, search);
-    assert!(matches!(given, Err(ClientError::DuplicateToken(token)) if token == held));
     // the count reaching the ticket passes it by
     let counted = TokenGenerator::new(Some(held));
-    let (_registration, search) = searches.register(&counted, None, ticketed, search).unwrap();
+    let (_registration, search) = client.searches().register(&counted, None, ticketed, search);
     assert_ne!(search.token, held);
+  }
+
+  #[tokio::test]
+  async fn a_reserved_token_is_clear_of_tickets_and_kept_from_them_and_other_searches() {
+    let client = Client::new(ClientOptions {
+      enable_listener: false,
+      starting_token: Some(100),
+      ..ClientOptions::default()
+    })
+    .unwrap();
+    let timeout = Duration::from_secs(10);
+    // a ticket drawing `token`, then `instead`
+    let ticket_on = |token: u32, instead: u32| {
+      let mut draws = [token, instead].into_iter();
+      client.issue_ticket_from("bob", PeerConnectionType::Peer, timeout, || {
+        draws.next().unwrap()
+      })
+    };
+    // a ticket holds the next token the count gives
+    let ticket = ticket_on(100, 1);
+    let reserved = client.reserve_search_token();
+    let token = reserved.token();
+    assert_eq!(token, 101, "the ticket's token is passed by");
+    assert_eq!(
+      ticket_on(token, 7).token(),
+      7,
+      "a ticket passes a reserved token by"
+    );
+    let searches = client.searches();
+    let counted = TokenGenerator::new(Some(token));
+    let (_other, other) = searches.register(&counted, None, |_| false, search);
+    assert_ne!(other.token, token, "another search passes it by");
+    let (started, search) = searches.register(&counted, Some(reserved), |_| false, search);
+    assert_eq!(search.token, token);
+    assert_eq!(ticket_on(token, 8).token(), 8, "nor while the search runs");
+    drop(started);
+    assert_eq!(
+      ticket_on(token, 9).token(),
+      token,
+      "free once the search ended"
+    );
+    drop(ticket);
+    // a reservation that dropped unused leaves its token free
+    let unused = client.reserve_search_token().token();
+    assert_eq!(ticket_on(unused, 10).token(), unused);
   }
 
   #[test]
