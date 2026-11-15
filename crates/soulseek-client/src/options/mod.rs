@@ -29,16 +29,11 @@ pub struct ClientOptions {
   pub enable_distributed_network: bool,
   /// let other users join the distributed search tree below us
   pub accept_distributed_children: bool,
-  /// most children we keep at once
+  /// most children we keep at once; fewer when our upload speed over the server's speed ratio
+  /// allows fewer, a speed the client learns only from a reply to
+  /// [`Client::get_user_statistics`](crate::Client::get_user_statistics) about ourselves, so an
+  /// application that takes children asks for its own statistics once logged in
   pub distributed_child_limit: u32,
-  /// searches we run at once
-  pub maximum_concurrent_searches: u32,
-  /// uploads we run at once
-  pub maximum_concurrent_uploads: u32,
-  /// KiB/s across all uploads; 0 is no limit
-  pub maximum_upload_speed: u32,
-  /// KiB/s across all downloads; 0 is no limit
-  pub maximum_download_speed: u32,
   /// drop a distributed search identical to the one received just before it
   pub deduplicate_search_requests: bool,
   /// how long a request waits for the reply that answers it; fixed for the client's lifetime
@@ -49,12 +44,6 @@ pub struct ClientOptions {
   /// how long the offer of a file a user sends unasked is held for the download the application
   /// starts for it; one not taken by then is refused, as its sender no longer waits for an answer
   pub unasked_offer_timeout: Duration,
-  /// acknowledge private messages as soon as they arrive, so the server stops replaying them
-  pub auto_acknowledge_private_messages: bool,
-  /// acknowledge privilege notifications as soon as they arrive
-  pub auto_acknowledge_privilege_notifications: bool,
-  /// let other users add us to their private rooms
-  pub accept_private_room_invitations: bool,
   /// the first token handed out, at most [`MAX_TOKEN`](crate::MAX_TOKEN); `None` starts at a
   /// random one, so a restarted client does not reuse tokens peers may still hold. Fixed for the
   /// client's lifetime.
@@ -78,8 +67,6 @@ pub struct ClientOptions {
   pub protocol_major_version: u32,
   /// the minor version sent at login; fixed for the client's lifetime
   pub protocol_minor_version: u32,
-  /// log, at debug, server messages that carry bytes past the fields we read
-  pub report_unread_message_data: bool,
   /// bounds on remote input and on the work it can start
   pub limits: ClientLimits,
   /// the application's callbacks and caches
@@ -96,17 +83,10 @@ impl Default for ClientOptions {
       enable_distributed_network: true,
       accept_distributed_children: true,
       distributed_child_limit: 25,
-      maximum_concurrent_searches: 2,
-      maximum_concurrent_uploads: 10,
-      maximum_upload_speed: i32::MAX as u32,
-      maximum_download_speed: i32::MAX as u32,
       deduplicate_search_requests: true,
       message_timeout: Duration::from_secs(5),
       transfer_response_timeout: Duration::from_secs(15),
       unasked_offer_timeout: Duration::from_secs(30),
-      auto_acknowledge_private_messages: true,
-      auto_acknowledge_privilege_notifications: true,
-      accept_private_room_invitations: false,
       starting_token: None,
       server_connection_options: ConnectionOptions {
         inactivity_timeout: None,
@@ -124,7 +104,6 @@ impl Default for ClientOptions {
       },
       protocol_major_version: PROTOCOL_MAJOR_VERSION,
       protocol_minor_version: PROTOCOL_MINOR_VERSION,
-      report_unread_message_data: false,
       limits: ClientLimits::default(),
       resolvers: Resolvers::default(),
     }
@@ -134,33 +113,21 @@ impl Default for ClientOptions {
 impl ClientOptions {
   /// checks every field, failing on the first one out of range
   pub fn validate(&self) -> Result<(), ClientError> {
-    if self.listen_port < 1024 {
-      return Err(invalid(
-        "listen_port",
-        format!(
-          "Must be between 1024 and 65535 (specified: {})",
-          self.listen_port
-        ),
-      ));
+    // the port other users are told to connect to, so the system cannot pick it
+    if self.listen_port == 0 {
+      return Err(invalid("listen_port", "Must be between 1 and 65535"));
     }
-    if !(128..=i32::MAX as u32).contains(&self.listen_backlog) {
+    // the system takes the backlog as a positive signed number
+    if !(1..=i32::MAX as u32).contains(&self.listen_backlog) {
       return Err(invalid(
         "listen_backlog",
         format!(
-          "Must be greater than or equal to 128 and at most {} (specified: {})",
+          "Must be greater than or equal to 1 and at most {} (specified: {})",
           i32::MAX,
           self.listen_backlog
         ),
       ));
     }
-    at_least_one(
-      "maximum_concurrent_searches",
-      self.maximum_concurrent_searches,
-    )?;
-    at_least_one(
-      "maximum_concurrent_uploads",
-      self.maximum_concurrent_uploads,
-    )?;
     if let Some(start) = self.starting_token
       && start > MAX_TOKEN
     {
@@ -323,21 +290,19 @@ mod tests {
 
   #[test]
   fn listen_port_and_backlog_ranges() {
-    let options = ClientOptions {
-      listen_port: 1023,
+    let with = |listen_port, listen_backlog| ClientOptions {
+      listen_port,
+      listen_backlog,
       ..ClientOptions::default()
     };
+    with(1, 1).validate().unwrap();
     assert!(matches!(
-      options.validate(),
-      Err(ClientError::InvalidArgument(message)) if message.starts_with("listen_port: Must be between 1024 and 65535")
+      with(0, 1).validate(),
+      Err(ClientError::InvalidArgument(message)) if message.starts_with("listen_port: Must be between 1 and 65535")
     ));
-    let options = ClientOptions {
-      listen_backlog: 127,
-      ..ClientOptions::default()
-    };
     assert!(matches!(
-      options.validate(),
-      Err(ClientError::InvalidArgument(message)) if message.starts_with("listen_backlog: Must be greater than or equal to 128")
+      with(1, 0).validate(),
+      Err(ClientError::InvalidArgument(message)) if message.starts_with("listen_backlog: Must be greater than or equal to 1")
     ));
   }
 }

@@ -13,8 +13,7 @@ use soulseek_client::{
   Client, ClientError, ClientOptions, ClientOptionsPatch, ClientState, ConnectionErrorKind, Event,
 };
 use soulseek_proto::server::{
-  AcceptChildren, BranchLevel, BranchRoot, HaveNoParents, LoginResponse, NewPassword,
-  PrivateRoomToggle, SetListenPort,
+  AcceptChildren, BranchLevel, BranchRoot, HaveNoParents, LoginResponse, NewPassword, SetListenPort,
 };
 use soulseek_proto::{
   PROTOCOL_MAJOR_VERSION, PROTOCOL_MINOR_VERSION, Secret, ServerRequest, ServerResponse,
@@ -65,9 +64,6 @@ async fn the_login_and_the_configuration_sent_after_it() {
       ServerRequest::SetListenPort(SetListenPort {
         port: 50_000,
         obfuscation: None
-      }),
-      ServerRequest::PrivateRoomToggle(PrivateRoomToggle {
-        accept_invitations: false
       }),
       ServerRequest::BranchLevel(BranchLevel { level: 0 }),
       ServerRequest::BranchRoot(BranchRoot {
@@ -622,19 +618,19 @@ async fn a_disconnect_asked_for_is_no_warning_and_a_lost_session_is() {
   );
 }
 
-/// A connect that fails is tried again by the application, so each way it fails is warned about
-/// once, and again only once a login came between; the connects after the first that failed are
-/// told at debug
+/// A connect that fails is the caller's to tell of, and to try again: the client tells of it at
+/// debug, the connect, its listener and the disconnect it causes; a session that logs in tells
+/// of its listener at info
 #[tokio::test]
-async fn a_server_out_of_reach_is_warned_about_once_until_a_login() {
+async fn a_failed_connect_is_told_at_debug_and_a_logged_in_listener_at_info() {
   let logs = Logs::capture();
-  let session = Session::start().await;
-  let client = &session.client;
+  let fake = FakeServer::start().await;
+  let client = Client::new(listening_options()).unwrap();
   let closed = std::net::TcpListener::bind("127.0.0.1:0")
     .unwrap()
     .local_addr()
     .unwrap();
-  let fail = async || {
+  for _ in 0..2 {
     client
       .connect(
         "127.0.0.1",
@@ -645,41 +641,41 @@ async fn a_server_out_of_reach_is_warned_about_once_until_a_login() {
       )
       .await
       .unwrap_err();
+  }
+  // a server that closes during the login
+  let cut = connect(&client, &fake, CancellationToken::new());
+  drop(fake.accept().await);
+  cut.await.unwrap().unwrap_err();
+  let told = |level: &str| {
+    [
+      "connecting to server",
+      "listening for peer connections",
+      "disconnected from server",
+    ]
+    .iter()
+    .map(|line| logs.lines_with(&[level, line]).len())
+    .collect::<Vec<_>>()
   };
-  let warned = || logs.lines_with(&["WARN", "disconnected from server"]).len();
-  client.disconnect(None, None).await;
-  for _ in 0..3 {
-    fail().await;
-  }
-  assert_eq!(warned(), 1, "{}", logs.text());
-  // a server that closes during the login fails another way
-  for _ in 0..2 {
-    let cut = connect(client, &session.fake, CancellationToken::new());
-    drop(session.fake.accept().await);
-    cut.await.unwrap().unwrap_err();
-  }
-  assert_eq!(warned(), 2, "{}", logs.text());
-  fail().await;
-  assert_eq!(
-    warned(),
-    2,
-    "a way it failed earlier in the outage: {}",
-    logs.text()
-  );
-  let logging_in = connect(client, &session.fake, CancellationToken::new());
-  let mut server = session.fake.accept().await;
+  assert_eq!(told("DEBUG"), [3, 6, 3], "{}", logs.text());
+  assert_eq!(told("INFO"), [0, 0, 0], "{}", logs.text());
+  assert_eq!(told("WARN"), [0, 0, 0], "{}", logs.text());
+
+  let logging_in = connect(&client, &fake, CancellationToken::new());
+  let mut server = fake.accept().await;
   server.accept_login().await;
   server.read_configuration().await;
   logging_in.await.unwrap().unwrap();
   client.disconnect(None, None).await;
-  // the way it failed last, which the login made news again
-  let cut = connect(client, &session.fake, CancellationToken::new());
-  drop(session.fake.accept().await);
-  cut.await.unwrap().unwrap_err();
-  assert_eq!(warned(), 3, "{}", logs.text());
-  // the session's own, the first that failed, and the first after the login
-  let told = logs.lines_with(&["INFO", "connecting to server"]).len();
-  assert_eq!(told, 3, "{}", logs.text());
+  let serving = |level: &str| {
+    [
+      "listening for peer connections",
+      "stopped listening for peer connections",
+    ]
+    .iter()
+    .map(|line| logs.lines_with(&[level, line]).len())
+    .collect::<Vec<_>>()
+  };
+  assert_eq!(serving("INFO"), [2, 1], "{}", logs.text());
 }
 
 /// The clock is paused only while nothing waits on the socket: a paused clock jumps to the next
@@ -739,22 +735,13 @@ async fn a_reconfigure_resends_the_configuration_and_the_status_only_when_it_cha
     .await
     .unwrap();
   let configuration = |port: u16| {
-    [
-      ServerRequest::SetListenPort(SetListenPort {
-        port: u32::from(port),
-        obfuscation: None,
-      }),
-      ServerRequest::PrivateRoomToggle(PrivateRoomToggle {
-        accept_invitations: false,
-      }),
-    ]
+    ServerRequest::SetListenPort(SetListenPort {
+      port: u32::from(port),
+      obfuscation: None,
+    })
   };
   // the distributed status has not changed, so it is not sent again
-  let sent = [
-    session.server.request().await,
-    session.server.request().await,
-  ];
-  assert_eq!(sent, configuration(port));
+  assert_eq!(session.server.request().await, configuration(port));
 
   session
     .client
@@ -765,12 +752,12 @@ async fn a_reconfigure_resends_the_configuration_and_the_status_only_when_it_cha
     .await
     .unwrap();
   let mut sent = Vec::new();
-  for _ in 0..6 {
+  for _ in 0..5 {
     sent.push(session.server.request().await);
   }
-  assert_eq!(sent[..2], configuration(port));
+  assert_eq!(sent[0], configuration(port));
   assert_eq!(
-    sent[2..],
+    sent[1..],
     [
       ServerRequest::BranchLevel(BranchLevel { level: 0 }),
       ServerRequest::BranchRoot(BranchRoot {

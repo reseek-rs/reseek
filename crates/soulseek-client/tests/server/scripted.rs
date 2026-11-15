@@ -2,13 +2,13 @@
 //! the distributed tree's tuning values, the shapes older or newer servers send, codes nothing
 //! handles, malformed frames and unread bytes, and statuses timed against our requests for them.
 
-use crate::support::{Logs, Session, options};
-use soulseek_client::{ClientOptions, Event, ServerInfo};
+use crate::support::{Logs, Session};
+use soulseek_client::{Event, ServerInfo};
 use soulseek_proto::server::*;
 use soulseek_proto::{ServerRequest, ServerResponse};
 
 #[tokio::test]
-async fn privilege_notifications_are_raised_and_only_notify_privileges_is_acknowledged() {
+async fn privilege_notifications_are_raised_with_what_acknowledging_needs() {
   let mut session = Session::start().await;
   session
     .server
@@ -36,11 +36,6 @@ async fn privilege_notifications_are_raised_and_only_notify_privileges_is_acknow
       .await;
     assert_eq!(raised, expected);
   }
-  // the first request after both is the acknowledgment, so the added user got none
-  assert_eq!(
-    session.server.request().await,
-    ServerRequest::AcknowledgeNotifyPrivileges(AcknowledgeNotifyPrivileges { id: 9 })
-  );
 }
 
 #[tokio::test]
@@ -182,13 +177,9 @@ async fn a_malformed_message_is_dropped_with_one_warning_a_minute_and_the_connec
 }
 
 #[tokio::test]
-async fn unread_bytes_are_reported_when_asked_for() {
+async fn unread_bytes_are_reported_at_trace() {
   let logs = Logs::capture();
-  let mut session = Session::with_options(ClientOptions {
-    report_unread_message_data: true,
-    ..options()
-  })
-  .await;
+  let mut session = Session::start().await;
   let mut frame = ServerResponse::GlobalAdminMessage(GlobalAdminMessage {
     message: "with a tail".into(),
   })
@@ -210,11 +201,7 @@ async fn unread_bytes_are_reported_when_asked_for() {
 /// line breaks are carried here, both ways, by a server that does not
 #[tokio::test]
 async fn a_private_message_keeps_its_line_breaks() {
-  let mut session = Session::with_options(ClientOptions {
-    auto_acknowledge_private_messages: false,
-    ..options()
-  })
-  .await;
+  let mut session = Session::start().await;
   session
     .client
     .send_private_message("bob", "one\ntwo\r\nthree")

@@ -35,7 +35,6 @@ use crate::distributed::DistributedNetwork;
 use crate::error::ClientError;
 use crate::events::{EVENT_CAPACITY, Event};
 use crate::lock;
-use crate::log::Outage;
 use crate::options::ClientOptions;
 use crate::peers::PeerConnections;
 use crate::responder::SearchResponder;
@@ -105,8 +104,6 @@ struct Session {
   /// application asks for cancels it; a call can go on after the login and can wait for its
   /// turn before any session begins, so this is not part of a stage
   connects: CancellationToken,
-  /// the ways connects failed since the last login, each warned about once
-  outage: Outage,
 }
 
 impl Default for Session {
@@ -116,7 +113,6 @@ impl Default for Session {
       stage: Stage::Disconnected { reached: false },
       last_end: None,
       connects: CancellationToken::new(),
-      outage: Outage::new(),
     }
   }
 }
@@ -139,8 +135,8 @@ impl Client {
       tokens: TokenGenerator::new(options.starting_token),
       responder: SearchResponder::new(options.limits.search_response_cache_size),
       endpoints: endpoint::Endpoints::new(options.limits.user_endpoint_cache_size),
-      transfers: Arc::new(Transfers::new(&options)),
-      searches: Searches::new(options.maximum_concurrent_searches),
+      transfers: Arc::new(Transfers::new()),
+      searches: Searches::default(),
       folder_requests: FolderRequests::default(),
       options: RwLock::new(Arc::new(options)),
       state: watch::Sender::new(ClientState::Disconnected),
@@ -157,7 +153,6 @@ impl Client {
     };
     DistributedNetwork::run(client.downgrade(), commands);
     client.start_endpoint_lock_cleanup();
-    client.start_upload_turn_cleanup();
     Ok(client)
   }
 

@@ -12,7 +12,7 @@ use crate::patch::{self, ClientOptionsPatch};
 impl Client {
   /// Applies `patch`. Returns whether some of the change only takes effect after reconnecting,
   /// which is never the case while disconnected. While connected the server is told the listen
-  /// port, invitation setting and distributed status again. A listener that cannot be moved
+  /// port and distributed status again. A listener that cannot be moved
   /// fails with a listen error and keeps the old listener options; the rest of the patch stays
   /// applied.
   pub async fn reconfigure_options(&self, patch: ClientOptionsPatch) -> Result<bool, ClientError> {
@@ -30,8 +30,6 @@ impl Client {
       .inner
       .endpoints
       .resize(new.limits.user_endpoint_cache_size);
-    self.transfers().reconfigure(&new);
-    self.searches().resize(new.maximum_concurrent_searches);
     // the child limit and whether we take children may have changed
     self.distributed_command(crate::distributed::Command::Changed);
 
@@ -71,22 +69,23 @@ impl Client {
     let Some(running) = running else {
       return Ok(());
     };
+    let serving = self.state().is_logged_in();
     if !new.enable_listener {
       running.stop().await;
       return Ok(());
     }
     // bound next to the old one when the port differs; on the same port the old one must
     // close first, and comes back if the new one still cannot bind
-    let (moved, error) = match self.start_listener(new, false) {
+    let (moved, error) = match self.start_listener(new, serving) {
       Ok(listener) => {
         running.stop().await;
         (listener, None)
       }
       Err(_) if old.listen_port == new.listen_port => {
         running.stop().await;
-        match self.start_listener(new, false) {
+        match self.start_listener(new, serving) {
           Ok(listener) => (listener, None),
-          Err(error) => match self.start_listener(old, false) {
+          Err(error) => match self.start_listener(old, serving) {
             Ok(listener) => (listener, Some(error)),
             Err(restore) => {
               tracing::error!(%error, %restore, "the listener could not be moved or restored");
