@@ -57,6 +57,12 @@ class Browse {
   expansion = new Expansion(false);
   /** full paths of the ticked files */
   selected = new SvelteSet<string>();
+  /**
+   * the folders ticked by their own line, which a selection is sent from: a folder that holds
+   * nothing but the one ticked reads ticked too, and its counts alone can't tell the two apart.
+   * The page drops a folder's mark once it no longer reads ticked whole
+   */
+  linesTicked = new SvelteSet<string>();
   /** a folder the tab goes to once it shows the listing, then forgets */
   target = $state<string | null>(null);
   /** a saved listing is being read back */
@@ -146,6 +152,11 @@ class Browse {
     this.save();
     // nothing to read back when the store is unavailable
     void writeListing(null).catch(() => {});
+  };
+
+  /** Ticks or unticks the files under the folder `path` by its line, marking it when ticked */
+  tickLine = (path: string, filenames: string[], on: boolean) => {
+    if (this.tick(filenames, on) && on) this.linesTicked.add(path);
   };
 
   /** Ticks or unticks files; false when that would pass the limit */
