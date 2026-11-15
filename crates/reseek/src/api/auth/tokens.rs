@@ -2,12 +2,15 @@
 //! and renaming it or changing its expiry (only from a login session, never with a token), and
 //! revoking it.
 
+use std::collections::HashMap;
+
 use crate::api::extract::Json;
 use api_types::auth::Role;
 use api_types::auth::tokens::{
   ConfigApiKey, CreateToken, CreatedToken, ListedToken, Token, UpdateToken,
 };
 use api_types::events::{Event, TokenChanged};
+use axum::Extension;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -20,7 +23,8 @@ use uuid::Uuid;
 use crate::api::error::ApiError;
 use crate::app::AppState;
 use crate::auth::keys::PRIMARY;
-use crate::auth::sessions::lifetime;
+use crate::auth::proxy::Forwarded;
+use crate::auth::sessions::{self, lifetime};
 use crate::auth::tokens::{self, NewToken, StoredToken};
 use crate::auth::{AnyRole, Authorized, ReadWrite, owner_role, require_interactive};
 use crate::config::cidr::parse_list;
@@ -37,7 +41,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// The caller's tokens, or everyone's for an administrator, who also sees the configuration's
-/// API keys. Revoked tokens are not listed.
+/// API keys, each token with the role it acts with now. Revoked tokens are not listed.
 #[utoipa::path(
   operation_id = "list_tokens",
   get, path = "/tokens", tag = "tokens",
@@ -49,12 +53,25 @@ async fn list(
 ) -> Result<Json<Vec<ListedToken>>, ApiError> {
   let admin = caller.principal.role == Role::Administrator;
   let owner = (!admin).then(|| caller.principal.subject.clone());
-  let mut listed: Vec<ListedToken> = tokens::list(&app.auth.db, owner)
+  let current = app.config.current();
+  let mut owners: HashMap<String, Option<Role>> = HashMap::new();
+  let mut listed = Vec::new();
+  for token in tokens::list(&app.auth.db, owner)
     .await
     .map_err(ApiError::internal)?
-    .iter()
-    .map(|token| ListedToken::Api(token.to_api()))
-    .collect();
+  {
+    let role = match owners.get(&token.owner) {
+      Some(role) => *role,
+      None => {
+        let role = owner_role(&app, &token.owner, &current.values)
+          .await
+          .map_err(ApiError::internal)?;
+        owners.insert(token.owner.clone(), role);
+        role
+      }
+    };
+    listed.push(ListedToken::Api(token.to_api(role)));
+  }
   if admin {
     if let Some(primary) = &app.primary_key {
       listed.push(ListedToken::Config(ConfigApiKey {
@@ -68,7 +85,6 @@ async fn list(
           .join(","),
       }));
     }
-    let current = app.config.current();
     for (name, key) in &current.values.web.authentication.api_keys {
       listed.push(ListedToken::Config(ConfigApiKey {
         name: name.clone(),
@@ -81,9 +97,10 @@ async fn list(
 }
 
 /// Creates a token with at most the caller's own role. Its secret is in the answer and is
-/// never shown again. Needs a login session: a token cannot make tokens. Refused to a caller
-/// whose role cannot be read again later, such as a proxy user with no web UI session, since
-/// the token acts with no more than its owner's role on each request.
+/// never shown again. Needs a login session: a token cannot make tokens. The groups a trusted
+/// proxy forwards for the caller are recorded, since the token acts with no more than its
+/// owner's role on each request and the role is read from them. Refused to a caller whose role
+/// cannot be read again later.
 #[utoipa::path(
   post, path = "/tokens", tag = "tokens", request_body = CreateToken,
   responses(
@@ -94,19 +111,11 @@ async fn list(
 async fn create(
   State(app): State<AppState>,
   caller: Authorized<ReadWrite>,
+  forwarded: Option<Extension<Forwarded>>,
   Json(request): Json<CreateToken>,
 ) -> Result<Response, ApiError> {
   require_interactive(&caller.principal)?;
   check_name(&request.name)?;
-  let current = app.config.current();
-  let owner = owner_role(&app, &caller.principal.subject, &current.values)
-    .await
-    .map_err(ApiError::internal)?;
-  if owner.is_none() {
-    return Err(ApiError::forbidden(
-      "Your role cannot be read again on later requests, so a token of yours would not work",
-    ));
-  }
   if request.role > caller.principal.role {
     return Err(ApiError::forbidden(
       "A token cannot have a higher role than its creator",
@@ -135,6 +144,21 @@ async fn create(
       format!("{element}: {e}"),
     ));
   }
+  let owner = &caller.principal.subject;
+  if let Some(Extension(forwarded)) = &forwarded {
+    sessions::record_forwarded(&app.auth.db, owner, forwarded)
+      .await
+      .map_err(ApiError::internal)?;
+  }
+  let current = app.config.current();
+  let Some(owner_role) = owner_role(&app, owner, &current.values)
+    .await
+    .map_err(ApiError::internal)?
+  else {
+    return Err(ApiError::forbidden(
+      "Your role cannot be read again on later requests, so a token of yours would not work",
+    ));
+  };
   let (token, secret) = tokens::create(
     &app.auth.db,
     NewToken {
@@ -158,7 +182,7 @@ async fn create(
     (
       StatusCode::CREATED,
       Json(CreatedToken {
-        token: token.to_api(),
+        token: token.to_api(Some(owner_role)),
         secret,
       }),
     )
@@ -194,7 +218,10 @@ async fn update(
     .map_err(ApiError::internal)?
     .ok_or_else(|| ApiError::not_found("No such token"))?;
   info!(id = %id, by = caller.principal.subject, "API token changed");
-  Ok(Json(token.to_api()))
+  let owner = owner_role(&app, &token.owner, &app.config.current().values)
+    .await
+    .map_err(ApiError::internal)?;
+  Ok(Json(token.to_api(owner)))
 }
 
 /// Revokes a token, closing the event streams it opened; the owner's or, for an administrator,
@@ -280,6 +307,8 @@ fn raise(app: &AppState, token: &StoredToken, by: &str, created: bool) {
 #[cfg(test)]
 mod tests {
   use serde_json::json;
+
+  use api_types::auth::Role;
 
   use crate::testing::{OUTSIDE, TRUSTED, TestApp, app, request, with};
 
@@ -519,13 +548,11 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn a_networks_token_follows_the_configuration_and_a_header_only_proxy_user_gets_none() {
+  async fn a_networks_token_follows_the_configuration() {
     let config = |networks: &str, trusted_role: &str| {
       format!(
-        "[web]\ntrusted_proxies = [\"192.0.2.7/32\"]\n[web.authentication]\n\
-         trusted_networks = [{networks}]\ntrusted_role = \"{trusted_role}\"\n\
-         [web.authentication.proxy]\nenabled = true\n\
-         [web.authentication.proxy.role_mapping]\nadministrator = [\"admins\"]\n"
+        "[web.authentication]\ntrusted_networks = [{networks}]\n\
+         trusted_role = \"{trusted_role}\"\n"
       )
     };
     let app = app(&config("\"127.0.0.0/8\"", "administrator"), &[]).await;
@@ -535,31 +562,6 @@ mod tests {
     };
     let by_network = create(&app, json!({ "name": "lan", "role": "Administrator" })).await;
     let by_network = by_network["secret"].as_str().unwrap().to_string();
-    // a proxy user who never had a page session, so no groups of theirs are stored to read a
-    // token's role from later
-    let by_proxy = app
-      .send_from(
-        "192.0.2.7:1",
-        with(
-          with(
-            request(
-              "POST",
-              "/api/v0/tokens",
-              Some(json!({ "name": "proxied", "role": "ReadOnly" })),
-            ),
-            "x-authentik-username",
-            "alice",
-          ),
-          "x-authentik-groups",
-          "admins",
-        ),
-      )
-      .await;
-    assert_eq!(by_proxy.status, 403, "{:?}", by_proxy.body);
-    assert_eq!(
-      by_proxy.json()["error"],
-      "Your role cannot be read again on later requests, so a token of yours would not work"
-    );
     let me = async |secret: &str| {
       app
         .send_from(
@@ -576,5 +578,151 @@ mod tests {
     let refused = me(&by_network).await;
     assert_eq!(refused.status, 401, "the network is trusted no more");
     assert_eq!(refused.json()["error"], "token_owner_without_role");
+  }
+
+  #[tokio::test]
+  async fn a_header_only_proxy_users_tokens_follow_the_groups_it_forwarded() {
+    use crate::auth::tokens::{self, NewToken};
+
+    let config = |mapping: &str| {
+      format!(
+        "[web]\ntrusted_proxies = [\"192.0.2.7/32\"]\n[web.authentication.proxy]\n\
+         enabled = true\n[web.authentication.proxy.role_mapping]\n{mapping}"
+      )
+    };
+    let app = app(&config("administrator = [\"admins\"]\n"), &[]).await;
+    let reload = async |text: String| {
+      std::fs::write(app.dir.path().join("config.toml"), text).unwrap();
+      app.state.config.reload().await.unwrap();
+    };
+    let me = async |secret: &str| {
+      app
+        .send_from(
+          OUTSIDE,
+          bearer(request("GET", "/api/v0/session", None), secret),
+        )
+        .await
+    };
+    // a token of theirs from before any groups of theirs were recorded
+    let (_, older) = tokens::create(
+      &app.state.auth.db,
+      NewToken {
+        name: "older".into(),
+        role: Role::ReadOnly,
+        owner: "proxy:alice".into(),
+        cidr: None,
+        expires_at: None,
+      },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+      me(&older).await.status,
+      401,
+      "no groups to read a role from"
+    );
+
+    // a proxy user who never had a page session
+    let by_proxy = app
+      .send_from(
+        "192.0.2.7:1",
+        with(
+          with(
+            request(
+              "POST",
+              "/api/v0/tokens",
+              Some(json!({ "name": "proxied", "role": "Administrator" })),
+            ),
+            "x-authentik-username",
+            "alice",
+          ),
+          "x-authentik-groups",
+          "admins",
+        ),
+      )
+      .await;
+    assert_eq!(by_proxy.status, 201, "{:?}", by_proxy.body);
+    let secret = by_proxy.json()["secret"].as_str().unwrap().to_string();
+    assert_eq!(me(&secret).await.json()["role"], "Administrator");
+    assert_eq!(
+      me(&older).await.json()["role"],
+      "ReadOnly",
+      "resolves again"
+    );
+
+    reload(config("readonly = [\"admins\"]\n")).await;
+    assert_eq!(me(&secret).await.json()["role"], "ReadOnly");
+    reload(config("readwrite = [\"staff\"]\n")).await;
+    let refused = me(&secret).await;
+    assert_eq!(refused.status, 401, "their groups give no role now");
+    assert_eq!(refused.json()["error"], "token_owner_without_role");
+  }
+
+  #[tokio::test]
+  async fn the_list_shows_the_role_a_token_acts_with() {
+    let viewer = |role: &str| {
+      format!(
+        "{TRUSTED}[web.authentication.local.users.viewer]\npassword = \"look\"\nrole = \"{role}\"\n"
+      )
+    };
+    let app = app(&viewer("readwrite"), &[]).await;
+    let reload = async |text: String| {
+      std::fs::write(app.dir.path().join("config.toml"), text).unwrap();
+      app.state.config.reload().await.unwrap();
+    };
+    let login = app
+      .send_from(
+        OUTSIDE,
+        request(
+          "POST",
+          "/api/v0/session",
+          Some(json!({ "username": "viewer", "password": "look" })),
+        ),
+      )
+      .await;
+    let cookie = crate::testing::set_cookie(&login.headers, "reseek_session").unwrap();
+    let made = app
+      .send_from(
+        OUTSIDE,
+        with(
+          with(
+            request(
+              "POST",
+              "/api/v0/tokens",
+              Some(json!({ "name": "script", "role": "ReadWrite" })),
+            ),
+            "cookie",
+            &cookie,
+          ),
+          "origin",
+          "http://localhost",
+        ),
+      )
+      .await;
+    assert_eq!(made.status, 201, "{:?}", made.body);
+    assert_eq!(made.json()["token"]["role"], "ReadWrite");
+    let listed = async || {
+      let all = app
+        .send(request("GET", "/api/v0/tokens", None))
+        .await
+        .json();
+      let token = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "script")
+        .unwrap()
+        .clone();
+      (token["role"].clone(), token["grantedRole"].clone())
+    };
+    assert_eq!(listed().await, (json!("ReadWrite"), json!("ReadWrite")));
+    reload(viewer("readonly")).await;
+    assert_eq!(listed().await, (json!("ReadOnly"), json!("ReadWrite")));
+    reload(TRUSTED.to_string()).await;
+    assert_eq!(
+      listed().await,
+      (json!(null), json!("ReadWrite")),
+      "refused while its owner has no role"
+    );
   }
 }
