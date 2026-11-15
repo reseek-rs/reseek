@@ -22,6 +22,7 @@ use super::request::{failed, non_blank, user_key};
 use crate::cache::BoundedCache;
 use crate::error::ClientError;
 use crate::lock;
+use crate::peers::same_ip;
 
 /// how long an address is remembered
 const REMEMBER: Duration = Duration::from_secs(60);
@@ -33,8 +34,9 @@ pub(super) struct Endpoints {
   cache: Mutex<BoundedCache<String, SocketAddr>>,
   locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
   /// by user and an address a connection naming the user came from, the address the server gave
-  /// for the user when asked because of it
-  refuted: Mutex<BoundedCache<(String, IpAddr), SocketAddr>>,
+  /// for the user when asked because of it, or `None` when the lookup failed or the server said
+  /// the user is offline
+  refuted: Mutex<BoundedCache<(String, IpAddr), Option<SocketAddr>>>,
 }
 
 impl Endpoints {
@@ -165,11 +167,11 @@ impl Client {
 
   /// Whether the server gives `ip` as `username`'s address. A cached address that matches
   /// answers; otherwise the server is asked again, unless it was asked about `ip` already and
-  /// gave the address still cached, or a caller ahead in the user's turn had it answered
-  /// meanwhile. A lookup that fails is a no.
+  /// gave the address still cached, failed or said the user is offline, or a caller ahead in the
+  /// user's turn had it answered meanwhile. A lookup that fails is a no.
   pub(crate) async fn server_gives(&self, username: &str, ip: IpAddr) -> bool {
     let ip = ip.to_canonical();
-    let matches = |endpoint: SocketAddr| endpoint.ip().to_canonical() == ip;
+    let matches = |endpoint: SocketAddr| same_ip(endpoint.ip(), ip);
     let endpoints = &self.inner.endpoints;
     let cached = endpoints.cached(username);
     if cached.is_some_and(matches) {
@@ -178,8 +180,11 @@ impl Client {
     let refuted = lock(&endpoints.refuted)
       .get(&(username.to_owned(), ip))
       .copied();
-    if cached.is_some() && refuted == cached {
-      return false;
+    match refuted {
+      // asked already, and the lookup failed or the user was offline
+      Some(None) => return false,
+      Some(given) if cached.is_some() && given == cached => return false,
+      _ => {}
     }
     let asked = Instant::now();
     let turn = endpoints.turn(username);
@@ -193,14 +198,24 @@ impl Client {
     match self.ask_user_endpoint(username).await {
       Ok(endpoint) if matches(endpoint) => true,
       Ok(endpoint) => {
-        lock(&endpoints.refuted).insert((username.to_owned(), ip), endpoint);
+        lock(&endpoints.refuted).insert((username.to_owned(), ip), Some(endpoint));
         false
       }
       Err(error) => {
         tracing::debug!(username, %ip, %error, "address lookup for a connection naming the user failed");
+        lock(&endpoints.refuted).insert((username.to_owned(), ip), None);
         false
       }
     }
+  }
+
+  /// whether the address cached for `username` is `ip`, without asking the server
+  pub(crate) fn server_gave(&self, username: &str, ip: IpAddr) -> bool {
+    self
+      .inner
+      .endpoints
+      .cached(username)
+      .is_some_and(|endpoint| same_ip(endpoint.ip(), ip))
   }
 
   /// The address cached for `username`, without asking the server and without counting as a
