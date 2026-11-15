@@ -2,7 +2,8 @@
 //! asking and waits, and one whose try finds them offline does not count the try: both wait
 //! until the user is heard of again, from a status the server sends, a new login or the status
 //! the waiting downloads ask for now and then, and then try again. A user the server says does
-//! not exist ends their downloads.
+//! not exist ends their downloads. A user who left a file's ask unsettled, neither offering it
+//! nor saying its place, is not waited for again until they offer a file or say a place.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -27,6 +28,10 @@ struct Followed {
   heard: watch::Sender<Heard>,
   /// when their status was last asked for by one of their downloads, held while one asks
   asked: Arc<tokio::sync::Mutex<Option<Instant>>>,
+  /// they neither offered a file nor said its place within the window of its ask
+  silent: bool,
+  /// when they last offered a file or said a file's place
+  heard_at: Option<Instant>,
 }
 
 /// By user, the last word on them, for the downloads that follow them. A user no download
@@ -44,6 +49,8 @@ impl Away {
       .or_insert_with(|| Followed {
         heard: watch::Sender::new(Heard::Nothing),
         asked: Arc::default(),
+        silent: false,
+        heard_at: None,
       })
       .heard
       .subscribe()
@@ -93,6 +100,34 @@ impl Away {
         *was == Heard::Offline && std::mem::replace(was, Heard::Nothing) != Heard::Nothing
       });
     }
+  }
+
+  /// Takes word that `username` left a file's place question, asked at `asked`, unanswered for
+  /// its whole window; they are silent unless they offered a file or said a place since the
+  /// question, a late answer to it included. True when they became silent, while downloads
+  /// follow them.
+  pub fn went_silent(&self, username: &str, asked: Instant) -> bool {
+    lock(&self.users).get_mut(username).is_some_and(|user| {
+      let heard = user.heard_at.is_some_and(|at| at >= asked);
+      !heard && !std::mem::replace(&mut user.silent, true)
+    })
+  }
+
+  /// Takes word that `username` offered a file or said a file's place now, so their asks are
+  /// waited for again; true when they were silent, while downloads follow them.
+  pub fn answered(&self, username: &str) -> bool {
+    lock(&self.users).get_mut(username).is_some_and(|user| {
+      user.heard_at = Some(Instant::now());
+      std::mem::replace(&mut user.silent, false)
+    })
+  }
+
+  /// Whether `username` left the ask of a file unsettled for its whole window and has offered
+  /// nothing and said no place since, while downloads followed them.
+  pub fn silent(&self, username: &str) -> bool {
+    lock(&self.users)
+      .get(username)
+      .is_some_and(|user| user.silent)
   }
 
   /// The turn of a download of `username` to ask for their status, with when one of their

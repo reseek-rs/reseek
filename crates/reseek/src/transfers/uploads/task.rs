@@ -2,8 +2,8 @@
 //! with the queue's slot, the group's speed limit and every state written as it comes, the
 //! progress at most every [`PROGRESS_EVERY`]. How it ended is written, counted and, for a
 //! success, raised as `UploadFileComplete`; whatever the end, the upload leaves the queue. A
-//! file no longer shared to the user fails the upload, and the peer is told it is not shared. A
-//! stop of the daemon leaves the record as it is, for the stop to end.
+//! file no longer shared to the user fails the upload, and a peer that asked for it is told it
+//! is not shared. A stop of the daemon leaves the record as it is, for the stop to end.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -122,6 +122,13 @@ impl Uploads {
       Ok(Locating::NotShared) => {
         let gone = ClientError::NotFound(FILE_GONE.to_string());
         self.fail(&mut record, &gone, None).await;
+        // a request of the user's since it was sent unasked makes it theirs to be told about
+        let asked = lock(&self.in_flight)
+          .get(&record.id)
+          .is_some_and(|entry| entry.asked);
+        if !asked {
+          return debug!("a file sent unasked is gone; its user, who never asked, is not told");
+        }
         // the answer a request for a file not shared gets, so the peer stops waiting for it; sent
         // on a task of its own, so the upload leaves the queue without waiting for the peer, and
         // given up when the upload is canceled or the daemon stops
