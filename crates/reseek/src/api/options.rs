@@ -14,20 +14,22 @@ use api_types::options::{
   ConfigFile, ConfigView, FilePatch, FileQuery, FileReplace, FileValidate, FileWritten,
   OptionError, OptionsChanged, OptionsDocument, OptionsPatch, RevisionQuery, Validation,
 };
+use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use cascade::{Lasts, Loaded};
+use cascade::{Change, Lasts, Loaded};
 use chrono::Utc;
 use serde_json::Value;
-use tracing::{info, warn};
+use tracing::{Instrument, info, warn};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::error::ApiError;
 use crate::app::AppState;
+use crate::auth::passwords::Changer;
 use crate::auth::sessions::lifetime;
-use crate::auth::{Administrator, AnyRole, Authorized, require_interactive};
+use crate::auth::{Administrator, AnyRole, Authorized, RequestSession, require_interactive};
 use crate::config::{Options, redact, view};
 use crate::db::shifted;
 
@@ -130,6 +132,7 @@ async fn get_debug(
 async fn patch_options(
   State(app): State<AppState>,
   admin: Authorized<Administrator>,
+  session: Option<Extension<RequestSession>>,
   Json(patch): Json<OptionsPatch>,
 ) -> Result<Response, ApiError> {
   let current = app.config.current();
@@ -155,15 +158,15 @@ async fn patch_options(
     None => Lasts::UntilRemoved,
   };
   let set = with_urls(&current, patch.set)?;
-  let change = app
-    .config
-    .set_overrides(
-      set,
-      patch.unset,
-      &admin.principal.subject,
-      lasts,
-      patch.revision.as_deref(),
-    )
+  let config = app.config.clone();
+  let by = admin.principal.subject.clone();
+  let revision = patch.revision.clone();
+  let write = async move {
+    config
+      .set_overrides(set, patch.unset, &by, lasts, revision.as_deref())
+      .await
+  };
+  let change = written(&app, session, write, Option::as_deref)
     .await
     .map_err(|e| match e {
       cascade::Error::Invalid(_) | cascade::Error::Value { .. } => {
@@ -194,6 +197,7 @@ async fn patch_options(
 async fn delete_override(
   State(app): State<AppState>,
   admin: Authorized<Administrator>,
+  session: Option<Extension<RequestSession>>,
   Path(key): Path<String>,
   Query(query): Query<RevisionQuery>,
 ) -> Result<Json<OptionsChanged>, ApiError> {
@@ -205,7 +209,10 @@ async fn delete_override(
     require_interactive(&admin.principal)?;
   }
   let read = query.revision.as_deref();
-  let change = app.config.remove_override(&key, read).await?;
+  let config = app.config.clone();
+  let (removed, against) = (key.clone(), query.revision.clone());
+  let write = async move { config.remove_override(&removed, against.as_deref()).await };
+  let change = written(&app, session, write, Option::as_deref).await?;
   info!(
     by = admin.principal.subject,
     key, "runtime override removed"
@@ -299,6 +306,7 @@ async fn get_file_location(
 async fn patch_file(
   State(app): State<AppState>,
   admin: Authorized<Administrator>,
+  session: Option<Extension<RequestSession>>,
   Json(patch): Json<FilePatch>,
 ) -> Result<Json<FileWritten>, ApiError> {
   let current = app.config.current();
@@ -309,16 +317,21 @@ async fn patch_file(
   require_interactive(&admin.principal)?;
   let name = file(&current, patch.file.as_deref())?.name.clone();
   let set = with_urls(&current, patch.set)?;
-  let written = app
-    .config
-    .patch_file(
-      &name,
-      patch.revision.as_deref(),
-      patch.options_revision.as_deref(),
-      set,
-      patch.unset,
-    )
-    .await?;
+  let config = app.config.clone();
+  let (file, revision) = (name.clone(), patch.revision.clone());
+  let options_revision = patch.options_revision.clone();
+  let write = async move {
+    config
+      .patch_file(
+        &file,
+        revision.as_deref(),
+        options_revision.as_deref(),
+        set,
+        patch.unset,
+      )
+      .await
+  };
+  let written = written(&app, session, write, |w| w.change.as_deref()).await?;
   info!(
     by = admin.principal.subject,
     file = name,
@@ -345,6 +358,7 @@ async fn patch_file(
 async fn put_file(
   State(app): State<AppState>,
   admin: Authorized<Administrator>,
+  session: Option<Extension<RequestSession>>,
   Json(replace): Json<FileReplace>,
 ) -> Result<Json<FileWritten>, ApiError> {
   let current = app.config.current();
@@ -354,10 +368,14 @@ async fn put_file(
   )?;
   require_interactive(&admin.principal)?;
   let name = file(&current, replace.file.as_deref())?.name.clone();
-  let written = app
-    .config
-    .replace_file(&name, replace.revision.as_deref(), replace.text)
-    .await?;
+  let config = app.config.clone();
+  let file = name.clone();
+  let write = async move {
+    config
+      .replace_file(&file, replace.revision.as_deref(), replace.text)
+      .await
+  };
+  let written = written(&app, session, write, |w| w.change.as_deref()).await?;
   info!(
     by = admin.principal.subject,
     file = name,
@@ -421,6 +439,41 @@ fn with_urls(
     ApiError::from(e).logged()
   })?;
   Ok(set)
+}
+
+/// Writes a change of the configuration, which `session` makes, on a task of its own, recording
+/// the session when the change gives a local account a new password, so that session is not
+/// ended for it. A request that goes away meanwhile leaves both the change and the record made.
+async fn written<T: Send + 'static>(
+  app: &AppState,
+  session: Option<Extension<RequestSession>>,
+  write: impl Future<Output = Result<T, cascade::Error>> + Send + 'static,
+  change: fn(&T) -> Option<&Change<Options>>,
+) -> Result<T, cascade::Error> {
+  let app = app.clone();
+  let changer = session.map(|Extension(RequestSession(session))| Changer {
+    session: session.id,
+    subject: session.subject,
+  });
+  let task = async move {
+    let setting = app.auth.setters.begin(changer).await;
+    let written = write.await;
+    if let Some(change) = written.as_ref().ok().and_then(change) {
+      let (previous, current) = (&change.previous.values, &change.current.values);
+      let authentication = (&previous.web.authentication, &current.web.authentication);
+      let recorded = setting.made(&app.auth.db, authentication.0, authentication.1);
+      if let Err(e) = recorded.await {
+        warn!(error = %e, "the session that set a password was not recorded; it ends with the rest");
+      }
+    }
+    written
+  };
+  match tokio::spawn(task.in_current_span()).await {
+    Ok(written) => written,
+    Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+    // the runtime is shutting down
+    Err(_) => Err(cascade::Error::Stopped),
+  }
 }
 
 fn is_authentication(key: &str) -> bool {
