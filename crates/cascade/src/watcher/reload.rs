@@ -2,14 +2,16 @@
 //! saying why when the load fails.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::Utc;
 use serde_json::Value;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 
 use super::{Attempt, ByApply, Change, Failed, Shared, State};
 use crate::describe::Apply;
+use crate::files::LoadedFile;
 use crate::layers::{Declared, Failure, error_keys};
 use crate::loaded::{Loaded, NotApplied};
 use crate::schema::Schema;
@@ -21,6 +23,7 @@ impl<T: Root> State<T> {
     // a file that cannot be read counts as changed, and loading it says why
     if let Ok(files) = self.layers.files_now()
       && only_if_changed
+      && !self.waiting
       && files == self.attempted
     {
       debug!("configuration files are as last read");
@@ -32,6 +35,45 @@ impl<T: Root> State<T> {
     }
   }
 
+  /// The files as they are on disk now, `None` when they are as the last attempt read them, or
+  /// cannot be read, which loading them says.
+  pub(super) fn changed_files(&self) -> Option<Vec<LoadedFile>> {
+    let files = self.layers.files_now().ok()?;
+    (files != self.attempted).then_some(files)
+  }
+
+  /// Reports the files of `open` as not closed by their writer, or when there are none, the
+  /// files changed since the last attempt as not standing yet: the values in effect stay.
+  pub(super) fn unsettled(&mut self, shared: &Shared<T>, open: &[PathBuf]) {
+    // a listing that fails names the files as last read
+    let now = self
+      .layers
+      .files_now()
+      .unwrap_or_else(|_| self.attempted.clone());
+    let names: Vec<String> = now
+      .into_iter()
+      .filter(|f| {
+        if open.is_empty() {
+          !self.attempted.contains(f)
+        } else {
+          open.contains(&f.path)
+        }
+      })
+      .map(|f| f.name)
+      .collect();
+    // back as last read, so nothing waits to be applied
+    if names.is_empty() {
+      return;
+    }
+    let error = if open.is_empty() {
+      Error::Unsettled(names)
+    } else {
+      Error::Unclosed(names)
+    };
+    self.report(shared, error.into(), Read::Files);
+    self.waiting = true;
+  }
+
   /// Loads the files and makes them the configuration in effect.
   pub(super) fn load(&mut self, shared: &Shared<T>) -> Result<Option<Arc<Change<T>>>, Failure> {
     // a file that cannot be read fails the load below, which says why
@@ -40,6 +82,7 @@ impl<T: Root> State<T> {
     }
     let loaded = self.layers.load_at(Utc::now())?;
     self.failed = None;
+    self.waiting = false;
     Ok(self.publish(shared, loaded))
   }
 
@@ -142,11 +185,13 @@ impl<T: Root> State<T> {
       .iter()
       .map(|f| f.path.display().to_string())
       .collect();
-    error!(
-      error = %message,
-      files = files.join(", "),
-      "configuration not loaded, the values in effect stay"
-    );
+    let files = files.join(", ");
+    if let Error::Unsettled(_) | Error::Unclosed(_) = failure.error {
+      // the files are applied once they stand, which needs no one to act
+      warn!(error = %message, files, "configuration not loaded yet, the values in effect stay");
+    } else {
+      error!(error = %message, files, "configuration not loaded, the values in effect stay");
+    }
     let previous = shared.current.borrow().clone();
     let not_applied = match &failure.tree {
       Some(tree) => {
@@ -156,7 +201,7 @@ impl<T: Root> State<T> {
           .diff_trees(&previous.tree, tree)
           .into_iter()
           .map(|key| {
-            let reason = if keys.contains(key.as_str()) {
+            let reason = if keys.iter().any(|k| is_under(k, &key)) {
               reason_for(&failure.error, &key)
             } else {
               message.clone()
@@ -196,13 +241,24 @@ pub(super) enum Read {
   Overrides,
 }
 
-/// What an error says about one of its keys.
+/// Whether `about`, a key an error is about, is `key` or an entry of it.
+fn is_under(about: &str, key: &str) -> bool {
+  about
+    .strip_prefix(key)
+    .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
+/// What an error says about one of its keys, a problem of one of its entries after the entry's
+/// name.
 fn reason_for(error: &Error, key: &str) -> String {
   match error {
     Error::Invalid(invalid) => invalid
       .iter()
-      .filter(|i| i.key == key)
-      .map(|i| i.message.as_str())
+      .filter(|i| is_under(&i.key, key))
+      .map(|i| match i.key[key.len()..].strip_prefix('.') {
+        Some(entry) => format!("{entry}: {}", i.message),
+        None => i.message.clone(),
+      })
       .collect::<Vec<_>>()
       .join("; "),
     other => other.to_string(),
@@ -283,6 +339,57 @@ mod tests {
     assert_eq!(current.values.server.port, 3000);
     assert_eq!(current.load_error, None);
     assert!(current.not_applied.is_empty());
+  }
+
+  #[tokio::test]
+  async fn a_refused_entry_is_reported_under_its_map() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let layers = example_layers(dir.path()).validate(|o: &Example| {
+      let invalid: Vec<Invalid> = o
+        .api_keys
+        .keys()
+        .filter(|name| name.as_str() == "bad")
+        .map(|name| Invalid::new(format!("api_keys.{name}"), "not a good name"))
+        .collect();
+      if invalid.is_empty() {
+        Ok(())
+      } else {
+        Err(invalid)
+      }
+    });
+    let watcher = Watcher::new(layers).unwrap();
+    fs::write(&path, "[api_keys.bad]\nkey = \"k\"\n").unwrap();
+    assert!(watcher.reload().await.is_err());
+    assert_eq!(
+      watcher.current().not_applied["api_keys"].reason,
+      "bad: not a good name"
+    );
+  }
+
+  #[tokio::test]
+  async fn a_failed_reload_is_not_tried_again_while_a_writer_has_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    fs::write(&path, "[server]\nport = 2000\n").unwrap();
+    let watcher = watched(dir.path());
+    fs::write(&path, "[server\n").unwrap();
+    // asked once the wait before the second try is over: a writer opened the file meanwhile
+    // and has written part of it
+    let writer_open = || {
+      fs::write(&path, "[server]\nport = 3000\n").unwrap();
+      true
+    };
+    assert!(matches!(
+      watcher.reload_files(true, writer_open).await,
+      Ok(None)
+    ));
+    let current = watcher.current();
+    assert_eq!(
+      current.values.server.port, 2000,
+      "the part written is not read"
+    );
+    assert_eq!(current.load_error, None, "nor the first try reported");
   }
 
   #[tokio::test]
