@@ -15,7 +15,8 @@ use soulseek_proto::RemoteFilename;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{InFlight, OVERWHELMED};
+use super::intake::{QUEUED_PER_ADDRESS, QUEUED_USERS};
+use super::{InFlight, OVERWHELMED, QUEUE_FULL};
 use crate::network::resolvers::tests::{edges, exposed, from};
 use crate::network::resolvers::{enqueue_download, place_in_queue};
 use crate::testing::{TestApp, app};
@@ -130,6 +131,162 @@ async fn every_refusal_a_peer_can_be_told_and_what_triggers_it() {
 }
 
 #[tokio::test]
+async fn a_new_user_finding_the_queue_holding_its_users_is_refused_for_good() {
+  let (_files, app) = shared_app("").await;
+  // asked() asks from 198.51.100.7; these came from all over
+  let elsewhere = |n: usize| std::net::IpAddr::from([203, 0, (n / 256) as u8, (n % 256) as u8]);
+  let uploads = &app.state.uploads;
+  for n in 0..QUEUED_USERS {
+    let username = format!("user{n}");
+    uploads.queue.enqueue(Uuid::new_v4(), &username, "file");
+    uploads.queued_from(&username, elsewhere(n));
+  }
+  assert_eq!(
+    asked(&app, "newcomer", SHARED).await.as_deref(),
+    Some(QUEUE_FULL)
+  );
+  let cached = app.state.users.cached_users();
+  assert!(
+    cached.iter().all(|user| user.username != "newcomer"),
+    "the users cache took them in"
+  );
+  assert_eq!(
+    asked(&app, "user7", SHARED).await,
+    None,
+    "one of them queues more"
+  );
+}
+
+#[tokio::test]
+async fn one_address_holds_no_more_than_its_share_of_the_queue() {
+  let (_files, app) = shared_app("").await;
+  // names one host made up, all asking from where asked() asks
+  let here = from("198.51.100.7").ip();
+  let uploads = &app.state.uploads;
+  for n in 0..QUEUED_PER_ADDRESS {
+    let username = format!("made-up{n}");
+    uploads.queue.enqueue(Uuid::new_v4(), &username, "file");
+    uploads.queued_from(&username, here);
+  }
+  assert_eq!(
+    asked(&app, "another", SHARED).await.as_deref(),
+    Some(QUEUE_FULL)
+  );
+  assert_eq!(
+    asked(&app, "made-up3", SHARED).await,
+    None,
+    "one of them queues more"
+  );
+  let other = from("203.0.113.9");
+  let queued = enqueue_download(
+    &edges(&app),
+    "elsewhere",
+    other,
+    &RemoteFilename::from(SHARED),
+  )
+  .await;
+  assert!(queued.is_ok(), "{queued:?}");
+}
+
+#[tokio::test]
+async fn one_address_queues_its_share_of_users_and_more_once_they_leave() {
+  use soulseek_proto::server::{
+    GetPeerAddressResponse, UserStatistics, UserStats, UserStatus, WatchUserResponse, WatchedUser,
+  };
+  use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
+
+  // where the users' clients are: a socket that takes connections and never answers, so the one
+  // upload running waits for its answer and keeps the queue as it is
+  let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = silent.local_addr().unwrap().port();
+  let files = tempfile::tempdir().unwrap();
+  let extra = "[transfers.upload]\nslots = 1\n\
+               [soulseek.connection.timeout]\ntransfer_response = \"1h\"\n";
+  let app = crate::testing::soulseek::app(&config(files.path(), extra)).await;
+  let stats = UserStats {
+    average_speed: 1000,
+    upload_count: 10,
+    file_count: 1000,
+    directory_count: 100,
+  };
+  let server = crate::testing::soulseek::Server::start(move |request| match request {
+    ServerRequest::GetUserStats(asked) => vec![ServerResponse::GetUserStats(UserStatistics {
+      username: asked.username.clone(),
+      stats,
+    })],
+    ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
+      username: asked.username.clone(),
+      presence: UserPresence::Online,
+      is_privileged: false,
+    })],
+    ServerRequest::WatchUser(asked) => vec![ServerResponse::WatchUser(WatchUserResponse {
+      username: asked.username.clone(),
+      user: Some(WatchedUser {
+        status: UserPresence::Online,
+        stats,
+        country_code: None,
+      }),
+    })],
+    ServerRequest::GetPeerAddress(asked) => {
+      vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
+        username: asked.username.clone(),
+        ip: std::net::Ipv4Addr::LOCALHOST,
+        port: port.into(),
+        obfuscation: None,
+      })]
+    }
+    _ => Vec::new(),
+  })
+  .await;
+  server.login(&app).await;
+  // names one host makes up, all asking from one address
+  let here = from("198.51.100.7");
+  let ask = |username: String| {
+    let edges = edges(&app);
+    async move {
+      let file = RemoteFilename::from(SHARED);
+      match enqueue_download(&edges, &username, here, &file).await {
+        Ok(()) => None,
+        Err(ClientError::DownloadEnqueue(reason)) => Some(reason),
+        Err(other) => panic!("not a refusal: {other}"),
+      }
+    }
+  };
+  for n in 0..QUEUED_PER_ADDRESS {
+    assert_eq!(ask(format!("made-up{n}")).await, None, "made-up{n}");
+  }
+  assert_eq!(ask("one-more".into()).await.as_deref(), Some(QUEUE_FULL));
+
+  // they all leave the queue
+  let (status, listed) = app.call("GET", "/api/v0/transfers/uploads", None).await;
+  assert_eq!(status, 200);
+  for user in listed.as_array().unwrap() {
+    let username = user["username"].as_str().unwrap();
+    for directory in user["directories"].as_array().unwrap() {
+      for file in directory["files"].as_array().unwrap() {
+        let id = file["id"].as_str().unwrap();
+        let path = format!("/api/v0/transfers/uploads/{username}/{id}");
+        app.call("DELETE", &path, None).await;
+      }
+    }
+  }
+  let uploads = &app.state.uploads;
+  tokio::time::timeout(std::time::Duration::from_secs(10), async {
+    while !uploads.queue.users().is_empty() {
+      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+  })
+  .await
+  .expect("the uploads never left the queue");
+  assert_eq!(
+    ask("one-more".into()).await,
+    None,
+    "the address holds no place now"
+  );
+  drop(silent);
+}
+
+#[tokio::test]
 async fn a_privileged_user_is_queued_past_the_limits() {
   let (_files, app) = shared_app("[transfers.upload.limits]\nqueued = { files = 1 }\n").await;
   let mut queued = Row::new(
@@ -143,11 +300,7 @@ async fn a_privileged_user_is_queued_past_the_limits() {
     asked(&app, "vip", SHARED).await.as_deref(),
     Some("Too many files")
   );
-  app
-    .state
-    .users
-    .privileged_listed(&["vip".to_string()])
-    .await;
+  app.state.users.privileged_listed(&["vip".to_string()]);
   assert_eq!(asked(&app, "vip", SHARED).await, None);
   let (status, body) = app.call("GET", "/api/v0/transfers/uploads/vip", None).await;
   assert_eq!(status, 200);
