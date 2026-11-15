@@ -4,9 +4,11 @@
 //! asked the server to have us connect. A connection introducing itself replaces an open one only
 //! from the address the server gives for the user; from elsewhere it is served beside it. A
 //! replaced connection is not closed: what is queued on it is still written and what the user
-//! sends on it is still read and answered, until it goes idle or the user closes it. Only the
-//! last two kept beside the current one per user stay; an older one closes once its queued
-//! writes are out. One address opens at most a few at once, and more are refused.
+//! sends on it is still read and answered, until it goes idle or the user closes it. Per user,
+//! only the last two replaced ones and the last two from elsewhere stay, so those from elsewhere
+//! never push out the user's own; an older one closes once its queued writes are out. One
+//! address opens at most a few at once, counted from when they introduce themselves, and more
+//! are refused.
 
 use std::net::SocketAddr;
 
@@ -19,17 +21,14 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 use super::solicit::{Ticket, Via, both_failed, race};
-use super::{Entry, MESSAGE_CONNECTIONS_PER_ADDRESS, Outcome, PeerConnections, lock};
+use super::{Arrival, Entry, Keep, Outcome, PeerConnections, lock};
 use crate::client::Client;
 use crate::conn::{Conn, ConnKind, Disconnect, MessageConn};
 use crate::error::{ClientError, ConnectionErrorKind};
-use crate::log::LogLimiter;
 use crate::options::ConnectionOptions;
 
 /// how many times a caller follows a connection that was replaced while it waited for it
 const FOLLOW_REPLACEMENTS: usize = 3;
-
-static CROWDED_ADDRESS: LogLimiter = LogLimiter::new();
 
 /// Why no message connection to a user could be had, and the token of the connection request
 /// we had the server relay for the attempt that failed, when it was an attempt of ours
@@ -216,14 +215,15 @@ impl Client {
   /// considers this one current, and takes our writes from now on; the one it replaces stays
   /// open until it goes idle. An open connection is replaced only by one `vouched` for, by a
   /// ticket of ours or by the server giving its address for the user; one that is not stays
-  /// open beside it the same way. `kind` says how it was made. One the remote opened is refused
-  /// when its address has as many open already, so one host cannot fill the cache.
+  /// open beside it the same way. `kind` says how it was made. One the remote opened to us
+  /// comes with its `arrival`, which counts it against its address until it is counted as open.
   pub(crate) fn add_or_update_message_connection(
     &self,
     username: &str,
     provisional: Conn,
     kind: ConnKind,
     vouched: bool,
+    arrival: Option<Arrival<'_>>,
   ) -> Result<(), ClientError> {
     self.check_not_disposed()?;
     let remote = provisional.handle().remote();
@@ -249,25 +249,11 @@ impl Client {
     let peers = self.peers();
     let replaced = {
       let mut cache = peers.cache();
-      if kind.contains(ConnKind::INBOUND)
-        && peers.opened_from(&cache, remote.ip()) >= MESSAGE_CONNECTIONS_PER_ADDRESS
-      {
-        drop(cache);
-        if let Some(suppressed) = CROWDED_ADDRESS.allow() {
-          tracing::debug!(
-            username,
-            %remote,
-            limit = MESSAGE_CONNECTIONS_PER_ADDRESS,
-            suppressed,
-            "too many message connections from one address, refused"
-          );
-        }
-        conn
-          .handle()
-          .disconnect("Too many message connections from this address", None);
-        return Ok(());
-      }
       if !vouched && let Some(open) = PeerConnections::open_in(&cache, username) {
+        self.watch_message_connection(username, peers.next_id(), &conn);
+        peers.keep(username, conn.clone(), Keep::Beside);
+        // counted as kept before it stops counting as arriving, under the lock the count takes
+        drop(arrival);
         drop(cache);
         tracing::debug!(
           username,
@@ -275,8 +261,6 @@ impl Client {
           open = %open.handle().remote(),
           "message connection from an address the server does not give for the user, kept beside the open one"
         );
-        self.watch_message_connection(username, peers.next_id(), &conn);
-        peers.keep_replaced(username, conn.clone());
         self.start_peer_reading(&conn);
         return Ok(());
       }
@@ -288,6 +272,7 @@ impl Client {
       }
       let entry = peers.settled_entry(conn.clone());
       let replaced = cache.insert(username.to_owned(), entry.clone());
+      drop(arrival);
       self.watch_message_connection(username, entry.id, &conn);
       replaced
     };
@@ -303,7 +288,7 @@ impl Client {
           replaced = %old.handle().remote(),
           "message connection replaced"
         );
-        peers.keep_replaced(username, old);
+        peers.keep(username, old, Keep::Replaced);
       }
       None => tracing::debug!(username, %remote, ?kind, "inbound message connection"),
     }
@@ -398,7 +383,7 @@ impl Client {
           "message connection made after another replaced it"
         );
         self.watch_message_connection(username, id, conn);
-        peers.keep_replaced(username, conn.clone());
+        peers.keep(username, conn.clone(), Keep::Replaced);
       }
       Err(_) if current => {
         cache.remove(username);
@@ -425,13 +410,13 @@ impl Client {
   }
 
   /// The connection `conn` behind entry `id` closed for `reason`: the entry leaves the cache if
-  /// it is still current and the waits for the user's replies fail; a replaced one is
-  /// forgotten. Its watcher and a caller that found it closed first both come here, and only
+  /// it is still current and the waits for the user's replies fail; one kept beside the current
+  /// one is forgotten. Its watcher and a caller that found it closed first both come here, and only
   /// the one that removes the entry fails the waits.
   fn message_connection_closed(&self, username: &str, id: u64, conn: Uuid, reason: &Disconnect) {
     // an entry that is gone was replaced, or closed with its waits failed already
     if !self.peers().remove_closed(username, id, &reason.message) {
-      self.peers().forget_replaced(username, conn);
+      self.peers().forget_kept(username, conn);
       return;
     }
     tracing::debug!(
@@ -460,4 +445,35 @@ impl Client {
 pub(crate) fn request_endpoint(ip: std::net::Ipv4Addr, port: u32) -> Option<SocketAddr> {
   let port = u16::try_from(port).ok()?;
   Some(SocketAddr::from((ip, port)))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::conn::tests::pair;
+  use crate::options::ClientOptions;
+
+  #[tokio::test]
+  async fn a_closed_connection_its_watcher_has_not_seen_yet_is_replaced_from_anywhere() {
+    let client = Client::new(ClientOptions {
+      enable_listener: false,
+      ..ClientOptions::default()
+    })
+    .unwrap();
+    let inbound = ConnKind::INBOUND | ConnKind::DIRECT;
+    let (first, _first) = pair(ConnectionOptions::default()).await;
+    let (second, _second) = pair(ConnectionOptions::default()).await;
+    let newcomer = second.handle().remote();
+    client
+      .add_or_update_message_connection("bob", first, inbound, true, None)
+      .unwrap();
+    // closed, and nothing that would see it has run since
+    let cached = client.peers().cached("bob").unwrap();
+    cached.handle().disconnect("Remote connection closed", None);
+    // one the server does not vouch for finds nothing open to stay beside
+    client
+      .add_or_update_message_connection("bob", second, inbound, false, None)
+      .unwrap();
+    assert_eq!(client.message_connection_address("bob"), Some(newcomer));
+  }
 }

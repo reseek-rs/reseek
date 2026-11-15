@@ -330,7 +330,6 @@ impl Searches {
         None,
       ),
       ClientError::InvalidArgument(message) => ApiError::bad_request(message),
-      error @ ClientError::DuplicateToken(_) => ApiError::bad_request(error.to_string()),
       other => ApiError::internal(other),
     }
   }
@@ -349,10 +348,12 @@ impl SearchService for Searches {
     let client = self.network.client().clone();
     let id = request.id.unwrap_or_else(Uuid::new_v4);
     let scope = self.reached(&request.scope)?;
+    // reserved clear of the client's connection tickets, so the search can start with it
+    let reserved = client.reserve_search_token();
     let record = Search {
       id,
       search_text: normalized(&request.search_text),
-      token: client.next_token(),
+      token: reserved.token(),
       scope: scope.clone(),
       state: SearchState::Requested,
       started_at: Utc::now(),
@@ -385,7 +386,7 @@ impl SearchService for Searches {
       Arc::new(move |_, snapshot| reported.state_changed(snapshot.state));
     let options = options(&request, search_timeout, state_changed);
     let scope = client_scope(&scope);
-    let (text, token) = (record.search_text.clone(), record.token);
+    let text = record.search_text.clone();
     let this = self.this();
     let span = info_span!("search", %id);
     self.tasks.spawn(
@@ -395,7 +396,7 @@ impl SearchService for Searches {
         let search = client.search_with(
           &text,
           scope,
-          Some(token),
+          Some(reserved),
           options,
           move |response| taker.response_taken(response, &live, &users),
           &running.cancel,
@@ -582,6 +583,64 @@ mod tests {
     assert_eq!(app.send(delete()).await.status, 404);
     let gone = request("PUT", &format!("/api/v0/searches/{id}"), None);
     assert_eq!(app.send(gone).await.status, 404);
+  }
+
+  #[tokio::test]
+  async fn a_search_keeps_the_token_the_client_sends_it_under_from_its_start() {
+    use std::future::{Future, poll_fn};
+    use std::task::Poll;
+
+    use crate::testing::soulseek::{self, Server};
+    use soulseek_proto::ServerRequest;
+
+    let app = soulseek::app(TRUSTED).await;
+    let mut server = Server::silent().await;
+    server.login(&app).await;
+    let mut sent = async || {
+      server
+        .received(|request| match request {
+          ServerRequest::FileSearch(search) => Some(search.token),
+          _ => None,
+        })
+        .await
+    };
+    let start = |id: Uuid| {
+      let body = json!({ "id": id, "searchText": "pink floyd", "searchTimeout": 60_000 });
+      request("POST", "/api/v0/searches", Some(body))
+    };
+    let stored = async |id: Uuid| {
+      app
+        .send(request("GET", &format!("/api/v0/searches/{id}"), None))
+        .await
+        .json()["token"]
+        .clone()
+    };
+
+    let answered = Uuid::new_v4();
+    let started = app.send(start(answered)).await;
+    assert_eq!(started.status, 200);
+    let token = sent().await;
+    assert_eq!(started.json()["token"], token);
+    assert_eq!(stored(answered).await, token);
+
+    // a request dropped once the search is handed to the client, before the client took it
+    let dropped = Uuid::new_v4();
+    let mut post = Box::pin(app.send(start(dropped)));
+    let handed = tokio::time::timeout(Duration::from_secs(10), async {
+      loop {
+        let ended = poll_fn(|cx| Poll::Ready(post.as_mut().poll(cx).is_ready())).await;
+        assert!(!ended, "the request ended before it could be dropped");
+        if app.state.searches.running().contains_key(&dropped) {
+          return;
+        }
+        tokio::task::yield_now().await;
+      }
+    })
+    .await;
+    assert!(handed.is_ok(), "the search was never handed to the client");
+    drop(post);
+    let token = sent().await;
+    assert_eq!(stored(dropped).await, token);
   }
 
   #[tokio::test]
