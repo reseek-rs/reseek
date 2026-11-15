@@ -32,11 +32,8 @@
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
-use soulseek_proto::server::{
-  AcknowledgeNotifyPrivileges, AcknowledgePrivateMessage, CannotConnectResponse,
-  ConnectToPeerResponse, LoginResponse,
-};
-use soulseek_proto::{DecodeError, PeerConnectionType, ServerCode, ServerRequest, ServerResponse};
+use soulseek_proto::server::{CannotConnectResponse, ConnectToPeerResponse, LoginResponse};
+use soulseek_proto::{DecodeError, PeerConnectionType, ServerCode, ServerResponse};
 
 use super::Client;
 use super::disconnect::Cause;
@@ -85,10 +82,11 @@ impl Client {
         return;
       }
     };
-    if self.inner.options().report_unread_message_data {
+    // the message is encoded again to see what was left unread, only when someone listens
+    if tracing::enabled!(tracing::Level::TRACE) {
       let read = message.encode().len();
       if read < frame.len() {
-        tracing::debug!(
+        tracing::trace!(
           code = message.code().code(),
           name = message.code().name(),
           unread = frame.len() - read,
@@ -151,19 +149,13 @@ impl Client {
       }),
       R::ConnectToPeer(request) => self.connect_to_peer(request),
       R::PrivateMessage(message) => {
-        let id = message.id;
         self.emit(Event::PrivateMessageReceived(PrivateMessage {
-          id,
+          id: message.id,
           timestamp: UNIX_EPOCH + Duration::from_secs(message.timestamp.into()),
           username: message.username,
           message: message.message,
           replayed: !message.is_new,
         }));
-        if inner.options().auto_acknowledge_private_messages {
-          self.send_server_message(&ServerRequest::AcknowledgePrivateMessage(
-            AcknowledgePrivateMessage { id },
-          ));
-        }
       }
       R::FileSearch(search) => {
         // our own search reaches us too; it is answered only when we asked ourselves on purpose
@@ -294,19 +286,11 @@ impl Client {
         user_key(ServerCode::UserPrivileges, &privileges.username),
         privileges.privileged,
       ),
-      R::NotifyPrivileges(notification) => {
-        let id = notification.id;
-        self.emit(Event::PrivilegeNotificationReceived {
-          username: notification.username,
-          id: Some(id),
-          requires_acknowledgment: true,
-        });
-        if inner.options().auto_acknowledge_privilege_notifications {
-          self.send_server_message(&ServerRequest::AcknowledgeNotifyPrivileges(
-            AcknowledgeNotifyPrivileges { id },
-          ));
-        }
-      }
+      R::NotifyPrivileges(notification) => self.emit(Event::PrivilegeNotificationReceived {
+        username: notification.username,
+        id: Some(notification.id),
+        requires_acknowledgment: true,
+      }),
       R::DistributedReset => {
         tracing::info!("the server reset the distributed network");
         self.emit(Event::DistributedNetworkReset);
@@ -456,9 +440,7 @@ impl Client {
         .inner
         .transition(&mut session, Edge::Accept, "Logged in".into(), None)
       {
-        // a connect that fails from now on is a new outage
         Ok(_) => {
-          session.outage.end();
           if let Some(Some(listener)) = session.stage.listener() {
             listener.logged_in();
           }

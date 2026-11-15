@@ -21,15 +21,8 @@ pub struct ClientOptionsPatch {
   pub enable_distributed_network: Option<bool>,
   pub accept_distributed_children: Option<bool>,
   pub distributed_child_limit: Option<u32>,
-  pub maximum_concurrent_searches: Option<u32>,
-  pub maximum_concurrent_uploads: Option<u32>,
-  pub maximum_upload_speed: Option<u32>,
-  pub maximum_download_speed: Option<u32>,
   pub transfer_response_timeout: Option<std::time::Duration>,
   pub deduplicate_search_requests: Option<bool>,
-  pub auto_acknowledge_private_messages: Option<bool>,
-  pub auto_acknowledge_privilege_notifications: Option<bool>,
-  pub accept_private_room_invitations: Option<bool>,
   /// its inactivity timeout is turned off, as for the options the client starts with
   pub server_connection_options: Option<ConnectionOptions>,
   pub peer_connection_options: Option<ConnectionOptions>,
@@ -37,7 +30,6 @@ pub struct ClientOptionsPatch {
   pub incoming_connection_options: Option<ConnectionOptions>,
   pub distributed_connection_options: Option<ConnectionOptions>,
   pub server_keepalive: Option<KeepAlive>,
-  pub report_unread_message_data: Option<bool>,
   pub limits: Option<ClientLimits>,
   /// each callback that is set replaces the current one
   pub resolvers: Resolvers,
@@ -54,22 +46,14 @@ impl ClientOptionsPatch {
       enable_distributed_network,
       accept_distributed_children,
       distributed_child_limit,
-      maximum_concurrent_searches,
-      maximum_concurrent_uploads,
-      maximum_upload_speed,
-      maximum_download_speed,
       transfer_response_timeout,
       deduplicate_search_requests,
-      auto_acknowledge_private_messages,
-      auto_acknowledge_privilege_notifications,
-      accept_private_room_invitations,
       server_connection_options,
       peer_connection_options,
       transfer_connection_options,
       incoming_connection_options,
       distributed_connection_options,
       server_keepalive,
-      report_unread_message_data,
       limits,
       resolvers,
     } = self;
@@ -88,34 +72,12 @@ impl ClientOptionsPatch {
     );
     set(&mut next.distributed_child_limit, distributed_child_limit);
     set(
-      &mut next.maximum_concurrent_searches,
-      maximum_concurrent_searches,
-    );
-    set(
-      &mut next.maximum_concurrent_uploads,
-      maximum_concurrent_uploads,
-    );
-    set(&mut next.maximum_upload_speed, maximum_upload_speed);
-    set(&mut next.maximum_download_speed, maximum_download_speed);
-    set(
       &mut next.transfer_response_timeout,
       transfer_response_timeout,
     );
     set(
       &mut next.deduplicate_search_requests,
       deduplicate_search_requests,
-    );
-    set(
-      &mut next.auto_acknowledge_private_messages,
-      auto_acknowledge_private_messages,
-    );
-    set(
-      &mut next.auto_acknowledge_privilege_notifications,
-      auto_acknowledge_privilege_notifications,
-    );
-    set(
-      &mut next.accept_private_room_invitations,
-      accept_private_room_invitations,
     );
     if let Some(options) = server_connection_options {
       next.server_connection_options = ConnectionOptions {
@@ -137,10 +99,6 @@ impl ClientOptionsPatch {
       distributed_connection_options,
     );
     set(&mut next.server_keepalive, server_keepalive);
-    set(
-      &mut next.report_unread_message_data,
-      report_unread_message_data,
-    );
     set(&mut next.limits, limits);
     next.resolvers.merge(resolvers);
     next.validate()?;
@@ -236,7 +194,7 @@ mod tests {
   fn invalid_patch_is_rejected_whole() {
     let old = ClientOptions::default();
     let result = ClientOptionsPatch {
-      listen_port: Some(80),
+      listen_port: Some(0),
       ..ClientOptionsPatch::default()
     }
     .apply(&old);
