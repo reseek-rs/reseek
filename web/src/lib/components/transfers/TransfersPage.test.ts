@@ -6,13 +6,12 @@ import InspectorPane from "#lib/components/inspector/InspectorPane.svelte";
 import { toasts } from "#lib/feedback/toast.svelte.js";
 import { UNDO_MS } from "#lib/feedback/undo.js";
 import { inspectorPrefs, SETTLE_MS } from "#lib/inspector/inspector.svelte.js";
-import { interaction } from "#lib/lists/interaction.svelte.js";
 import { remember } from "#lib/lists/scroll.svelte.js";
 import { live } from "#lib/live/live.svelte.js";
 import { session } from "#lib/session.svelte.js";
 import { transfer } from "#lib/testing/fixtures.js";
 import { flushFaked } from "#lib/testing/flush.js";
-import { press, ticked } from "#lib/testing/keys.js";
+import { focusByKeys, press, ticked } from "#lib/testing/keys.js";
 import { connected } from "#lib/testing/live.js";
 import { defaults, views } from "#lib/transfers/grid/settings.svelte.js";
 import type { Transfer } from "#lib/transfers/states.js";
@@ -128,7 +127,7 @@ describe("the transfers table", () => {
     held();
 
     // while the user holds the table, a row that sorts first waits at the end
-    const release = interaction.hold();
+    const release = downloads.list.freeze.hold();
     const early = transfer({ filename: "x\\a.flac" });
     net.frame("transfers.added", early);
     await flushFaked();
@@ -158,6 +157,26 @@ describe("the transfers table", () => {
     );
     await flushFaked();
     expect([tipped(a.id), tipped(b.id)]).toEqual([true, false]);
+  });
+
+  it("asks why a queued upload waits when the keys come to it", async () => {
+    const columns = defaults("upload").columns.map((c) =>
+      c.id === "queue" ? { ...c, visible: true } : c
+    );
+    Object.assign(views.upload, defaults("upload"), { layout: "list", columns });
+    const t = transfer({ direction: "Upload", state: "Queued, Locally" });
+    const net = connected((url) =>
+      url.pathname.endsWith("/api/v0/transfers/uploads") ? grouped([t]) : undefined
+    );
+    component = mount(TransfersPage, { target: document.body, props: { direction: "upload" } });
+    await flushFaked();
+    await flushFaked();
+    const note = row(t.id)!.querySelector<HTMLElement>("[role=note]")!;
+    expect(note.getAttribute("tabindex")).toBe("0");
+    focusByKeys(note);
+    await flushFaked();
+    expect(net.requests.some((r) => r.url.pathname.endsWith(`/${t.id}/why`))).toBe(true);
+    Object.assign(views.upload, defaults("upload"));
   });
 
   it("comes back on the row it was left at, where rows arrived above it meanwhile", async () => {
@@ -583,7 +602,7 @@ describe("the transfers table", () => {
         .map((chip) => chip.textContent?.replace(/\s+/g, "") ?? "")
         .find((text) => text.startsWith("Queued"));
     expect(queued()).toBe("Queued2");
-    const release = interaction.hold();
+    const release = downloads.list.freeze.hold();
     net.frame("transfers.removed", { id: a.id, username: a.username, direction: "Download" });
     await flushFaked();
     expect(row(a.id)).not.toBeNull();

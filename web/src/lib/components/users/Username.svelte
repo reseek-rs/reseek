@@ -8,11 +8,12 @@
   import { SERVER } from "#lib/chat/notices.js";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
-  import { interaction } from "#lib/lists/interaction.svelte.js";
+  import { holdListOf } from "#lib/lists/interaction.svelte.js";
   import { userHref } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
   import { USERNAMES } from "#lib/ui/bindings.js";
   import { cn } from "#lib/ui/cn.js";
+  import { presenceDot } from "#lib/ui/dots.js";
   import { isPressed } from "#lib/ui/keys.js";
   import { safeArea } from "#lib/ui/safearea.svelte.js";
   import { canManage, links } from "#lib/users/actions.js";
@@ -79,7 +80,7 @@
   // another username's card or menu opening closes this one
   const active = $derived(open.owner === me ? shown : null);
   // the list the name is in holds still while its card or menu is open
-  $effect(() => (active ? interaction.hold() : undefined));
+  $effect(() => (active ? holdListOf(link) : undefined));
   // the user scrolling the page under the card closes it. A list that moves itself, to keep
   // its view as lines arrive, does not: the card follows its name, and hides while the name is
   // out of view
@@ -152,12 +153,15 @@
     }
   };
 
-  /** the box a name sits in, no wider than its text or than the room it has */
-  const box = "inline-flex max-w-full min-w-0 items-center align-baseline";
+  /**
+   * the box a name sits in, no wider than its text or than the room it has. Its weight is the
+   * name's, which a caller's class may change
+   */
+  const box = "inline-flex max-w-full min-w-0 items-center align-baseline font-medium";
   /** the name's own look, as a link or as text; the server's name has no color of a user's */
   const look: HTMLAttributes<HTMLElement> = $derived({
     dir: "auto",
-    class: wrap ? "font-medium wrap-anywhere" : "truncate font-medium",
+    class: wrap ? "wrap-anywhere" : "truncate",
     style: name === SERVER ? undefined : `color: ${nameColor(name)}`
   });
 
@@ -252,15 +256,7 @@
       <DropdownMenu.Root open onOpenChange={(o) => !o && hide()}>
         <Menu.Content customAnchor={link} align="start" class="min-w-52">
           <div class="flex items-center gap-2 px-2 py-1.5 text-xs">
-            <span
-              class={[
-                "size-2 rounded-full",
-                user?.presence === "Online"
-                  ? "bg-success"
-                  : user?.presence === "Away"
-                    ? "bg-warning"
-                    : "bg-fg-subtle/50"
-              ]}></span>
+            <span class={["size-2 rounded-full", presenceDot(user?.presence)]}></span>
             {@render text()}
             {#if queue}<span class="ml-auto"><GroupBadge group={queue} queue /></span>{/if}
           </div>
