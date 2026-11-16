@@ -59,12 +59,13 @@ async fn change_password(
   let _writing = app.profile_writes.lock().await;
   let target = target(&app.config.current(), &admin.principal, PASSWORD, false)?;
   client
+    .account()
     .change_password(&change.password)
     .await
     .map_err(|e| {
       ApiError::upstream(
         "The server did not change the password",
-        Some(crate::network::error_text(&e)),
+        Some(e.to_string()),
       )
     })?;
   app.network.watchdog().password_changed(&change.password);
