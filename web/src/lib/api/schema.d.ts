@@ -3013,7 +3013,8 @@ export interface paths {
         put?: never;
         /**
          * Blocks the users of a list: plain text with one username per line and `#` comments, or the
-         *     JSON blocks an export wrote. Users blocked already are skipped.
+         *     JSON blocks an export wrote. Users blocked already are skipped. Each block made cancels the
+         *     user's transfers as a block made alone does by default.
          */
         post: operations["import"];
         delete?: never;
@@ -3420,7 +3421,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Asks the server to report a user's presence and figures as they change. */
+        /**
+         * Asks the server to report a user's presence as it changes; their statistics are asked for
+         *     again with each change.
+         */
         put: operations["watch"];
         post?: never;
         /** Stops watching a user; refused while the user has uploads that have not completed. */
@@ -5878,8 +5882,8 @@ export interface components {
             /** @description our block of the user, or the configuration's; null when not blocked */
             block?: components["schemas"]["Block"] | null;
             /**
-             * @description the user is our buddy, with what that buddy may do and what we hear of them; null for a
-             *     user who is not
+             * @description the user is our buddy, with whether we are told of their presence; null for a user who is
+             *     not
              */
             buddy?: components["schemas"]["Buddy"] | null;
             /** @description our private conversation with the user, null when there is none */
@@ -8988,8 +8992,8 @@ export interface components {
              */
             activeTransfers: number;
             /**
-             * @description the first three lines of the description in the last info fetched, null when never
-             *     fetched
+             * @description the first three lines of the description in the last info fetched, at most 300
+             *     characters, null when never fetched
              */
             description?: string | null;
             /** @description what we did with the user */

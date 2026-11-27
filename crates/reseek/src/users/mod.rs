@@ -184,12 +184,9 @@ impl Directory {
     let options = config.current().values.clone();
     let blocks = Blocks::new(&options, &ours);
     if let Some(path) = blocklist_file(&options) {
-      let list = load_blocklist(path.clone()).await.map_err(|e| {
-        format!(
-          "Fatal error loading blacklist from file {}: {e}",
-          path.display()
-        )
-      })?;
+      let list = load_blocklist(path.clone())
+        .await
+        .map_err(|e| format!("blacklist not loaded from {}: {e}", path.display()))?;
       blocks.set_blocklist(Some((path, list)));
     }
     let (toucher, receiver) = Toucher::channel();
@@ -598,16 +595,22 @@ impl Directory {
   pub async fn expire_blocks(&self) {
     self.blocks.forget_stale();
     let now = Utc::now();
-    let expired = match self.db.write(move |conn| blocking::expire(conn, now)).await {
-      Ok(expired) => expired,
-      Err(e) => {
-        warn!(error = %e, "expired blocks not removed");
-        return;
+    let expired = {
+      let _changing = self.blocks.changing().await;
+      let expired = match self.db.write(move |conn| blocking::expire(conn, now)).await {
+        Ok(expired) => expired,
+        Err(e) => {
+          warn!(error = %e, "expired blocks not removed");
+          return;
+        }
+      };
+      for username in &expired {
+        self.blocks.unset(username);
       }
+      expired
     };
     for username in expired {
       info!(username, "block expired");
-      self.blocks.unset(&username);
       self.events.raise(Event::UserUnblocked(UserUnblocked {
         version: 0,
         username: username.clone(),
@@ -774,7 +777,7 @@ async fn load_blocklist(path: PathBuf) -> Result<Blocklist, String> {
       count = list.count(),
       path = %path.display(),
       ms = started.elapsed().as_millis() as u64,
-      "Blacklist updated"
+      "blacklist loaded"
     );
     Ok(list)
   })
