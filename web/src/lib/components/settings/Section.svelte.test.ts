@@ -300,6 +300,40 @@ describe("a settings section", () => {
     vi.unstubAllGlobals();
   });
 
+  it("leaves every secret out of Copy as Nix, typed, unset or in a table", async () => {
+    const copied: string[] = [];
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      clipboard: { writeText: async (text: string) => void copied.push(text) }
+    });
+    const v = structuredClone(view);
+    (v.values as { web: { authentication: { api_keys: unknown } } }).web.authentication.api_keys = {
+      robot: { key: "robot-key-typed", role: "administrator", cidr: "10.0.0.0/8" }
+    };
+    const auth = render(
+      sections.find((s) => s.id === "authentication")!,
+      v
+    );
+    const key = "web.authentication.password";
+    auth.querySelector<HTMLButtonElement>(`[id="${key}"]`)!.click();
+    flushSync();
+    const input = auth.querySelector<HTMLInputElement>(`input[id="${key}"]`)!;
+    input.value = "hunter2-typed";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    [...auth.querySelectorAll("button")]
+      .find((b) => b.textContent?.includes("Copy as Nix"))!
+      .click();
+    await flush();
+    expect(copied).toHaveLength(1);
+    expect(copied[0]).not.toContain("hunter2-typed");
+    expect(copied[0]).not.toContain("password");
+    expect(copied[0]).not.toContain("api_key =");
+    expect(copied[0]).not.toContain("robot-key-typed");
+    expect(copied[0]).toContain('cidr = "10.0.0.0/8";');
+    vi.unstubAllGlobals();
+  });
+
   it("shows only the options the search finds, keeping the others' edits", () => {
     const target = document.createElement("div");
     document.body.append(target);
@@ -560,5 +594,101 @@ describe("a settings section", () => {
     expect(asked.map((a) => a.path)).toEqual(["/api/v0/options", "/api/v0/options/file"]);
     expect(asked[1].body).toMatchObject({ set: { "analysis.max_full_minutes": 20 } });
     vi.unstubAllGlobals();
+  });
+
+  it("keeps a wide table's row open while it is typed in", async () => {
+    const v = structuredClone(view);
+    (v.values as { web: { authentication: { oidc: unknown } } }).web.authentication.oidc = {
+      home: { issuer: "https://id.example", client_id: "reseek" }
+    };
+    const auth = render(
+      sections.find((s) => s.id === "authentication")!,
+      v
+    );
+    const input = () =>
+      auth.querySelector<HTMLInputElement>('input[aria-label="Client ID of home"]')!;
+    const details = input().closest("details")!;
+    expect(details.open).toBe(false);
+    details.open = true;
+    await flush();
+    for (const text of ["reseek2", "reseek23"]) {
+      input().value = text;
+      input().dispatchEvent(new Event("input", { bubbles: true }));
+      flushSync();
+      expect(details.open).toBe(true);
+    }
+  });
+
+  it("offers Save and Apply only for the changes each writes", async () => {
+    const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () =>
+      Response.json(written())
+    );
+    vi.stubGlobal("fetch", fetcher);
+    // the profile text lives in a file that can't be written, so it is applied at runtime
+    const v = structuredClone(view);
+    v.files.push({ ...v.files[0], name: "ro.toml", writable: false, readOnlyReason: "mounted" });
+    v.fields["soulseek.description"].file = "ro.toml";
+    const target = render(
+      sections.find((s) => s.id === "soulseek")!,
+      v
+    );
+    const button = (text: string) =>
+      [...target.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
+    const type = (key: string, text: string) => {
+      const input = target.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[id="${key}"]`)!;
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      flushSync();
+    };
+    type("soulseek.description", "Hello");
+    expect(button("Save").disabled).toBe(true);
+    expect(button("Apply at runtime").disabled).toBe(false);
+    type("soulseek.description", "A reseek user.");
+    type("soulseek.username", "someone");
+    expect(button("Save").disabled).toBe(false);
+    expect(button("Apply at runtime").disabled).toBe(true);
+    // the page's Save all with nothing of this section's to save sends nothing and says nothing
+    type("soulseek.username", "");
+    type("soulseek.description", "Hello");
+    toasts.splice(0);
+    const component = mounted[mounted.length - 1] as unknown as { save: () => Promise<unknown> };
+    await component.save();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(toasts).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps saying a running value changed under an edit across later reloads", async () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const props = $state({
+      section: sections.find((s) => s.id === "web")!,
+      view,
+      onchanged: async () => {}
+    });
+    mounted.push(mount(Section, { target, props }));
+    flushSync();
+    let current = view;
+    const reload = (change: (values: { web: Record<string, unknown> }) => void) => {
+      current = structuredClone(current);
+      change(current.values as { web: Record<string, unknown> });
+      props.view = current;
+      flushSync();
+    };
+    const port = () => target.querySelector<HTMLInputElement>('[id="web.port"]')!;
+    port().value = "6001";
+    port().dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    reload((values) => (values.web.port = 6005));
+    expect(target.textContent).toContain("The running value has changed");
+    // another option changes: the edit still stands to overwrite the other change
+    reload((values) => (values.web.url_base = "/other"));
+    expect(target.textContent).toContain("The running value has changed");
+    // the edit made the same as what runs: nothing left to warn about
+    port().value = "6005";
+    port().dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    reload((values) => (values.web.url_base = "/again"));
+    expect(target.textContent).not.toContain("The running value has changed");
   });
 });
