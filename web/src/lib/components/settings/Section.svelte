@@ -80,7 +80,7 @@
   );
   let loaded: Record<string, Draft> = untrack(() => running);
   let draft = $state<Record<string, Draft>>(untrack(() => ({ ...running })));
-  /** keys whose running value changed under an edit in progress */
+  /** keys whose running value changed under an edit still in progress */
   let moved = $state<string[]>([]);
   let errors = $state<Record<string, string>>({});
   /** how many writes each key has had, so its control starts afresh after one */
@@ -100,12 +100,17 @@
           return [key, edited ? draft[key] : value];
         })
       );
-      moved = shifted;
+      // a key stays marked while its draft is still an edit of what runs
+      const still = moved.filter((key) => !shifted.includes(key) && !same(draft[key], next[key]));
+      moved = [...still, ...shifted];
       loaded = next;
     });
   });
 
   const changed = $derived(fields.filter((f) => !same(draft[f.key], running[f.key])));
+  /** the changed options a save writes to their files, and those an apply sets at runtime */
+  const toSave = $derived(changed.filter((f) => edits[f.key].mode === "save"));
+  const toApply = $derived(changed.filter((f) => edits[f.key].mode === "runtime"));
   /** a notification mode in view, saved or not, needs the browser's permission */
   const wantsDesktop = $derived(
     found.some((f) => controls[f.key] === "notify-mode" && showsDesktop(draft[f.key] as NotifyMode))
@@ -151,7 +156,7 @@
   const collect = (mode: "save" | "runtime") => {
     const found: Record<string, string> = {};
     const out: Write[] = [];
-    for (const field of changed.filter((f) => edits[f.key].mode === mode)) {
+    for (const field of mode === "save" ? toSave : toApply) {
       const sent = draft[field.key];
       // the default put back: the key comes out, so the default applies and stays the default
       if (defaulted.has(field.key) && same(sent, defaultDraft(field.key))) {
@@ -235,7 +240,7 @@
   export const save = () =>
     write(async () => {
       const writes = collect("save");
-      if (!writes) return { ok: true as const, data: null };
+      if (!writes?.length) return { ok: true as const, data: null };
       const byFile = new Map<string, Write[]>();
       for (const write of writes) {
         const file = fileOf(view, write.field.key);
@@ -299,7 +304,7 @@
   const apply = (expiry: (typeof EXPIRIES)[number]) =>
     write(async () => {
       const writes = collect("runtime");
-      if (!writes) return { ok: true as const, data: null };
+      if (!writes?.length) return { ok: true as const, data: null };
       const outcome = await patchOverrides(
         view.revision,
         Object.fromEntries(writes.filter((w) => !w.unset).map((w) => [w.field.key, w.set])),
@@ -338,7 +343,7 @@
   };
 
   /** Whether every change can be saved to a file, which the page's Save all needs */
-  export const allSaveable = () => changed.every((f) => edits[f.key].mode === "save");
+  export const allSaveable = () => toSave.length === changed.length;
 
   /** whether the section holds a secret, which Copy as Nix leaves out */
   const holdsSecret = $derived(
@@ -351,13 +356,32 @@
   let nix = $state<string | null>(null);
   /** the options the last Copy as Nix left out, as their drafts don't parse */
   let skipped = $state<string[]>([]);
+  /** `row` without the field at the dotted `key` */
+  const withoutKey = (row: unknown, key: string): unknown => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return row;
+    const [head, ...rest] = key.split(".");
+    if (!(head in row)) return row;
+    const { [head]: inner, ...others } = row as Record<string, unknown>;
+    return rest.length ? { ...others, [head]: withoutKey(inner, rest.join(".")) } : others;
+  };
+  /** A table's rows, a list of them or a map of named ones, without the fields at `keys` */
+  const rowsWithout = (value: unknown, keys: string[]): unknown => {
+    const strip = (row: unknown) => keys.reduce(withoutKey, row);
+    if (Array.isArray(value)) return value.map(strip);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([name, row]) => [name, strip(row)]));
+  };
   const copyNix = async () => {
     const left: string[] = [];
     const entries = fields.flatMap((f): [string, unknown][] => {
-      const parsed = fromDraft(f, controls[f.key], draft[f.key], view.fields[f.key]);
+      const info = view.fields[f.key];
+      // a secret is left out whatever its draft holds: typed, unset or hidden
+      if (info.secret) return [];
+      const parsed = fromDraft(f, controls[f.key], draft[f.key], info);
       if ("error" in parsed) left.push(f.label);
       if (!("set" in parsed) || parsed.set === null) return [];
-      return [[f.key, parsed.set]];
+      const hidden = info.entries.filter((e) => e.secret).map((e) => e.key);
+      return [[f.key, rowsWithout(parsed.set, hidden)]];
     });
     skipped = left;
     const text = asNixSettings(entries);
@@ -454,7 +478,7 @@
         {/if}
         {#if runtimeable}
           <Menu.Root>
-            <Menu.Trigger disabled={!changed.length || writing > 0}>
+            <Menu.Trigger disabled={!toApply.length || writing > 0}>
               {#snippet child({ props })}
                 <Button {...props} variant="outline">
                   Apply at runtime <ChevronDownIcon />
@@ -469,7 +493,7 @@
           </Menu.Root>
         {/if}
         {#if saveable}
-          <Button disabled={!changed.length || writing > 0} onclick={save}>Save</Button>
+          <Button disabled={!toSave.length || writing > 0} onclick={save}>Save</Button>
         {/if}
       </div>
     </div>
