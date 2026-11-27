@@ -182,7 +182,7 @@ nix develop
 just build
 ```
 
-Without Nix you'll want rustup, which installs the Rust pinned in `rust-toolchain.toml` on first use, plus Node 26, pnpm and `just`. With Nix you already have them through direnv.
+Without Nix you'll want rustup, which installs the Rust pinned in `rust-toolchain.toml` on first use, plus Node 26, pnpm and `just`, and on Linux the mold linker. With Nix you already have them through direnv.
 
 ## Why not slskd or slskr?
 
@@ -192,7 +192,7 @@ slskr is another Rust implementation, with a much bigger scope than I wanted.
 
 ## AI usage disclaimer
 
-A lot of this code was written with the use of coding agents (Claude Opus 5.5, with Claude Fable 5.1, & Mythos 5.2 as a reviewer). They work from a written spec of the Soulseek protocol and slskd's behavior, and every milestone is reviewed against it by a second model and then by me for structure and readability. The protocol decoders have round-trip tests, property tests and fuzz targets.
+A lot of this code was written with the use of coding agents (Claude Opus 5.5, with Claude Fable 5.1, & Mythos 5.2 as a reviewer). The project was first built from a written description of the Soulseek protocol, and each batch of work is reviewed by a second model and then by me for structure and readability. The protocol decoders have round-trip tests, property tests and fuzz targets.
 
 I review the shape of the code, not every line of it. If something isn't clear or the review missed it, please open an issue.
 
