@@ -2361,6 +2361,29 @@ async fn a_status_touch_dropped_for_a_full_writer_still_pushes_the_groups_it_mov
 }
 
 #[tokio::test]
+async fn a_dropped_touch_of_our_own_asks_reply_still_pushes_what_the_asker_took_first() {
+  let (app, _server, mut stream) = alice_watched_sharing().await;
+  let users = &app.state.users;
+  while users.toucher.send("someone", Touch::RoomMessage).await {}
+  // the asker takes the reply before the follower takes its event, and leaves the push to it
+  let before = users.reported().of("alice").unwrap();
+  let moved = users.status_fetched("alice", UserPresence::Away, true, &before);
+  assert!(!moved);
+  let received = users
+    .status_received("alice", UserPresence::Away, true, true)
+    .await;
+  let touch = Touch::Status {
+    presence: UserPresence::Away,
+    is_privileged: true,
+  };
+  users.touch_watched("alice", &received, touch).await;
+  users.touch("bob", Touch::Transfer).await;
+  let pushed = pushed_before(&mut stream, "alice", "bob").await;
+  assert_eq!(pushed.len(), 1, "{pushed:?}");
+  assert_eq!(pushed[0]["isPrivileged"], true);
+}
+
+#[tokio::test]
 async fn a_profile_refresh_pushes_the_users_summary_once() {
   use soulseek_proto::frame::FrameKind;
   use soulseek_proto::peer::UserInfo;
@@ -2439,4 +2462,73 @@ async fn a_profile_refresh_pushes_the_users_summary_once() {
     (&json!(true), &json!("hello"))
   );
   assert!(leeches(alice));
+}
+
+#[tokio::test]
+async fn a_watched_buddys_status_lost_with_client_events_is_asked_again() {
+  use soulseek_proto::ServerRequest;
+  use std::sync::atomic::{AtomicBool, Ordering};
+
+  let app = crate::testing::soulseek::app(CONFIG).await;
+  let (seen, mut received) = tokio::sync::mpsc::unbounded_channel();
+  app.state.events.subscribe(
+    "test",
+    Some(EventType::BuddyPresenceChanged),
+    move |record| {
+      let seen = seen.clone();
+      async move {
+        seen.send(record).unwrap();
+        Ok(())
+      }
+    },
+  );
+  let users = &app.state.users;
+  let notify = BuddyChange {
+    notify_presence: Some(true),
+  };
+  users.set_buddy("alice", notify).await.unwrap();
+  let gone = Arc::new(AtomicBool::new(false));
+  let offline = gone.clone();
+  let presence = move || {
+    if offline.load(Ordering::SeqCst) {
+      soulseek_proto::UserPresence::Offline
+    } else {
+      soulseek_proto::UserPresence::Online
+    }
+  };
+  let server = crate::testing::soulseek::Server::start(move |request| match request {
+    ServerRequest::WatchUser(_) => vec![alice_is(presence()).1],
+    ServerRequest::GetStatus(_) => vec![alice_is(presence()).0],
+    _ => Vec::new(),
+  })
+  .await;
+  server.login(&app).await;
+  tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    while alice(&app).await["presence"] != "Online" {
+      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("the buddy was never watched");
+  // she went offline, and the status saying so was among the events lost
+  gone.store(true, Ordering::SeqCst);
+  users.read_presence_again();
+  let record = tokio::time::timeout(std::time::Duration::from_secs(5), received.recv())
+    .await
+    .expect("her move was never told")
+    .unwrap();
+  let Event::BuddyPresenceChanged(changed) = &record.event else {
+    panic!("{:?}", record.event);
+  };
+  assert_eq!(
+    (changed.previous, changed.presence),
+    (UserPresence::Online, UserPresence::Offline)
+  );
+  tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    while alice(&app).await["presence"] != "Offline" {
+      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+  })
+  .await
+  .expect("her row never took the status asked again");
 }
