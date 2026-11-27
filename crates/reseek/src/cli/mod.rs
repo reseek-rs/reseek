@@ -3,9 +3,10 @@
 //!
 //! A flag's value follows it (`--http-port 5030`) or is attached with `=` (`--http-port=5030`);
 //! a boolean flag takes no following value, so `--debug` is true and `--debug=false` false.
-//! Short boolean flags may be grouped (`-nx`). A list flag is repeated for each element. A flag
-//! no option has is passed on with its attached value, if any, so the configuration warns
-//! about it.
+//! Short boolean flags may be grouped (`-nx`), and the last one may take a value attached with
+//! `=` (`-nd=false`). A list flag is repeated for each element. A flag no option has is passed
+//! on when it stands alone or has its value attached, so the configuration warns about it; one
+//! followed by a separate word is refused.
 
 mod commands;
 mod completions;
@@ -224,10 +225,13 @@ pub fn parse(
   }
   let mut invocation = Invocation::default();
   let mut seen: Vec<(Bootstrap, Option<String>)> = Vec::new();
+  // the flag the previous token ended with, when no option has it and no value was attached
+  let mut unknown: Option<String> = None;
   let mut i = 0;
   while i < args.len() {
     let token = &args[i];
     i += 1;
+    let after_unknown = unknown.take();
     if token == "--" {
       if let Some(operand) = args.get(i) {
         return Err(UsageError(format!("unexpected argument `{operand}`")));
@@ -246,9 +250,14 @@ pub fn parse(
           i += usize::from(consumed);
           record(flag, &name, value, &mut invocation, &mut seen);
         }
-        None => invocation
-          .flags
-          .push((name, attached.unwrap_or_else(|| "true".to_string()))),
+        None => {
+          if attached.is_none() {
+            unknown = Some(name.clone());
+          }
+          invocation
+            .flags
+            .push((name, attached.unwrap_or_else(|| "true".to_string())));
+        }
       }
       continue;
     }
@@ -256,21 +265,32 @@ pub fn parse(
       let chars = shorts.char_indices();
       for (at, c) in chars {
         let display = format!("-{c}");
+        let rest = &shorts[at + c.len_utf8()..];
         let Some(flag) = lookup_short(c, schema) else {
+          if rest.is_empty() {
+            unknown = Some(display.clone());
+          }
           invocation.flags.push((display, "true".to_string()));
           continue;
         };
         if !takes_value(&flag) {
-          record(
-            flag,
-            &display,
-            "true".to_string(),
-            &mut invocation,
-            &mut seen,
-          );
+          // a boolean read as `-d=false` takes the rest of the token, as `--debug=false` does
+          let attached = rest.strip_prefix('=');
+          if let Some(value) = attached
+            && value != "true"
+            && value != "false"
+          {
+            return Err(UsageError(format!(
+              "`{display}` is true or false, not `{value}`"
+            )));
+          }
+          let (value, _) = value_for(&flag, &display, attached.map(str::to_string), None)?;
+          record(flag, &display, value, &mut invocation, &mut seen);
+          if attached.is_some() {
+            break;
+          }
           continue;
         }
-        let rest = &shorts[at + c.len_utf8()..];
         let attached =
           (!rest.is_empty()).then(|| rest.strip_prefix('=').unwrap_or(rest).to_string());
         let next = (attached.is_none()).then(|| args.get(i)).flatten();
@@ -280,6 +300,9 @@ pub fn parse(
         break;
       }
       continue;
+    }
+    if let Some(flag) = after_unknown {
+      return Err(UsageError(format!("unknown flag `{flag}`")));
     }
     return Err(UsageError(format!(
       "unexpected argument `{token}`; a boolean flag takes its value attached, as in \
@@ -542,6 +565,19 @@ mod tests {
         ("--shared", "/b"),
       ])
     );
+    // a short boolean with `=` takes the rest of the token, never more flags of the group
+    assert_eq!(
+      flags(&["-d=false", "-nd=true"]),
+      pairs(&[
+        ("--debug", "false"),
+        ("--no-logo", "true"),
+        ("--debug", "true"),
+      ])
+    );
+    assert_eq!(
+      run(&["-d=lse"]).unwrap_err(),
+      UsageError("`-d` is true or false, not `lse`".into())
+    );
   }
 
   #[test]
@@ -573,6 +609,17 @@ mod tests {
       run(&["--http-port"]).unwrap_err(),
       UsageError("`--http-port` needs a value".into())
     );
+    // the word after an unknown flag is its value, which may be a secret, so only the flag is named
+    for (args, flag) in [
+      (&["--htp-port", "5030"][..], "--htp-port"),
+      (&["--slsk-pasword", "hunter2"], "--slsk-pasword"),
+      (&["-q", "x"], "-q"),
+    ] {
+      assert_eq!(
+        run(args).unwrap_err(),
+        UsageError(format!("unknown flag `{flag}`"))
+      );
+    }
   }
 
   #[test]

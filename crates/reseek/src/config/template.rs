@@ -12,18 +12,43 @@ pub fn render(schema: &Schema) -> String {
      are read after it, in\n# name order, and win over it. Environment variables and \
      command-line flags are listed by\n# `reseek --envars` and `reseek --help`.\n\n",
   );
-  // keys outside every table must come before the first table header
-  let (top, nested): (Vec<&Field>, Vec<&Field>) = schema
-    .fields()
-    .iter()
-    .partition(|f| !f.key.contains('.') && f.kind != Kind::Map);
-  let mut table = String::new();
-  for field in top.into_iter().chain(nested) {
-    let (section, name) = match field.key.rsplit_once('.') {
-      Some((section, name)) => (section, name),
-      None => ("", field.key.as_str()),
+  // each table's keys are written together under one header, before the user-keyed maps in
+  // it, since TOML refuses a table header given twice
+  let mut tables: Vec<(&str, Vec<&Field>, Vec<&Field>)> = Vec::new();
+  for field in schema.fields() {
+    let section = field
+      .key
+      .rsplit_once('.')
+      .map_or("", |(section, _)| section);
+    let at = match tables.iter().position(|(name, ..)| *name == section) {
+      Some(at) => at,
+      None => {
+        tables.push((section, Vec::new(), Vec::new()));
+        tables.len() - 1
+      }
     };
+    let (_, keys, maps) = &mut tables[at];
     if field.kind == Kind::Map {
+      maps.push(field);
+    } else {
+      keys.push(field);
+    }
+  }
+  // keys outside every table must come before the first table header
+  tables.sort_by_key(|(section, ..)| !section.is_empty());
+  for (section, keys, maps) in tables {
+    if !section.is_empty() && !keys.is_empty() {
+      text.push_str(&format!("\n# [{section}]\n"));
+    }
+    for field in keys {
+      let name = field
+        .key
+        .rsplit_once('.')
+        .map_or(field.key.as_str(), |(_, name)| name);
+      doc(&mut text, field);
+      text.push_str(&format!("# {name} = {}\n", toml_value(&field.default)));
+    }
+    for field in maps {
       text.push('\n');
       doc(&mut text, field);
       text.push_str(&format!("# [{}.<name>]\n", field.key));
@@ -34,15 +59,7 @@ pub fn render(schema: &Schema) -> String {
           toml_value(&entry.default)
         ));
       }
-      table.clear();
-      continue;
     }
-    if section != table && !section.is_empty() {
-      text.push_str(&format!("\n# [{section}]\n"));
-      table = section.to_string();
-    }
-    doc(&mut text, field);
-    text.push_str(&format!("# {name} = {}\n", toml_value(&field.default)));
   }
   text
 }
@@ -53,12 +70,13 @@ fn doc(text: &mut String, field: &Field) {
   }
 }
 
-/// A default as TOML; a key with no default is left without a value to fill in.
+/// A default as TOML, tables inline; a key with no default is left without a value to fill in.
 fn toml_value(value: &Value) -> String {
   match value {
     Value::Null => String::new(),
-    Value::Object(_) => "{}".to_string(),
-    other => other.to_string(),
+    other => toml::Value::try_from(other)
+      .expect("an option's default is a TOML value")
+      .to_string(),
   }
 }
 
@@ -76,5 +94,29 @@ mod tests {
     assert!(web < port);
     assert!(text.contains("# [web.authentication.api_keys.<name>]\n"));
     assert!(text.contains("# debug = false\n"));
+    let headers: Vec<&str> = text.lines().filter(|l| l.starts_with("# [")).collect();
+    let mut unique = headers.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(
+      headers.len(),
+      unique.len(),
+      "a table header is written twice"
+    );
+    // every header and every key with a default, uncommented, is TOML
+    let key = |l: &str| {
+      l.split_once(" = ").is_some_and(|(k, v)| {
+        !v.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+      })
+    };
+    let uncommented: String = text
+      .lines()
+      .filter_map(|l| l.strip_prefix("# "))
+      .filter(|l| l.starts_with('[') || key(l))
+      .map(|l| format!("{}\n", l.replace("<name>", "example")))
+      .collect();
+    uncommented
+      .parse::<toml::Table>()
+      .unwrap_or_else(|e| panic!("{e}\n{uncommented}"));
   }
 }

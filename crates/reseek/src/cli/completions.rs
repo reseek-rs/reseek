@@ -21,7 +21,7 @@ pub fn completions(shell: Shell, schema: &Schema) -> String {
 
 /// Whether the flag's value names a file or directory.
 fn takes_path(flag: &FlagDoc) -> bool {
-  flag.value.as_deref() == Some("path")
+  matches!(flag.value.as_deref(), Some("path" | "path[]"))
 }
 
 /// Each spelling of the flag: its short form, if any, then its long form.
@@ -98,10 +98,13 @@ fn zsh(flags: &[FlagDoc]) -> String {
     .iter()
     .map(|flag| {
       let spellings = spellings(flag);
-      let names = if spellings.len() > 1 {
-        format!("'({})'{{{}}}", spellings.join(" "), spellings.join(","))
-      } else {
-        spellings[0].clone()
+      // `*` lets a flag given more than once be offered again; the exclusion list in
+      // parentheses keeps a flag from being offered after its other spelling
+      let names = match (flag.repeats, spellings.as_slice()) {
+        (true, [one]) => format!("'*'{one}"),
+        (true, _) => format!("'*'{{{}}}", spellings.join(",")),
+        (false, [one]) => one.clone(),
+        (false, _) => format!("'({})'{{{}}}", spellings.join(" "), spellings.join(",")),
       };
       let value = match &flag.value {
         None => String::new(),
@@ -182,7 +185,13 @@ mod tests {
       (Shell::Fish, "fish", "--no-execute"),
     ] {
       let script = completions(shell, &schema);
-      for flag in ["--http-port", "--app-dir", "--config-file", "--debug"] {
+      for flag in [
+        "--http-port",
+        "--app-dir",
+        "--config-file",
+        "--debug",
+        "--downloads",
+      ] {
         let long = if shell == Shell::Fish {
           flag.trim_start_matches("--")
         } else {
@@ -192,6 +201,21 @@ mod tests {
       }
       for word in WORDS {
         assert!(script.contains(word), "{program} lacks {word}");
+      }
+      let downloads = script
+        .lines()
+        .find(|l| l.contains("--downloads") || l.contains("-l downloads"))
+        .unwrap();
+      let completes_files = match shell {
+        Shell::Bash => downloads.contains("compgen -f"),
+        Shell::Zsh => downloads.contains("_files"),
+        Shell::Fish => downloads.contains("-F"),
+      };
+      assert!(completes_files, "{program}: {downloads}");
+      if shell == Shell::Zsh {
+        // a list flag stays on offer after it is given once
+        assert!(script.contains("'*'{-s,--shared}'["), "{script}");
+        assert!(script.contains("'*'--config-file'["), "{script}");
       }
       // a shell that is not installed has nothing to say about the script
       let Ok(mut child) = Command::new(program)
