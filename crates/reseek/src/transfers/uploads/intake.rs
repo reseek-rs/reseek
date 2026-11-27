@@ -2,12 +2,15 @@
 //! Requests are decided one at a time per user and [`DECIDING`] at a time over every user; a
 //! request waits for its user's turn before it takes one of those, so one user cannot hold them
 //! all. When the requests waiting would take more than [`BACKLOG_MILLIS`] at the pace of the
-//! last ones accepted, a new request is dropped, since its peer would have given up by then.
-//! A request for a file queued to its user already is answered as queued. One for a file not
-//! shared, or shared and gone from disk, is refused, and so is one past the limits of its user's
-//! group, unless the user is privileged. A request for a file of a relay agent that cannot say
-//! now whether it has it, being away, loading its shares or slow to answer, is failed instead,
-//! so the peer asks again.
+//! last ones decided, a new request is dropped, since its peer would have given up by then, and
+//! so is one finding [`WAITING`] waiting, whatever the pace.
+//! A request of a user not in the queue is refused when the queue holds [`QUEUED_USERS`]
+//! users, or [`QUEUED_PER_ADDRESS`] from the request's address, counting those being decided.
+//! A request for a file not shared to the request, or shared and gone from disk, is refused.
+//! One for a file it sees that is queued to its user already is answered as queued, and one
+//! past the limits of its user's group is refused, unless the user is privileged. A request for
+//! a file of a relay agent that cannot say now whether it has it, being away, loading its shares
+//! or slow to answer, is failed instead, so the peer asks again.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::net::IpAddr;
@@ -79,6 +82,9 @@ pub const QUEUED_PER_ADDRESS: usize = 100;
 /// The longest the requests waiting may take, at the pace of the last ones, in milliseconds.
 const BACKLOG_MILLIS: f64 = 180_000.0;
 
+/// The most requests that may wait to be decided, whatever their pace; each holds a task.
+const WAITING: usize = 10_000;
+
 /// How many requests are decided at once over every user.
 const DECIDING: usize = 10;
 
@@ -86,6 +92,8 @@ const DECIDING: usize = 10;
 static DROPPED: LogLimiter = LogLimiter::new();
 /// Requests refused, which a peer can repeat at any rate.
 static REFUSED: LogLimiter = LogLimiter::new();
+/// Requests refused for a queue that takes no new user, which one host can repeat at any rate.
+static FULL: LogLimiter = LogLimiter::new();
 /// Shared files missing or changed on disk, which every request for them finds again.
 static DRIFTED: LogLimiter = LogLimiter::new();
 
@@ -97,9 +105,10 @@ pub(super) struct Intake {
   deciding: Semaphore,
   /// requests waiting for either
   pub(super) waiting: AtomicUsize,
-  /// the address each user whose request was queued asked from, kept while the queue holds them
-  addresses: Mutex<HashMap<String, IpAddr>>,
-  /// the moving average of the time accepted requests took, in milliseconds, as `f64` bits
+  /// the addresses users count against in the queue's bounds
+  addresses: Mutex<Addresses>,
+  /// the moving average of the time decided requests held their turn, in milliseconds, as `f64`
+  /// bits; 0 before the first
   pub(super) latency: AtomicU64,
 }
 
@@ -109,9 +118,31 @@ impl Default for Intake {
       turns: Mutex::new(HashMap::new()),
       deciding: Semaphore::new(DECIDING),
       waiting: AtomicUsize::new(0),
-      addresses: Mutex::new(HashMap::new()),
+      addresses: Mutex::new(Addresses::default()),
       latency: AtomicU64::new(0f64.to_bits()),
     }
+  }
+}
+
+/// The addresses users asked from, which the queue's bounds count.
+#[derive(Default)]
+struct Addresses {
+  /// of each user whose request was queued, kept while the queue holds them
+  queued: HashMap<String, IpAddr>,
+  /// of each user whose request is being decided; one each, as a user's requests are decided
+  /// one at a time
+  deciding: HashMap<String, IpAddr>,
+}
+
+/// A user's place in the queue's bounds while their request is decided, given up when dropped.
+struct Deciding<'a> {
+  addresses: &'a Mutex<Addresses>,
+  username: String,
+}
+
+impl Drop for Deciding<'_> {
+  fn drop(&mut self) {
+    lock(self.addresses).deciding.remove(&self.username);
   }
 }
 
@@ -161,10 +192,30 @@ impl Intake {
     )
   }
 
-  /// How long, in milliseconds, the requests waiting would take at the pace of the last ones.
-  fn backlog(&self) -> f64 {
+  /// The requests waiting and how long, in milliseconds, they would take at the pace of the
+  /// last ones, when there are [`WAITING`] or more of them or they would take more than
+  /// [`BACKLOG_MILLIS`].
+  fn overwhelmed(&self) -> Option<(usize, f64)> {
     let latency = f64::from_bits(self.latency.load(Ordering::Acquire));
-    self.waiting.load(Ordering::Acquire) as f64 * latency
+    let waiting = self.waiting.load(Ordering::Acquire);
+    let backlog = waiting as f64 * latency;
+    (waiting >= WAITING || backlog > BACKLOG_MILLIS).then_some((waiting, backlog))
+  }
+
+  /// Moves the pace toward `millis`, the time a request held its turn, with a weight of one
+  /// half; the first request sets it.
+  fn paced(&self, millis: f64) {
+    self
+      .latency
+      .update(Ordering::AcqRel, Ordering::Acquire, |bits| {
+        let pace = f64::from_bits(bits);
+        let next = if pace == 0.0 {
+          millis
+        } else {
+          (pace + millis) / 2.0
+        };
+        next.to_bits()
+      });
   }
 
   /// Drops the turns of users nobody holds or waits for; skipped when a request is taking a
@@ -192,6 +243,14 @@ pub(super) enum Refusal {
   Later,
   /// something here failed, as said; the peer is told only that
   Failed(String),
+}
+
+/// What a decision allows.
+enum Decided {
+  /// an upload of the file to the user is queued or running already, and stands for it
+  Already,
+  /// queuing the file found
+  Accepted(Located),
 }
 
 /// Where a requested file stands.
@@ -225,19 +284,20 @@ impl Uploads {
     self.telemetry.metrics().enqueue.requests_rejected.inc();
   }
 
-  /// Whether the requests waiting would take more than `BACKLOG_MILLIS` at the pace of the
-  /// last ones; a request that finds them so is counted as dropped and refused.
+  /// Whether too many requests wait to be decided: [`WAITING`], or more than would be decided
+  /// in [`BACKLOG_MILLIS`] at the pace of the last ones. A request that finds them so is counted
+  /// as dropped and refused.
   pub fn overwhelmed(&self, username: &str) -> bool {
-    let backlog = self.intake.backlog();
-    if backlog <= BACKLOG_MILLIS {
+    let Some((waiting, backlog)) = self.intake.overwhelmed() else {
       return false;
-    }
+    };
     let enqueue = &self.telemetry.metrics().enqueue;
     enqueue.requests_dropped.inc();
     enqueue.requests_rejected.inc();
     if let Some(suppressed) = DROPPED.allow() {
       warn!(
         username,
+        waiting,
         backlog_ms = backlog as u64,
         suppressed,
         "upload request dropped; too many wait to be decided"
@@ -246,40 +306,98 @@ impl Uploads {
     true
   }
 
-  /// Whether the queue takes no upload of `username`, asking from `from`, now: they have none
-  /// in it, and it holds [`QUEUED_USERS`] users already, or [`QUEUED_PER_ADDRESS`] who asked
-  /// from that address. A refusal is counted.
+  /// Whether the queue takes no upload of `username`, asking from `from`, now, by
+  /// [`Uploads::full`]; a refusal is counted. The decision of the request checks again and
+  /// holds the user's place, so this only turns a request away early.
   pub fn queue_full(&self, username: &str, from: IpAddr) -> bool {
+    let full = self.full(&mut lock(&self.intake.addresses), username, from);
+    if let Some((users, from_there)) = full {
+      self.refused_full(username, from, users, from_there);
+    }
+    full.is_some()
+  }
+
+  /// Holds the place of `username`, asking from `from`, in the queue's bounds while their
+  /// request is decided; `None`, counted as a refusal, when the queue takes no upload of theirs
+  /// by [`Uploads::full`]. Checked and held under one lock, so requests decided at once cannot
+  /// all pass on the same free places.
+  fn hold_place(&self, username: &str, from: IpAddr) -> Option<Deciding<'_>> {
+    let full = {
+      let mut addresses = lock(&self.intake.addresses);
+      let full = self.full(&mut addresses, username, from);
+      if full.is_none() {
+        addresses.deciding.insert(username.to_string(), from);
+      }
+      full
+    };
+    if let Some((users, from_there)) = full {
+      self.refused_full(username, from, users, from_there);
+      return None;
+    }
+    Some(Deciding {
+      addresses: &self.intake.addresses,
+      username: username.to_string(),
+    })
+  }
+
+  /// The users counted and those from `from`, when the queue takes no upload of `username`,
+  /// asking from `from`: they have none in it, and it holds [`QUEUED_USERS`] users already, or
+  /// [`QUEUED_PER_ADDRESS`] who asked from that address, counting the users whose requests are
+  /// being decided.
+  fn full(
+    &self,
+    addresses: &mut Addresses,
+    username: &str,
+    from: IpAddr,
+  ) -> Option<(usize, usize)> {
     let queued: HashSet<String> = self.queue.users().into_iter().collect();
     if queued.contains(username) {
-      return false;
+      return None;
     }
-    let from_there = {
-      let mut addresses = lock(&self.intake.addresses);
-      addresses.retain(|user, _| queued.contains(user));
-      addresses.values().filter(|&&ip| ip == from).count()
-    };
-    if queued.len() < QUEUED_USERS && from_there < QUEUED_PER_ADDRESS {
-      return false;
-    }
+    addresses.queued.retain(|user, _| queued.contains(user));
+    // a user both queued and being decided counts once, at the address they ask from now
+    let mut counted: HashMap<&str, IpAddr> = addresses
+      .queued
+      .iter()
+      .map(|(user, &ip)| (user.as_str(), ip))
+      .collect();
+    counted.extend(
+      addresses
+        .deciding
+        .iter()
+        .filter(|(user, _)| user.as_str() != username)
+        .map(|(user, &ip)| (user.as_str(), ip)),
+    );
+    let users = queued.len()
+      + counted
+        .keys()
+        .filter(|&&user| !queued.contains(user))
+        .count();
+    let from_there = counted.values().filter(|&&ip| ip == from).count();
+    (users >= QUEUED_USERS || from_there >= QUEUED_PER_ADDRESS).then_some((users, from_there))
+  }
+
+  /// Counts and logs a request of `username` from `from` refused for a full queue.
+  fn refused_full(&self, username: &str, from: IpAddr, users: usize, from_there: usize) {
     self.telemetry.metrics().enqueue.requests_rejected.inc();
-    if let Some(suppressed) = REFUSED.allow() {
+    if let Some(suppressed) = FULL.allow() {
       warn!(
         username,
         %from,
-        users = queued.len(),
+        users,
         from_there,
         suppressed,
         "upload request refused; the queue takes no new user now"
       );
     }
-    true
   }
 
   /// The request of `username`, asking from `from`, was queued: they count against that address
   /// while the queue holds them.
-  pub fn queued_from(&self, username: &str, from: IpAddr) {
-    lock(&self.intake.addresses).insert(username.to_string(), from);
+  pub(super) fn queued_from(&self, username: &str, from: IpAddr) {
+    lock(&self.intake.addresses)
+      .queued
+      .insert(username.to_string(), from);
   }
 
   /// Decides the request of `username` from `from`, who sees the shares of the groups `sees`,
@@ -317,25 +435,46 @@ impl Uploads {
     sees: &BTreeSet<String>,
   ) -> Result<(), NotQueued> {
     let (_turn, waiting) = self.intake.turn(username).await;
+    self
+      .telemetry
+      .metrics()
+      .enqueue
+      .queue_depth
+      .set(waiting as f64);
+    let held = Instant::now();
+    let decided = self.decide_in_turn(username, from, filename, sees).await;
+    // every request decided sets the pace, a refused one too, since each held a turn
+    self.intake.paced(millis(held));
+    decided
+  }
+
+  /// The request of [`Uploads::decide_request`], under its user's turn.
+  async fn decide_in_turn(
+    &self,
+    username: &str,
+    from: IpAddr,
+    filename: &str,
+    sees: &BTreeSet<String>,
+  ) -> Result<(), NotQueued> {
     let enqueue = &self.telemetry.metrics().enqueue;
-    enqueue.queue_depth.set(waiting as f64);
-    // a peer asking again for a file queued to them is answered as queued, not decided again:
-    // the limits count that file, so they could turn it away
-    if self.sending_already(username, filename, true).await? {
-      enqueue.requests_accepted.inc();
-      debug!(
-        username,
-        filename, "upload request for a file already queued"
-      );
-      return Ok(());
-    }
+    let Some(_place) = self.hold_place(username, from) else {
+      return Err(NotQueued::Refused(QUEUE_FULL.to_string()));
+    };
     let started = Instant::now();
     let decision = self.decide(username, Some(from), filename, sees).await;
     let decided = millis(started);
     enqueue.decision_latency.observe(decided);
     enqueue.decision_latency_current.update(decided);
     let located = match decision {
-      Ok(located) => located,
+      Ok(Decided::Accepted(located)) => located,
+      Ok(Decided::Already) => {
+        enqueue.requests_accepted.inc();
+        debug!(
+          username,
+          filename, "upload request for a file already queued"
+        );
+        return Ok(());
+      }
       Err(Refusal::Peer(reason)) => {
         enqueue.requests_rejected.inc();
         if let Some(suppressed) = REFUSED.allow() {
@@ -358,14 +497,12 @@ impl Uploads {
       }
       Err(Refusal::Failed(error)) => return Err(NotQueued::Failed(error)),
     };
-    self.enqueue(username, filename, located, true).await?;
+    if self.enqueue(username, filename, located, true).await? == Enqueued::Queued {
+      self.queued_from(username, from);
+    }
     let total = millis(started);
     enqueue.latency.observe(total);
-    let average = enqueue.latency_current.update(total);
-    self
-      .intake
-      .latency
-      .store(average.to_bits(), Ordering::Release);
+    enqueue.latency_current.update(total);
     enqueue.requests_accepted.inc();
     info!(
       username,
@@ -439,19 +576,16 @@ impl Uploads {
     sent
   }
 
-  /// Sends `filename` to `username`, who sees the shares of `sees`, under their turn. One being
-  /// sent already is not decided again: the limits count it, so they could turn it away.
+  /// Sends `filename` to `username`, who sees the shares of `sees`, under their turn.
   async fn send_one(
     &self,
     username: &str,
     filename: &str,
     sees: &BTreeSet<String>,
   ) -> Result<Enqueued, NotQueued> {
-    if self.sending_already(username, filename, false).await? {
-      return Ok(Enqueued::Already);
-    }
     match self.decide(username, None, filename, sees).await {
-      Ok(located) => Ok(self.enqueue(username, filename, located, false).await?),
+      Ok(Decided::Already) => Ok(Enqueued::Already),
+      Ok(Decided::Accepted(located)) => Ok(self.enqueue(username, filename, located, false).await?),
       Err(Refusal::Peer(reason)) => Err(NotQueued::Refused(reason.to_string())),
       Err(Refusal::Later) => Err(NotQueued::Later),
       Err(Refusal::Failed(error)) => Err(NotQueued::Failed(error)),
@@ -461,18 +595,28 @@ impl Uploads {
   /// Whether `username` may have `filename`: shared with them, on disk, and within the limits
   /// of their group unless they are privileged. A request `from` an address that does not
   /// count as theirs is held to a stranger's limits; `None` is a file we send of our own accord.
+  /// A file they see that is queued or being sent to them already stands for itself, and is not
+  /// held to the limits, which count it and so could turn it away.
   async fn decide(
     &self,
     username: &str,
     from: Option<IpAddr>,
     filename: &str,
     sees: &BTreeSet<String>,
-  ) -> Result<Located, Refusal> {
+  ) -> Result<Decided, Refusal> {
     let located = match self.locate(sees, filename).await.map_err(Refusal::Failed)? {
       Locating::Found(located) => located,
       Locating::NotShared => return Err(Refusal::Peer(NOT_SHARED)),
       Locating::Later => return Err(Refusal::Later),
     };
+    let asked = from.is_some();
+    if self
+      .sending_already(username, filename, asked)
+      .await
+      .map_err(Refusal::Failed)?
+    {
+      return Ok(Decided::Already);
+    }
     let client = self.client().map_err(Refusal::Failed)?;
     let placement = self.users.fetch_placement(&client, username, false).await;
     let placement = match from {
@@ -482,8 +626,8 @@ impl Uploads {
       _ => placement,
     };
     if placement.privileged {
-      debug!(username, "Limits bypassed; the user is privileged");
-      return Ok(located);
+      debug!(username, "limits bypassed; the user is privileged");
+      return Ok(Decided::Accepted(located));
     }
     let now = Utc::now();
     let name = username.to_string();
@@ -500,7 +644,7 @@ impl Uploads {
     let options = self.config.current();
     match limits::refusal(&options.values, &placement.limits, &figures, located.size) {
       Some(reason) => Err(Refusal::Peer(reason)),
-      None => Ok(located),
+      None => Ok(Decided::Accepted(located)),
     }
   }
 
@@ -539,7 +683,7 @@ impl Uploads {
             path = %resolved.path.display(),
             error,
             suppressed,
-            "The shared file could not be located on disk. A share scan should be performed"
+            "shared file not found on disk; a share scan should be performed"
           );
         }
         self.scan_needed().await;
@@ -581,7 +725,7 @@ impl Uploads {
       return Locating::Later;
     };
     if !exists || length == 0 {
-      debug!(agent, filename, "The file could not be located on Agent");
+      debug!(agent, filename, "file not found on the agent");
       return Locating::NotShared;
     }
     if length != resolved.size {
@@ -590,7 +734,7 @@ impl Uploads {
         filename,
         indexed = resolved.size,
         length,
-        "The file's size differs between the share and disk. A share scan should be performed"
+        "an agent's file size differs from the share index; a share scan should be performed"
       );
     }
     Locating::Found(Located {
@@ -666,14 +810,23 @@ mod tests {
   }
 
   #[test]
-  fn the_backlog_is_the_waiting_requests_at_the_pace_of_the_last_ones() {
+  fn too_many_wait_past_the_backlog_at_the_pace_of_the_last_ones_or_past_the_cap() {
     let intake = Intake::default();
     intake.waiting.store(4, Ordering::Release);
-    assert_eq!(intake.backlog(), 0.0, "no pace before an accepted request");
-    intake.latency.store(45_001f64.to_bits(), Ordering::Release);
-    assert!(intake.backlog() > BACKLOG_MILLIS);
-    intake.latency.store(45_000f64.to_bits(), Ordering::Release);
-    assert!(intake.backlog() <= BACKLOG_MILLIS);
+    assert!(intake.overwhelmed().is_none());
+    intake.paced(45_001.0);
+    assert!(intake.overwhelmed().is_some());
+    intake.paced(44_999.0);
+    assert!(intake.overwhelmed().is_none(), "the pace is 45 000 ms now");
+
+    let unpaced = Intake::default();
+    unpaced.waiting.store(WAITING - 1, Ordering::Release);
+    assert!(unpaced.overwhelmed().is_none());
+    unpaced.waiting.store(WAITING, Ordering::Release);
+    assert!(
+      unpaced.overwhelmed().is_some(),
+      "no pace before a decided request"
+    );
   }
 
   #[test]
