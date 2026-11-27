@@ -410,6 +410,7 @@ async fn requests_are_checked_before_any_service_is_asked() {
     ("GET", "/api/v0/events?limit=0".into(), None, 400),
     ("GET", "/api/v0/events?type=Bogus".into(), None, 400),
     ("POST", "/api/v0/events/Any".into(), None, 400),
+    ("GET", "/api/v0/live?reopen=maybe".into(), None, 400),
     (
       "GET",
       format!("{leaderboard}?direction=download&sortBy=totalbytes&sortOrder=asc"),
@@ -445,6 +446,23 @@ async fn requests_are_checked_before_any_service_is_asked() {
   *wrong_type.body_mut() = axum::body::Body::from("{\"searchText\":\"x\"}");
   let wrong_type = with(wrong_type, "content-type", "text/plain");
   assert_eq!(app.send(wrong_type).await.status, 415);
+  // past axum's default body limit of 2 MB
+  let too_large = json!({ "searchText": "x".repeat(3 << 20) });
+  let answer = app
+    .send(request("POST", "/api/v0/searches", Some(too_large)))
+    .await;
+  assert_eq!(answer.status, 413);
+  assert!(answer.json()["error"].is_string());
+}
+
+#[tokio::test]
+async fn a_method_a_route_does_not_take_is_answered_405_with_an_error_body() {
+  let app = app(CONFIG, &[]).await;
+  let answer = app.send(request("DELETE", "/api/v0/activity", None)).await;
+  assert_eq!(answer.status, 405);
+  assert!(answer.json()["error"].is_string(), "{:?}", answer.body);
+  let allow = answer.headers.get("allow").and_then(|v| v.to_str().ok());
+  assert_eq!(allow, Some("GET,HEAD"));
 }
 
 #[tokio::test]
