@@ -11,7 +11,7 @@ export type Scale = Layout["scale"];
 
 /** The caution that goes with every reading, in the Analysis page's guide */
 export const DISCLAIMER =
-  "The analysis is a guide, not proof. Genuine audio can end below the top of the graph, as speech, old masters and vinyl rips often do, and a careful transcode can reach the top. Listen before deciding.";
+  "The analysis is a guide. Genuine audio can end below the top of the graph, as speech, old masters and vinyl rips often do, and a careful transcode can reach the top. Listen before deciding.";
 
 /** What a file with no report says */
 export const NOT_ANALYZED = "Not analyzed yet";
@@ -151,7 +151,7 @@ const RARE = 0.01;
 /**
  * The cutoff histogram, ascending by cutoff, as the reading lists it: a run of cutoffs that
  * each hold under 1% of the windows becomes one line spanning them, so a wandering cutoff reads
- * as a few lines rather than one per 500 Hz
+ * as a few lines
  */
 export const cutoffRows = (histogram: Report["measures"]["cutoffHzHistogram"]): CutoffRow[] => {
   const total = histogram.reduce((n, [, count]) => n + count, 0);
