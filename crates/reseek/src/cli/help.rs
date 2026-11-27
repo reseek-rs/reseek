@@ -3,7 +3,7 @@
 use cascade::{Field, Kind, Schema};
 use serde_json::Value;
 
-use super::{BOOTSTRAP, COMPLETIONS, CONFIG_FILE, HASH_PASSWORD, MAN, Shell};
+use super::{BOOTSTRAP, Bootstrap, COMPLETIONS, CONFIG_FILE, HASH_PASSWORD, MAN, Shell};
 use crate::version;
 
 /// The startup banner: the name, the version, the license and the build's markers.
@@ -33,6 +33,8 @@ pub(super) struct FlagDoc {
   pub value: Option<String>,
   /// what it does, on one line
   pub doc: String,
+  /// whether it may be given more than once, each time adding a value
+  pub repeats: bool,
 }
 
 /// Every command-line flag, the command line's own first, then the options' in the order the
@@ -40,11 +42,12 @@ pub(super) struct FlagDoc {
 pub(super) fn flags(schema: &Schema) -> Vec<FlagDoc> {
   let mut flags: Vec<FlagDoc> = BOOTSTRAP
     .iter()
-    .map(|(_, short, long, value, doc)| FlagDoc {
+    .map(|(flag, short, long, value, doc)| FlagDoc {
       short: *short,
       long: (*long).to_string(),
       value: value.map(str::to_string),
       doc: (*doc).to_string(),
+      repeats: *flag == Bootstrap::Config,
     })
     .collect();
   flags.push(FlagDoc {
@@ -52,6 +55,7 @@ pub(super) fn flags(schema: &Schema) -> Vec<FlagDoc> {
     long: CONFIG_FILE.to_string(),
     value: Some("path".to_string()),
     doc: "Same as --config.".to_string(),
+    repeats: true,
   });
   for field in schema.fields() {
     let Some(long) = &field.cli else {
@@ -60,8 +64,13 @@ pub(super) fn flags(schema: &Schema) -> Vec<FlagDoc> {
     flags.push(FlagDoc {
       short: field.short,
       long: long.clone(),
-      value: (field.kind != Kind::Bool).then(|| kind_name(&field.kind)),
-      doc: described(field),
+      value: (field.kind != Kind::Bool).then(|| value_name(field)),
+      doc: if field.negated {
+        format!("{} This flag disables it.", described(field))
+      } else {
+        described(field)
+      },
+      repeats: matches!(field.kind, Kind::List(_)),
     });
   }
   flags
@@ -74,7 +83,7 @@ pub(super) fn variables(schema: &Schema) -> Vec<(String, String, String)> {
     .iter()
     .filter_map(|field| {
       let env = field.env.as_ref()?;
-      Some((env.clone(), kind_name(&field.kind), described(field)))
+      Some((env.clone(), value_name(field), described(field)))
     })
     .collect()
 }
@@ -120,13 +129,9 @@ fn flag_item(short: Option<char>, long: &str) -> String {
   }
 }
 
-/// The option's help on one line, with its default unless it is a boolean, and what a flag
-/// that turns it off does.
+/// The option's help on one line, with its default unless it is a boolean.
 fn described(field: &Field) -> String {
   let doc = field.doc.split_whitespace().collect::<Vec<_>>().join(" ");
-  if field.negated {
-    return format!("{doc} This flag disables it.");
-  }
   if field.kind == Kind::Bool {
     return doc;
   }
@@ -136,6 +141,15 @@ fn described(field: &Field) -> String {
     other => other.to_string(),
   };
   format!("{doc} (default: {default})")
+}
+
+/// What an option's value is, `path` for a file or directory.
+fn value_name(field: &Field) -> String {
+  match &field.kind {
+    Kind::List(_) if field.path => "path[]".to_string(),
+    _ if field.path => "path".to_string(),
+    kind => kind_name(kind),
+  }
 }
 
 fn kind_name(kind: &Kind) -> String {
@@ -174,7 +188,7 @@ mod tests {
     let debug = text.lines().find(|l| l.contains("--debug")).unwrap();
     assert!(!debug.contains("default"), "{debug}");
     let socket = text.lines().find(|l| l.contains("--http-socket")).unwrap();
-    assert!(socket.starts_with("    --http-socket <string>"), "{socket}");
+    assert!(socket.starts_with("    --http-socket <path>"), "{socket}");
     assert!(socket.ends_with("(default: <null>)"), "{socket}");
     assert!(text.find("--version").unwrap() < text.find("--debug").unwrap());
   }
