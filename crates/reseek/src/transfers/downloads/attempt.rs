@@ -264,8 +264,8 @@ impl Downloads {
   /// when the peer names another size than the record's, which is the one its offer was checked
   /// for; any other takes the peer's size. With `ask`, the client is given the download once
   /// the ones of its user granted before it were. `away` follows whether its user is offline:
-  /// their going offline stops a try that has not started moving, and a try they are offline
-  /// for does not count.
+  /// their going offline since the download last read it stops a try that has not started
+  /// moving, and a try they are offline for does not count.
   #[allow(
     clippy::too_many_arguments,
     reason = "a try takes its record, its file, its stops, its turns, how it asks and its user"
@@ -376,8 +376,6 @@ impl Downloads {
     let mut moving: Option<Slot> = None;
     // the question of its place, which ends its ask once the peer has it queued
     let mut settling: Option<std::pin::Pin<Box<dyn Future<Output = Settled> + Send>>> = None;
-    // only word that comes during the try stops it
-    away.borrow_and_update();
     let result = match started {
       Err(error) => Err(error),
       Ok(handle) => {
@@ -412,13 +410,14 @@ impl Downloads {
             }
             snapshot = changes.next() => {
               let Some(snapshot) = snapshot else { break };
-              if snapshot.state.is_terminal() {
+              let terminal = snapshot.state.is_terminal();
+              if terminal {
                 shown.ended(&snapshot);
               }
               if written != Some(snapshot.state) {
                 written = Some(snapshot.state);
                 self.state_changed(record, snapshot, gate, &mut moving, &mut ended).await;
-              } else if !throttled {
+              } else if !terminal && !throttled {
                 let speed = shown.progressed(&snapshot);
                 self.progressed(record, snapshot.bytes_transferred, speed).await;
                 throttled = true;
@@ -678,19 +677,15 @@ impl Downloads {
     }
   }
 
-  /// Whether the server says `username` is offline now, kept for their downloads; none when it
-  /// cannot be asked or does not answer.
+  /// Whether the server says `username` is offline now; none when it cannot be asked or does
+  /// not answer. The answer reaches their downloads as the status event every reply makes.
   pub(super) async fn status_offline(&self, username: &str) -> Option<bool> {
     let client = self.network.client();
     if !client.state().is_logged_in() {
       return None;
     }
     match self.users.status_of(client, username).await {
-      Ok(status) => {
-        let offline = status.presence == api_types::users::UserPresence::Offline;
-        self.away.heard(username, offline);
-        Some(offline)
-      }
+      Ok(status) => Some(status.presence == api_types::users::UserPresence::Offline),
       Err(e) => {
         debug!(username, error = %e, "status of a download's user not read");
         None

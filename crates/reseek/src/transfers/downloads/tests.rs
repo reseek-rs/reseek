@@ -10,7 +10,7 @@ use api_types::transfers::{TransferOutcome, TransferStates, UserResponse};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::testing::{TRUSTED, TestApp, app, request};
+use crate::testing::{TRUSTED, TestApp, app, request, speed_kept};
 use crate::transfers::state::State;
 use crate::transfers::{Record, store};
 
@@ -1478,6 +1478,54 @@ async fn a_download_whose_user_goes_offline_waits_for_them_without_spending_its_
   assert!(!retrying.waits_for_user());
 }
 
+/// A status check that resumes only after the server's answer and newer word on the user were
+/// both taken leaves the newer word: the server says bob is offline, then that he is back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_status_check_resumed_late_leaves_the_newer_word_on_the_user() {
+  use super::away::Heard;
+  use soulseek_proto::server::UserStatus;
+  use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
+
+  let app = crate::testing::soulseek::app(TRUSTED).await;
+  let mut server = crate::testing::soulseek::Server::silent().await;
+  server.login(&app).await;
+  let downloads = &app.state.downloads;
+  let _bob = downloads.away.follow("bob");
+  let mut carol = downloads.away.follow("carol");
+  let mut asking = Box::pin(downloads.status_offline("bob"));
+  let asked = |request: &ServerRequest| {
+    matches!(request, ServerRequest::GetStatus(asked) if asked.username == "bob").then_some(())
+  };
+  tokio::select! {
+    biased;
+    () = server.received(asked) => {}
+    answer = &mut asking => panic!("answered before the server was asked: {answer:?}"),
+  }
+  // the check is not polled again until every status below was taken; carol's, sent last, says
+  // when
+  let status = |username: &str, presence| {
+    ServerResponse::GetStatus(UserStatus {
+      username: username.into(),
+      presence,
+      is_privileged: false,
+    })
+  };
+  server.send(vec![
+    status("bob", UserPresence::Offline),
+    status("bob", UserPresence::Online),
+    status("carol", UserPresence::Offline),
+  ]);
+  tokio::time::timeout(
+    std::time::Duration::from_secs(5),
+    carol.wait_for(|heard| *heard == Heard::Offline),
+  )
+  .await
+  .expect("the statuses are taken")
+  .unwrap();
+  assert_eq!(asking.await, Some(true), "the answer to the check");
+  assert_eq!(downloads.away.now("bob"), Heard::Nothing);
+}
+
 /// A try that finds its user offline does not count: the download waits for them to come back,
 /// and is asked of them then.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1624,7 +1672,8 @@ async fn a_login_has_the_downloads_waiting_for_an_offline_user_try_them_again() 
   assert!(back.is_ok(), "the login left bob offline");
 }
 
-/// A user who goes offline while their file moves does not stop it: it arrives.
+/// A user who goes offline while their file moves does not stop it: it arrives, and its speed
+/// is let go of.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_file_moving_when_its_user_goes_offline_keeps_moving() {
   use soulseek_proto::peer::TransferResponse;
@@ -1642,6 +1691,7 @@ async fn a_file_moving_when_its_user_goes_offline_keeps_moving() {
   ));
   let mut transfer = sending(&app, "alice", 1, 4).await;
   read_until(&app, id, |r| r.state == State::InProgress).await;
+  speed_kept(&app).await;
   peers.presence("alice", false);
   tokio::time::sleep(std::time::Duration::from_secs(1)).await;
   let moving = read(&app, id).await;
@@ -1651,10 +1701,12 @@ async fn a_file_moving_when_its_user_goes_offline_keeps_moving() {
     r.state == State::Completed(TransferOutcome::Succeeded)
   })
   .await;
+  assert_eq!(app.state.network.shown_speeds().kept(), 0);
 }
 
 /// A file whose transfer breaks because its user logged off, before the server says so, does
-/// not count the try: the server is asked, and the download waits for them.
+/// not count the try: the server is asked, and the download waits for them. Its speed is let go
+/// of.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_file_cut_off_by_its_user_logging_off_waits_for_them_without_counting() {
   use soulseek_proto::peer::TransferResponse;
@@ -1672,10 +1724,12 @@ async fn a_file_cut_off_by_its_user_logging_off_waits_for_them_without_counting(
   ));
   let transfer = sending(&app, "alice", 1, 4).await;
   read_until(&app, id, |r| r.state == State::InProgress).await;
+  speed_kept(&app).await;
   reseek_shares::lock(&peers.online).remove("alice");
   drop(transfer);
   let waiting = read_until(&app, id, Record::waits_for_user).await;
   assert_eq!(waiting.attempts, 1, "the try cut off does not count");
+  assert_eq!(app.state.network.shown_speeds().kept(), 0);
 }
 
 /// With two download slots and five idle users, each offering a file as it is asked for: two
