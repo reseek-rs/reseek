@@ -6,7 +6,7 @@ use api_types::auth::session::{
 };
 use api_types::events::{Event, LoginFailed, SessionRevokeReason};
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::{Extension, Json};
@@ -18,6 +18,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
+use crate::api::extract::{Path, Query};
 use crate::app::AppState;
 use crate::auth::cookies::{self, Scope};
 use crate::auth::oidc::flow::{self, LOGIN_TIME, NotSignedIn, is_local_path};
@@ -130,14 +131,6 @@ async fn callback(
       reason,
     }));
   };
-  if let Some(error) = &query.error {
-    let text = query
-      .error_description
-      .clone()
-      .unwrap_or_else(|| error.clone());
-    failed(format!("the identity provider refused the login: {error}"));
-    return Ok(to_login_page(&app, &text, clear));
-  }
   let login = match (
     cookies::find(&headers, &cookie_name),
     query.state.as_deref(),
@@ -146,13 +139,24 @@ async fn callback(
     _ => None,
   };
   let Some(login) = login else {
-    failed("the login expired or its state did not match".to_string());
+    // not counted: any site can send a browser here, and without a login this daemon sealed for
+    // the browser there is nothing to try
+    attempt.forgive();
+    debug!(provider = name, ip = %client.ip, "callback without a matching login");
     let mut response = ApiError::bad_request("The login expired. Try again.")
       .logged()
       .into_response();
     response.headers_mut().append(header::SET_COOKIE, clear);
     return Ok(response);
   };
+  if let Some(error) = &query.error {
+    let text = query
+      .error_description
+      .clone()
+      .unwrap_or_else(|| error.clone());
+    failed(format!("the identity provider refused the login: {error}"));
+    return Ok(to_login_page(&app, &text, clear));
+  }
   let Some(code) = query.code else {
     failed("the identity provider sent no code".to_string());
     return Ok(to_login_page(
@@ -446,7 +450,7 @@ fn refused_page(sign_out: Option<&str>) -> Response {
     StatusCode::FORBIDDEN,
     Html(format!(
       "<!doctype html><html><head><meta charset=\"utf-8\"><title>Not authorized</title></head>\
-       <body><p>Your account is not authorized for this application.</p>{link}</body></html>"
+       <body><p>This account is not authorized for this application</p>{link}</body></html>"
     )),
   )
     .into_response()
@@ -533,6 +537,42 @@ mod tests {
           ),
           "cookie",
           &started.cookie,
+        ),
+      )
+      .await
+  }
+
+  /// A callback for a started login that the provider turned down.
+  async fn denied(app: &TestApp) -> Answer {
+    let started = start(app, "/").await;
+    let state = &started.params["state"];
+    app
+      .send_from(
+        OUTSIDE,
+        with(
+          request(
+            "GET",
+            &format!(
+              "/api/v0/auth/oidc/home/callback?error=access_denied&error_description=No&state={state}"
+            ),
+            None,
+          ),
+          "cookie",
+          &started.cookie,
+        ),
+      )
+      .await
+  }
+
+  /// A callback without a login cookie, as another site's page can make.
+  async fn cross_site(app: &TestApp) -> Answer {
+    app
+      .send_from(
+        OUTSIDE,
+        request(
+          "GET",
+          "/api/v0/auth/oidc/home/callback?code=x&state=y&error=x&error_description=Hi",
+          None,
         ),
       )
       .await
@@ -748,17 +788,12 @@ mod tests {
     );
     assert!(set_cookie(&injected.headers, "reseek_session").is_none());
 
-    let refused = app
-      .send_from(
-        OUTSIDE,
-        request(
-          "GET",
-          "/api/v0/auth/oidc/home/callback?error=access_denied&error_description=No",
-          None,
-        ),
-      )
-      .await;
-    assert_eq!(refused.headers["location"], "/#/login?error=No");
+    assert_eq!(denied(&app).await.headers["location"], "/#/login?error=No");
+    assert_eq!(
+      cross_site(&app).await.status,
+      400,
+      "a provider error is shown only for a login this browser started"
+    );
     let away = app
       .send_from(
         OUTSIDE,
@@ -798,20 +833,16 @@ mod tests {
       let signed_in = back(&app, &started, &code).await;
       assert!(set_cookie(&signed_in.headers, "reseek_session").is_some());
     }
-    let expired = || {
-      app.send_from(
-        OUTSIDE,
-        request(
-          "GET",
-          "/api/v0/auth/oidc/home/callback?code=x&state=y",
-          None,
-        ),
-      )
-    };
-    for _ in 0..5 {
-      assert_eq!(expired().await.status, 400);
+    for _ in 0..6 {
+      assert_eq!(cross_site(&app).await.status, 400);
     }
-    assert_eq!(expired().await.status, 429);
+    let refused = async || back(&app, &start(&app, "/").await, "ungranted").await;
+    for _ in 0..5 {
+      let answer = refused().await;
+      assert_eq!(answer.status, 302);
+      assert!(set_cookie(&answer.headers, "reseek_session").is_none());
+    }
+    assert_eq!(refused().await.status, 429);
   }
 
   #[tokio::test]
@@ -848,20 +879,10 @@ mod tests {
           "The identity provider is unavailable"
         );
       }
-      let expired = || {
-        app.send_from(
-          OUTSIDE,
-          request(
-            "GET",
-            "/api/v0/auth/oidc/home/callback?code=x&state=y",
-            None,
-          ),
-        )
-      };
       for _ in 0..5 {
-        assert_eq!(expired().await.status, 400, "{endpoint} {broken}");
+        assert_eq!(denied(&app).await.status, 302, "{endpoint} {broken}");
       }
-      assert_eq!(expired().await.status, 429, "{endpoint} {broken}");
+      assert_eq!(denied(&app).await.status, 429, "{endpoint} {broken}");
     }
   }
 
@@ -987,7 +1008,7 @@ mod tests {
     let denied = back(&app, &started, "c1").await;
     assert_eq!(denied.status, 403);
     let page = String::from_utf8_lossy(&denied.body).into_owned();
-    assert!(page.contains("Your account is not authorized for this application"));
+    assert!(page.contains("This account is not authorized for this application"));
     assert!(page.contains("Sign out of SSO"));
 
     issuer.set_userinfo(json!({ "sub": "u3", "groups": ["admins"] }));
