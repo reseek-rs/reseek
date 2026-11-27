@@ -4,7 +4,9 @@
 
 use std::future::Future;
 
-use api_types::jobs::{Job, JobCounts, JobEnding, JobKind, JobPartState, JobStarter, JobState};
+use api_types::jobs::{
+  Job, JobCounts, JobEnding, JobKind, JobPartState, JobStarter, JobState, ScheduleName,
+};
 use bytesize::ByteSize;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -12,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 use uuid::Uuid;
 
-use super::{Ended, NewJob, NewPart, RunOutcome};
+use super::{Ended, NewJob, NewPart, RunOutcome, schedules};
 use crate::api::error::ApiError;
 use crate::app::AppState;
 use crate::app::tasks;
@@ -119,10 +121,11 @@ impl<'a> Run<'a> {
     }
   }
 
-  /// Ends the run, its summary made by `summary` from the counts of the steps that succeeded,
-  /// and the steps never run because of a cancel listed as canceled from `remaining`.
-  async fn end(self, summary: Option<String>, remaining: &[&str]) -> RunOutcome {
-    let canceled = self.cancel.is_cancelled();
+  /// Ends the run of `steps`, its summary made by `summary` from the counts of the steps that
+  /// succeeded. It ends canceled only when a cancel kept steps from running, which are listed
+  /// as canceled.
+  async fn end(self, summary: Option<String>, steps: &[&str]) -> RunOutcome {
+    let canceled = self.cancel.is_cancelled() && self.done.len() < steps.len();
     let mut parts: Vec<NewPart> = self
       .done
       .iter()
@@ -139,7 +142,7 @@ impl<'a> Run<'a> {
       })
       .collect();
     if canceled {
-      parts.extend(remaining.iter().skip(self.done.len()).map(|name| NewPart {
+      parts.extend(steps.iter().skip(self.done.len()).map(|name| NewPart {
         name: (*name).to_string(),
         state: JobPartState::Canceled,
         error: None,
@@ -389,8 +392,8 @@ pub async fn vacuum(app: &AppState, starter: JobStarter, listed: bool) -> RunOut
   let freed: u64 = run.done.iter().filter_map(|d| d.result.as_ref().ok()).sum();
   let summary = format!("Freed {}", ByteSize(freed));
   let names: Vec<String> = names.iter().map(|name| format!("{name}.db")).collect();
-  let remaining: Vec<&str> = names.iter().map(String::as_str).collect();
-  run.end(Some(summary), &remaining).await
+  let steps: Vec<&str> = names.iter().map(String::as_str).collect();
+  run.end(Some(summary), &steps).await
 }
 
 /// Vacuums the database `name` as a job of its own started by the user, answering once it
@@ -410,8 +413,9 @@ pub async fn vacuum_one(app: &AppState, name: &str) -> Result<(), ApiError> {
   )
   .await;
   let mut failure = None;
+  let step = format!("{name}.db");
   run
-    .step(&format!("{name}.db"), 1, async {
+    .step(&step, 1, async {
       app.databases.vacuum(name).await.map_err(|e| {
         let message = e.message().to_string();
         failure = Some(e);
@@ -421,7 +425,7 @@ pub async fn vacuum_one(app: &AppState, name: &str) -> Result<(), ApiError> {
     .await;
   let freed: u64 = run.done.iter().filter_map(|d| d.result.as_ref().ok()).sum();
   run
-    .end(Some(format!("Freed {}", ByteSize(freed))), &[])
+    .end(Some(format!("Freed {}", ByteSize(freed))), &[&step])
     .await;
   match failure {
     Some(e) => Err(e),
@@ -434,9 +438,10 @@ fn is_database(app: &AppState, name: &str) -> bool {
 }
 
 /// Runs the maintenance run `data` of the job `id` describes again, started by the user, in
-/// the background. 409 when it cannot be: kept by a version that kept none, kept in a shape
-/// this version does not read, which is logged, or of a database that is gone.
-pub fn run_again(
+/// the background; a cleanup or a vacuum of every database starts as Run now of its schedule.
+/// 409 when it cannot be: kept by a version that kept none, kept in a shape this version does
+/// not read, which is logged, of a database that is gone, or while its schedule runs.
+pub async fn run_again(
   app: &AppState,
   id: Uuid,
   data: Option<serde_json::Value>,
@@ -448,20 +453,18 @@ pub fn run_again(
     warn!(job = %id, error = %e, "maintenance job's stored run not read");
     refused("What it ran cannot be read".to_string())
   })?;
-  let app = app.clone();
   match run {
-    MaintenanceRun::Cleanup => {
-      tokio::spawn(async move { cleanup(&app, JobStarter::you(), true).await });
-    }
+    MaintenanceRun::Cleanup => schedules::run_now(app, ScheduleName::Cleanup.as_str()).await?,
     MaintenanceRun::Vacuum { database: None } => {
-      tokio::spawn(async move { vacuum(&app, JobStarter::you(), true).await });
+      schedules::run_now(app, ScheduleName::Vacuum.as_str()).await?;
     }
     MaintenanceRun::Vacuum {
       database: Some(name),
     } => {
-      if !is_database(&app, &name) {
+      if !is_database(app, &name) {
         return Err(refused(format!("The database {name}.db no longer exists")));
       }
+      let app = app.clone();
       tokio::spawn(async move {
         // the database is known, so the vacuum makes a job, and its end says how it went
         let _ = vacuum_one(&app, &name).await;
@@ -483,6 +486,8 @@ mod tests {
   use crate::transfers::state::State;
   use api_types::jobs::{JobPartState, JobStarterKind};
   use api_types::transfers::TransferOutcome;
+
+  use reseek_shares::lock;
 
   use super::*;
   use crate::testing::{TRUSTED, app};
@@ -535,6 +540,60 @@ mod tests {
     );
   }
 
+  #[tokio::test]
+  async fn a_run_ends_canceled_only_when_the_cancel_kept_steps_from_running() {
+    let app = app(TRUSTED, &[]).await;
+    let state = &app.state;
+    let started = || {
+      Run::start(
+        state,
+        "Run".to_string(),
+        MaintenanceRun::Cleanup,
+        JobStarter::you(),
+        true,
+      )
+    };
+
+    // canceled during its last step: every step ran
+    let mut run = started().await;
+    let id = run.listed.unwrap();
+    run
+      .step("one", 1, async {
+        assert!(state.jobs.cancel_held(id));
+        Ok(3)
+      })
+      .await;
+    let outcome = run.end(None, &["one"]).await;
+    assert_eq!(outcome.ending, JobEnding::Succeeded);
+
+    // canceled during its first of two steps: the second never ran
+    let mut run = started().await;
+    let id = run.listed.unwrap();
+    run
+      .step("one", 2, async {
+        assert!(state.jobs.cancel_held(id));
+        Ok(3)
+      })
+      .await;
+    run.step("two", 2, async { Ok(1) }).await;
+    let outcome = run.end(None, &["one", "two"]).await;
+    assert_eq!(outcome.ending, JobEnding::Canceled);
+    let detail = state.jobs.detail(id).await.unwrap().unwrap();
+    let parts: Vec<_> = detail.parts.iter().map(|p| p.state).collect();
+    assert_eq!(parts, [JobPartState::Succeeded, JobPartState::Canceled]);
+  }
+
+  #[tokio::test]
+  async fn run_again_of_a_cleanup_going_on_is_refused() {
+    let app = app(TRUSTED, &[]).await;
+    lock(&app.state.jobs.running_schedules).insert(ScheduleName::Cleanup);
+    let cleanup = serde_json::json!({ "run": "cleanup" });
+    let refused = run_again(&app.state, Uuid::new_v4(), Some(cleanup))
+      .await
+      .unwrap_err();
+    assert_eq!(refused.status(), axum::http::StatusCode::CONFLICT);
+  }
+
   #[test]
   fn a_maintenance_run_is_kept_in_the_shape_jobs_already_hold() {
     let vacuum = |database: Option<&str>| MaintenanceRun::Vacuum {
@@ -560,10 +619,14 @@ mod tests {
   async fn a_vacuum_of_a_database_that_is_gone_is_refused_rather_than_dropped() {
     let app = app(TRUSTED, &[]).await;
     let gone = serde_json::json!({ "run": "vacuum", "database": "old" });
-    let refused = run_again(&app.state, Uuid::new_v4(), Some(gone)).unwrap_err();
+    let refused = run_again(&app.state, Uuid::new_v4(), Some(gone))
+      .await
+      .unwrap_err();
     assert_eq!(refused.status(), axum::http::StatusCode::CONFLICT);
     let name = app.state.databases.names().remove(0);
     let known = serde_json::json!({ "run": "vacuum", "database": name });
-    run_again(&app.state, Uuid::new_v4(), Some(known)).unwrap();
+    run_again(&app.state, Uuid::new_v4(), Some(known))
+      .await
+      .unwrap();
   }
 }
