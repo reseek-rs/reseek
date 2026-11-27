@@ -139,7 +139,7 @@ async fn every_refusal_a_peer_can_be_told_and_what_triggers_it() {
   let mut failed = Row::new(
     "dave",
     TransferDirection::Upload,
-    TransferStates::Completed(TransferOutcome::Cancelled),
+    TransferStates::Completed(TransferOutcome::TimedOut),
   );
   failed.started_at = Some(chrono::Utc::now());
   failed.ended_at = failed.started_at;
@@ -226,15 +226,24 @@ async fn one_address_holds_no_more_than_its_share_of_the_queue() {
   assert!(queued.is_ok(), "{queued:?}");
 }
 
-#[tokio::test]
-async fn one_address_queues_its_share_of_users_and_more_once_they_leave() {
+/// What [`silent_app`] runs: the shared files, the daemon, its server and the users' clients.
+struct Silent {
+  files: tempfile::TempDir,
+  app: TestApp,
+  _server: Server,
+  /// where every user's client is: a socket that takes connections and never answers, so the
+  /// one upload running waits for its answer and keeps the queue as it is
+  _clients: tokio::net::TcpListener,
+}
+
+/// [`shared_app`] with one upload slot, logged in to a scripted server that says every user is
+/// online, shares enough not to be a leecher, and is at a client that never answers.
+async fn silent_app() -> Silent {
   use soulseek_proto::server::{
     GetPeerAddressResponse, UserStatistics, UserStats, UserStatus, WatchUserResponse, WatchedUser,
   };
   use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
 
-  // where the users' clients are: a socket that takes connections and never answers, so the one
-  // upload running waits for its answer and keeps the queue as it is
   let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = silent.local_addr().unwrap().port();
   let files = tempfile::tempdir().unwrap();
@@ -278,19 +287,26 @@ async fn one_address_queues_its_share_of_users_and_more_once_they_leave() {
   })
   .await;
   server.login(&app).await;
+  Silent {
+    files,
+    app,
+    _server: server,
+    _clients: silent,
+  }
+}
+
+/// What `username` asking `app` for [`SHARED`] from [`REPORTED`] is told: `None` when it is
+/// queued.
+async fn asked_owned(app: &TestApp, username: String) -> Option<String> {
+  asked(app, &username, SHARED).await
+}
+
+#[tokio::test]
+async fn one_address_queues_its_share_of_users_and_more_once_they_leave() {
+  let silent = silent_app().await;
+  let app = &silent.app;
   // names one host makes up, all asking from one address
-  let here = from("198.51.100.7");
-  let ask = |username: String| {
-    let edges = edges(&app);
-    async move {
-      let file = RemoteFilename::from(SHARED);
-      match enqueue_download(&edges, &username, here, &file).await {
-        Ok(()) => None,
-        Err(NotQueued::Refused(reason)) => Some(reason),
-        Err(other) => panic!("not a refusal: {other}"),
-      }
-    }
-  };
+  let ask = |username: String| asked_owned(app, username);
   for n in 0..QUEUED_PER_ADDRESS {
     assert_eq!(ask(format!("made-up{n}")).await, None, "made-up{n}");
   }
@@ -322,7 +338,90 @@ async fn one_address_queues_its_share_of_users_and_more_once_they_leave() {
     None,
     "the address holds no place now"
   );
-  drop(silent);
+}
+
+/// A file that leaves its user's view while their upload waits for its slot fails the upload as
+/// gone when the slot comes.
+#[tokio::test]
+async fn a_file_gone_while_its_upload_waits_for_its_slot_fails_it_when_the_slot_comes() {
+  let silent = silent_app().await;
+  let app = &silent.app;
+  let second = "Music\\Album\\02.mp3";
+  // alice's upload takes the one slot and waits on her client
+  assert_eq!(asked(app, "alice", SHARED).await, None);
+  assert_eq!(asked(app, "bob", second).await, None);
+  let uploads = &app.state.uploads;
+  let client = uploads.client().unwrap();
+  let within = std::time::Duration::from_secs(10);
+  tokio::time::timeout(within, async {
+    while !client
+      .transfers()
+      .uploads()
+      .iter()
+      .any(|t| t.username == "bob")
+    {
+      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+  })
+  .await
+  .expect("bob's upload waits for its slot in the client");
+  std::fs::remove_file(silent.files.path().join("music/Album/02.mp3")).unwrap();
+
+  let listed = async |username: &str| -> Vec<api_types::transfers::Transfer> {
+    let path = format!("/api/v0/transfers/uploads/{username}");
+    let (_, body) = app.call("GET", &path, None).await;
+    let user: UserResponse = serde_json::from_value(body).unwrap();
+    user.directories.into_iter().flat_map(|d| d.files).collect()
+  };
+  let alices = listed("alice").await[0].id;
+  let (status, _) = app
+    .call(
+      "DELETE",
+      &format!("/api/v0/transfers/uploads/alice/{alices}"),
+      None,
+    )
+    .await;
+  assert_eq!(status, 204);
+  let ended = tokio::time::timeout(within, async {
+    loop {
+      if let Some(ended) = listed("bob")
+        .await
+        .into_iter()
+        .find(|t| t.ended_at.is_some())
+      {
+        return ended;
+      }
+      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+  })
+  .await
+  .expect("bob's upload ends");
+  assert_eq!(
+    (ended.state, ended.exception.as_deref()),
+    (
+      TransferStates::Completed(TransferOutcome::Aborted),
+      Some("File could not be found")
+    )
+  );
+}
+
+/// Names one host makes up, asking all at once, are queued no further than the address's share:
+/// the places of the requests being decided count as taken.
+#[tokio::test]
+async fn names_asking_at_once_from_one_address_get_only_its_share() {
+  let silent = silent_app().await;
+  let app = &silent.app;
+  let over = 5;
+  let answers = futures_util::future::join_all(
+    (0..QUEUED_PER_ADDRESS + over).map(|n| asked_owned(app, format!("made-up{n}"))),
+  )
+  .await;
+  let queued = answers.iter().filter(|answer| answer.is_none()).count();
+  let full = answers
+    .iter()
+    .filter(|answer| answer.as_deref() == Some("Queue full"))
+    .count();
+  assert_eq!((queued, full), (QUEUED_PER_ADDRESS, over), "{answers:?}");
 }
 
 #[tokio::test]
@@ -438,6 +537,47 @@ async fn a_request_in_a_buddys_name_from_another_address_is_a_strangers() {
   );
 }
 
+/// A request in a buddy's name from another address is answered for a file shared only to
+/// buddies as one not shared, though that file is queued to the buddy: the answer would say it
+/// exists, and the request does not stand for the buddy's.
+#[tokio::test]
+async fn a_strangers_request_for_a_buddys_queued_hidden_file_is_not_shared() {
+  let (_files, app, _server) = reported_app("[shares.visible_to]\nMusic = [\"buddies\"]\n").await;
+  let (status, _) = app.call("PUT", "/api/v0/users/bob/buddy", None).await;
+  assert_eq!(status, 204);
+  let mut queued = Row::new(
+    "bob",
+    TransferDirection::Upload,
+    TransferStates::QueuedLocally,
+  );
+  queued.filename = SHARED.to_string();
+  let id = queued.id;
+  insert(&app.state.transfers, vec![queued]).await;
+  let uploads = &app.state.uploads;
+  lock(&uploads.in_flight).insert(
+    id,
+    InFlight {
+      cancel: CancellationToken::new(),
+      remove: false,
+      reason: None,
+      ended: false,
+      asked: false,
+      gone: false,
+    },
+  );
+  let asked_for = || lock(&uploads.in_flight)[&id].asked;
+
+  assert_eq!(
+    asked_from(&app, "203.0.113.50", "bob", SHARED)
+      .await
+      .as_deref(),
+    Some("File not shared.")
+  );
+  assert!(!asked_for(), "the stranger's request is not bob's");
+  assert_eq!(asked(&app, "bob", SHARED).await, None);
+  assert!(asked_for(), "bob's own request stands on his upload");
+}
+
 #[tokio::test]
 async fn a_running_upload_stands_for_a_new_request_and_an_ended_one_is_superseded() {
   let (_files, app) = shared_app("").await;
@@ -458,6 +598,7 @@ async fn a_running_upload_stands_for_a_new_request_and_an_ended_one_is_supersede
       reason: None,
       ended: false,
       asked: true,
+      gone: false,
     },
   );
   let listed = async || -> Vec<Uuid> {
@@ -616,6 +757,7 @@ async fn blocking_a_user_cancels_their_queued_uploads() {
         reason: None,
         ended: false,
         asked: true,
+        gone: false,
       },
     );
   }
@@ -671,6 +813,7 @@ async fn sending_shared(app: &TestApp) -> Uuid {
       reason: None,
       ended: false,
       asked: false,
+      gone: false,
     },
   );
   id
@@ -938,4 +1081,54 @@ async fn an_uploads_chunks_are_held_to_the_global_limit_as_well_as_its_groups() 
   // the default group sets no limit, so 1 KiB/s is the global one: 102 bytes a 100 ms
   let granted = pace.chunk(50_000, &CancellationToken::new()).await;
   assert_eq!(granted, 102);
+}
+
+/// An upload whose row cannot be read fails only itself in a bulk call, and a cancel that
+/// removes it takes it out of the listings.
+#[tokio::test]
+async fn an_upload_whose_row_cannot_be_read_is_taken_out_by_a_cancel_that_removes_it() {
+  let (_files, app) = shared_app("").await;
+  let ended = || {
+    let state = TransferStates::Completed(TransferOutcome::Succeeded);
+    let mut row = Row::new("alice", TransferDirection::Upload, state);
+    row.ended_at = Some(chrono::Utc::now());
+    row
+  };
+  let (known, odd) = (ended(), ended());
+  let (known, odd) = {
+    let ids = (known.id, odd.id);
+    insert(&app.state.transfers, vec![known, odd]).await;
+    ids
+  };
+  let row = odd.to_string();
+  app
+    .state
+    .transfers
+    .write(move |conn| conn.execute("UPDATE Transfers SET State = 2 WHERE Id = ?1", [row]))
+    .await
+    .unwrap();
+
+  let bulk = json!({ "ids": [known, odd], "action": "remove" });
+  let (status, body) = app
+    .call("POST", "/api/v0/transfers/uploads/bulk", Some(bulk))
+    .await;
+  assert_eq!(status, 200, "{body}");
+  assert_eq!(body["ok"], json!([known]), "{body}");
+  assert_eq!(body["failed"][0]["id"], json!(odd), "{body}");
+
+  let uri = format!("/api/v0/transfers/uploads/alice/{odd}?remove=true");
+  let (status, body) = app.call("DELETE", &uri, None).await;
+  assert_eq!(status, 204, "{body}");
+  let id = odd.to_string();
+  let removed: bool = app
+    .state
+    .transfers
+    .read(move |conn| {
+      conn.query_row("SELECT Removed FROM Transfers WHERE Id = ?1", [id], |row| {
+        row.get(0)
+      })
+    })
+    .await
+    .unwrap();
+  assert!(removed);
 }

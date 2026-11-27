@@ -2845,7 +2845,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancels, removes or retries several uploads in one call. */
+        /** Cancels or removes several uploads in one call; the other actions are refused per upload. */
         post: operations["bulk_uploads"];
         delete?: never;
         options?: never;
@@ -8671,7 +8671,8 @@ export interface components {
         };
         /**
          * @description The figures of one limit window. Succeeded uploads count toward `files` and `bytes` of the
-         *     daily and weekly windows, failed ones toward `failures`.
+         *     daily and weekly windows. Uploads that timed out, errored or were rejected count toward
+         *     `failures`, unless a stop of the daemon ended them.
          */
         UploadLimitWindow: {
             /** @description bytes, the limit converted from megabytes of 1 000 000 bytes */
