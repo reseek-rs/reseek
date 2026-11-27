@@ -21,7 +21,7 @@ use super::store::{self, Change};
 use super::{Directory, SUMMARY_FOR, blocking, profile, transfers};
 use crate::api::error::ApiError;
 use crate::db::shifted;
-use crate::services::{BlockImport, BlockingService};
+use crate::services::{BlockImport, BlockingService, Imported};
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
   ApiError::internal(error)
@@ -53,13 +53,22 @@ pub(crate) fn picture_tag(picture: &[u8]) -> String {
 }
 
 /// `picture` as the whole response: its type from its first bytes, `cache_control`, and its
-/// [`picture_tag`] as its ETag.
+/// [`picture_tag`] as its ETag. A peer chooses the bytes of theirs, so the browser is kept from
+/// guessing another type and runs nothing in them.
 pub(crate) fn picture_response(picture: Vec<u8>, cache_control: &'static str) -> Response {
   let tag = picture_tag(&picture);
   let content_type = picture_type(&picture);
   let mut response = picture.into_response();
   let headers = response.headers_mut();
   headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+  headers.insert(
+    header::X_CONTENT_TYPE_OPTIONS,
+    HeaderValue::from_static("nosniff"),
+  );
+  headers.insert(
+    header::CONTENT_SECURITY_POLICY,
+    HeaderValue::from_static("sandbox"),
+  );
   headers.insert(
     header::CACHE_CONTROL,
     HeaderValue::from_static(cache_control),
@@ -117,12 +126,15 @@ impl Directory {
   async fn put_block(&self, block: Block, by: &Principal) -> Result<(), ApiError> {
     let stored = block.clone();
     let reported = self.groups.reported();
-    self
-      .db
-      .write(move |conn| blocking::store(conn, &stored, Utc::now(), &reported))
-      .await
-      .map_err(internal)?;
-    self.blocks.set(&block);
+    {
+      let _changing = self.blocks.changing().await;
+      self
+        .db
+        .write(move |conn| blocking::store(conn, &stored, Utc::now(), &reported))
+        .await
+        .map_err(internal)?;
+      self.blocks.set(&block);
+    }
     self.events.raise(Event::UserBlocked(UserBlocked {
       version: 0,
       username: block.username.clone(),
@@ -330,6 +342,7 @@ impl Directory {
     // a buddy change made meanwhile would leave the map holding a buddy without a row
     let _changing = self.buddies.changing().await;
     let _regrouping = self.groups.regrouping().await;
+    let changing_blocks = self.blocks.changing().await;
     let watched = self.forget_watched(username);
     // through the touch writer, which drops the touches queued before when there was a row
     let deleted = self.toucher.forget(username).await;
@@ -342,6 +355,7 @@ impl Directory {
       )));
     }
     self.blocks.unset(username);
+    drop(changing_blocks);
     self.regroup([username], || {
       self.buddies.set(username, None);
       self.memberships_changed(username, Vec::new());
@@ -349,6 +363,8 @@ impl Directory {
     if watched.was {
       self.unwatch_forgotten(username).await;
     }
+    // the user is gone whether or not the purge goes through
+    self.removed(username);
     if purge {
       let removed = transfers::remove_all(&self.transfers, username)
         .await
@@ -358,7 +374,6 @@ impl Directory {
         removed, "transfers of a forgotten user removed from the listings"
       );
     }
-    self.removed(username);
     Ok(())
   }
 }
@@ -417,10 +432,17 @@ impl BlockingService for Directory {
       return Err(ApiError::bad_request("A block must end in the future"));
     }
     let addresses = blocking::addresses_of(request.addresses).map_err(ApiError::bad_request)?;
+    let scopes = request.scopes.unwrap_or_else(|| self.default_scopes());
+    if scopes.is_empty() {
+      return Err(ApiError::conflict(
+        "No scopes to block from",
+        Some("blocking.default_scopes is empty; name the scopes in the request".to_string()),
+      ));
+    }
     let block = Block {
       username: username.to_string(),
       reason: request.reason,
-      scopes: request.scopes.unwrap_or_else(|| self.default_scopes()),
+      scopes,
       addresses,
       created_at: Some(now),
       expires_at,
@@ -433,6 +455,7 @@ impl BlockingService for Directory {
 
   async fn unblock(&self, by: &Principal, username: &str) -> Result<(), ApiError> {
     let name = username.to_string();
+    let changing = self.blocks.changing().await;
     let deleted = self
       .db
       .write(move |conn| blocking::delete(conn, &name, Utc::now()))
@@ -448,6 +471,7 @@ impl BlockingService for Directory {
       return Err(ApiError::not_found(format!("{username} is not blocked")));
     }
     self.blocks.unset(username);
+    drop(changing);
     self.events.raise(Event::UserUnblocked(UserUnblocked {
       version: 0,
       username: username.to_string(),
@@ -458,11 +482,7 @@ impl BlockingService for Directory {
     Ok(())
   }
 
-  async fn import(
-    &self,
-    by: &Principal,
-    import: BlockImport,
-  ) -> Result<BlockImportResult, ApiError> {
+  async fn import(&self, by: &Principal, import: BlockImport) -> Result<Imported, ApiError> {
     let now = Utc::now();
     let default_scopes = self.default_scopes();
     let (offered, wanted): (usize, Vec<Block>) = match import {
@@ -504,9 +524,13 @@ impl BlockingService for Directory {
           .collect(),
       ),
     };
-    let mut result = BlockImportResult::default();
+    let mut blocks = Vec::new();
     for wanted in wanted {
       let username = &wanted.username;
+      if wanted.scopes.is_empty() {
+        debug!(username, "imported block skipped; it names no scope");
+        continue;
+      }
       if username.is_empty() || self.is_us(username) || self.blocked_by_us(username).await? {
         continue;
       }
@@ -516,11 +540,15 @@ impl BlockingService for Directory {
         source: BlockSource::Api,
         ..wanted
       };
-      self.put_block(block, by).await?;
-      result.added += 1;
+      self.put_block(block.clone(), by).await?;
+      blocks.push(block);
     }
-    result.skipped = u32::try_from(offered).unwrap_or(u32::MAX) - result.added;
-    Ok(result)
+    let added = u32::try_from(blocks.len()).unwrap_or(u32::MAX);
+    let counts = BlockImportResult {
+      added,
+      skipped: u32::try_from(offered).unwrap_or(u32::MAX) - added,
+    };
+    Ok(Imported { counts, blocks })
   }
 
   async fn export(&self) -> Result<Vec<Block>, ApiError> {

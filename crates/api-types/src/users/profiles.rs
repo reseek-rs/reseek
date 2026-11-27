@@ -347,8 +347,8 @@ pub struct KnownUser {
   pub block: Option<Block>,
   /// chat notifications for the user are off
   pub muted: bool,
-  /// the user is our buddy, with what that buddy may do and what we hear of them; null for a
-  /// user who is not
+  /// the user is our buddy, with whether we are told of their presence; null for a user who is
+  /// not
   pub buddy: Option<Buddy>,
   /// the user's address from the endpoint cache, null when not cached; never a round trip
   pub endpoint: Option<UserEndpoint>,
@@ -366,8 +366,8 @@ pub struct UserSummary {
   pub user: KnownUser,
   /// the last info fetched without the description, null when never
   pub info: Option<StoredInfoSummary>,
-  /// the first three lines of the description in the last info fetched, null when never
-  /// fetched
+  /// the first three lines of the description in the last info fetched, at most 300
+  /// characters, null when never fetched
   pub description: Option<String>,
   /// the first two lines of our private notes about the user, null when there are none
   pub notes: Option<String>,

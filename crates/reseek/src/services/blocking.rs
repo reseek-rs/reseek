@@ -18,6 +18,15 @@ pub enum BlockImport {
   Blocks(Vec<Block>),
 }
 
+/// What an import did.
+#[derive(Clone, Debug, Default)]
+pub struct Imported {
+  /// how many entries made a block and how many did not
+  pub counts: BlockImportResult,
+  /// the blocks it made
+  pub blocks: Vec<Block>,
+}
+
 /// Blocking and unblocking users, and the lists of who is blocked.
 #[async_trait]
 // the default bodies answer 503 without looking at their arguments
@@ -30,7 +39,8 @@ pub trait BlockingService: Send + Sync {
   }
 
   /// Blocks a user, or replaces their block, as `by`. `request` has passed the API's checks,
-  /// and its `expiresIn` is read as `expires_in`. Blocking ourselves is a conflict.
+  /// and its `expiresIn` is read as `expires_in`. Blocking ourselves, or with no scopes given
+  /// and none configured, is a conflict.
   async fn block(
     &self,
     by: &Principal,
@@ -47,13 +57,9 @@ pub trait BlockingService: Send + Sync {
     Err(not_yet(DOMAIN))
   }
 
-  /// Blocks every user of `import` not blocked yet, as `by`; an expired block or one whose
-  /// reason is too long is skipped.
-  async fn import(
-    &self,
-    by: &Principal,
-    import: BlockImport,
-  ) -> Result<BlockImportResult, ApiError> {
+  /// Blocks every user of `import` not blocked yet, as `by`; an expired block, one naming no
+  /// scope and one whose reason is too long are skipped.
+  async fn import(&self, by: &Principal, import: BlockImport) -> Result<Imported, ApiError> {
     Err(not_yet(DOMAIN))
   }
 

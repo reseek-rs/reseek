@@ -544,6 +544,74 @@ async fn an_expired_block_is_swept_with_its_event() {
 }
 
 #[tokio::test]
+async fn a_block_made_while_the_sweep_ends_the_old_one_stands() {
+  let app = app(CONFIG, &[]).await;
+  let directory = &app.state.users;
+  let now = Utc::now();
+  // bob's block ended first, so the sweep comes to him before alice
+  for (username, ended) in [("bob", 2), ("alice", 1)] {
+    let block = Block {
+      username: username.into(),
+      reason: String::new(),
+      scopes: vec![BlockScope::Uploads],
+      addresses: Vec::new(),
+      created_at: Some(now),
+      expires_at: Some(now - chrono::Duration::seconds(ended)),
+      created_by: Some("admin".into()),
+      source: BlockSource::Api,
+    };
+    let stored = block.clone();
+    directory
+      .db
+      .write(move |conn| blocking::store(conn, &stored, Utc::now(), &Default::default()))
+      .await
+      .unwrap();
+    directory.blocks.set(&block);
+  }
+  let within = std::time::Duration::from_secs(5);
+  // the sweep's pushes wait while the summaries are being built
+  let turns = (
+    directory.summary_turns.take("bob").await,
+    directory.summary_turns.take("alice").await,
+  );
+  let blocking_again = async {
+    tokio::time::timeout(within, async {
+      loop {
+        let left = directory
+          .db
+          .read(|conn| blocking::stored_of(conn, "alice"))
+          .await
+          .unwrap();
+        if left.is_none() {
+          break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+      }
+    })
+    .await
+    .expect("the sweep never removed the expired block");
+    let block = json!({ "scopes": ["uploads"] });
+    app
+      .call("PUT", "/api/v0/users/alice/block", Some(block))
+      .await
+  };
+  let releasing = async {
+    tokio::time::timeout(within, async {
+      while !directory.is_blocked("alice", None, BlockScope::Uploads) {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+      }
+    })
+    .await
+    .expect("the new block was never taken");
+    drop(turns);
+  };
+  let ((), (status, _), ()) = tokio::join!(directory.expire_blocks(), blocking_again, releasing);
+  assert_eq!(status, 200);
+  assert!(directory.is_blocked("alice", None, BlockScope::Uploads));
+  assert!(!directory.is_blocked("bob", None, BlockScope::Uploads));
+}
+
+#[tokio::test]
 async fn an_import_counts_what_it_added_and_skipped() {
   let app = app(CONFIG, &[]).await;
   app
@@ -564,6 +632,7 @@ async fn an_import_counts_what_it_added_and_skipped() {
   let blocks = json!([
     { "username": "dave", "reason": "x".repeat(501), "scopes": ["uploads"], "source": "api" },
     { "username": "erin", "reason": "x".repeat(500), "scopes": ["uploads"], "source": "api" },
+    { "username": "oscar", "reason": "", "scopes": [], "source": "api" },
   ]);
   let mut import = request("POST", "/api/v0/users/blocked/import", Some(blocks));
   import
@@ -573,9 +642,29 @@ async fn an_import_counts_what_it_added_and_skipped() {
   assert_eq!(answer.status, 200);
   assert_eq!(
     answer.json(),
-    json!({ "added": 1, "skipped": 1 }),
-    "a reason over 500 characters is skipped"
+    json!({ "added": 1, "skipped": 2 }),
+    "a reason over 500 characters and a block of no scope are skipped"
   );
+}
+
+#[tokio::test]
+async fn a_block_of_no_scope_is_refused() {
+  let app = app(&format!("{CONFIG}[blocking]\ndefault_scopes = []\n"), &[]).await;
+  let (status, _) = app
+    .call(
+      "PUT",
+      "/api/v0/users/oscar/block",
+      Some(json!({ "scopes": [] })),
+    )
+    .await;
+  assert_eq!(status, 400);
+  let (status, _) = app
+    .call("PUT", "/api/v0/users/oscar/block", Some(json!({})))
+    .await;
+  assert_eq!(status, 409, "no scope given and none configured");
+  let ours = "/api/v0/users/blocked?includeConfig=false";
+  let (_, blocked) = app.call("GET", ours, None).await;
+  assert_eq!(blocked["users"], json!([]));
 }
 
 #[tokio::test]
@@ -2101,6 +2190,31 @@ async fn the_privileged_list_does_not_wait_for_the_summaries_it_pushes() {
   assert!(users.placement("alice").privileged, "taken at once");
   drop(building);
   assert_eq!(next_pushed(&mut stream).await["isPrivileged"], true);
+}
+
+#[tokio::test]
+async fn a_user_the_next_privileged_list_leaves_out_is_privileged_no_more() {
+  let app = app(CONFIG, &[]).await;
+  let users = &app.state.users;
+  users.set_notes("alice", "kind".into()).await.unwrap();
+  let mut stream = app
+    .stream_from(
+      "127.0.0.1:1",
+      request("GET", "/api/v0/live?topics=users", None),
+    )
+    .await;
+  stream.until("hello").await;
+  users.privileged_listed(&["alice".to_string(), "bob".to_string()]);
+  assert_eq!(next_pushed(&mut stream).await["isPrivileged"], true);
+  users.session_ended();
+  users.privileged_listed(&["bob".to_string()]);
+  assert!(!users.placement("alice").privileged);
+  assert!(users.placement("bob").privileged);
+  assert_eq!(next_pushed(&mut stream).await["isPrivileged"], false);
+  // a grant names one user and takes nothing from the others
+  users.privileges_granted("alice");
+  assert!(users.placement("alice").privileged);
+  assert!(users.placement("bob").privileged);
 }
 
 /// Whether `summary` shows its user among the leechers.

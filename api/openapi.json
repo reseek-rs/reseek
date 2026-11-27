@@ -14314,7 +14314,7 @@
         "tags": [
           "blocking"
         ],
-        "summary": "Blocks the users of a list: plain text with one username per line and `#` comments, or the\nJSON blocks an export wrote. Users blocked already are skipped.",
+        "summary": "Blocks the users of a list: plain text with one username per line and `#` comments, or the\nJSON blocks an export wrote. Users blocked already are skipped. Each block made cancels the\nuser's transfers as a block made alone does by default.",
         "operationId": "import",
         "requestBody": {
           "content": {
@@ -16193,7 +16193,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Asks the server to report a user's presence and figures as they change.",
+        "summary": "Asks the server to report a user's presence as it changes; their statistics are asked for\nagain with each change.",
         "operationId": "watch",
         "parameters": [
           {
@@ -21315,7 +21315,7 @@
                 "type": "null"
               }
             ],
-            "description": "the user is our buddy, with what that buddy may do and what we hear of them; null for a\nuser who is not"
+            "description": "the user is our buddy, with whether we are told of their presence; null for a user who is\nnot"
           },
           "conversation": {
             "oneOf": [
@@ -27714,7 +27714,7 @@
                   "string",
                   "null"
                 ],
-                "description": "the first three lines of the description in the last info fetched, null when never\nfetched"
+                "description": "the first three lines of the description in the last info fetched, at most 300\ncharacters, null when never fetched"
               },
               "figures": {
                 "$ref": "#/components/schemas/SummaryFigures",
