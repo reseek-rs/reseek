@@ -942,6 +942,7 @@ async fn lost_events_rescan_the_directory_and_drop_what_is_gone() {
     &shares,
     &settings,
     &roots,
+    &CancellationToken::new(),
     vec![(album, watcher::Need::Rescan)],
   )
   .await
@@ -951,6 +952,58 @@ async fn lost_events_rescan_the_directory_and_drop_what_is_gone() {
     "what is gone is pruned"
   );
   assert_eq!(names(&shares, "02").await, ["Music\\Album\\02.mp3"]);
+  drop(files);
+}
+
+#[tokio::test]
+async fn changes_lost_for_a_share_scan_it_once_the_losses_stop() {
+  let (files, engine) = shared_engine().await;
+  let started = Arc::new(std::sync::Mutex::new(Vec::new()));
+  let told = started.clone();
+  let (shares, _) = engine
+    .again_hooked(Box::new(move |notice| {
+      if let ScanNotice::Started { origin, .. } = notice {
+        lock(&told).push(origin);
+      }
+      Box::pin(async {})
+    }))
+    .await;
+  shares.initialized().await;
+  eventually(async || idle(&shares) && !lock(&shares.status).scan_pending).await;
+  let (sender, receiver) = tokio::sync::mpsc::channel(8);
+  tokio::spawn(watcher::apply_changes(
+    shares.clone(),
+    Arc::new(shares.scan_settings()),
+    vec![files.path().join("music")],
+    CancellationToken::new(),
+    receiver,
+  ));
+  let lost =
+    || Ok(notify::Event::new(notify::EventKind::Other).set_flag(notify::event::Flag::Rescan));
+  // losses closer together than the quiet time, as while a large copy goes on
+  for _ in 0..3 {
+    sender.send(lost()).await.unwrap();
+    tokio::time::sleep(QUIET * 2 / 5).await;
+  }
+  assert!(
+    lock(&shares.status).scan_pending,
+    "the index is marked drifted at once"
+  );
+  tokio::time::sleep(QUIET / 4).await;
+  assert!(
+    !lock(&started).contains(&ScanOrigin::Missed),
+    "no scan before the shares are quiet"
+  );
+  eventually(async || lock(&started).contains(&ScanOrigin::Missed)).await;
+  eventually(async || idle(&shares)).await;
+  assert_eq!(
+    lock(&started)
+      .iter()
+      .filter(|origin| **origin == ScanOrigin::Missed)
+      .count(),
+    1
+  );
+  drop(sender);
   drop(files);
 }
 
@@ -968,7 +1021,7 @@ async fn a_faulted_scan_keeps_the_served_index_ready_and_marks_a_scan_pending() 
   );
   shares.faulted("the index refused a write");
   let shown = engine.state();
-  assert!(shown.ready, "the index from before is still served");
+  assert!(shown.ready, "the index is still served");
   assert!(shown.faulted && shown.scan_pending && !shown.scanning);
   assert_eq!(shown.files, before.files);
   shares.hold(Edge::Release);
@@ -1020,6 +1073,43 @@ async fn changes_waiting_for_quiet_are_applied_when_the_watches_are_replaced() {
 }
 
 #[tokio::test]
+async fn a_change_seen_before_an_exclusion_is_not_shared_after_the_rescan() {
+  let files = tempfile::tempdir().unwrap();
+  let excluding = config(files.path());
+  let music = files.path().join("music");
+  let open = format!("[shares]\ndirectories = [\"[Music]{}\"]\n", music.display());
+  let engine = engine(&open).await;
+  let shares = engine
+    .again_in(
+      &files.path().join("cache"),
+      CancellationToken::new(),
+      Duration::from_secs(600),
+    )
+    .await;
+  shares.initialized().await;
+  eventually(async || idle(&shares) && lock(&shares.watches).is_some()).await;
+  assert_eq!(names(&shares, "p").await, ["Music\\private\\p.mp3"]);
+  std::fs::write(music.join("private/q.mp3"), "q").unwrap();
+  // the notification needs a moment to reach the watcher before the options change
+  tokio::time::sleep(Duration::from_millis(300)).await;
+  engine.reconfigure(&excluding).await;
+  eventually(async || lock(&shares.status).scan_pending).await;
+  shares.scan(false, ScanOrigin::Asked).unwrap();
+  eventually(async || {
+    idle(&shares) && lock(&shares.watches).is_some() && !lock(&shares.status).scan_pending
+  })
+  .await;
+  // watches dropped rather than retired apply what they saw in a task of their own
+  tokio::time::sleep(Duration::from_millis(300)).await;
+  assert!(names(&shares, "p").await.is_empty());
+  assert!(
+    names(&shares, "q").await.is_empty(),
+    "the change waiting for quiet was seen under the options before"
+  );
+  drop(files);
+}
+
+#[tokio::test]
 async fn a_canceled_scan_leaves_the_engine_idle_at_full_progress() {
   let (files, engine) = shared_engine().await;
   let shares = engine.shares.clone();
@@ -1030,7 +1120,7 @@ async fn a_canceled_scan_leaves_the_engine_idle_at_full_progress() {
   let shown = engine.state();
   assert!(shown.cancelled && shown.scan_pending && !shown.scanning);
   assert_eq!(shown.scan_progress, 1.0);
-  assert!(shown.ready, "the index from before is still served");
+  assert!(shown.ready, "the index is still served");
   drop(files);
 }
 
@@ -1066,6 +1156,7 @@ async fn a_share_added_since_the_last_scan_is_not_counted_by_watched_changes() {
     &shares,
     &shares.filled_from(),
     &[files.path().join("music")],
+    &CancellationToken::new(),
     vec![(album.join("02.mp3"), watcher::Need::Change)],
   )
   .await
