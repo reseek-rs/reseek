@@ -10,14 +10,21 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use api_types::events::EventType;
+use api_types::events::{Event, EventType};
+use api_types::files::FileRoot;
 use api_types::transfers::TransferOutcome;
 use axum::body::Body;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use choon::fixtures::{Bitrate, music, pink, write_mp3};
+use reseek_shares::lock;
 use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
+use super::jobs::Running;
+use crate::services::FileTarget;
 use crate::testing::{TRUSTED, TestApp, app, request};
 use crate::transfers::{Record, store as transfers};
 
@@ -73,6 +80,62 @@ async fn settled(app: &TestApp) {
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
   panic!("the analyses did not finish");
+}
+
+/// The ids of the jobs that end from now on, as `JobFinished` tells them.
+fn job_ends(app: &TestApp) -> mpsc::UnboundedReceiver<Uuid> {
+  let (sender, ends) = mpsc::unbounded_channel();
+  app
+    .state
+    .events
+    .subscribe("job-ends", Some(EventType::JobFinished), move |record| {
+      if let Event::JobFinished(job) = &record.event {
+        sender.send(job.id).unwrap();
+      }
+      async { Ok(()) }
+    });
+  ends
+}
+
+/// Waits until the job `job` has ended.
+async fn ended(ends: &mut mpsc::UnboundedReceiver<Uuid>, job: &str) {
+  let job: Uuid = job.parse().unwrap();
+  let waited = tokio::time::timeout(Duration::from_secs(60), async {
+    while ends.recv().await.unwrap() != job {}
+  });
+  waited.await.expect("the job ended");
+}
+
+/// The relative path of the file `hold_the_worker` keeps running.
+const HELD: &str = "held.mp3";
+
+/// Takes the one worker with a file of no job, so every file queued until `release` waits.
+async fn hold_the_worker(app: &TestApp) -> Uuid {
+  music_file(app, HELD);
+  let analysis = &app.state.analysis;
+  let target = FileTarget::File {
+    root: FileRoot::Downloads,
+    path: HELD.to_string(),
+  };
+  let part = Uuid::new_v4();
+  let running = Running {
+    part,
+    job: Uuid::new_v4(),
+    file: analysis.files.local_file(&target).await.unwrap(),
+    queued_at: chrono::Utc::now(),
+    started_at: chrono::Utc::now(),
+    cancel: CancellationToken::new(),
+    progress: Arc::default(),
+  };
+  lock(&analysis.running).push(running);
+  part
+}
+
+/// Frees the worker `hold_the_worker` took as `part`.
+fn release(app: &TestApp, part: Uuid) {
+  let analysis = &app.state.analysis;
+  lock(&analysis.running).retain(|running| running.part != part);
+  analysis.wake.notify_one();
 }
 
 /// Counts the `FileAnalysisComplete` events raised.
@@ -424,13 +487,13 @@ async fn a_queued_analysis_can_be_canceled_and_a_window_read() {
   for name in ["a.mp3", "b.mp3", "c.mp3"] {
     music_file(&app, name);
   }
+  let held = hold_the_worker(&app).await;
   let mut ids = Vec::new();
   for name in ["a.mp3", "b.mp3", "c.mp3"] {
     let (status, created) = app.call("POST", &route(name), None).await;
     assert_eq!(status, 202);
     ids.push(created["jobId"].as_str().unwrap().to_string());
   }
-  // one worker: the last is still waiting
   let (status, _) = app
     .call("DELETE", &format!("/api/v0/analysis/jobs/{}", ids[2]), None)
     .await;
@@ -443,8 +506,9 @@ async fn a_queued_analysis_can_be_canceled_and_a_window_read() {
     .iter()
     .map(|j| j["relativePath"].as_str().unwrap())
     .collect();
-  assert!(
-    !listed.contains(&"c.mp3"),
+  assert_eq!(
+    listed,
+    [HELD, "a.mp3", "b.mp3"],
     "the canceled job's file left the queue: {jobs}"
   );
   // a file in the queue is named as the request named it, so any client can find it
@@ -458,6 +522,7 @@ async fn a_queued_analysis_can_be_canceled_and_a_window_read() {
   assert_eq!(waiting["state"], "queued");
   let unknown = format!("/api/v0/analysis/jobs/{}", uuid::Uuid::new_v4());
   assert_eq!(app.call("DELETE", &unknown, None).await.0, 404);
+  release(&app, held);
   settled(&app).await;
   let (status, _) = app.call("GET", &route("c.mp3"), None).await;
   assert_eq!(status, 404, "the canceled file was not analyzed");
@@ -532,6 +597,7 @@ async fn a_batch_is_one_job_whose_files_are_analyzed_in_turn_and_kept_by_name() 
   for name in &names {
     music_file(&app, name);
   }
+  let mut ends = job_ends(&app);
   let file = |path: &str| json!({ "kind": "file", "root": "downloads", "path": path });
   let files: Vec<Value> = [file("../escape.mp3"), file("batch/missing.mp3")]
     .into_iter()
@@ -560,7 +626,7 @@ async fn a_batch_is_one_job_whose_files_are_analyzed_in_turn_and_kept_by_name() 
   assert_eq!(refused, [0, 1], "{answer}");
   let job = answer["jobId"].as_str().unwrap().to_string();
 
-  settled(&app).await;
+  ended(&mut ends, &job).await;
   for name in &names {
     let (status, report) = app.call("GET", &route(name), None).await;
     assert_eq!(status, 200, "{name} was not analyzed: {report}");
@@ -592,6 +658,7 @@ async fn clearing_the_queue_cancels_the_waiting_files_and_the_running_one_goes_o
     .iter()
     .map(|path| json!({ "kind": "file", "root": "downloads", "path": path }))
     .collect();
+  let mut ends = job_ends(&app);
   let (status, answer) = app
     .call(
       "POST",
@@ -609,10 +676,10 @@ async fn clearing_the_queue_cancels_the_waiting_files_and_the_running_one_goes_o
     jobs.iter().all(|job| job["state"] == "running"),
     "only the running analysis goes on: {queue}"
   );
-  settled(&app).await;
+  let job = answer["jobId"].as_str().unwrap();
+  ended(&mut ends, job).await;
   let (status, _) = app.call("GET", &route(names.last().unwrap()), None).await;
   assert_eq!(status, 404, "a waiting file was not analyzed");
-  let job = answer["jobId"].as_str().unwrap();
   let (_, detail) = app.call("GET", &format!("/api/v0/jobs/{job}"), None).await;
   let counts = &detail["job"]["counts"];
   assert_eq!(detail["job"]["state"], "ended", "{detail}");
