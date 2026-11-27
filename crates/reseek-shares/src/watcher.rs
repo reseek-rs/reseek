@@ -3,7 +3,8 @@
 //! is on disk then. A file is read again unless its size and time are unchanged, a directory
 //! the index does not have is scanned with everything under it, and a path that is gone takes
 //! its rows with it. When the system says changes were dropped, the directory they were in is
-//! scanned again.
+//! scanned again. When they were dropped for a whole share, the index is marked drifted at
+//! once and a scan of the shares starts once the shares have been quiet.
 //!
 //! Notifications come from the local kernel only: a change made on another machine to a
 //! network or FUSE mount is not seen until a rescan.
@@ -19,14 +20,15 @@ use notify::{
   Config, ErrorKind, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher as _,
 };
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, info, warn};
 
-use super::Shares;
 use super::phase::Edge;
 use super::repository::{self, DirectoryRows};
 use super::scanner::{self, Settings};
 use super::share::{self, Share};
 use super::walk;
+use super::{ScanOrigin, Shares};
 use crate::db::DbError;
 use crate::entries;
 use crate::lock;
@@ -37,14 +39,26 @@ const BACKLOG: usize = 4096;
 static WATCH_FAILED: LogLimiter = LogLimiter::new();
 
 /// The shares being watched. Dropping it stops the watches and the task applying their
-/// changes.
+/// changes, which applies what was still waiting for quiet first; [`Watching::retire`] stops
+/// them without applying anything more.
 pub(super) struct Watching {
   watcher: RecommendedWatcher,
   /// the share directories watched
   pub(super) roots: Vec<PathBuf>,
+  /// the settings changes are applied by
+  pub(super) settings: Arc<Settings>,
+  /// stops the task and any write it has not made yet
+  retired: CancellationToken,
 }
 
 impl Watching {
+  /// Stops the watches and drops what they saw without writing it, for when the index is about
+  /// to be filled by other settings: a write by these settings would put back what those leave
+  /// out, stamped after the scan started so its prune keeps it.
+  pub(super) fn retire(self) {
+    self.retired.cancel();
+  }
+
   /// Stops watching the shares no longer in `shares`.
   pub(super) fn keep_only(&mut self, shares: &[Share]) {
     let watcher = &mut self.watcher;
@@ -124,8 +138,23 @@ pub(super) async fn start(shares: Arc<Shares>, settings: Arc<Settings>) -> Optio
       return None;
     }
   };
-  tokio::spawn(apply_changes(shares, settings, roots.clone(), receiver).in_current_span());
-  Some(Watching { watcher, roots })
+  let retired = shares.shutdown.child_token();
+  tokio::spawn(
+    apply_changes(
+      shares,
+      settings.clone(),
+      roots.clone(),
+      retired.clone(),
+      receiver,
+    )
+    .in_current_span(),
+  );
+  Some(Watching {
+    watcher,
+    roots,
+    settings,
+    retired,
+  })
 }
 
 /// Whether `event` only says a file was opened, read or closed without being written, as when
@@ -146,19 +175,24 @@ pub(super) enum Need {
 }
 
 /// Collects notifications per path and applies each path once it has been quiet for the
-/// engine's quiet time; ends when the watches are dropped, applying what was still waiting.
-async fn apply_changes(
+/// engine's quiet time, and starts a scan once that time has passed since changes were last
+/// dropped for a whole share. Ends when the watches are dropped, applying what was still
+/// waiting but starting no scan, or when `retired`, applying nothing more.
+pub(super) async fn apply_changes(
   shares: Arc<Shares>,
   settings: Arc<Settings>,
   roots: Vec<PathBuf>,
+  retired: CancellationToken,
   mut receiver: mpsc::Receiver<notify::Result<Event>>,
 ) {
   let quiet = shares.quiet;
   let mut pending: HashMap<PathBuf, (Instant, Need)> = HashMap::new();
+  // when changes were last dropped for a whole share, while its scan waits for quiet
+  let mut missed: Option<Instant> = None;
   let mut tick = tokio::time::interval((quiet / 4).max(Duration::from_millis(10)));
   loop {
     tokio::select! {
-      () = shares.shutdown.cancelled() => return,
+      () = retired.cancelled() => return,
       message = receiver.recv() => {
         let Some(message) = message else {
           // the watches were replaced or dropped: what was still waiting for quiet is applied
@@ -166,7 +200,7 @@ async fn apply_changes(
           let due: Vec<(PathBuf, Need)> =
             pending.drain().map(|(path, (_, need))| (path, need)).collect();
           if !due.is_empty()
-            && let Err(e) = apply(&shares, &settings, &roots, due).await
+            && let Err(e) = apply(&shares, &settings, &roots, &retired, due).await
           {
             warn!(error = %e, "watched share changes not applied; they are seen by the next rescan");
           }
@@ -187,16 +221,24 @@ async fn apply_changes(
             (e.paths, Need::Rescan)
           }
         };
-        let paths = if paths.is_empty() && need == Need::Rescan { roots.clone() } else { paths };
-        for path in paths {
-          let entry = pending.entry(path).or_insert((now, need));
-          entry.0 = now;
-          if need == Need::Rescan {
-            entry.1 = Need::Rescan;
+        if need == Need::Rescan && lost_a_share(&roots, &paths) {
+          mark_missed(&shares).await;
+          missed = Some(now);
+        } else {
+          for path in paths {
+            let entry = pending.entry(path).or_insert((now, need));
+            entry.0 = now;
+            if need == Need::Rescan {
+              entry.1 = Need::Rescan;
+            }
           }
         }
       }
       _ = tick.tick() => {}
+    }
+    if missed.is_some_and(|at| at.elapsed() >= quiet) {
+      missed = None;
+      scan_missed(&shares).await;
     }
     let due: Vec<(PathBuf, Need)> = pending
       .iter()
@@ -209,14 +251,46 @@ async fn apply_changes(
     for (path, _) in &due {
       pending.remove(path);
     }
-    if let Err(e) = apply(&shares, &settings, &roots, due).await {
+    if let Err(e) = apply(&shares, &settings, &roots, &retired, due).await {
       warn!(error = %e, "watched share changes not applied; they are seen by the next rescan");
     }
   }
 }
 
-/// Whether the walk's rules let `path` into the index: in a share, not excluded, and neither
-/// it nor a directory between it and its share hidden or filtered.
+/// Whether changes dropped under `paths`, which are none when the system does not say where,
+/// take in a whole share of `roots`.
+fn lost_a_share(roots: &[PathBuf], paths: &[PathBuf]) -> bool {
+  paths.is_empty()
+    || paths
+      .iter()
+      .any(|path| roots.iter().any(|root| share::is_within(root, path)))
+}
+
+/// Marks the index drifted after changes under a whole share were dropped, so a scan running
+/// now leaves a rescan pending.
+async fn mark_missed(shares: &Shares) {
+  if let Err(e) = shares.request_scan().await {
+    warn!(error = %e, "the index not marked drifted after changes were missed");
+  }
+}
+
+/// Starts a scan of the shares once they are quiet after changes were dropped; a scan already
+/// running is marked drifted again and a rescan stays pending after it, as it may have read
+/// the shares before the changes.
+async fn scan_missed(shares: &Shares) {
+  mark_missed(shares).await;
+  match shares.scan(false, ScanOrigin::Missed) {
+    Ok(()) => info!("Changes under the shares were missed; scanning them again"),
+    Err(conflict) => debug!(
+      ?conflict,
+      "changes under the shares were missed during a scan; a rescan stays pending"
+    ),
+  }
+}
+
+/// Whether the walk's rules let `path` into the index: in a share, not excluded, neither it nor
+/// a directory between it and its share hidden or filtered, and, with links followed, not
+/// excluded or filtered where it really is.
 fn allowed<'a>(settings: &'a Settings, path: &Path) -> Option<&'a Share> {
   let owner = share::owner(&settings.shares, path)?;
   if share::excluded(&settings.shares, path) {
@@ -241,6 +315,13 @@ fn allowed<'a>(settings: &'a Settings, path: &Path) -> Option<&'a Share> {
     if settings.filtered(&current) {
       return None;
     }
+  }
+  // a path that is gone has no real path, and is let through so its rows are removed
+  if settings.follow_symlinks
+    && let Ok(real) = path.canonicalize()
+    && walk::Real::of(settings).leaves_out(&real)
+  {
+    return None;
   }
   Some(owner)
 }
@@ -293,11 +374,13 @@ fn look(settings: &Settings, due: Vec<(PathBuf, Need)>) -> Vec<Looked> {
   looked
 }
 
-/// Applies the due paths in one transaction, then counts the shares again.
+/// Applies the due paths in one transaction, then counts the shares again; nothing is written
+/// once `retired`.
 pub(super) async fn apply(
   shares: &Arc<Shares>,
   settings: &Arc<Settings>,
   roots: &[PathBuf],
+  retired: &CancellationToken,
   due: Vec<(PathBuf, Need)>,
 ) -> Result<(), scanner::ScanError> {
   let mut writes = Vec::new();
@@ -347,7 +430,7 @@ pub(super) async fn apply(
         if need == Need::Rescan || !known {
           let walk = {
             let settings = settings.clone();
-            let cancel = shares.shutdown.clone();
+            let cancel = retired.clone();
             let path = path.clone();
             tokio::task::spawn_blocking(move || {
               let mut seen = HashSet::new();
@@ -375,9 +458,15 @@ pub(super) async fn apply(
   }
   let timestamp = scanner::now_ms();
   let count = writes.len();
-  shares
+  let retired = retired.clone();
+  let written = shares
     .db
     .write(move |conn| {
+      // checked in the write, so a write made before a scan retired the watches is stamped no
+      // later than the scan's start, and one after it is not made
+      if retired.is_cancelled() {
+        return Ok(false);
+      }
       let tx = conn.transaction()?;
       for write in &writes {
         match write {
@@ -393,10 +482,14 @@ pub(super) async fn apply(
           }
         }
       }
-      tx.commit()
+      tx.commit().map(|()| true)
     })
     .await
     .map_err(scanner::ScanError::from)?;
+  if !written {
+    debug!("watched share changes dropped: the watches were retired");
+    return Ok(());
+  }
   debug!(changes = count, "watched share changes applied");
   counted(shares).await.map_err(scanner::ScanError::from)
 }
@@ -467,6 +560,20 @@ mod tests {
   use notify::event::{CreateKind, DataChange, Flag, ModifyKind, RemoveKind};
 
   use super::*;
+
+  #[test]
+  fn changes_lost_at_or_above_a_share_take_it_in() {
+    let roots = [PathBuf::from("/music"), PathBuf::from("/films")];
+    let lost = |paths: &[&str]| {
+      let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+      lost_a_share(&roots, &paths)
+    };
+    assert!(lost(&[]), "the system did not say where");
+    assert!(lost(&["/music"]));
+    assert!(lost(&["/"]));
+    assert!(!lost(&["/music/Album"]), "scanned again where it is");
+    assert!(!lost(&["/musicals"]));
+  }
 
   #[test]
   fn a_file_opened_or_read_without_writing_changes_nothing() {

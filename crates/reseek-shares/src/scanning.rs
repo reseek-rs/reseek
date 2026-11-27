@@ -115,6 +115,7 @@ impl Shares {
         }
       }
     };
+    self.retire_watches_unlike(&settings);
     let outcome = scanner::scan(
       &self.db,
       settings.clone(),
@@ -212,7 +213,8 @@ impl Shares {
     settings.snapshot.get("content") == Some(&content)
   }
 
-  /// Puts a failed scan into the state: the cache served is what was there before.
+  /// Puts a failed scan into the state: the totals from before are shown and a rescan is
+  /// pending.
   pub(super) fn faulted(&self, error: &str) {
     tracing::error!(error, "Failed to scan shares.");
     self.hold(Edge::ScanEnded(ScanResult::Failed));
@@ -244,6 +246,21 @@ impl Shares {
       }
       .in_current_span(),
     );
+  }
+
+  /// Retires the watches when they apply changes by settings that share other than `settings`
+  /// do; a scan that completes watches the shares again.
+  fn retire_watches_unlike(&self, settings: &Settings) {
+    let content = settings.snapshot.get("content");
+    let mut watches = lock(&self.watches);
+    if watches
+      .as_ref()
+      .is_some_and(|w| w.settings.snapshot.get("content") != content)
+      && let Some(watching) = watches.take()
+    {
+      debug!("the share watches are retired: the scan shares by other options");
+      watching.retire();
+    }
   }
 
   /// Starts watching the shares `settings` covers, in place of what was watched before.
