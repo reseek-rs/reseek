@@ -1964,7 +1964,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One search's responses, empty while it runs. */
+        /** One search's responses: those taken so far while it runs. */
         get: operations["responses"];
         put?: never;
         post?: never;
@@ -8229,8 +8229,7 @@ export interface components {
         };
         /**
          * @description A hint that a file's size is too small for its duration and declared format, such as a
-         *     "320 kbps" MP3 whose size works out to 128 kbps. It is a reason to look twice, not a
-         *     verdict.
+         *     "320 kbps" MP3 whose size works out to 128 kbps. A reason to look twice at the file.
          */
         SuspectHint: {
             /**
