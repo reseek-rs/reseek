@@ -2,7 +2,9 @@
 //! us. While the option is on and we are logged in, each way of asking is tried in turn (UPnP,
 //! then NAT-PMP or PCP at the default gateway) until one router forwards the port; the mapping
 //! is renewed at half its lease, asked for again when the port or the listening address
-//! changes, and removed when we log out, when the option is turned off and at an orderly stop.
+//! changes or the router moves it to another port, asked for again after a back-off while no
+//! router forwards it, and removed when we log out, when the option is turned off and at an
+//! orderly stop.
 //! Where it stands is `State.server.listen.portMapping`.
 
 mod natpmp;
@@ -14,7 +16,7 @@ use std::time::Duration;
 
 use api_types::state::{PortMappingMethod, PortMappingState, PortMappingStatus};
 use async_trait::async_trait;
-use reseek_shares::lock;
+use reseek_shares::{backoff, lock};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -34,6 +36,12 @@ const STOPPING: Duration = Duration::from_secs(5);
 
 /// The shortest wait before a renewal, whatever lease the router gave.
 const SHORTEST_RENEWAL: Duration = Duration::from_secs(30);
+
+/// The wait before the first retry of a mapping no router made, doubling up to [`LONGEST_RETRY`].
+const FIRST_RETRY: Duration = Duration::from_secs(30);
+
+/// The longest wait between two retries of a mapping no router made.
+const LONGEST_RETRY: Duration = Duration::from_secs(15 * 60);
 
 /// What the mappings on the routers are named.
 const DESCRIPTION: &str = "reseek";
@@ -122,6 +130,7 @@ impl PortMapper {
         reachability,
         held: None,
         failed: None,
+        failures: 0,
       }
       .run(self.wanted.subscribe(), self.stop.clone())
       .instrument(info_span!("port_mapping")),
@@ -179,6 +188,9 @@ struct Mapping {
   held: Option<(usize, Mapped, (IpAddr, u16))>,
   /// the reason the last attempt failed, so the same reason is not warned of again
   failed: Option<String>,
+  /// attempts in a row no router answered with a mapping, which the wait before the next is
+  /// read from
+  failures: u32,
 }
 
 impl Mapping {
@@ -195,12 +207,18 @@ impl Mapping {
       match target {
         Some(target) if self.held.is_none() => self.map(target).await,
         Some(_) => {}
-        None => self.publish(off()),
+        None => {
+          self.failures = 0;
+          self.publish(off());
+        }
       }
       let renewal = self.held.as_ref().and_then(|(_, mapped, _)| {
         let lifetime = mapped.lifetime?;
         Some((lifetime / 2).max(SHORTEST_RENEWAL))
       });
+      // the next turn of the loop asks again
+      let retry = (target.is_some() && self.held.is_none())
+        .then(|| backoff::wait(self.failures, backoff::doubling(FIRST_RETRY), LONGEST_RETRY));
       tokio::select! {
         () = stop.cancelled() => {
           if self.held.is_some() {
@@ -212,6 +230,7 @@ impl Mapping {
         () = tokio::time::sleep(renewal.unwrap_or_default()), if renewal.is_some() => {
           self.renew().await;
         }
+        () = tokio::time::sleep(retry.unwrap_or_default()), if retry.is_some() => {}
       }
     }
   }
@@ -224,7 +243,17 @@ impl Mapping {
     });
     let mut reasons = Vec::new();
     for (index, gateway) in self.gateways.iter().enumerate() {
-      match asking(gateway.map(ip, port)).await {
+      let Ok(answer) = tokio::time::timeout(ASKING, gateway.map(ip, port)).await else {
+        // the router may have made the mapping before the limit, and the gateway kept it
+        if let Err(reason) = asking(gateway.unmap()).await {
+          debug!(reason, "nothing removed after a mapping ran out of time");
+        }
+        let reason = unanswered();
+        debug!(reason, "the router did not forward the port this way");
+        reasons.push(reason);
+        continue;
+      };
+      match answer {
         Ok(mapped) => {
           info!(
             method = ?mapped.method,
@@ -234,6 +263,7 @@ impl Mapping {
             "Port forwarded by the router"
           );
           self.failed = None;
+          self.failures = 0;
           self.publish(mapped_state(&mapped));
           self.held = Some((index, mapped, (ip, port)));
           self.reachability.start_over("the port mapping changed");
@@ -257,25 +287,37 @@ impl Mapping {
       ..off()
     });
     self.failed = Some(reason);
+    self.failures += 1;
   }
 
-  /// Renews the mapping held; one the router will not renew is asked for anew.
+  /// Renews the mapping held; one the router will not renew, or renews on another outside
+  /// port, is asked for anew.
   async fn renew(&mut self) {
-    let Some((index, _, target)) = self.held.take() else {
+    let Some((index, held, target)) = self.held.take() else {
       return;
     };
-    match asking(self.gateways[index].renew()).await {
-      Ok(mapped) => {
+    let reason = match asking(self.gateways[index].renew()).await {
+      Ok(mapped) if mapped.external_port == held.external_port => {
         debug!(lifetime = ?mapped.lifetime, "port mapping renewed");
         self.publish(mapped_state(&mapped));
         self.held = Some((index, mapped, target));
+        return;
       }
-      Err(reason) => {
-        debug!(reason, "port mapping not renewed; asked for anew");
-        self.reachability.start_over("the port mapping changed");
-        self.map(target).await;
+      // other users are told our port, so another one is no use
+      Ok(moved) => {
+        if let Err(reason) = asking(self.gateways[index].unmap()).await {
+          debug!(reason, "the moved port mapping was not removed");
+        }
+        format!(
+          "the router moved the mapping to port {}",
+          moved.external_port
+        )
       }
-    }
+      Err(reason) => reason,
+    };
+    debug!(reason, "port mapping not renewed; asked for anew");
+    self.reachability.start_over("the port mapping changed");
+    self.map(target).await;
   }
 
   /// Removes the mapping held.
@@ -307,7 +349,12 @@ impl Mapping {
 async fn asking<T>(request: impl Future<Output = Result<T, String>>) -> Result<T, String> {
   tokio::time::timeout(ASKING, request)
     .await
-    .unwrap_or_else(|_| Err(format!("no answer within {} s", ASKING.as_secs())))
+    .unwrap_or_else(|_| Err(unanswered()))
+}
+
+/// Why a request that ran out of time failed.
+fn unanswered() -> String {
+  format!("no answer within {} s", ASKING.as_secs())
 }
 
 fn off() -> PortMappingState {

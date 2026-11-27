@@ -13,13 +13,30 @@ struct Fake {
   answer: Result<Mapped, String>,
   /// whether renewals are refused
   renewals_refused: bool,
+  /// the outside port renewals answer with, the mapped one when `None`
+  renewed_port: Option<u16>,
+  /// how many of the first requests to map are refused
+  refused_maps: usize,
+  /// whether a request to map is never answered
+  stalls: bool,
   asked: Arc<Mutex<Vec<String>>>,
 }
 
 #[async_trait]
 impl Gateway for Fake {
   async fn map(&self, _: IpAddr, port: u16) -> Result<Mapped, String> {
-    lock(&self.asked).push(format!("{} map {port}", self.name));
+    let asked = {
+      let mut asked = lock(&self.asked);
+      let request = format!("{} map {port}", self.name);
+      asked.push(request.clone());
+      asked.iter().filter(|seen| **seen == request).count()
+    };
+    if self.stalls {
+      std::future::pending::<()>().await;
+    }
+    if asked <= self.refused_maps {
+      return Err("not ready".into());
+    }
     self.answer.clone().map(|mapped| Mapped {
       external_port: port,
       ..mapped
@@ -31,7 +48,10 @@ impl Gateway for Fake {
     if self.renewals_refused {
       return Err("lease lost".into());
     }
-    self.answer.clone()
+    self.answer.clone().map(|mapped| Mapped {
+      external_port: self.renewed_port.unwrap_or(mapped.external_port),
+      ..mapped
+    })
   }
 
   async fn unmap(&self) -> Result<(), String> {
@@ -56,7 +76,6 @@ struct Rig {
   state: StateOwner,
   reachability: Arc<Reachability>,
   requests: Arc<Mutex<Vec<String>>>,
-  /// the count of peers reaching us, which the judgment follows while it is held
   /// the client whose inbound connections are counted, which nobody connects to
   _client: soulseek_client::Client,
 }
@@ -94,6 +113,9 @@ fn router(name: &'static str, answer: Result<Mapped, String>) -> Fake {
     name,
     answer,
     renewals_refused: false,
+    renewed_port: None,
+    refused_maps: 0,
+    stalls: false,
     asked: Arc::default(),
   }
 }
@@ -252,6 +274,76 @@ async fn a_renewal_refused_asks_for_the_mapping_anew() {
     ["pcp map 50300", "pcp renew", "pcp map 50300"]
   );
   assert_eq!(mapping(&state).state, PortMappingStatus::Mapped);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_renewal_on_another_port_gives_it_back_and_asks_anew() {
+  let Rig {
+    mapper,
+    state,
+    requests,
+    ..
+  } = rig(vec![Fake {
+    renewed_port: Some(50301),
+    ..router("pcp", Ok(mapped(600)))
+  }]);
+  mapper.logged_in(true);
+  settle().await;
+  tokio::time::sleep(Duration::from_secs(301)).await;
+  assert_eq!(
+    asked(&requests),
+    ["pcp map 50300", "pcp renew", "pcp unmap", "pcp map 50300"]
+  );
+  let held = mapping(&state);
+  assert_eq!(
+    (held.state, held.external_port),
+    (PortMappingStatus::Mapped, Some(50300))
+  );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mapping_no_router_made_is_asked_for_again_later() {
+  let Rig {
+    mapper,
+    state,
+    requests,
+    ..
+  } = rig(vec![Fake {
+    refused_maps: 1,
+    ..router("pcp", Ok(mapped(3600)))
+  }]);
+  mapper.logged_in(true);
+  settle().await;
+  assert_eq!(mapping(&state).state, PortMappingStatus::Failed);
+  tokio::time::sleep(Duration::from_secs(29)).await;
+  assert_eq!(asked(&requests).len(), 1, "not asked again at once");
+  tokio::time::sleep(Duration::from_secs(2)).await;
+  assert_eq!(asked(&requests), ["pcp map 50300", "pcp map 50300"]);
+  assert_eq!(mapping(&state).state, PortMappingStatus::Mapped);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mapping_that_runs_out_of_time_is_removed_and_the_next_way_tried() {
+  let Rig {
+    mapper,
+    state,
+    requests,
+    ..
+  } = rig(vec![
+    Fake {
+      stalls: true,
+      ..router("upnp", Ok(mapped(3600)))
+    },
+    router("pcp", Ok(mapped(3600))),
+  ]);
+  mapper.logged_in(true);
+  settle().await;
+  tokio::time::sleep(ASKING + Duration::from_secs(1)).await;
+  assert_eq!(
+    asked(&requests),
+    ["upnp map 50300", "upnp unmap", "pcp map 50300"]
+  );
+  assert_eq!(mapping(&state).method, Some(PortMappingMethod::Pcp));
 }
 
 #[tokio::test(start_paused = true)]

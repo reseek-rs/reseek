@@ -6,8 +6,9 @@
 //! time: the first attempt at once, then each after an exponential back-off with jitter, or,
 //! after a login the server never answered, 15 minutes, an hour and then 6 hours apart. A timer
 //! starts a new loop while the watchdog is on and none runs. The back-off goes on across loops
-//! until a login succeeds or the watchdog is restarted, so a server that drops us during every
-//! login is not tried again at once each time. A restart cancels the running turn, and what
+//! until a session stays logged in for [`SETTLED`] or the watchdog is restarted, so a server that
+//! drops us during or right after every login is not tried again at once each time. A restart
+//! cancels the running turn, and what
 //! that turn still reports after, a refused login or its session's connect, leaves the watchdog
 //! on.
 
@@ -20,8 +21,9 @@ use chrono::Utc;
 use reseek_shares::{Outage, backoff, lock};
 use soulseek_client::{Client, Error as ClientError, ErrorKind};
 use tokio::sync::watch;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
-use tracing::{Instrument, debug, error, info, info_span, warn};
+use tracing::{Instrument, Span, debug, error, info, info_span, warn};
 
 use crate::config::Options;
 use crate::shares::Shares;
@@ -32,6 +34,10 @@ const BACKSTOP: Duration = Duration::from_millis(100);
 
 /// The longest wait between two attempts after transport failures.
 pub const BACKOFF_MAX: Duration = Duration::from_secs(300);
+
+/// How long a session stays logged in before its loss counts as a new outage: one lost sooner
+/// counts as a failed attempt, so the back-off goes on.
+const SETTLED: Duration = Duration::from_secs(60);
 
 /// The waits after one, two, and three or more logins in a row the server did not answer.
 const UNANSWERED: [Duration; 3] = [
@@ -70,6 +76,8 @@ struct Inner {
   outage: Mutex<Outage>,
   /// the username and password of the latest attempt, which a session it logged in has
   login: Mutex<Option<(String, String)>>,
+  /// the span of the timer and of every connect loop
+  span: Span,
 }
 
 /// Whether the watchdog is on, and what may turn it on
@@ -99,6 +107,8 @@ struct Turns {
   failures: u32,
   /// logins in a row the server left unanswered
   unanswered: u32,
+  /// when the session that is up logged in
+  logged_in_at: Option<Instant>,
 }
 
 impl Turns {
@@ -110,22 +120,41 @@ impl Turns {
   }
 
   /// Counts the failed attempt of the turn `token` belongs to, an unanswered login when
-  /// `unanswered`. A turn whose token was canceled counts nothing: a restart canceled it and
-  /// cleared the counts, which its failure must not bring back.
-  fn count(&mut self, token: &CancellationToken, unanswered: bool) -> bool {
+  /// `unanswered`, and returns the unanswered logins in a row: a failure of another kind ends
+  /// the row. A turn whose token was canceled counts nothing and gives `None`: a restart
+  /// canceled it and cleared the counts, which its failure must not bring back.
+  fn count(&mut self, token: &CancellationToken, unanswered: bool) -> Option<u32> {
     if token.is_cancelled() {
-      return false;
+      return None;
     }
     self.failures += 1;
-    if unanswered {
-      self.unanswered += 1;
+    self.unanswered = if unanswered { self.unanswered + 1 } else { 0 };
+    Some(self.unanswered)
+  }
+
+  /// A login succeeded `at`: the server answered it.
+  fn logged_in(&mut self, at: Instant) {
+    self.unanswered = 0;
+    self.logged_in_at = Some(at);
+  }
+
+  /// The session that logged in was lost `at`: the failures are forgotten when it stayed up for
+  /// [`SETTLED`], and it counts as one more otherwise.
+  fn lost(&mut self, at: Instant) {
+    let Some(logged_in_at) = self.logged_in_at.take() else {
+      return;
+    };
+    if at.duration_since(logged_in_at) >= SETTLED {
+      self.failures = 0;
+    } else {
+      self.failures += 1;
     }
-    true
   }
 
   fn clear(&mut self) {
     self.failures = 0;
     self.unanswered = 0;
+    self.logged_in_at = None;
   }
 
   fn cancel(&self) {
@@ -164,14 +193,11 @@ impl Watchdog {
         status: Mutex::new(Status::default()),
         outage: Mutex::new(Outage::new()),
         login: Mutex::new(None),
+        span: info_span!("connection_watchdog"),
       }),
     };
-    tokio::spawn(
-      watchdog
-        .clone()
-        .backstop()
-        .instrument(info_span!("connection_watchdog")),
-    );
+    let span = watchdog.inner.span.clone();
+    tokio::spawn(watchdog.clone().backstop().instrument(span));
     watchdog
   }
 
@@ -223,8 +249,10 @@ impl Watchdog {
   }
 
   /// A session that reached the server was lost: the watchdog is turned on as by a start,
-  /// unless it was held off since.
+  /// unless it was held off since. A session lost within [`SETTLED`] of its login counts as a
+  /// failed attempt.
   pub fn lost(&self) {
+    lock(&self.inner.turns).lost(Instant::now());
     let mut held = false;
     self.inner.mode.send_if_modified(|mode| match mode {
       Mode::Held => {
@@ -350,10 +378,11 @@ impl Watchdog {
     true
   }
 
-  /// Forgets the failed attempts, the unanswered logins and the failures warned of, once a login
-  /// succeeded: a failure from then on is a new outage.
+  /// Forgets the unanswered logins and the failures warned of, once a login succeeded: a failure
+  /// from then on is a new outage. The failed attempts are forgotten once the session stays up
+  /// for [`SETTLED`].
   pub fn logged_in(&self) {
-    lock(&self.inner.turns).clear();
+    lock(&self.inner.turns).logged_in(Instant::now());
     lock(&self.inner.outage).end();
     self.publish();
   }
@@ -364,6 +393,7 @@ impl Watchdog {
       return;
     };
     let watchdog = self.clone();
+    let span = self.inner.span.clone();
     tokio::spawn(
       async move {
         watchdog.run().await;
@@ -372,7 +402,7 @@ impl Watchdog {
         watchdog.publish();
         drop(running);
       }
-      .in_current_span(),
+      .instrument(span),
     );
   }
 
@@ -408,14 +438,9 @@ impl Watchdog {
         self.stop(&attempt);
         return;
       }
+      // the attempt that went unanswered logged the wait
       let wait = match unanswered_wait(unanswered) {
-        Some(wait) => {
-          error!(
-            minutes = wait.as_secs() / 60,
-            "the server did not answer the login; the account may be banned. Trying again later"
-          );
-          Some(wait)
-        }
+        Some(wait) => Some(wait),
         None if failed > 0 => {
           let wait = backoff::wait(failed, backoff::AT_ONCE, BACKOFF_MAX);
           info!(
@@ -448,12 +473,24 @@ impl Watchdog {
           self.stop(&attempt);
           return;
         }
-        ended @ (Attempt::Unanswered | Attempt::Failed) => {
-          let unanswered = matches!(ended, Attempt::Unanswered);
-          if !lock(&inner.turns).count(&attempt, unanswered) {
+        Attempt::Failed => {
+          if lock(&inner.turns).count(&attempt, false).is_none() {
             debug!("failed attempt of a canceled turn not counted");
           }
         }
+        Attempt::Unanswered(error) => match lock(&inner.turns).count(&attempt, true) {
+          None => debug!(%error, "unanswered login of a canceled turn not counted"),
+          Some(row) => {
+            let wait = unanswered_wait(row).expect("an unanswered login is a row of one or more");
+            let minutes = wait.as_secs() / 60;
+            error!(
+              %error,
+              minutes,
+              "Failed to reconnect: the server did not answer the login; the account may be \
+               banned. Trying again later"
+            );
+          }
+        },
       }
     }
   }
@@ -501,13 +538,7 @@ impl Watchdog {
         debug!("Reconnection attempt canceled");
         Attempt::Canceled
       }
-      ErrorKind::LoginNoResponse => {
-        error!(
-          %error,
-          "Failed to reconnect: the server did not answer the login"
-        );
-        Attempt::Unanswered
-      }
+      ErrorKind::LoginNoResponse => Attempt::Unanswered(error),
       // the disconnect handler logs why; nothing retries a refused login until asked to
       ErrorKind::LoginRejected => {
         debug!(reason = error.reason(), "login refused; not trying again");
@@ -564,7 +595,7 @@ enum Attempt {
   /// refuses
   Stop,
   /// the login was written and never answered
-  Unanswered,
+  Unanswered(ClientError),
   /// anything else, retried after the back-off
   Failed,
 }
@@ -577,15 +608,52 @@ mod tests {
   fn a_turn_canceled_by_a_restart_counts_nothing() {
     let mut turns = Turns::default();
     let (first, _, _) = turns.begin(CancellationToken::new());
-    assert!(turns.count(&first, true));
+    assert_eq!(turns.count(&first, true), Some(1));
     let (second, failed, unanswered) = turns.begin(CancellationToken::new());
     assert_eq!((failed, unanswered), (1, 1));
     // a restart clears and cancels before the second turn's unanswered login is counted
     turns.clear();
     turns.cancel();
-    assert!(!turns.count(&second, true));
+    assert_eq!(turns.count(&second, true), None);
     let (_, failed, unanswered) = turns.begin(CancellationToken::new());
     assert_eq!((failed, unanswered), (0, 0), "the next turn starts at once");
+  }
+
+  #[test]
+  fn a_session_lost_soon_after_its_login_keeps_the_back_off() {
+    let mut turns = Turns::default();
+    let token = CancellationToken::new();
+    let start = Instant::now();
+    // a server that takes each login and closes the session a second later
+    let mut waits = Vec::new();
+    for login in 0..4u32 {
+      let at = start + Duration::from_secs(10 * u64::from(login));
+      turns.logged_in(at);
+      turns.lost(at + Duration::from_secs(1));
+      let (_, failed, _) = turns.begin(token.clone());
+      waits.push(failed);
+    }
+    assert_eq!(waits, [1, 2, 3, 4], "each quick loss is one more failure");
+    // a session that stays up starts the next outage afresh
+    turns.logged_in(start);
+    turns.lost(start + SETTLED);
+    assert_eq!(turns.begin(token).1, 0);
+  }
+
+  #[test]
+  fn another_failure_ends_a_row_of_unanswered_logins() {
+    let mut turns = Turns::default();
+    let token = CancellationToken::new();
+    assert_eq!(turns.count(&token, true), Some(1));
+    assert_eq!(turns.count(&token, true), Some(2));
+    assert_eq!(turns.count(&token, false), Some(0));
+    let (_, failed, unanswered) = turns.begin(token.clone());
+    assert_eq!(
+      (failed, unanswered),
+      (3, 0),
+      "the refused connection sets the wait"
+    );
+    assert_eq!(turns.count(&token, true), Some(1));
   }
 
   #[tokio::test]
