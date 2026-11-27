@@ -1,4 +1,4 @@
-import { api, byRoom, byUser, type Schemas } from "#lib/api/client.js";
+import { api, byRoom, byUser } from "#lib/api/client.js";
 import {
   fromPrivate,
   fromRoom,
@@ -10,7 +10,7 @@ import { Keyed } from "#lib/lists/keyed.svelte.js";
 import { live } from "#lib/live/live.svelte.js";
 import { call, type Outcome } from "#lib/request.js";
 
-import { chat } from "./chat.svelte";
+import { chat, paneKey } from "./chat.svelte";
 
 /** What a pane shows: the conversation with a user, or a room */
 export type Target = { kind: "user"; name: string } | { kind: "room"; name: string };
@@ -90,8 +90,11 @@ export class MessagePane {
   error = $state("");
   /** where the unread messages started when the pane opened, null when none were unread */
   unreadFrom = $state<number | null>(null);
-  /** the conversation as stored, for its draft; null for a room or a conversation not started */
-  conversation = $state.raw<Schemas["Conversation"] | null>(null);
+  /**
+   * a conversation's draft as stored, empty for a conversation not started; null for a room and
+   * until it is read
+   */
+  draft = $state<string | null>(null);
   /** the message the pane opened at, null when it opened at the newest or went to them since */
   at = $state<number | null>(null);
   #self: () => string;
@@ -123,6 +126,13 @@ export class MessagePane {
   /** Follows the pane's frames; call from a component's setup, it stops with the component */
   follow() {
     const { kind, name } = this.target;
+    // a history deleted here leaves nothing to show
+    const key = paneKey(kind, name);
+    $effect(() =>
+      chat.onDeleted((deleted) => {
+        if (deleted === key) this.clearView();
+      })
+    );
     if (kind === "user") {
       $effect(() =>
         live.on("conversations.message", ({ username, message }) => {
@@ -158,15 +168,19 @@ export class MessagePane {
   /**
    * Reads the newest page, or the pages around the message the pane opened at until they have
    * come; the first time it also finds where the unread messages start. A pane that holds
-   * messages reads on from the newest it holds instead. A pane still short of the newest messages
-   * reads nothing here: they come as the list scrolls down to them
+   * messages reads on from the newest it holds instead, and one whose view was emptied from the
+   * newest stored at that point. A pane
+   * still short of the newest messages reads nothing here: they come as the list scrolls down to
+   * them
    */
   load = async () => {
     // a room's read marker comes with the joined rooms, which a pane opened by a link or a
     // reload can be quicker than; its first unread message is placed from that marker
     if (!this.loaded && this.target.kind === "room") await chat.ready();
     if (this.loaded && this.hasNewer) return;
-    if (this.loaded && this.ordered.some((m) => m.localId > 0)) return this.#reachedNewest();
+    if (this.loaded && (this.#emptiedAt !== null || this.ordered.some((m) => m.localId > 0))) {
+      return this.#reachedNewest();
+    }
     const view = this.#view;
     const at = this.loaded ? null : this.at;
     const page: Outcome<Page & { hasNewer?: boolean }> =
@@ -191,7 +205,14 @@ export class MessagePane {
    */
   async #reachedNewest() {
     const view = this.#view;
-    const newest = this.ordered.findLast((m) => m.localId > 0)?.localId ?? 0;
+    let newest = this.ordered.findLast((m) => m.localId > 0)?.localId ?? this.#emptiedAt ?? 0;
+    if (newest === "unknown") {
+      // the view was emptied short of the newest: what is stored now stays out of it
+      const latest = await this.#page({});
+      if (view !== this.#view) return;
+      if (!latest.ok) return void (this.error = latest.error);
+      newest = this.#emptiedAt = latest.data.messages.at(-1)?.localId ?? 0;
+    }
     const page = await this.#page({ after: newest });
     if (view !== this.#view) return;
     if (!page.ok) return void (this.error = page.error);
@@ -199,6 +220,13 @@ export class MessagePane {
     for (const m of page.data.messages) this.#store(m);
     this.#gapsFrom(page.data.gaps);
     this.hasNewer = page.data.hasMore;
+    if (!this.hasNewer) return;
+    // frames stored during the read are past the messages still to read, which `newer` reads on
+    // from the newest held
+    const last = page.data.messages.at(-1)?.localId ?? newest;
+    for (const m of this.messages.rows.filter((m) => m.localId > last)) {
+      this.messages.remove(String(m.localId));
+    }
   }
 
   /** The first messages are here: where the unread ones start, and a conversation's draft */
@@ -231,6 +259,7 @@ export class MessagePane {
     const page = await this.#page({ before: oldest });
     if (view !== this.#view) return;
     if (!page.ok) return void (this.error = page.error);
+    this.error = "";
     for (const m of page.data.messages) this.#store(m);
     this.#gapsFrom(page.data.gaps);
     this.hasMore = page.data.hasMore;
@@ -244,6 +273,7 @@ export class MessagePane {
     const page = await this.#page({ after: newest });
     if (view !== this.#view) return;
     if (!page.ok) return void (this.error = page.error);
+    this.error = "";
     for (const m of page.data.messages) this.#store(m);
     this.#gapsFrom(page.data.gaps);
     this.hasNewer = page.data.hasMore;
@@ -281,6 +311,9 @@ export class MessagePane {
    */
   clearView = () => {
     this.#view += 1;
+    // what was stored when the view was emptied stays out of it. A pane at the newest knows where
+    // that ends; one short of them, or still waiting for its first page, reads it on the next load
+    this.#emptiedAt = this.loaded && !this.hasNewer ? this.#newestStored : "unknown";
     for (const m of this.messages.rows.filter((m) => m.localId > 0)) {
       this.messages.remove(String(m.localId));
     }
@@ -325,23 +358,36 @@ export class MessagePane {
     return this.#deliver(row);
   };
 
-  /** Tells the daemon the newest messages are read: acknowledged or the read marker moved */
+  /**
+   * Tells the daemon the newest messages are read: acknowledged or the read marker moved. One
+   * asked for while another is on its way runs once that ends, for what arrived meanwhile
+   */
   markRead = async () => {
-    if (this.#reading) return;
+    if (this.#reading) return void (this.#readAgain = true);
     this.#reading = true;
     try {
-      await this.#markRead();
+      do {
+        this.#readAgain = false;
+        await this.#markRead();
+      } while (this.#readAgain);
     } finally {
       this.#reading = false;
     }
   };
 
-  /** a read is being told to the daemon; another asked for meanwhile is skipped */
+  /** a read is being told to the daemon */
   #reading = false;
+  /** another read was asked for while one was on its way */
+  #readAgain = false;
   /** room messages the daemon took that the server never echoed, shown as not sent */
   #unechoed = new Set<number>();
   /** the newest stored message the pane has held */
   #newestStored = 0;
+  /**
+   * the newest stored message when the view was last emptied, null when it never was, "unknown"
+   * until it is read for a view emptied short of the newest
+   */
+  #emptiedAt: number | "unknown" | null = null;
   /**
    * for each message being sent, the newest stored message held when it was sent: only a stored
    * one newer than that can be it
@@ -351,9 +397,12 @@ export class MessagePane {
   async #markRead() {
     const { kind, name } = this.target;
     if (kind === "user") {
-      if (!chat.unreadOf(name) && !this.messages.rows.some((m) => m.unread)) return;
+      // only what is unread as the request goes out is acknowledged by it
+      const unread = this.messages.rows.filter((m) => m.unread);
+      if (!chat.unreadOf(name) && !unread.length) return;
       const outcome = await chat.acknowledge(name);
-      if (outcome.ok) for (const m of this.messages.rows) if (m.unread) m.unread = false;
+      if (!outcome.ok) return;
+      for (const m of unread) m.unread = false;
       return;
     }
     // read up to the newest message unless the marker is there already; the unread counts can
@@ -449,9 +498,10 @@ export class MessagePane {
         }
       })
     );
-    if (outcome.ok) this.conversation = outcome.data;
+    if (outcome.ok) this.draft = outcome.data.draft;
     // a conversation not started yet has nothing stored, which is no error
-    else if (outcome.status !== 404) this.error = outcome.error;
+    else if (outcome.status === 404) this.draft = "";
+    else this.error = outcome.error;
   }
 
   /** The first unread message: unacknowledged in a conversation, after a room's read marker */

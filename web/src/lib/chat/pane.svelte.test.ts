@@ -25,7 +25,8 @@ const message = (localId: number) => ({
 const stored = (total: number) => {
   const asked: string[] = [];
   const held = { asked, total, frame: (() => {}) as ReturnType<typeof fakeNetwork>["frame"] };
-  const net = fakeNetwork((url) => {
+  const net = fakeNetwork((url, method) => {
+    if (method === "DELETE") return { status: 204 };
     if (url.pathname.endsWith("/rooms/joined")) return [];
     if (url.pathname.endsWith("/conversations")) return [];
     if (!url.pathname.endsWith("/messages")) return undefined;
@@ -311,6 +312,8 @@ describe("a pane opened at a message", () => {
     await loading;
     expect(ids(pane)).toEqual([]);
     expect([pane.loaded, pane.hasMore, pane.hasNewer]).toEqual([true, false, false]);
+    await pane.load();
+    expect(ids(pane)).toEqual([]);
   });
 
   it("reads a conversation's draft when the view is emptied before the first page", async () => {
@@ -333,7 +336,7 @@ describe("a pane opened at a message", () => {
     release();
     await loading;
     await flush();
-    expect(pane.conversation?.draft).toBe("half a thought");
+    expect(pane.draft).toBe("half a thought");
   });
 
   it("opens at the newest when a message is sent before the pages around it come", async () => {
@@ -423,18 +426,19 @@ describe("a conversation's pane", () => {
     vi.unstubAllGlobals();
   });
 
+  const said = (localId: number, isAcknowledged = true) => ({
+    localId,
+    id: localId,
+    timestamp: new Date(Date.UTC(2026, 9, 27, 18, 0, localId)).toISOString(),
+    username: "alice",
+    direction: "In",
+    message: `line ${localId}`,
+    isAcknowledged,
+    wasReplayed: false,
+    autoReply: false
+  });
+
   it("marks a message unread again wherever it is held when the server delivers it again", async () => {
-    const said = (localId: number, isAcknowledged = true) => ({
-      localId,
-      id: localId,
-      timestamp: new Date(Date.UTC(2026, 9, 27, 18, 0, localId)).toISOString(),
-      username: "alice",
-      direction: "In",
-      message: `line ${localId}`,
-      isAcknowledged,
-      wasReplayed: false,
-      autoReply: false
-    });
     const net = fakeNetwork((url) => {
       if (url.pathname.endsWith("/conversations")) return [];
       if (url.pathname.endsWith("/messages")) return [said(1), said(2)];
@@ -459,10 +463,44 @@ describe("a conversation's pane", () => {
     expect(net.requests).toHaveLength(reads);
     stop();
   });
+
+  it("acknowledges again a message that arrives while an acknowledgement is on its way", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    let acknowledged = 0;
+    const net = fakeNetwork(async (url, method) => {
+      if (url.pathname.endsWith("/conversations")) return [];
+      if (url.pathname.endsWith("/messages")) return [said(1, false)];
+      if (url.pathname.endsWith("/conversations/alice") && method === "PUT") {
+        acknowledged += 1;
+        if (acknowledged === 1) await held;
+        return { status: 204 };
+      }
+      return undefined;
+    });
+    const pane = new MessagePane({ kind: "user", name: "alice" }, () => "me");
+    const stop = $effect.root(() => pane.follow());
+    live.start();
+    net.frame("hello", { principal: { name: "me", role: "Administrator" } } as never);
+    await pane.load();
+    const reading = pane.markRead();
+    await vi.waitFor(() => expect(acknowledged).toBe(1));
+    // the daemon took the acknowledgement before this one came, so it is still unread there
+    net.frame("conversations.message", { username: "alice", message: said(2, false) } as never);
+    await vi.waitFor(() => expect(pane.ordered.map((m) => m.localId)).toEqual([1, 2]));
+    // the list asks again as the new message shows at the bottom
+    void pane.markRead();
+    release();
+    await reading;
+    stop();
+    expect(acknowledged).toBe(2);
+    expect(pane.ordered.map((m) => m.unread)).toEqual([false, false]);
+  });
 });
 
 describe("a room's pane at the newest messages", () => {
   afterEach(() => {
+    live.stop();
     chat.clear();
     vi.unstubAllGlobals();
   });
@@ -477,6 +515,68 @@ describe("a room's pane at the newest messages", () => {
     await pane.load();
     expect(ids(pane)).toEqual(Array.from({ length: 200 }, (_, n) => n + 51));
     expect(pane.hasNewer).toBe(true);
+  });
+
+  it("reads every message missed when one arrives as it reads on past a page", async () => {
+    const held = stored(150);
+    const pane = new MessagePane(room, () => "me");
+    await pane.load();
+    const stop = following(pane, held.frame);
+    held.total = 400;
+    let release!: () => void;
+    const waiting = new Promise<void>((done) => (release = done));
+    const network = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: Request) => {
+      if (new URL(input.url).searchParams.get("after") === "150") await waiting;
+      return network(input);
+    });
+    const loading = pane.load();
+    await flush();
+    held.total = 401;
+    held.frame("rooms.message", { roomName: "indie", message: message(401) });
+    await flush();
+    release();
+    await loading;
+    expect(ids(pane)).toEqual(Array.from({ length: 200 }, (_, n) => n + 51));
+    while (pane.hasNewer) await pane.newer();
+    stop();
+    expect(ids(pane)).toEqual(Array.from({ length: 351 }, (_, n) => n + 51));
+  });
+
+  it("stays empty on a reload after the view is emptied, and shows what comes after", async () => {
+    const held = stored(150);
+    const pane = new MessagePane(room, () => "me");
+    await pane.load();
+    pane.clearView();
+    await pane.load();
+    expect(ids(pane)).toEqual([]);
+    held.total = 152;
+    await pane.load();
+    expect(ids(pane)).toEqual([151, 152]);
+  });
+
+  it("stays empty on a reload after the view is emptied at an older message", async () => {
+    const held = stored(1000);
+    const pane = new MessagePane(room, () => "me", 300);
+    await pane.load();
+    expect(pane.hasNewer).toBe(true);
+    pane.clearView();
+    await pane.load();
+    expect(ids(pane)).toEqual([]);
+    expect(pane.hasNewer).toBe(false);
+    held.total = 1002;
+    await pane.load();
+    expect(ids(pane)).toEqual([1001, 1002]);
+  });
+
+  it("empties when the room's stored history is deleted", async () => {
+    stored(150);
+    const pane = new MessagePane(room, () => "me");
+    const stop = $effect.root(() => pane.follow());
+    await pane.load();
+    expect((await chat.clearRoom("indie")).ok).toBe(true);
+    stop();
+    expect(ids(pane)).toEqual([]);
   });
 
   it("keeps a message being sent when a read brings an older one with its text", async () => {
