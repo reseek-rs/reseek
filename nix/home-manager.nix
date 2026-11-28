@@ -2,17 +2,15 @@
 # systemd user unit on Linux and a launchd agent on macOS. The configuration is rendered to
 # TOML in the store, linked into the user's configuration directory and marked managed by Home
 # Manager, so the daemon shows it read-only.
-{ self }:
-{
+{self}: {
   config,
   lib,
   pkgs,
   ...
-}:
-let
+}: let
   inherit (lib) mkOption types literalExpression;
   cfg = config.services.reseek;
-  settingsFormat = pkgs.formats.toml { };
+  settingsFormat = pkgs.formats.toml {};
   configDir = "${config.xdg.configHome}/reseek";
   configFile = settingsFormat.generate "reseek.toml" cfg.settings;
   arguments = [
@@ -23,7 +21,8 @@ let
     cfg.dataDir
   ];
   environmentFiles = lib.optional (cfg.environmentFile != null) cfg.environmentFile;
-  inherit (import ./module-lib.nix { inherit lib; })
+  inherit
+    (import ./module-lib.nix {inherit lib;})
     dropInName
     refusesDefaultLogin
     refusedDefaultLogin
@@ -31,8 +30,7 @@ let
     ;
   # the settings keep a default login others reach, and no environment file sets a password
   refuses = cfg.environmentFile == null && refusesDefaultLogin cfg.settings;
-in
-{
+in {
   options.services.reseek = {
     enable = lib.mkEnableOption "the reseek Soulseek daemon as a user service";
 
@@ -56,7 +54,7 @@ in
 
     settings = mkOption {
       type = settingsFormat.type;
-      default = { };
+      default = {};
       example = literalExpression ''
         {
           soulseek.username = "me";
@@ -82,7 +80,7 @@ in
 
     extraConfigFiles = mkOption {
       type = types.listOf types.path;
-      default = [ ];
+      default = [];
       description = "TOML files laid over the settings in order, for secrets rendered elsewhere.";
     };
   };
@@ -92,41 +90,42 @@ in
     # password or move a listener
     assertions = [
       {
-        assertion = !(refuses && cfg.extraConfigFiles == [ ]);
+        assertion = !(refuses && cfg.extraConfigFiles == []);
         message = refusedDefaultLogin "reseek";
       }
     ];
-    warnings = lib.optional (refuses && cfg.extraConfigFiles != [ ]) (
+    warnings = lib.optional (refuses && cfg.extraConfigFiles != []) (
       uncheckedDefaultLogin "reseek" "extraConfigFiles"
     );
 
-    xdg.configFile = {
-      "reseek/config.toml".source = configFile;
-    }
-    // lib.listToAttrs (
-      lib.imap1 (
-        index: file:
-        lib.nameValuePair "reseek/config.d/${lib.fixedWidthNumber 2 index}-${dropInName file}" {
-          # a file outside the store, such as a rendered secret, is linked where it is rather than
-          # copied into the world-readable store
-          source =
-            if builtins.isPath file || lib.hasPrefix "${builtins.storeDir}/" (toString file) then
-              file
-            else
-              config.lib.file.mkOutOfStoreSymlink file;
-        }
-      ) cfg.extraConfigFiles
-    );
+    xdg.configFile =
+      {
+        "reseek/config.toml".source = configFile;
+      }
+      // lib.listToAttrs (
+        lib.imap1 (
+          index: file:
+            lib.nameValuePair "reseek/config.d/${lib.fixedWidthNumber 2 index}-${dropInName file}" {
+              # a file outside the store, such as a rendered secret, is linked where it is rather than
+              # copied into the world-readable store
+              source =
+                if builtins.isPath file || lib.hasPrefix "${builtins.storeDir}/" (toString file)
+                then file
+                else config.lib.file.mkOutOfStoreSymlink file;
+            }
+        )
+        cfg.extraConfigFiles
+      );
 
     systemd.user.services.reseek = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit = {
         Description = "reseek Soulseek daemon";
-        X-Restart-Triggers = [ configFile ];
+        X-Restart-Triggers = [configFile];
       };
       Service = {
         ExecStart = lib.escapeShellArgs arguments;
         ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
-        Environment = [ "RESEEK_CONFIG_MANAGED_BY=Nix" ];
+        Environment = ["RESEEK_CONFIG_MANAGED_BY=Nix"];
         EnvironmentFile = environmentFiles;
         Restart = "on-failure";
         # the daemon exits 75 when a restart is asked for through the API
@@ -134,7 +133,7 @@ in
         # the daemon exits 3 when it refuses its configuration, which another start does not change
         RestartPreventExitStatus = 3;
       };
-      Install.WantedBy = [ "default.target" ];
+      Install.WantedBy = ["default.target"];
     };
 
     launchd.agents.reseek = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
@@ -143,24 +142,25 @@ in
         # launchd reads no environment file and cannot leave one exit status stopped, so a shell
         # exports the file, passes a stop on to the daemon and turns a refused configuration (3)
         # into a clean exit
-        ProgramArguments = [
-          "/bin/sh"
-          "-c"
-          (
-            lib.optionalString (cfg.environmentFile != null) ''
-              set -a; . ${lib.escapeShellArg cfg.environmentFile}; set +a
-            ''
-            + ''
-              "$@" & pid=$!
-              trap 'kill -TERM "$pid"' TERM INT
-              while kill -0 "$pid" 2>/dev/null; do wait "$pid"; code=$?; done
-              [ "$code" -eq 3 ] && exit 0
-              exit "$code"
-            ''
-          )
-          "reseek"
-        ]
-        ++ arguments;
+        ProgramArguments =
+          [
+            "/bin/sh"
+            "-c"
+            (
+              lib.optionalString (cfg.environmentFile != null) ''
+                set -a; . ${lib.escapeShellArg cfg.environmentFile}; set +a
+              ''
+              + ''
+                "$@" & pid=$!
+                trap 'kill -TERM "$pid"' TERM INT
+                while kill -0 "$pid" 2>/dev/null; do wait "$pid"; code=$?; done
+                [ "$code" -eq 3 ] && exit 0
+                exit "$code"
+              ''
+            )
+            "reseek"
+          ]
+          ++ arguments;
         EnvironmentVariables.RESEEK_CONFIG_MANAGED_BY = "Nix";
         # started again only after a failed exit: a crash, or 75 when a restart is asked for
         # through the API

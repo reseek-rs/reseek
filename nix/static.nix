@@ -13,9 +13,8 @@
   revision ? null,
   # the Rust target, such as `aarch64-unknown-linux-musl`
   target,
-}:
-let
-  targetCraneLib = craneLib.overrideToolchain (p: p.reseek-rust.override { targets = [ target ]; });
+}: let
+  targetCraneLib = craneLib.overrideToolchain (p: p.reseek-rust.override {targets = [target];});
   # what the target's dependencies share with its build, as in package.nix but without frame
   # pointers, which nixpkgs' cargo setup hook sets only for the build machine's own target
   args = {
@@ -24,7 +23,7 @@ let
     strictDeps = true;
     nativeBuildInputs = [
       # the dependency list in the binaries, as in package.nix
-      (buildPackages.cargo-auditable-cargo-wrapper.override { inherit (targetCraneLib) cargo; })
+      (buildPackages.cargo-auditable-cargo-wrapper.override {inherit (targetCraneLib) cargo;})
       cargo-zigbuild
       zig
       perl
@@ -35,25 +34,28 @@ let
     buildPhaseCargoCommand = "cargo zigbuild --locked --profile dist --package reseek-bin --target ${target}";
   };
 in
-targetCraneLib.mkCargoDerivation (
-  args
-  // {
-    cargoArtifacts = targetCraneLib.buildDepsOnly args;
-    doInstallCargoArtifacts = false;
+  targetCraneLib.mkCargoDerivation (
+    args
+    // {
+      cargoArtifacts = targetCraneLib.buildDepsOnly args;
+      doInstallCargoArtifacts = false;
 
-    env = {
-      WEBUI_DIR = web;
+      env =
+        {
+          WEBUI_DIR = web;
+        }
+        // lib.optionalAttrs (revision != null) {RESEEK_GIT_REVISION = revision;};
+
+      installPhaseCommand = ''
+        install -Dm755 target/${target}/dist/reseek $out/bin/reseek
+        install -Dm755 target/${target}/dist/reseek-agent $out/bin/reseek-agent
+      '';
+
+      meta =
+        reseek.meta
+        // {
+          description = "The reseek release binaries for ${target}, linked statically";
+          platforms = lib.platforms.linux;
+        };
     }
-    // lib.optionalAttrs (revision != null) { RESEEK_GIT_REVISION = revision; };
-
-    installPhaseCommand = ''
-      install -Dm755 target/${target}/dist/reseek $out/bin/reseek
-      install -Dm755 target/${target}/dist/reseek-agent $out/bin/reseek-agent
-    '';
-
-    meta = reseek.meta // {
-      description = "The reseek release binaries for ${target}, linked statically";
-      platforms = lib.platforms.linux;
-    };
-  }
-)
+  )

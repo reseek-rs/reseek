@@ -7,62 +7,61 @@
   fetchPnpmDeps,
   pnpmConfigHook,
   version,
-}:
-let
+}: let
   fs = lib.fileset;
 in
-stdenvNoCC.mkDerivation (finalAttrs: {
-  pname = "reseek-web";
-  inherit version;
+  stdenvNoCC.mkDerivation (finalAttrs: {
+    pname = "reseek-web";
+    inherit version;
 
-  src = fs.toSource {
-    root = ../web;
-    fileset = fs.difference ../web (
-      fs.unions [
-        (fs.maybeMissing ../web/node_modules)
-        (fs.maybeMissing ../web/build)
-        (fs.maybeMissing ../web/.svelte-kit)
-        (fs.maybeMissing ../web/test-results)
-        (fs.maybeMissing ../web/playwright-report)
-      ]
-    );
-  };
-
-  pnpmDeps = fetchPnpmDeps {
-    inherit (finalAttrs) pname version;
-    inherit pnpm;
-    # the packages depend on the manifest and the lockfile alone
     src = fs.toSource {
       root = ../web;
-      fileset = fs.unions [
-        ../web/package.json
-        ../web/pnpm-lock.yaml
-      ];
+      fileset = fs.difference ../web (
+        fs.unions [
+          (fs.maybeMissing ../web/node_modules)
+          (fs.maybeMissing ../web/build)
+          (fs.maybeMissing ../web/.svelte-kit)
+          (fs.maybeMissing ../web/test-results)
+          (fs.maybeMissing ../web/playwright-report)
+        ]
+      );
     };
-    fetcherVersion = 4;
-    hash = "sha256-GjMXruU/CVq233TwcBb5Q5kWAQAe35QZGCuJosO7zII=";
-  };
 
-  nativeBuildInputs = [
-    nodejs_26
-    pnpm
-    pnpmConfigHook
-  ];
+    pnpmDeps = fetchPnpmDeps {
+      inherit (finalAttrs) pname version;
+      inherit pnpm;
+      # the packages depend on the manifest and the lockfile alone
+      src = fs.toSource {
+        root = ../web;
+        fileset = fs.unions [
+          ../web/package.json
+          ../web/pnpm-lock.yaml
+        ];
+      };
+      fetcherVersion = 4;
+      hash = "sha256-GjMXruU/CVq233TwcBb5Q5kWAQAe35QZGCuJosO7zII=";
+    };
 
-  buildPhase = ''
-    runHook preBuild
-    pnpm build
-    runHook postBuild
-  '';
+    nativeBuildInputs = [
+      nodejs_26
+      pnpm
+      pnpmConfigHook
+    ];
 
-  installPhase = ''
-    runHook preInstall
-    cp -r build $out
-    runHook postInstall
-  '';
+    buildPhase = ''
+      runHook preBuild
+      pnpm build
+      runHook postBuild
+    '';
 
-  meta = {
-    description = "The reseek web UI, built";
-    license = lib.licenses.agpl3Only;
-  };
-})
+    installPhase = ''
+      runHook preInstall
+      cp -r build $out
+      runHook postInstall
+    '';
+
+    meta = {
+      description = "The reseek web UI, built";
+      license = lib.licenses.agpl3Only;
+    };
+  })
