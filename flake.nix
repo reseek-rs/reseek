@@ -2,33 +2,25 @@
   description = "reseek, a Soulseek daemon";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    rust-overlay = {
-      url = "github:oxalica/rust-overlay";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    # nixpkgs, rust-overlay and the shared toolchain parts
+    ci.url = "github:tetra-fox/ci";
     crane.url = "github:ipetkov/crane";
     # for the check that builds a home with the Home Manager module
     home-manager = {
       url = "github:nix-community/home-manager";
-      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.nixpkgs.follows = "ci/nixpkgs";
     };
   };
 
   outputs = {
     self,
-    nixpkgs,
-    rust-overlay,
+    ci,
     crane,
     home-manager,
   }: let
+    inherit (ci.inputs) nixpkgs rust-overlay;
     inherit (nixpkgs) lib;
-    systems = [
-      "x86_64-linux"
-      "aarch64-linux"
-      # nixpkgs dropped x86_64-darwin in 26.11
-      "aarch64-darwin"
-    ];
+    inherit (ci.lib) systems;
     forAllSystems = lib.genAttrs systems;
     version = (lib.importTOML ./Cargo.toml).workspace.package.version;
     pkgsFor = system:
@@ -117,10 +109,7 @@
     devShells = forAllSystems (
       system: let
         pkgs = pkgsFor system;
-        # cargo-fuzz builds with -Zsanitizer, which only nightly accepts
-        nightly = pkgs.rust-bin.selectLatestNightlyWith (
-          toolchain: toolchain.minimal.override {extensions = ["rust-src"];}
-        );
+        nightly = ci.lib.nightly pkgs;
       in {
         default = pkgs.mkShell {
           packages = with pkgs;
@@ -178,6 +167,6 @@
       description = "A NixOS machine running reseek through its module";
     };
 
-    formatter = forAllSystems (system: (pkgsFor system).alejandra);
+    formatter = ci.formatter;
   };
 }
