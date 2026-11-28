@@ -40,7 +40,9 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: ./.github/actions/setup-nix
+      - uses: tetra-fox/ci/setup-nix@main
+        with:
+          free-disk-space: "true"
       # the web hash follows the lockfile, which dependabot does not update; nix reports it when empty
       - name: Update the web dependency hash
         id: hash
