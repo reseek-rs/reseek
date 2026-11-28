@@ -51,7 +51,21 @@ jobs:
           shared-key: ci
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.recipes == 'lint test' }}
           cache-on-failure: true
+      # both halves install web/'s packages; the store is saved by the same half as the cargo cache
+      - name: Find the pnpm store
+        id: pnpm
+        run: echo "store=$(nix develop -c pnpm --dir web store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
       - run: nix develop -c just ${{ matrix.recipes }}
+      - if: github.ref == 'refs/heads/main' && matrix.recipes == 'lint test'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
 
   nix:
     if: github.actor != 'dependabot[bot]'
