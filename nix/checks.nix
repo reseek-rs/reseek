@@ -3,11 +3,10 @@
 {
   lib,
   runCommand,
-  nixfmt,
-}:
-let
+  alejandra,
+}: let
   fs = lib.fileset;
-  moduleLib = import ./module-lib.nix { inherit lib; };
+  moduleLib = import ./module-lib.nix {inherit lib;};
   # the module helpers whose output systemd and the daemon parse
   moduleLibFailures = lib.runTests {
     testDropInNameAddsToml = {
@@ -29,30 +28,28 @@ let
       ];
     };
   };
-in
-{
-  module-lib = runCommand "reseek-module-lib" { } (
-    if moduleLibFailures == [ ] then
-      "touch $out"
-    else
-      "echo ${lib.escapeShellArg (builtins.toJSON moduleLibFailures)} >&2; exit 1"
+in {
+  module-lib = runCommand "reseek-module-lib" {} (
+    if moduleLibFailures == []
+    then "touch $out"
+    else "echo ${lib.escapeShellArg (builtins.toJSON moduleLibFailures)} >&2; exit 1"
   );
 
   fmt =
     runCommand "reseek-fmt"
-      {
-        src = fs.toSource {
-          root = ../.;
-          fileset = fs.unions [
-            ../flake.nix
-            ../nix
-          ];
-        };
-        nativeBuildInputs = [ nixfmt ];
-      }
-      ''
-        cd $src
-        nixfmt --check flake.nix $(find nix -name '*.nix')
-        touch $out
-      '';
+    {
+      src = fs.toSource {
+        root = ../.;
+        fileset = fs.unions [
+          ../flake.nix
+          ../nix
+        ];
+      };
+      nativeBuildInputs = [alejandra];
+    }
+    ''
+      cd $src
+      alejandra --check flake.nix nix
+      touch $out
+    '';
 }

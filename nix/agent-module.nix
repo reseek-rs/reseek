@@ -3,23 +3,23 @@
 # its controller. It only dials out, so no port is opened. The configuration is rendered to TOML
 # in the store with the agent's keys, a subset of the daemon's; a change to it restarts the
 # agent, which reconnects and sends its shares again.
-{ self }:
-{
+{self}: {
   config,
   lib,
   pkgs,
   ...
-}:
-let
-  inherit (lib)
+}: let
+  inherit
+    (lib)
     mkOption
     mkEnableOption
     types
     literalExpression
     ;
   cfg = config.services.reseek-agent;
-  settingsFormat = pkgs.formats.toml { };
-  inherit (import ./module-lib.nix { inherit lib; })
+  settingsFormat = pkgs.formats.toml {};
+  inherit
+    (import ./module-lib.nix {inherit lib;})
     sharePath
     readOnlyShares
     etcFiles
@@ -29,14 +29,14 @@ let
 
   settings = lib.filterAttrsRecursive (_: value: value != null) cfg.settings;
   configFile = settingsFormat.generate "${unit}.toml" settings;
-  writable = [
-    cfg.dataDir
-  ]
-  ++ lib.optional (cfg.settings.directories.downloads != null) cfg.settings.directories.downloads;
+  writable =
+    [
+      cfg.dataDir
+    ]
+    ++ lib.optional (cfg.settings.directories.downloads != null) cfg.settings.directories.downloads;
   stateName = lib.removePrefix "/var/lib/" cfg.dataDir;
   inStateDirectory = lib.hasPrefix "/var/lib/" cfg.dataDir;
-in
-{
+in {
   options.services.reseek-agent = {
     enable = mkEnableOption "the reseek relay agent";
 
@@ -64,8 +64,8 @@ in
 
     supplementaryGroups = mkOption {
       type = types.listOf types.str;
-      default = [ ];
-      example = [ "media" ];
+      default = [];
+      example = ["media"];
       description = "More groups the agent runs in, such as one that may read the shares.";
     };
 
@@ -80,7 +80,7 @@ in
     };
 
     settings = mkOption {
-      default = { };
+      default = {};
       description = ''
         The configuration, rendered to TOML with the agent's key paths, the same as the daemon's
         for the same options. It lands in the world-readable store: put the controller's API key
@@ -95,12 +95,12 @@ in
             description = "The name the controller lists this agent under.";
           };
           relay = mkOption {
-            default = { };
+            default = {};
             description = "The controller this agent connects to.";
             type = types.submodule {
               freeformType = settingsFormat.type;
               options.controller = mkOption {
-                default = { };
+                default = {};
                 description = "The controller this agent connects to.";
                 type = types.submodule {
                   freeformType = settingsFormat.type;
@@ -118,13 +118,13 @@ in
             };
           };
           shares = mkOption {
-            default = { };
+            default = {};
             description = "What the agent shares.";
             type = types.submodule {
               freeformType = settingsFormat.type;
               options.directories = mkOption {
                 type = types.listOf types.str;
-                default = [ ];
+                default = [];
                 example = [
                   "/srv/music"
                   "!/srv/music/private"
@@ -137,7 +137,7 @@ in
             };
           };
           directories = mkOption {
-            default = { };
+            default = {};
             description = "Where downloads go.";
             type = types.submodule {
               freeformType = settingsFormat.type;
@@ -169,13 +169,13 @@ in
 
     extraConfigFiles = mkOption {
       type = types.listOf types.path;
-      default = [ ];
+      default = [];
       description = "TOML files laid over the settings in order, for secrets rendered by agenix or sops-nix.";
     };
 
     extraArgs = mkOption {
       type = types.listOf types.str;
-      default = [ ];
+      default = [];
       description = "Appended to the agent's command line.";
     };
   };
@@ -189,16 +189,16 @@ in
     ];
     warnings =
       lib.optional (cfg.settings.relay.controller ? api_key || cfg.settings.relay.controller ? secret)
-        "services.${unit}: the controller's API key and secret in settings land in the world-readable store; put RESEEK_CONTROLLER_API_KEY and RESEEK_CONTROLLER_SECRET in environmentFile.";
+      "services.${unit}: the controller's API key and secret in settings land in the world-readable store; put RESEEK_CONTROLLER_API_KEY and RESEEK_CONTROLLER_SECRET in environmentFile.";
 
     environment.etc = lib.listToAttrs (etcFiles unit configFile cfg.extraConfigFiles);
 
     systemd.services.${unit} = {
       description = "reseek relay agent";
-      wantedBy = [ "multi-user.target" ];
-      after = [ "network-online.target" ];
-      wants = [ "network-online.target" ];
-      restartTriggers = [ configFile ] ++ cfg.extraConfigFiles;
+      wantedBy = ["multi-user.target"];
+      after = ["network-online.target"];
+      wants = ["network-online.target"];
+      restartTriggers = [configFile] ++ cfg.extraConfigFiles;
       serviceConfig = {
         ExecStart = lib.escapeShellArgs (
           [
@@ -230,7 +230,7 @@ in
           "AF_INET6"
           "AF_UNIX"
         ];
-        SystemCallFilter = [ "@system-service" ];
+        SystemCallFilter = ["@system-service"];
         CapabilityBoundingSet = "";
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
@@ -241,9 +241,7 @@ in
       };
     };
 
-    systemd.tmpfiles.rules = lib.optional (
-      !inStateDirectory
-    ) "d ${cfg.dataDir} 0750 ${cfg.user} ${cfg.group} -";
+    systemd.tmpfiles.rules = lib.optional (!inStateDirectory) "d ${cfg.dataDir} 0750 ${cfg.user} ${cfg.group} -";
 
     users.users = lib.mkIf (cfg.user == unit) {
       ${unit} = {
@@ -252,6 +250,6 @@ in
         home = cfg.dataDir;
       };
     };
-    users.groups = lib.mkIf (cfg.group == unit) { ${unit} = { }; };
+    users.groups = lib.mkIf (cfg.group == unit) {${unit} = {};};
   };
 }

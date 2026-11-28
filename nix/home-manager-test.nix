@@ -7,8 +7,7 @@
   home-manager,
   pkgs,
   runCommand,
-}:
-let
+}: let
   home = home-manager.lib.homeManagerConfiguration {
     inherit pkgs;
     modules = [
@@ -23,7 +22,7 @@ let
           enable = true;
           environmentFile = "/run/user/1000/reseek.env";
           settings.soulseek.username = "someone";
-          extraConfigFiles = [ "/run/agenix/reseek-oidc" ];
+          extraConfigFiles = ["/run/agenix/reseek-oidc"];
         };
       }
     ];
@@ -31,13 +30,13 @@ let
   files = home.config.home-files;
   unit = "${files}/.config/systemd/user/reseek.service";
 in
-runCommand "reseek-home-manager" { } ''
-  grep -q '^ExecStart=.*/bin/reseek --config-file /home/someone/.config/reseek/config.toml --app-dir /home/someone/.local/share/reseek' ${unit}
-  grep -q '^Environment=RESEEK_CONFIG_MANAGED_BY=Nix' ${unit}
-  grep -q '^EnvironmentFile=/run/user/1000/reseek.env' ${unit}
-  grep -q '^RestartForceExitStatus=75' ${unit}
-  grep -q '^RestartPreventExitStatus=3' ${unit}
-  grep -q 'username = "someone"' ${files}/.config/reseek/config.toml
-  [ "$(readlink -m ${files}/.config/reseek/config.d/01-reseek-oidc.toml)" = /run/agenix/reseek-oidc ]
-  touch $out
-''
+  runCommand "reseek-home-manager" {} ''
+    grep -q '^ExecStart=.*/bin/reseek --config-file /home/someone/.config/reseek/config.toml --app-dir /home/someone/.local/share/reseek' ${unit}
+    grep -q '^Environment=RESEEK_CONFIG_MANAGED_BY=Nix' ${unit}
+    grep -q '^EnvironmentFile=/run/user/1000/reseek.env' ${unit}
+    grep -q '^RestartForceExitStatus=75' ${unit}
+    grep -q '^RestartPreventExitStatus=3' ${unit}
+    grep -q 'username = "someone"' ${files}/.config/reseek/config.toml
+    [ "$(readlink -m ${files}/.config/reseek/config.d/01-reseek-oidc.toml)" = /run/agenix/reseek-oidc ]
+    touch $out
+  ''
