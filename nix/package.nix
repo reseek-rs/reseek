@@ -13,8 +13,7 @@
   version,
   # the commit the build is of, shown beside the version; none outside a git checkout
   revision ? null,
-}:
-let
+}: let
   fs = lib.fileset;
   cargoArgs = "--locked --package reseek-bin";
   # what the dependencies' build shares with the package's: cargo compiles a dependency again when
@@ -37,7 +36,7 @@ let
     strictDeps = true;
     nativeBuildInputs = [
       # the dependency list in the binaries, which nixpkgs' Rust builds embed and crane does not
-      (buildPackages.cargo-auditable-cargo-wrapper.override { inherit (craneLib) cargo; })
+      (buildPackages.cargo-auditable-cargo-wrapper.override {inherit (craneLib) cargo;})
       pkg-config
       cmake
       perl
@@ -57,41 +56,41 @@ let
     doCheck = false;
   };
 in
-craneLib.buildPackage (
-  args
-  // {
-    cargoArtifacts = craneLib.buildDepsOnly (
-      args // { buildPhaseCargoCommand = "cargoWithProfile build ${cargoArgs}"; }
-    );
-    cargoExtraArgs = cargoArgs;
+  craneLib.buildPackage (
+    args
+    // {
+      cargoArtifacts = craneLib.buildDepsOnly (
+        args // {buildPhaseCargoCommand = "cargoWithProfile build ${cargoArgs}";}
+      );
+      cargoExtraArgs = cargoArgs;
 
-    env =
-      args.env
-      // {
-        WEBUI_DIR = web;
-      }
-      // lib.optionalAttrs (revision != null) { RESEEK_GIT_REVISION = revision; };
+      env =
+        args.env
+        // {
+          WEBUI_DIR = web;
+        }
+        // lib.optionalAttrs (revision != null) {RESEEK_GIT_REVISION = revision;};
 
-    nativeBuildInputs = args.nativeBuildInputs ++ [ installShellFiles ];
+      nativeBuildInputs = args.nativeBuildInputs ++ [installShellFiles];
 
-    postInstall = ''
-      installShellCompletion --cmd reseek \
-        --bash <($out/bin/reseek completions bash) \
-        --zsh <($out/bin/reseek completions zsh) \
-        --fish <($out/bin/reseek completions fish)
-      $out/bin/reseek man > reseek.1
-      installManPage reseek.1
-      install -Dm644 web/src/lib/licenses/third-party.json \
-        $out/share/doc/reseek/third-party-licenses.json
-    '';
+      postInstall = ''
+        installShellCompletion --cmd reseek \
+          --bash <($out/bin/reseek completions bash) \
+          --zsh <($out/bin/reseek completions zsh) \
+          --fish <($out/bin/reseek completions fish)
+        $out/bin/reseek man > reseek.1
+        installManPage reseek.1
+        install -Dm644 web/src/lib/licenses/third-party.json \
+          $out/share/doc/reseek/third-party-licenses.json
+      '';
 
-    passthru = { inherit web; };
+      passthru = {inherit web;};
 
-    meta = {
-      description = "A Soulseek client daemon with a web UI, and its relay agent";
-      license = lib.licenses.agpl3Only;
-      mainProgram = "reseek";
-      platforms = lib.platforms.linux ++ lib.platforms.darwin;
-    };
-  }
-)
+      meta = {
+        description = "A Soulseek client daemon with a web UI, and its relay agent";
+        license = lib.licenses.agpl3Only;
+        mainProgram = "reseek";
+        platforms = lib.platforms.linux ++ lib.platforms.darwin;
+      };
+    }
+  )
