@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { live } from "#lib/live/live.svelte.js";
 import { userSummary } from "#lib/testing/fixtures.js";
-import { flush } from "#lib/testing/flush.js";
 import { connected } from "#lib/testing/live.js";
 
 import { users } from "./users.svelte";
@@ -50,8 +49,7 @@ describe("user summaries", () => {
     const loading = users.load("alice");
     await vi.waitFor(() => expect(reads).toHaveLength(1));
     net.frame("users.updated", userSummary("alice", { block: { username: "alice" } as never }));
-    await flush();
-    expect(blocked()).toBe(true);
+    await vi.waitFor(() => expect(blocked()).toBe(true));
     reads[0](false);
     await loading;
     expect(blocked()).toBe(true);
@@ -65,8 +63,7 @@ describe("user summaries", () => {
     const loading = users.loadBuddies();
     await vi.waitFor(() => expect(answer).toBeDefined());
     net.frame("users.updated", userSummary("carol", { buddy: { notifyPresence: false } }));
-    await flush();
-    expect(users.buddies.has("carol")).toBe(true);
+    await vi.waitFor(() => expect(users.buddies.has("carol")).toBe(true));
     answer({ users: [], total: 0 });
     await loading;
     expect(users.buddies.has("carol")).toBe(true);

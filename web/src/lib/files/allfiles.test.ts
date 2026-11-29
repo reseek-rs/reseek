@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { toasts } from "#lib/feedback/toast.svelte.js";
 import { sharedFile } from "#lib/testing/fixtures.js";
-import { flush } from "#lib/testing/flush.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 
 import { AllFiles } from "./allfiles.svelte";
@@ -33,7 +32,6 @@ describe("the all files dialog", () => {
     // the overtaken ask fails late, and neither replaces the dialog nor toasts
     answers.get("@@a\\A")!({ status: 503, body: { error: "unreachable" } });
     await first;
-    await flush();
     expect(dialog.shown?.folder).toBe("@@a\\B");
     expect(toasts).toEqual([]);
   });

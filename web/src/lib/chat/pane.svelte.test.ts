@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { live } from "#lib/live/live.svelte.js";
-import { flush } from "#lib/testing/flush.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 
 import { chat } from "./chat.svelte";
@@ -55,6 +54,17 @@ const following = (pane: MessagePane, frame: ReturnType<typeof stored>["frame"])
   live.start();
   frame("hello", { principal: { name: "me", role: "Administrator" } } as never);
   return stop;
+};
+/**
+ * Sends message `id` to the room on the stream, and waits until a listener added after the
+ * pane's has heard it, so the pane has too
+ */
+const arrive = async (frame: ReturnType<typeof stored>["frame"], id: number) => {
+  let heard = false;
+  const stop = live.on("rooms.message", () => void (heard = true));
+  frame("rooms.message", { roomName: "indie", message: message(id) });
+  await vi.waitFor(() => expect(heard).toBe(true));
+  stop();
 };
 const ids = (pane: MessagePane) => pane.ordered.map((m) => m.localId);
 const room = { kind: "room", name: "indie" } as const;
@@ -239,8 +249,7 @@ describe("a pane opened at a message", () => {
     const pane = new MessagePane(room, () => "me", 150);
     const stop = following(pane, frame);
     const loading = pane.load();
-    frame("rooms.message", { roomName: "indie", message: message(451) });
-    await flush();
+    await arrive(frame, 451);
     release();
     await loading;
     stop();
@@ -257,10 +266,9 @@ describe("a pane opened at a message", () => {
     const stop = following(pane, room450.frame);
     const loading = pane.load();
     // both pages are answered and on their way when 451 arrives
-    await flush();
+    await vi.waitFor(() => expect(room450.asked).toHaveLength(2));
     room450.total = 451;
-    room450.frame("rooms.message", { roomName: "indie", message: message(451) });
-    await flush();
+    await arrive(room450.frame, 451);
     release();
     await loading;
     stop();
@@ -280,11 +288,12 @@ describe("a pane opened at a message", () => {
       return undefined;
     });
     const stop = following(pane, room450.frame);
+    const before = room450.asked.length;
     const going = pane.latest();
-    await flush();
+    // the newest page is answered and on its way when 451 arrives
+    await vi.waitFor(() => expect(room450.asked).toHaveLength(before + 1));
     room450.total = 451;
-    room450.frame("rooms.message", { roomName: "indie", message: message(451) });
-    await flush();
+    await arrive(room450.frame, 451);
     release();
     await going;
     stop();
@@ -293,13 +302,13 @@ describe("a pane opened at a message", () => {
   });
 
   it("lets the pages around it go when the view is emptied before they come", async () => {
-    stored(450);
+    const { asked } = stored(450);
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
     delayed(async () => void (await held));
     const pane = new MessagePane(room, () => "me", 150);
     const loading = pane.load();
-    await flush();
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
     pane.clearView();
     release();
     await loading;
@@ -312,7 +321,7 @@ describe("a pane opened at a message", () => {
   it("reads a conversation's draft when the view is emptied before the first page", async () => {
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
-    fakeNetwork(async (url) => {
+    const net = fakeNetwork(async (url) => {
       if (url.pathname.endsWith("/messages")) {
         await held;
         return [];
@@ -324,16 +333,16 @@ describe("a pane opened at a message", () => {
     });
     const pane = new MessagePane({ kind: "user", name: "alice" }, () => "me");
     const loading = pane.load();
-    await flush();
+    const asked = () => net.requests.some((r) => r.url.pathname.endsWith("/messages"));
+    await vi.waitFor(() => expect(asked()).toBe(true));
     pane.clearView();
     release();
     await loading;
-    await flush();
-    expect(pane.draft).toBe("half a thought");
+    await vi.waitFor(() => expect(pane.draft).toBe("half a thought"));
   });
 
   it("opens at the newest when a message is sent before the pages around it come", async () => {
-    stored(450);
+    const { asked } = stored(450);
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
     // only the reads around the message wait
@@ -345,7 +354,7 @@ describe("a pane opened at a message", () => {
     });
     const pane = new MessagePane(room, () => "me", 150);
     const loading = pane.load();
-    await flush();
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
     await pane.send("hello");
     release();
     await loading;
@@ -377,9 +386,8 @@ describe("a pane at the newest messages", () => {
     for (const id of [451, 453, 452]) {
       room450.frame("rooms.message", { roomName: "indie", message: message(id) });
     }
-    await flush();
+    await vi.waitFor(() => expect(ids(pane).slice(-4)).toEqual([450, 451, 452, 453]));
     stop();
-    expect(ids(pane).slice(-4)).toEqual([450, 451, 452, 453]);
     await pane.older();
     expect(ids(pane)).toEqual(Array.from({ length: 2 * PAGE + 3 }, (_, n) => n + 251));
   });
@@ -399,9 +407,8 @@ describe("a pane at the newest messages", () => {
     const stop = following(pane, history.frame);
     history.total = total + 1;
     history.frame("rooms.message", { roomName: "indie", message: message(total + 1) });
-    await flush();
+    await vi.waitFor(() => expect(ids(pane).at(-1)).toBe(total + 1));
     stop();
-    expect(ids(pane).at(-1)).toBe(total + 1);
 
     await pane.older();
     expect(ids(pane)[0]).toBe(total - KEPT - PAGE + 1);
@@ -518,16 +525,19 @@ describe("a room's pane at the newest messages", () => {
     held.total = 400;
     let release!: () => void;
     const waiting = new Promise<void>((done) => (release = done));
+    let reading = false;
     const network = globalThis.fetch;
     vi.stubGlobal("fetch", async (input: Request) => {
-      if (new URL(input.url).searchParams.get("after") === "150") await waiting;
+      if (new URL(input.url).searchParams.get("after") === "150") {
+        reading = true;
+        await waiting;
+      }
       return network(input);
     });
     const loading = pane.load();
-    await flush();
+    await vi.waitFor(() => expect(reading).toBe(true));
     held.total = 401;
-    held.frame("rooms.message", { roomName: "indie", message: message(401) });
-    await flush();
+    await arrive(held.frame, 401);
     release();
     await loading;
     expect(ids(pane)).toEqual(Array.from({ length: 200 }, (_, n) => n + 51));
