@@ -14,7 +14,7 @@ pub use events::room_of;
 use soulseek_client::soulseek_proto;
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use api_types::live::LiveFrame;
 use api_types::messaging::NotifyLevel;
@@ -85,7 +85,8 @@ struct ReadingAgain {
 /// The server's room list served for the next while, and the answers to our own asks for it.
 #[derive(Default)]
 struct Available {
-  list: Option<(Instant, Arc<RoomList>)>,
+  /// on the runtime's clock, which a test can move
+  list: Option<(tokio::time::Instant, Arc<RoomList>)>,
   /// the answers asked for whose event has not come yet, oldest first; the client raises each
   /// answer as an event too, which is not stored again, as it can come after a change that
   /// forgot the list
@@ -411,7 +412,7 @@ impl Messaging {
       member = list.private.len(),
       "room list received"
     );
-    available.list = Some((Instant::now(), list));
+    available.list = Some((tokio::time::Instant::now(), list));
   }
 
   /// Pushes the rooms we are in. One push at a time, each reading the rooms after the one
@@ -928,7 +929,7 @@ impl Messaging {
         Some((_, list)) => list.clone(),
         None => {
           let list = self.client().rooms().list().await.map_err(unsent)?;
-          available.list = Some((Instant::now(), list.clone()));
+          available.list = Some((tokio::time::Instant::now(), list.clone()));
           if available.asked.len() == ASKED_KEPT {
             available.asked.pop_front();
           }
@@ -985,7 +986,7 @@ impl Messaging {
 mod tests {
   use soulseek_client::soulseek_proto;
   use std::sync::Arc;
-  use std::sync::atomic::{AtomicBool, Ordering};
+  use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
   use std::time::Duration;
 
@@ -1002,7 +1003,7 @@ mod tests {
 
   use tokio_util::sync::CancellationToken;
 
-  use super::{NotJoined, REJOIN_AGAIN, history};
+  use super::{LIST_FOR, NotJoined, REJOIN_AGAIN, history};
   use crate::testing::soulseek::{self, Server, US, member};
   use crate::testing::{TRUSTED, TestApp, app};
 
@@ -1616,6 +1617,36 @@ mod tests {
       .map(|room| (room.name.as_str(), room.is_owned))
       .collect();
     assert_eq!(shown, [("indie", false), ("ours", true)]);
+  }
+
+  #[tokio::test]
+  async fn the_room_list_is_asked_for_once_a_minute_at_most() {
+    let app = soulseek::app(TRUSTED).await;
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counted = asked.clone();
+    let server = Server::start(move |request| match request {
+      ServerRequest::RoomList => {
+        counted.fetch_add(1, Ordering::SeqCst);
+        vec![ServerResponse::RoomList(RoomList::default())]
+      }
+      _ => Vec::new(),
+    })
+    .await;
+    server.login(&app).await;
+    let messaging = &app.state.messaging;
+    messaging.available_rooms().await.unwrap();
+    messaging.available_rooms().await.unwrap();
+    assert_eq!(
+      asked.load(Ordering::SeqCst),
+      1,
+      "the list of a moment ago is served"
+    );
+    // the clock moves on by the minute and then runs again, as the socket needs it to
+    tokio::time::pause();
+    tokio::time::advance(LIST_FOR).await;
+    tokio::time::resume();
+    messaging.available_rooms().await.unwrap();
+    assert_eq!(asked.load(Ordering::SeqCst), 2);
   }
 
   #[tokio::test]

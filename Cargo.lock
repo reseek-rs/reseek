@@ -3491,10 +3491,12 @@ version = "0.1.0"
 dependencies = [
  "api-client",
  "api-types",
+ "argon2",
  "chrono",
  "futures-util",
  "image",
  "mimalloc",
+ "p12-keystore",
  "reqwest",
  "reseek",
  "reseek-agent",

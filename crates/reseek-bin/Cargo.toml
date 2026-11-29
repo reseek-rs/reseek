@@ -28,9 +28,11 @@ mimalloc = "0.1"
 [dev-dependencies]
 api-client.workspace = true
 api-types.workspace = true
+argon2.workspace = true
 reseek-relay-proto.workspace = true
 chrono.workspace = true
 futures-util.workspace = true
+p12-keystore.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 reqwest.workspace = true
 reseek-shares = { workspace = true, features = ["testing"] }

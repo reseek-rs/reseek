@@ -66,7 +66,7 @@ export const fakeConnected = async (page: Page) => {
 const MEMBERS = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi"];
 
 /** A message `username` said in `roomName`; the built-in account's own, or a mention of it */
-export const roomMessage = (
+const roomMessage = (
   localId: number,
   timestamp: string,
   username: string,
@@ -115,7 +115,7 @@ export const conversation = (username: string, rest: Partial<Schemas["Conversati
   }) satisfies Schemas["Conversation"];
 
 /** A private message with `username`, read unless `rest` says otherwise */
-export const privateMessage = (
+const privateMessage = (
   localId: number,
   timestamp: string,
   username: string,
@@ -238,7 +238,7 @@ export const file = (filename: string, size = 4_000_000) =>
   }) satisfies Schemas["File"];
 
 /** `username`'s response to a search, with a free slot and `files` all `size` long */
-export const response = (username: string, speed: number, files: string[], size?: number) =>
+const response = (username: string, speed: number, files: string[], size?: number) =>
   ({
     username,
     country: "NL",
@@ -296,97 +296,6 @@ export const summary = (count: number) =>
     averageDuration: 30
   }) satisfies Schemas["TransferSummary"];
 
-/**
- * Answers the dashboard's reports with a week of transfers, a leaderboard with a long name, a
- * long folder and a long error, the widths a narrow screen has to hold
- */
-export const fakeReports = async (page: Page) => {
-  const long = "a_rather_long_username_from_somewhere";
-  await page.route("**/api/v0/telemetry/reports/transfers/**", (route) => {
-    const url = new URL(route.request().url());
-    const path = url.pathname.split("/").pop();
-    const direction = url.searchParams.get("direction") === "Upload" ? "Upload" : "Download";
-    if (path === "summary") {
-      return route.fulfill({
-        json: {
-          Download: { Succeeded: summary(40), Errored: summary(3) },
-          Upload: { Succeeded: summary(25), TimedOut: summary(1) },
-          distinctUsers: 9
-        } satisfies Schemas["SummaryReport"]
-      });
-    }
-    if (path === "histogram") {
-      return route.fulfill({
-        json: Object.fromEntries(
-          Array.from({ length: 24 }, (_, n) => [
-            new Date(Date.UTC(2026, 9, 27, n)).toISOString(),
-            {
-              Download: { Succeeded: summary(n), Errored: summary(n % 3) },
-              Upload: { Succeeded: summary(24 - n) }
-            } satisfies Schemas["DirectionSummaries"]
-          ])
-        )
-      });
-    }
-    if (path === "leaderboard") {
-      return route.fulfill({
-        json: [long, "alice", "bob"].map(
-          (username, n) =>
-            ({
-              username,
-              ...summary(30 - n),
-              // the first row's figures are the widest the formatters write
-              ...(n === 0
-                ? { totalBytes: 1023.99 * 1024 ** 3, averageSpeed: 1023.9 * 1024 ** 2 }
-                : {})
-            }) satisfies Schemas["LeaderboardEntry"]
-        )
-      });
-    }
-    if (path === "directories") {
-      return route.fulfill({
-        json: [
-          {
-            directory: "@@a\\Music\\Some Artist\\A Very Long Album Title (Deluxe Edition)",
-            count: 12,
-            distinctUsers: 4
-          }
-        ] satisfies Schemas["DirectoryCount"][]
-      });
-    }
-    const error = "Remote connection closed before the transfer finished, and it was not retried";
-    if (path === "pareto") {
-      return route.fulfill({
-        json: [
-          { exception: error, count: 4, distinctUsers: 2 }
-        ] satisfies Schemas["ExceptionCount"][]
-      });
-    }
-    return route.fulfill({
-      json: [
-        {
-          id:
-            direction === "Upload"
-              ? "0b3c6f9e-1d1e-4c43-9d55-3a1f0b6e7a11"
-              : "0b3c6f9e-1d1e-4c43-9d55-3a1f0b6e7a10",
-          username: long,
-          direction,
-          filename: "@@a\\Music\\Some Artist\\A Very Long Album Title\\01 A Long Track Name.flac",
-          size: 40_000_000,
-          bytesTransferred: 1_000_000,
-          state: "Completed, Errored",
-          requestedAt: at(0),
-          enqueuedAt: at(1),
-          startedAt: at(2),
-          endedAt: at(3),
-          averageSpeed: 100_000,
-          exception: error
-        }
-      ] satisfies Schemas["TransferExceptionDetail"][]
-    });
-  });
-};
-
 /** A folder of a browse, with `files` in it */
 export const dir = (name: string, files: string[]) =>
   ({
@@ -399,7 +308,7 @@ export const dir = (name: string, files: string[]) =>
  * Answers a browse of `username`'s shares with `directories`, never asking the daemon, so no other
  * test sees them. Their profile is left to the daemon, or to a route set before this one
  */
-export const sharesOf = (
+const sharesOf = (
   page: Page,
   username: string,
   directories: Schemas["Directory"][],
@@ -441,18 +350,6 @@ export const fakeBrowse = (page: Page) =>
     dir("@@c\\Music\\Bootlegs", ["2.flac"])
   ]);
 
-/** Answers alice's whole folder, asked from a search result, with its files and a subfolder */
-export const fakeFolder = async (page: Page) => {
-  await page.route("**/api/v0/users/alice/directory**", (route) =>
-    route.fulfill({
-      json: [
-        dir("@@a\\Music\\Album", ["01 One.flac", "02 Two.flac", "04 A Long Track Name.flac"]),
-        dir("@@a\\Music\\Album\\Bonus", ["05 Demo.flac"])
-      ]
-    })
-  );
-};
-
 /** When the files in a Files listing were made and changed */
 const LISTED_AT = "2026-10-27T18:00:00Z";
 
@@ -484,19 +381,6 @@ export const listedFolder = (
     name,
     ...rest
   }) satisfies Schemas["FilesystemDirectory"];
-
-/** Answers the downloads folder's listing on the Files screen with two folders and a file */
-export const fakeFiles = async (page: Page) => {
-  const folder = (name: string) => listedFolder(`/downloads/${name}`, name);
-  await page.route("**/api/v0/files/downloads/directories", (route) =>
-    route.fulfill({
-      json: listedFolder("/downloads/", "", {
-        directories: [folder("In Rainbows"), folder("Kid A (Collector's Edition)")],
-        files: [listedFile("/downloads/notes.txt", 1_234_567)]
-      })
-    })
-  );
-};
 
 /** What the daemon knows of `username`, someone we transferred with and messaged once */
 export const user = (username: string, rest: Partial<Schemas["UserSummary"]> = {}) => {
@@ -609,33 +493,6 @@ export const fakeDownloads = async (page: Page) => {
   ]);
 };
 
-/** `n` downloads from users of a hundred files each, ten to a folder, every one finished */
-export const manyDownloads = async (page: Page, n: number) => {
-  const users = Array.from({ length: Math.ceil(n / 100) }, (_, u) => {
-    const username = `user${String(u).padStart(3, "0")}`;
-    return {
-      username,
-      directories: Array.from({ length: 10 }, (_, d) => ({
-        directory: `Album ${d}`,
-        fileCount: 10,
-        files: Array.from({ length: 10 }, (_, f) => {
-          const k = u * 100 + d * 10 + f;
-          return {
-            ...transfer(
-              `@@u${u}\\Music\\Album ${d}\\${String(k).padStart(5, "0")} Track.flac`,
-              "Completed, Succeeded",
-              1000,
-              username
-            ),
-            id: `00000000-0000-4000-8000-${String(k).padStart(12, "0")}`
-          };
-        })
-      }))
-    } satisfies Schemas["UserResponse"];
-  });
-  await fakeDownloadList(page, () => users);
-};
-
 /** A browse of carol's shares with `n` folders, fifty to an artist */
 export const wideBrowse = async (page: Page, n: number) => {
   const directories = [dir("@@c\\Music", [])];
@@ -651,48 +508,6 @@ export const wideBrowse = async (page: Page, n: number) => {
     }
   }
   await carolShares(page, directories);
-};
-
-/** Room "indie" with `n` messages in its history, all in one page */
-export const longRoom = async (page: Page, n: number) => {
-  const messages = Array.from({ length: n }, (_, k) =>
-    roomMessage(
-      k + 1,
-      new Date(Date.UTC(2026, 9, 27, 10) + k * 37_000).toISOString(),
-      MEMBERS[k % 5],
-      k % 9 === 0 ? `a longer message, number ${k}, `.repeat(6) : `message number ${k}`
-    )
-  );
-  const history = { messages, hasMore: false, gaps: [] };
-  await page.route("**/api/v0/rooms/joined", (route) =>
-    route.fulfill({
-      json: [
-        joinedRoom("indie", {
-          userCount: 5,
-          lastMessageAt: messages.at(-1)!.timestamp,
-          lastMessage: messages.at(-1),
-          lastReadId: n
-        })
-      ]
-    })
-  );
-  await page.route("**/api/v0/rooms/history/indie/messages**", (route) =>
-    route.fulfill({ json: history })
-  );
-  await page.route("**/api/v0/rooms/joined/indie**", (route) =>
-    new URL(route.request().url()).pathname.endsWith("/messages")
-      ? route.fulfill({ json: history })
-      : route.fulfill({
-          json: {
-            name: "indie",
-            isPrivate: false,
-            users: [],
-            tickers: [],
-            messages: null
-          } satisfies Schemas["Room"]
-        })
-  );
-  await page.route("**/api/v0/conversations**", (route) => route.fulfill({ json: [] }));
 };
 
 /** A report of a 128 kbps transcode `duration` seconds long, with the judgment `override` */

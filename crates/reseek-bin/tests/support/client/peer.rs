@@ -121,20 +121,4 @@ impl PeerSide {
       .unwrap_or(0);
     assert_eq!(read, 0, "the client sent more before closing");
   }
-
-  /// whether the client sends nothing for `wait`
-  pub async fn quiet_for(&mut self, wait: std::time::Duration) -> bool {
-    if !self.buffer.is_empty() {
-      return false;
-    }
-    let mut chunk = [0; 1024];
-    match tokio::time::timeout(wait, self.stream.read(&mut chunk)).await {
-      Err(_) => true,
-      Ok(Ok(read)) => {
-        self.buffer.extend_from_slice(&chunk[..read]);
-        false
-      }
-      Ok(Err(_)) => false,
-    }
-  }
 }

@@ -61,3 +61,44 @@ impl Relay {
     Arc::new(Self { controller })
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use std::path::{Path, PathBuf};
+
+  use crate::testing::{app, load_agent_host};
+
+  const CONTROLLER: &str = "[relay]\nenabled = true\nmode = \"controller\"\n\
+    [relay.agents.nas]\ninstance_name = \"nas\"\nsecret = \"nas-secret-0123456789\"\n";
+
+  /// The files under `dir` that hold the index of the agent `nas`.
+  fn kept_indexes(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+      let path = entry.unwrap().path();
+      if path.is_dir() {
+        found.extend(kept_indexes(&path));
+      } else if path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with("shares.nas."))
+      {
+        found.push(path);
+      }
+    }
+    found
+  }
+
+  #[tokio::test]
+  async fn a_start_without_relay_mode_deletes_the_kept_agent_indexes() {
+    let controller = app(CONTROLLER, &[]).await;
+    load_agent_host(&controller.state.shares, "nas", "Music").await;
+    assert!(controller.state.shares.remove_host("nas"));
+    assert!(!kept_indexes(controller.dir.path()).is_empty());
+
+    let off = CONTROLLER.replace("enabled = true", "enabled = false");
+    std::fs::write(controller.dir.path().join("config.toml"), off).unwrap();
+    let plain = controller.restarted(&[]).await;
+    assert!(plain.state.shares.away_hosts().is_empty());
+    assert_eq!(kept_indexes(plain.dir.path()), Vec::<PathBuf>::new());
+  }
+}

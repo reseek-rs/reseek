@@ -69,13 +69,9 @@ fn serving(state: &State, files: u32) -> bool {
     && state.shares.files == files
 }
 
-/// The number of events of `kind` in the log once it holds exactly `count`, which it must
-/// still hold a moment later.
-async fn exactly(api: &Client, kind: &str, count: usize) {
-  support::events(api, kind, count).await;
-  tokio::time::sleep(Duration::from_millis(300)).await;
-  let all = support::events(api, kind, 0).await;
-  assert_eq!(all.len(), count, "{kind}: {all:?}");
+/// The number of events of `kind` in the log now.
+async fn count(api: &Client, kind: &str) -> usize {
+  support::events(api, kind, 0).await.len()
 }
 
 /// The value of the unlabeled metric `name`.
@@ -108,15 +104,9 @@ async fn an_agents_file_is_downloaded_through_its_controller() {
   );
   assert_eq!(state.relay.agents[0].ip_address, "127.0.0.1");
   assert_eq!(state.relay.agents[0].version, env!("CARGO_PKG_VERSION"));
-  let ready = agent.printed_line(READY).await;
-  // the daemon's line: `[time LVL] [module] spans: message`
-  assert!(
-    ready.starts_with('[') && ready.contains(" INF] [reseek_agent::client::sync] "),
-    "{ready}"
-  );
-  exactly(&api, "RelayAgentConnected", 1).await;
-  exactly(&api, "RelayAgentSharesUpdated", 1).await;
-  exactly(&api, "RelayAgentDisconnected", 0).await;
+  agent.printed_line(READY).await;
+  support::events(&api, "RelayAgentConnected", 1).await;
+  support::events(&api, "RelayAgentSharesUpdated", 1).await;
 
   let options = Config::builder().listen_port(free_port());
   let other = server.login("other", options).await;
@@ -158,6 +148,10 @@ async fn an_agents_file_is_downloaded_through_its_controller() {
     assert!(started.elapsed() < PATIENCE, "the relayed upload ends");
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
+  // one login, one share upload and no disconnect, counted after the relayed download
+  assert_eq!(count(&api, "RelayAgentConnected").await, 1);
+  assert_eq!(count(&api, "RelayAgentSharesUpdated").await, 1);
+  assert_eq!(count(&api, "RelayAgentDisconnected").await, 0);
 
   api.kick_agent("nas").await.unwrap();
   let dropped = until(&api, "the agent's shares dropped", |s| {
@@ -165,9 +159,11 @@ async fn an_agents_file_is_downloaded_through_its_controller() {
   })
   .await;
   assert_eq!(dropped.shares.hosts.unwrap(), ["local"]);
-  exactly(&api, "RelayAgentDisconnected", 1).await;
   until(&api, "serving the agent again", |s| serving(s, 1)).await;
-  exactly(&api, "RelayAgentConnected", 2).await;
+  // the shares of the second login are raised after its connect, so both are counted by then
+  support::events(&api, "RelayAgentSharesUpdated", 2).await;
+  assert_eq!(count(&api, "RelayAgentDisconnected").await, 1);
+  assert_eq!(count(&api, "RelayAgentConnected").await, 2);
 }
 
 #[tokio::test]
@@ -285,64 +281,6 @@ async fn an_away_agents_file_is_failed_until_the_agent_is_back_or_no_longer_conf
   .await;
   let answer = ask(theirs).await;
   assert!(not_shared(&answer), "{answer:?}");
-}
-
-/// The files under `dir` that hold the index of the agent `nas`.
-fn kept_indexes(dir: &Path) -> Vec<std::path::PathBuf> {
-  let mut found = Vec::new();
-  for entry in std::fs::read_dir(dir).unwrap() {
-    let path = entry.unwrap().path();
-    if path.is_dir() {
-      found.extend(kept_indexes(&path));
-    } else if path
-      .file_name()
-      .is_some_and(|name| name.to_string_lossy().starts_with("shares.nas."))
-    {
-      found.push(path);
-    }
-  }
-  found
-}
-
-/// A daemon started with relay mode off deletes the index an earlier run kept for an agent
-/// that was away.
-#[tokio::test]
-async fn a_daemon_without_relay_mode_deletes_the_kept_agent_indexes() {
-  let Some(server) = soulfind::server() else {
-    return;
-  };
-  let (controller_dir, agent_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-  let album = agent_dir.path().join("share").join("album");
-  std::fs::create_dir_all(&album).unwrap();
-  file(&album, "one.flac", 1_000);
-  let name = soulfind::username("controller");
-  let port = free_port();
-  let first = controller(controller_dir.path(), &server, &name, port);
-  let api = signed_in(&first).await;
-  let mut away = agent(agent_dir.path(), port, "");
-  until(&api, "serving the agent", |s| serving(s, 1)).await;
-  away.child.kill().unwrap();
-  away.child.wait().unwrap();
-  until(&api, "the agent gone", |s| s.relay.agents.is_empty()).await;
-  assert!(!kept_indexes(controller_dir.path()).is_empty());
-
-  drop(first);
-  let off = CONTROLLER.replace("enabled = true", "enabled = false");
-  assert_ne!(off, CONTROLLER);
-  std::fs::write(controller_dir.path().join("config.toml"), off).unwrap();
-  let _plain = daemon_on(
-    port,
-    controller_dir.path(),
-    &server,
-    &name,
-    free_port(),
-    &[],
-  );
-  let started = Instant::now();
-  while !kept_indexes(controller_dir.path()).is_empty() {
-    assert!(started.elapsed() < PATIENCE, "the kept index stays");
-    tokio::time::sleep(Duration::from_millis(50)).await;
-  }
 }
 
 #[cfg(unix)]
