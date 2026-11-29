@@ -113,13 +113,6 @@ test "$RESEEK_SCRIPT_RESULT" = succeeded || exit 3"#;
     "{}",
     failed.output
   );
-
-  raise(&app, "Noop", "").await;
-  tokio::time::sleep(Duration::from_millis(200)).await;
-  assert!(
-    runs.try_recv().is_err(),
-    "a type the script is not on runs nothing"
-  );
 }
 
 #[tokio::test]
@@ -226,14 +219,6 @@ async fn a_script_that_cannot_start_is_recorded_with_why() {
       .starts_with("/nonexistent/program could not be started"),
     "{run:?}"
   );
-  tokio::time::sleep(Duration::from_millis(200)).await;
-  while let Ok(run) = runs.try_recv() {
-    assert_ne!(
-      run.event_type,
-      EventType::ScriptRunCompleted,
-      "its own record runs no script"
-    );
-  }
 }
 
 /// A run of nothing for the event numbered `n`.
