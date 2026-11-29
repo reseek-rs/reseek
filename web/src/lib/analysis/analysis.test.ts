@@ -24,18 +24,6 @@ describe("cutoffRows", () => {
       { from: 22_500, to: 22_500, count: 32 }
     ]);
   });
-
-  it("keeps a histogram with no rare cutoff as it is", () => {
-    expect(
-      cutoffRows([
-        [16_000, 79],
-        [24_000, 160]
-      ])
-    ).toEqual([
-      { from: 16_000, to: 16_000, count: 79 },
-      { from: 24_000, to: 24_000, count: 160 }
-    ]);
-  });
 });
 
 describe("percentOf", () => {

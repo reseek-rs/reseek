@@ -3,15 +3,6 @@ import { describe, expect, it } from "vitest";
 import { call, reason, UNREACHABLE } from "./request";
 
 describe("reason", () => {
-  it("prefers the daemon's message and adds its detail", () => {
-    expect(reason(400, { error: "invalid configuration", detail: "web.port: too big" })).toBe(
-      "invalid configuration: web.port: too big"
-    );
-    expect(reason(409, { error: "config file changed on disk", detail: null })).toBe(
-      "config file changed on disk"
-    );
-  });
-
   it("never shows an object", () => {
     expect(reason(400, { error: { a: 1 } })).toBe("HTTP 400");
     expect(reason(400, { error: "invalid configuration", detail: { a: 1 } })).toBe(

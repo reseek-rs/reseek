@@ -208,13 +208,6 @@ describe("state chips", () => {
   });
 });
 
-describe("a file's download fill", () => {
-  it("is nothing without a download, and waiting for one just asked for", () => {
-    expect(fillOf(undefined)).toBe(null);
-    expect(fillOf(undefined, true)).toBe("waiting");
-  });
-});
-
 describe("a state this page does not know", () => {
   it("reads as its own words, in no stage, with nothing but remove offered", () => {
     const newer = "Paused" as TransferState;

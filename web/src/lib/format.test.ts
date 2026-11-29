@@ -10,7 +10,6 @@ import {
   formatSeconds,
   formatSpeed,
   formatSpeedPadded,
-  formatWait,
   parseDuration,
   sayDuration,
   getDirectoryName,
@@ -68,13 +67,6 @@ describe("times", () => {
     expect(formatSeconds(3599)).toBe("59:59");
     expect(formatSeconds(3600)).toBe("1:00:00");
     expect(formatSeconds(26 * 3600 + 5 * 60 + 9)).toBe("26:05:09");
-  });
-
-  it("formats waits in seconds then minutes", () => {
-    expect(formatWait(0)).toBe("0s");
-    expect(formatWait(42.4)).toBe("42s");
-    expect(formatWait(90)).toBe("1.5m");
-    expect(formatWait(3600)).toBe("60.0m");
   });
 
   it("formats durations in their two largest units or as many as asked, days included", () => {

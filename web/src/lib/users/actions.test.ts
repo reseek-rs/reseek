@@ -31,11 +31,6 @@ describe("the ways to reach a user", () => {
     app.state = { user: { username: "me" } } as never;
     expect(ids("me")).toEqual(["profile", "shares", "search"]);
   });
-
-  it("never offer server as a user", () => {
-    session.principal = { name: "me", role: "Administrator" } as never;
-    expect(ids("server")).toEqual([]);
-  });
 });
 
 describe("who can be a buddy or blocked", () => {

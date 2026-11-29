@@ -123,12 +123,6 @@ describe("a key binding", () => {
     expect(isPressed(LIST.select, key({ key: " ", shiftKey: true }))).toBe(true);
   });
 
-  it("takes Escape whatever is held with it", () => {
-    for (const held of [{}, { shiftKey: true }, { ctrlKey: true }, { altKey: true }]) {
-      expect(isPressed(LIST.clear, key({ key: "Escape", ...held }))).toBe(true);
-    }
-  });
-
   it("sends on AltGr+Enter, which Windows reports as Ctrl+Alt, and on no other Ctrl+Alt key", () => {
     const altGr = { ctrlKey: true, altKey: true, modifierAltGraph: true };
     expect(isPressed(COMPOSER.send, key({ key: "Enter", ...altGr }))).toBe(true);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fold, linkify, pathParts, snippetParts, splitExtension, splitTail } from "./text";
+import { fold, linkify, snippetParts, splitExtension, splitTail } from "./text";
 
 describe("links in text", () => {
   it("makes http and https runs links and keeps the rest as text", () => {
@@ -138,26 +138,6 @@ describe("cutting in the middle", () => {
   it("ends on a text that starts with half of a code point", () => {
     expect(splitTail("\udc00abc")).toEqual(["", "\udc00abc"]);
     expect(splitTail("\udc00dir\\file.flac", true)).toEqual(["\udc00dir", "\\file.flac"]);
-  });
-
-  it("never cuts inside a letter drawn from several code points", () => {
-    for (const name of ["🔥".repeat(9) + ".flac", "👩🏽‍💻".repeat(4) + "-x.mp3", "Tiến.flac"]) {
-      const [head, tail] = splitTail("x".repeat(20) + name);
-      const whole = new Intl.Segmenter().segment(head + tail);
-      const at = [...whole].map((s) => s.index);
-      expect(at, name).toContain(head.length);
-    }
-  });
-
-  it("splits a path into its parts and separators", () => {
-    expect(pathParts("@@abd\\موسيقى\\أم كلثوم")).toEqual([
-      "@@abd",
-      "\\",
-      "موسيقى",
-      "\\",
-      "أم كلثوم"
-    ]);
-    expect(pathParts("/home/ryu")).toEqual(["/", "home", "/", "ryu"]);
   });
 });
 

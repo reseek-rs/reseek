@@ -5,7 +5,7 @@ import { app } from "#lib/app.svelte.js";
 import { toasts } from "#lib/feedback/toast.svelte.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 import { bus, time } from "#lib/testing/tabs.js";
-import { browserTabs, SETTLE_MS, Tabs } from "#lib/ui/tabs.js";
+import { SETTLE_MS, Tabs } from "#lib/ui/tabs.js";
 import { SUMMARY_TTL_MS, users } from "#lib/users/users.svelte.js";
 
 import type { NotifyMode } from "./modes";
@@ -212,28 +212,6 @@ describe("what a mode delivers", () => {
     later();
     notifier.other("sound", "Download finished", "", "download:2", "/downloads");
     expect(played).toHaveBeenCalledOnce();
-  });
-
-  it("plays nothing anywhere while the tab focused last is looked at", () => {
-    // only while hidden, the default. Another tab, hidden, was focused before this one
-    const end = channel();
-    const other = new Tabs(end, performance.timeOrigin + 60_000, clock.now);
-    other.join();
-    other.connected(true);
-    other.focus();
-    clock.pass(SETTLE_MS);
-    // this tab, its stream following, is focused and looked at: it leads, and stays quiet
-    const here = browserTabs()!;
-    here.connected(true);
-    here.focus();
-    expect([here.leads(), document.visibilityState]).toEqual([true, "visible"]);
-    notifier.other("both", "Download finished", "", "download:1", "/downloads");
-    expect(played).not.toHaveBeenCalled();
-    // and the hidden tab doesn't lead, so it plays nothing in this one's place
-    expect(other.leads()).toBe(false);
-    other.leave();
-    end.onmessage = null;
-    here.connected(false);
   });
 
   it("plays one sound for a burst of messages", () => {

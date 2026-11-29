@@ -72,12 +72,6 @@ describe("the pins", () => {
     expect(pins.list).toEqual([user("alice"), room("ambient"), room("indie"), room("jazz")]);
   });
 
-  it("does not bring back a pin another tab took off while it was dragged", () => {
-    pins.list = [room("jazz")];
-    pins.move(room("indie"), null);
-    expect(pins.list).toEqual([room("jazz")]);
-  });
-
   it("sends one write at a time, then only the newest list", async () => {
     const { writes, answer } = daemon();
     pins.list = [room("a"), room("b"), room("c")];

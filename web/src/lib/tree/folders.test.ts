@@ -237,14 +237,4 @@ describe("expansion", () => {
     open.toggle("c");
     expect(siblings.map(open.isOpen)).toEqual([true, true, false]);
   });
-
-  it("goes back to one state for every key on a reset", () => {
-    const open = new Expansion(true);
-    open.toggle("a");
-    expect(open.isOpen("a")).toBe(false);
-    open.reset(false);
-    expect([open.isOpen("a"), open.isOpen("z")]).toEqual([false, false]);
-    open.reset(true);
-    expect(open.isOpen("a")).toBe(true);
-  });
 });

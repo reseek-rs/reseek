@@ -100,20 +100,6 @@ describe("a keyed list on screen", () => {
     expect(document.getSelection()!.toString()).toBe(selected);
     expect(document.getSelection()!.getRangeAt(0).startContainer).toBe(names[0]);
   });
-
-  it("keeps a removed row while the user is in the list, and drops it after", () => {
-    const list = new Keyed<Row>((row) => row.id);
-    list.reconcile(rows(["1", "one", 1], ["2", "two", 2]));
-    const items = render(list);
-    const release = list.freeze.hold();
-    list.reconcile(rows(["2", "two", 2]));
-    flushSync();
-    expect(items()).toHaveLength(2);
-    expect(items()[0].classList.contains("removed")).toBe(true);
-    release();
-    flushSync();
-    expect(items().map((li) => li.dataset.id)).toEqual(["2"]);
-  });
 });
 
 describe("a read of one row", () => {

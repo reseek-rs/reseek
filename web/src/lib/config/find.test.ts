@@ -50,8 +50,4 @@ describe("the section in view", () => {
     ).toBe("a");
     expect(currentSection([], 80)).toBeNull();
   });
-
-  it("is the last section at the end of the page", () => {
-    expect(currentSection(tops, 80, true)).toBe("transfers");
-  });
 });

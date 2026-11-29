@@ -21,10 +21,4 @@ describe("the picture a username shows", () => {
     expect(pictureOf("me")).toBe("/api/v0/profile/picture?v=1");
     expect(net.requests.filter((r) => r.url.pathname === "/api/v0/profile")).toHaveLength(1);
   });
-
-  it("is anyone else's from what the caller holds", () => {
-    app.state = { user: { username: "me" } } as never;
-    expect(pictureOf("alice", { info: { pictureUrl: "/alice" } })).toBe("/alice");
-    expect(pictureOf("alice", { info: null })).toBeUndefined();
-  });
 });

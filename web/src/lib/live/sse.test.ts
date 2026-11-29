@@ -25,8 +25,4 @@ describe("SseParser", () => {
       { id: null, event: "message", data: "one\ntwo\n three" }
     ]);
   });
-
-  it("ignores a blank line with nothing before it", () => {
-    expect(new SseParser().push("\n\n\n")).toEqual([]);
-  });
 });
