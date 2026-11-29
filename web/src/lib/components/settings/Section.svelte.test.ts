@@ -19,6 +19,7 @@ describe("a settings section", () => {
     for (const m of mounted) unmount(m);
     mounted = [];
     app.state = null;
+    toasts.splice(0);
     document.body.innerHTML = "";
   });
 
@@ -449,7 +450,6 @@ describe("a settings section", () => {
         "Download slots changed meanwhile. Check your changes and save again."
       ])
     );
-    toasts.splice(0);
     vi.unstubAllGlobals();
   });
 
@@ -493,7 +493,6 @@ describe("a settings section", () => {
     expect(asked[0]).toMatchObject({ optionsRevision: "fixture" });
     expect(port().value).toBe("6001");
     expect(target.textContent).toContain("The running value has changed");
-    toasts.splice(0);
     vi.unstubAllGlobals();
   });
 
