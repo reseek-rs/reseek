@@ -11,9 +11,10 @@ use api_types::transfers::{TransferOutcome, TransferStates, UserResponse};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::CANCELED;
 use crate::testing::{TRUSTED, TestApp, app, request, speed_kept};
 use crate::transfers::state::State;
-use crate::transfers::{CANCELED, Record, store};
+use crate::transfers::{Record, store};
 
 /// Writes `record` into the daemon's `transfers.db`, at the end of the local queue when it has
 /// no place, as an enqueue writes it.

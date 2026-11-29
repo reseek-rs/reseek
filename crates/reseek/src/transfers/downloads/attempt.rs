@@ -101,7 +101,7 @@ impl Failure {
   pub fn canceled() -> Self {
     Self {
       outcome: TransferOutcome::Cancelled,
-      message: super::super::CANCELED.to_string(),
+      message: crate::CANCELED.to_string(),
       retryable: false,
     }
   }
@@ -768,7 +768,7 @@ mod tests {
       (
         ClientError::new(ErrorKind::Canceled, "canceled by the client"),
         Cancelled,
-        Some(crate::transfers::CANCELED),
+        Some(crate::CANCELED),
         false,
       ),
       (

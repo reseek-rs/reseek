@@ -463,7 +463,7 @@ impl Downloads {
       Running::Arrived => Ok(remove),
       Running::No => {
         let canceled = self
-          .cancel_unrun(record, remove, reason.unwrap_or(super::CANCELED))
+          .cancel_unrun(record, remove, reason.unwrap_or(crate::CANCELED))
           .await?;
         // a resume that started its task after the check above saved its record before the
         // cancel's write, which ended it, so that task is stopped here

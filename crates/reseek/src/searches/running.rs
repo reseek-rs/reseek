@@ -49,7 +49,7 @@ impl std::fmt::Display for NotRun {
     match self {
       Self::Client(error) => error.fmt(f),
       Self::LoggedOut(message) => f.write_str(message),
-      Self::Canceled => f.write_str("the operation was cancelled"),
+      Self::Canceled => f.write_str(crate::CANCELED),
     }
   }
 }

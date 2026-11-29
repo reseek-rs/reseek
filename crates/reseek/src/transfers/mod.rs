@@ -51,9 +51,6 @@ const STOPPING: Duration = Duration::from_secs(5);
 /// Why a transfer canceled because its user was blocked ended.
 const BLOCKED: &str = "Blocked";
 
-/// Why a canceled transfer ended, whether or not its task was running.
-const CANCELED: &str = "the operation was canceled";
-
 /// How often a transfer's progress is written and pushed at most.
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 

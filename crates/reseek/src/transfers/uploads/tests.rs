@@ -18,13 +18,14 @@ use uuid::Uuid;
 
 use super::intake::{QUEUED_PER_ADDRESS, QUEUED_USERS};
 use super::{InFlight, NotQueued};
+use crate::CANCELED;
 use crate::network::resolvers::tests::{edges, exposed, from};
 use crate::network::resolvers::{enqueue_download, place_in_queue, user_info};
 use crate::testing::soulseek::Server;
 use crate::testing::{SCAN, TestApp, app, request, speed_kept};
 use crate::transfers::fixtures::{Row, insert};
 use crate::transfers::state::State;
-use crate::transfers::{CANCELED, Record, store};
+use crate::transfers::{Record, store};
 
 const SHARED: &str = "Music\\Album\\01.mp3";
 
