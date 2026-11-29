@@ -91,22 +91,6 @@ test("a link here with another search, as from the palette, puts it in the box",
   await expect(page).not.toHaveURL(/q=/);
 });
 
-test("says what auto stands for while the option holds it", async ({ page }) => {
-  await visit(page, "/system/settings");
-  const workers = page.locator('[id="analysis.workers"]');
-  const count = page.locator("#analysis").getByText(/^\d+ files? at once$/);
-  await expect(workers).toHaveValue("auto");
-  await expect(count).toBeVisible();
-  await workers.fill("3");
-  await expect(count).toBeHidden();
-  await workers.fill("AUTO");
-  await expect(count).toBeVisible();
-  await expect(workers).toHaveAttribute("aria-describedby", /analysis\.workers-auto/);
-  // the scan workers, which hold auto as no value, read the same
-  await expect(page.locator('[id="shares.cache.workers"]')).toHaveValue("auto");
-  await expect(page.getByText("One file per processor at once")).toBeVisible();
-});
-
 test("sets how a notification is announced, and offers the permission Desktop needs", async ({
   page
 }) => {

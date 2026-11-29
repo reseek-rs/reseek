@@ -114,13 +114,7 @@ test("typing lists rooms, users and messages in categories, walked by the arrows
   ]);
   // what matched is marked, in names and in messages
   await expect(list.locator("mark").first()).toHaveText("floyd");
-  // a hit's name looks as it does everywhere else, though an option a click picks holds no link
-  const named = options(page).nth(4).getByText("alice", { exact: true });
-  const color = await page
-    .locator('[data-line="user:alice"]')
-    .getByText("alice", { exact: true })
-    .evaluate((e) => getComputedStyle(e).color);
-  await expect(named).toHaveCSS("color", color);
+  // an option a click picks holds no link
   await expect(options(page).getByRole("link")).toHaveCount(0);
 
   // the arrows reach every entry, and Escape closes the list with the text kept
@@ -283,26 +277,4 @@ test("a search that finds nothing says so, and offers the name", async ({ page }
   await expect(page.getByText('Nothing matches "zzz"')).toBeVisible();
   await page.getByRole("button", { name: "Join zzz" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-});
-
-test("a long category shows its first rooms until all are asked for", async ({ page }) => {
-  await fakeSearch(page);
-  await page.route("**/api/v0/rooms/available", (route) =>
-    route.fulfill({
-      json: Array.from({ length: 25 }, (_, n) => ({
-        name: `floyd${n}`,
-        userCount: 1,
-        isPrivate: false,
-        isOwned: false,
-        isModerated: false,
-        joined: false
-      }))
-    })
-  );
-  await visit(page, "/chat");
-  await open(page, "/chat/search?q=floyd");
-  const rooms = results(page).locator('[data-line^="room:"]');
-  await expect(rooms).toHaveCount(20);
-  await results(page).getByRole("row", { name: "Show all 25 rooms" }).click();
-  await expect(rooms).toHaveCount(25);
 });

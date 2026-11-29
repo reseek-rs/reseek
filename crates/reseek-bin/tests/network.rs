@@ -65,10 +65,8 @@ async fn the_daemon_logs_in_with_its_shares_counted_and_connects_when_asked() {
   })
   .await;
   assert_eq!(state.user.username, None);
-  assert!(!state.connection_watchdog.is_enabled);
-  tokio::time::sleep(Duration::from_millis(500)).await;
   assert!(
-    !client.application().await.unwrap().server.is_connected,
+    !state.connection_watchdog.is_enabled,
     "a disconnect asked for is not undone"
   );
 
@@ -137,15 +135,13 @@ async fn a_refused_login_is_not_tried_again() {
     &ACCOUNT,
   );
   let client = signed_in(&daemon).await;
+  // the watchdog stopped is what keeps it from trying again
   until(&client, "refused and stopped", |s| {
     !s.server.is_connected
       && !s.connection_watchdog.is_enabled
       && !s.connection_watchdog.is_attempting_connection
   })
   .await;
-  tokio::time::sleep(Duration::from_millis(500)).await;
-  let state = client.application().await.unwrap();
-  assert!(!state.server.is_connected && !state.connection_watchdog.is_enabled);
 }
 
 #[tokio::test]

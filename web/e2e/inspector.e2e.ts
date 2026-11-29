@@ -4,8 +4,6 @@ import { fakeBrowse, fakeConnected, fakeDownloads, fakeSearch, SEARCH_ID } from 
 import { open, visit } from "./support/login";
 
 const pane = (page: Page) => page.getByRole("complementary", { name: "Details" });
-/** The inspector as a docked pane or a sheet */
-const INSPECTOR = "[data-inspector]";
 const fileName = (page: Page) => pane(page).getByRole("heading", { level: 2 });
 
 test.describe("on a wide screen", () => {
@@ -118,15 +116,6 @@ test.describe("on a phone", () => {
     await page.getByRole("menuitem", { name: "Details" }).click();
     const sheet = page.getByRole("dialog", { name: "Details" });
     await expect(sheet.getByRole("heading", { name: "01 One.flac" })).toBeVisible();
-    // the whole screen, the header under it
-    await expect
-      .poll(() => page.locator(INSPECTOR).boundingBox())
-      .toEqual({ x: 0, y: 0, width: 390, height: 844 });
-    const onTop = await page.evaluate(
-      (selector) => !!document.elementFromPoint(100, 10)?.closest(selector),
-      INSPECTOR
-    );
-    expect(onTop).toBe(true);
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await page.reload();

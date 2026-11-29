@@ -147,11 +147,13 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     t.place_in_queue == Some(5)
   })
   .await;
+  let failed_after = chrono::Utc::now();
   side.send(&failed.encode()).await;
   let waiting = download_when(&api, failing.name(), id, "waiting to retry", |t| {
     t.attempts == 2
   })
   .await;
+  let failed_by = chrono::Utc::now();
   assert_eq!(waiting.state, TransferStates::QueuedLocally);
   assert_eq!(
     waiting.exception.as_deref(),
@@ -163,11 +165,16 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     (None, None, None),
     "the place and the times of the failed try are gone"
   );
+  // a second's delay and up to a second's jitter, from the failure, which came between the two
+  // readings of the clock
   let next = waiting.next_attempt_at.expect("the next try is due");
-  let wait = (next - chrono::Utc::now()).num_milliseconds();
   assert!(
-    (0..=2000).contains(&wait),
-    "a second's delay and up to a second's jitter: {wait}"
+    next - failed_after >= chrono::TimeDelta::seconds(1),
+    "{next} {failed_after}"
+  );
+  assert!(
+    next - failed_by < chrono::TimeDelta::seconds(2),
+    "{next} {failed_by}"
   );
   queued(&mut side, file).await;
   download_when(&api, failing.name(), id, "queued", |t| {
@@ -293,9 +300,20 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     Some(3),
     "asked again at once, the last answer is given"
   );
-  assert!(
-    side.quiet_for(Duration::from_millis(200)).await,
-    "without asking the peer"
+  // without asking the peer: the next file's request is the next thing it reads
+  let after = "@@share\\c\\after.flac";
+  enqueue(&api, sending.name(), after, 100).await;
+  assert_eq!(
+    side.read_peer().await,
+    PeerMessage::QueueDownload(QueueDownload {
+      filename: after.into()
+    })
+  );
+  assert_eq!(
+    side.read_peer().await,
+    PeerMessage::PlaceInQueueRequest(PlaceInQueueRequest {
+      filename: after.into()
+    })
   );
   side.send(&place(2)).await;
   download_when(&api, sending.name(), id, "moved up", |t| {
@@ -365,21 +383,20 @@ async fn a_peer_that_never_answers_times_out() {
     t.state == TransferStates::QueuedRemotely
   })
   .await;
-  // the peer keeps the connection alive past the daemon's wait, and never answers
-  let chatting = tokio::spawn(async move {
-    let PeerMessage::PlaceInQueueRequest(_) = side.read_peer().await else {
-      panic!("the daemon asks the place in queue");
-    };
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    let unrelated = PeerMessage::PlaceInQueueResponse(PlaceInQueueResponse {
-      filename: "@@share\\d\\other.flac".into(),
-      place: 1,
-    });
-    side.send(&unrelated.encode()).await;
-    side
-  });
-  let unanswered = api.place_in_queue(slow.name(), id).await.unwrap_err();
-  chatting.await.unwrap();
+  // the peer keeps the connection alive while the daemon waits, and answers only of another file
+  let unrelated = PeerMessage::PlaceInQueueResponse(PlaceInQueueResponse {
+    filename: "@@share\\d\\other.flac".into(),
+    place: 1,
+  })
+  .encode();
+  let asking = api.place_in_queue(slow.name(), id);
+  tokio::pin!(asking);
+  let unanswered = loop {
+    tokio::select! {
+      answer = &mut asking => break answer.unwrap_err(),
+      () = tokio::time::sleep(Duration::from_millis(500)) => side.send(&unrelated).await,
+    }
+  };
   assert_eq!(
     unanswered.status().map(|s| s.as_u16()),
     Some(504),

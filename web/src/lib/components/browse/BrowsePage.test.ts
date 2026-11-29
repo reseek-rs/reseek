@@ -81,7 +81,7 @@ describe("browse progress", () => {
     ]);
   });
 
-  it("ticks a folder over the files under it, not those of a locked folder", async () => {
+  it("ticks a folder over the files under it, and nothing of a locked folder", async () => {
     fakeNetwork((url) =>
       url.pathname.endsWith("/users/alice/browse")
         ? {
@@ -92,9 +92,10 @@ describe("browse progress", () => {
             ],
             directoryCount: 3,
             lockedDirectories: [
-              { name: "Music\\Locked", fileCount: 1, files: [sharedFile("3.flac")] }
+              { name: "Music\\Locked", fileCount: 1, files: [sharedFile("3.flac")] },
+              { name: "Private", fileCount: 1, files: [sharedFile("4.flac")] }
             ],
-            lockedDirectoryCount: 1
+            lockedDirectoryCount: 2
           }
         : undefined
     );
@@ -118,6 +119,14 @@ describe("browse progress", () => {
     expect(document.querySelector("[aria-label='Selected files']")!.textContent).toContain(
       "3 files"
     );
+    // a locked folder's line has no tick and no download of its own
+    const line = (key: string) => document.querySelector(`[data-line="${key}"]`)!;
+    const controls = (key: string) => [
+      !!line(key).querySelector("[role=checkbox]"),
+      !!line(key).querySelector("[aria-label^='Download folder']")
+    ];
+    expect(controls("folder:Music")).toEqual([true, true]);
+    expect(controls("folder:Private")).toEqual([false, false]);
   });
 
   it("shows a line's tooltips to a mouse", async () => {

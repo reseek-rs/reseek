@@ -47,34 +47,41 @@ test("the activity log docks under the screen, keeps its height and opens with a
   const dock = page.getByRole("region", { name: "Activity on the network" });
   const height = () => dock.evaluate((e) => e.getBoundingClientRect().height);
   const before = await area.evaluate((e) => e.clientHeight);
+  const handle = page.getByRole("separator", { name: "Activity log height" });
+  /** the height the dock is set to */
+  const set = async () => Number(await handle.getAttribute("aria-valuenow"));
 
   // Ctrl+J opens it while a field has focus, and the field keeps it
   const field = page.getByRole("combobox", { name: "Search users" });
   await field.fill("car");
   await page.keyboard.press("Control+j");
   await expect(dock).toBeVisible();
-  await expect.poll(height).toBe(288);
+  const opened = await set();
+  await expect.poll(height).toBe(opened);
   await expect(field).toBeFocused();
   // the screen above gives up exactly the panel's height: nothing is covered
-  expect(before - (await area.evaluate((e) => e.clientHeight))).toBe(288);
+  expect(before - (await area.evaluate((e) => e.clientHeight))).toBe(opened);
 
   // its top edge drags it taller, and the height and the open state stay through a reload
-  const edge = (await page.getByRole("separator", { name: "Activity log height" }).boundingBox())!;
+  const edge = (await handle.boundingBox())!;
   await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
   await page.mouse.down();
   await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2 - 100, { steps: 5 });
   await page.mouse.up();
-  await expect.poll(height).toBe(388);
+  await expect.poll(set).toBeGreaterThan(opened);
+  const taller = await set();
+  await expect.poll(height).toBe(taller);
   await page.reload();
   await expect(dock).toBeVisible();
-  await expect.poll(height).toBe(388);
+  await expect.poll(set).toBe(taller);
+  await expect.poll(height).toBe(taller);
 
   // with reduced motion it opens at its full height at once
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.keyboard.press("Control+j");
   await expect(dock).toBeHidden();
   await page.keyboard.press("Control+j");
-  expect(await height()).toBe(388);
+  expect(await height()).toBe(taller);
 });
 
 test("a screen that fails says what went wrong", async ({ page }) => {

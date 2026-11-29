@@ -43,8 +43,7 @@
       (fill === "waiting" || fill === "moving") && "bg-accent/[0.06]",
       fill === "failed" && "bg-danger-soft/50",
       flash && "animate-done-flash"
-    ]}
-    data-fill={flash ? "flash" : fill}>
+    ]}>
     {#if fill === "moving"}
       <span
         class="block h-full bg-accent/15 transition-[width] duration-(--motion-slow) ease-(--ease-out-soft)"

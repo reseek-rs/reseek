@@ -103,6 +103,24 @@ describe("a username", () => {
     expect(own.frozen).toBe(false);
   });
 
+  it("keeps a card a click opened after the pointer leaves", async () => {
+    unmount(component!);
+    component = mount(Username, {
+      target: document.body.firstElementChild!,
+      props: { name: "alice", card: true }
+    });
+    flushSync();
+    link = document.querySelector("a")!;
+    link.dispatchEvent(pointer("pointerenter", "mouse"));
+    link.click();
+    flushSync();
+    expect(card()).not.toBeNull();
+    link.dispatchEvent(pointer("pointerleave", "mouse"));
+    await vi.advanceTimersByTimeAsync(CLOSE_DELAY_MS * 2);
+    flushSync();
+    expect(card()).not.toBeNull();
+  });
+
   it("doesn't open for a pointer that passes over, or on touch", async () => {
     link.dispatchEvent(pointer("pointerenter", "mouse"));
     await vi.advanceTimersByTimeAsync(OPEN_DELAY_MS / 2);
