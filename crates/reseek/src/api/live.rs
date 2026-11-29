@@ -242,7 +242,13 @@ mod tests {
       ["logs.buffer", "application.state", "application.options"]
     );
     removed(&app, "alice");
-    let live = stream.next().await.unwrap();
+    // the daemon's own work sends application frames whenever it runs
+    let live = loop {
+      let sse = stream.next().await.unwrap();
+      if sse.event.starts_with("users.") {
+        break sse;
+      }
+    };
     assert_eq!(live.event, "users.removed");
     assert_eq!(live.data, json!({ "username": "alice" }));
     assert!(live.seq() > hello.seq());
