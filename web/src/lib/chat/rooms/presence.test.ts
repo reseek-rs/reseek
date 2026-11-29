@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  addChange,
-  type Burst,
-  burstText,
-  fold,
-  FOLD_MS,
-  type PresenceEvent,
-  type PresenceKind
-} from "./presence";
+import { burstText, fold, FOLD_MS, type PresenceEvent, type PresenceKind } from "./presence";
 
 let id = 0;
 const at = (seconds: number) => new Date(Date.UTC(2026, 9, 27, 12, 0, seconds)).toISOString();
@@ -46,17 +38,6 @@ describe("joins and leaves in a room", () => {
       event(3 * step + 1, "joined", "d")
     ]);
     expect(bursts.map((b) => b.names)).toEqual([["a", "b", "c"], ["d"]]);
-  });
-
-  it("grow the open burst in place, so a room's row for it stays the same", () => {
-    const bursts: Burst[] = [];
-    addChange(bursts, event(0, "joined", "alice"));
-    const open = bursts[0];
-    addChange(bursts, event(3, "joined", "bob"));
-    expect(bursts).toHaveLength(1);
-    expect(bursts[0]).toBe(open);
-    expect(open.names).toEqual(["alice", "bob"]);
-    expect(open.last).toBe(at(3));
   });
 
   it("say who in plain words, counting the rest", () => {

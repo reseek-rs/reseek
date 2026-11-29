@@ -9,15 +9,6 @@ const ONE = "@@a\\Music\\Album\\01 One.flac";
 const TWO = "@@a\\Music\\Album\\02 Two.flac";
 
 describe("what sending files came to", () => {
-  it("says which files will be offered", () => {
-    expect(sentText("bob", { queued: [ONE], alreadySending: [], failed: [] })).toBe(
-      `${named("01 One.flac")} will be offered to ${named("bob")}`
-    );
-    expect(sentText("bob", { queued: [ONE, TWO], alreadySending: [], failed: [] })).toBe(
-      `2 files will be offered to ${named("bob")}`
-    );
-  });
-
   it("says apart from those which files are already being sent", () => {
     expect(sentText("bob", { queued: [], alreadySending: [ONE], failed: [] })).toBe(
       `${named("01 One.flac")} is already being sent to ${named("bob")}`

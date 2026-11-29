@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Tip from "#lib/testing/Tip.svelte";
+import { hovered } from "#lib/testing/tooltip.js";
 
 import TooltipHost from "./TooltipHost.svelte";
 
@@ -42,19 +43,9 @@ describe("a tooltip", () => {
       mounted.push(mount(Tip, { target, props: { text: "the whole name", clipped: true } }));
       flushSync();
       const note = target.querySelector<HTMLElement>("[role=note]")!;
-      const shown = async (width: number) => {
+      const shown = (width: number) => {
         Object.defineProperty(note, "scrollWidth", { configurable: true, value: width });
-        note.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
-        note.dispatchEvent(
-          new PointerEvent("pointermove", { pointerType: "mouse", bubbles: true })
-        );
-        await vi.advanceTimersByTimeAsync(1_000);
-        flushSync();
-        const tip = document.querySelector("[data-tooltip-content]");
-        note.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
-        await vi.advanceTimersByTimeAsync(1_000);
-        flushSync();
-        return tip?.textContent ?? null;
+        return hovered(() => note);
       };
       // jsdom lays nothing out, so the element is as wide as its text unless told otherwise
       expect(await shown(0)).toBeNull();

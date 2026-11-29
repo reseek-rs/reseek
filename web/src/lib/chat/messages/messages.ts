@@ -39,7 +39,7 @@ export type Line =
 export const LONG = 1000;
 
 /** Messages from one author this close together share one header */
-export const GROUP_MS = 5 * 60_000;
+const GROUP_MS = 5 * 60_000;
 
 /** A private message as the list shows it; the author of an inbound one is the peer */
 export const fromPrivate = (m: Schemas["PrivateMessage"], self: string): Message => ({

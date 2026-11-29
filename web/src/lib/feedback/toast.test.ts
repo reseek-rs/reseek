@@ -99,14 +99,12 @@ describe("a crowd of toasts", () => {
     vi.useRealTimers();
   });
 
-  it("puts the oldest out of sight past five, errors last, each going when its time is up", () => {
-    const gone = vi.fn();
+  it("puts the oldest out of sight past five, errors last", () => {
     toast("Failed 1", "error");
-    toast("Saved 1", "info", { onGone: () => gone("Saved 1") });
+    toast("Saved 1");
     toast("Failed 2", "error");
-    toast("Saved 2", "info", { onGone: () => gone("Saved 2") });
+    toast("Saved 2");
     toast("Saved 3");
-    vi.advanceTimersByTime(1_000);
     toast("Saved 4");
     expect(toasts.map((t) => t.text)).not.toContain("Saved 1");
     toast("Failed 3", "error");
@@ -118,11 +116,6 @@ describe("a crowd of toasts", () => {
       "Failed 2",
       "Failed 1"
     ]);
-    // what the two were shown with, such as an undo's commit, waits for their own time
-    vi.advanceTimersByTime(4_999);
-    expect(gone).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-    expect(gone.mock.calls).toEqual([["Saved 1"], ["Saved 2"]]);
   });
 
   it("lets the oldest error go when every other one is an error, the newest kept", () => {

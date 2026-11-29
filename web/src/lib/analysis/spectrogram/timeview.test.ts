@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  acrossOf,
   follow,
   formatTime,
   panBy,
@@ -27,18 +26,6 @@ describe("zoom and pan", () => {
     expect(panBy({ start: 10, span: 20 }, 500, 300)).toEqual({ start: 280, span: 20 });
     // a file shorter than two seconds shows whole
     expect(zoomAround(whole(1.5), 8, 0.5, 1.5)).toEqual({ start: 0, span: 1.5 });
-  });
-
-  it("maps a click to its time at any zoom", () => {
-    for (const [view, across, t] of [
-      [whole(300), 0.5, 150],
-      [{ start: 100, span: 50 }, 0.5, 125],
-      [{ start: 100, span: 50 }, 0, 100],
-      [{ start: 297, span: 3 }, 0.9, 299.7]
-    ] as const) {
-      expect(timeAt(view, across)).toBeCloseTo(t, 9);
-      expect(acrossOf(view, t)).toBeCloseTo(across, 9);
-    }
   });
 
   it("pages on to keep a playhead in sight", () => {

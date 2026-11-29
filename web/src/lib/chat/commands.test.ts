@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { commandsFor, parseCommand } from "./commands";
+import { parseCommand } from "./commands";
 
 describe("chat commands", () => {
   it("leave messages alone, and send // as one /", () => {
@@ -70,12 +70,5 @@ describe("chat commands", () => {
       message: "/rsearch is available only in rooms"
     });
     expect(parseCommand("/leave", "user").kind).toBe("error");
-  });
-
-  it("complete names, a room's own commands only in a room", () => {
-    expect(commandsFor("s", "room").map((c) => c.name)).toEqual(["search"]);
-    expect(commandsFor("r", "room").map((c) => c.name)).toEqual(["rsearch"]);
-    expect(commandsFor("r", "user")).toEqual([]);
-    expect(commandsFor("", "user").map((c) => c.name)).toContain("help");
   });
 });

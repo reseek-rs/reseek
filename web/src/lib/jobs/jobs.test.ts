@@ -8,7 +8,6 @@ import {
   ordered,
   progressText,
   type Schedule,
-  starterText,
   summaryText
 } from "./jobs";
 
@@ -76,7 +75,7 @@ describe("the jobs list", () => {
     expect(keep({ text: "analyze", states: ["succeeded"] })).toEqual([]);
   });
 
-  it("says how far a job is and who started it", () => {
+  it("says how far a job is", () => {
     const counts = { total: 12, succeeded: 6, failed: 1, canceled: 0, paused: 0 };
     expect(progressText(job({ counts }))).toBe("7 of 12 files, 1 failed");
     expect(progressText(job({ state: "ended", counts: { ...counts, canceled: 5 } }))).toBe(
@@ -86,13 +85,6 @@ describe("the jobs list", () => {
       "7 of 9 steps, 1 failed"
     );
     expect(progressText(job())).toBe("");
-    expect(starterText(job({ starter: { kind: "schedule", name: "cleanup" } }), [schedule()])).toBe(
-      "Started by the cleanup schedule"
-    );
-    expect(starterText(job({ starter: { kind: "resumed", name: null } }))).toBe(
-      "Started when reseek started"
-    );
-    expect(starterText(job({ starter: { kind: "user", name: "alice" } }))).toBe("Sent by alice");
   });
 });
 

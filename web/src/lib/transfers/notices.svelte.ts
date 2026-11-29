@@ -7,7 +7,7 @@ import { href } from "#lib/nav.js";
 import type { Transfer } from "./states";
 
 /** How long uploads queued by one user are gathered into one notification */
-export const QUEUED_GATHER_MS = 2_000;
+const QUEUED_GATHER_MS = 2_000;
 
 /** A finished job's notification: its title and body */
 const jobNotice = (job: Schemas["DownloadJobFinished"]) => {

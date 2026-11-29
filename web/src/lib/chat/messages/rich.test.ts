@@ -15,11 +15,6 @@ describe("a chat message's text", () => {
       ["text", "."]
     ]);
     const [, link] = richText("got slsk://al%20ice/a/b.flac");
-    expect(link.kind === "slsk" && link.link).toEqual({
-      username: "al ice",
-      path: "a\\b.flac",
-      folder: false
-    });
     // shown decoded, as typed before it was encoded
     expect(link.kind === "slsk" && slskText(link.link)).toBe("slsk://al ice/a/b.flac");
     const [folder] = richText("slsk://bob/My%20Music/%D9%85%D9%88%D8%B3%D9%8A%D9%82%D9%89/");

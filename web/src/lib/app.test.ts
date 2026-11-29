@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { app, WITHHELD_CHECK_MS } from "./app.svelte";
-import { FALLBACK_MS, live } from "./live/live.svelte";
+import { FALLBACK_MS, live, RETRY_MS } from "./live/live.svelte";
 import { session } from "./session.svelte";
 import { fakeNetwork } from "./testing/network";
 import { time } from "./testing/tabs";
@@ -42,17 +42,13 @@ describe("the app's bootstrap", () => {
   });
 
   it("shows the login when the session goes while it waits for the first state", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const request = input instanceof Request ? input : new Request(String(input), init);
-        const path = new URL(request.url).pathname;
-        if (path.endsWith("/api/v0/session")) {
-          return Response.json({ name: "admin", role: "Administrator", session: null });
-        }
-        // the session ran out between the check and the stream
-        return new Response(null, { status: 401 });
-      })
+    fakeNetwork(
+      (url) =>
+        url.pathname.endsWith("/api/v0/session")
+          ? { name: "admin", role: "Administrator", session: null }
+          : // the session ran out between the check and the stream
+            { status: 401 },
+      { stream: false }
     );
     await boot();
     expect(app.phase).toBe("login");
@@ -60,20 +56,19 @@ describe("the app's bootstrap", () => {
   });
 
   it("reads the options beside the state when the stream can't open", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const request = input instanceof Request ? input : new Request(String(input), init);
-        const path = new URL(request.url).pathname;
-        if (path.endsWith("/api/v0/session")) {
-          return Response.json({ name: "editor", role: "ReadWrite", session: null });
+    fakeNetwork(
+      ({ pathname }) => {
+        if (pathname.endsWith("/api/v0/session")) {
+          return { name: "editor", role: "ReadWrite", session: null };
         }
-        if (path.endsWith("/api/v0/application")) return Response.json({ user: {} });
-        if (path.endsWith("/api/v0/options"))
-          return Response.json({ values: { soulseek: { username: "me" } }, revision: "r" });
+        if (pathname.endsWith("/api/v0/application")) return { user: {} };
+        if (pathname.endsWith("/api/v0/options")) {
+          return { values: { soulseek: { username: "me" } }, revision: "r" };
+        }
         // more tabs than the daemon streams to
-        return Response.json({ error: "Too many streams" }, { status: 429 });
-      })
+        return { status: 429, body: { error: "Too many streams" } };
+      },
+      { stream: false }
     );
     await boot();
     expect(app.phase).toBe("app");
@@ -118,20 +113,18 @@ describe("the app's bootstrap", () => {
   });
 
   it("says why the options could not be read, and shows the app once they can", async () => {
-    let options = Response.json({ error: "The options are being written" }, { status: 503 });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const request = input instanceof Request ? input : new Request(String(input), init);
-        const path = new URL(request.url).pathname;
-        if (path.endsWith("/api/v0/session")) {
-          return Response.json({ name: "admin", role: "Administrator", session: null });
+    let options: unknown = { status: 503, body: { error: "The options are being written" } };
+    fakeNetwork(
+      ({ pathname }) => {
+        if (pathname.endsWith("/api/v0/session")) {
+          return { name: "admin", role: "Administrator", session: null };
         }
-        if (path.endsWith("/api/v0/application")) return Response.json({ user: {} });
-        if (path.endsWith("/api/v0/options")) return options.clone();
+        if (pathname.endsWith("/api/v0/application")) return { user: {} };
+        if (pathname.endsWith("/api/v0/options")) return options;
         // the stream is refused, so the state and the options are read
-        return Response.json({ error: "Too many streams" }, { status: 429 });
-      })
+        return { status: 429, body: { error: "Too many streams" } };
+      },
+      { stream: false }
     );
     await boot();
     expect(app.phase).toBe("lost");
@@ -139,46 +132,44 @@ describe("the app's bootstrap", () => {
       "Could not load the settings",
       "The options are being written"
     ]);
-    options = Response.json({ values: { a: 1 }, revision: "r" });
+    options = { values: { a: 1 }, revision: "r" };
     await vi.advanceTimersByTimeAsync(FALLBACK_MS);
     expect(app.phase).toBe("app");
     expect(app.options).toEqual({ a: 1 });
   });
 
   it("waits while the session has no role, comes back once it has one, and signs in once it is gone", async () => {
-    const withheld = () => Response.json({ error: "access_withheld" }, { status: 403 });
-    let sessionAnswer = withheld();
-    let stateAnswer = Response.json({ user: {} });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const request = input instanceof Request ? input : new Request(String(input), init);
-        const path = new URL(request.url).pathname;
-        if (path.endsWith("/api/v0/session")) return sessionAnswer.clone();
-        if (path.endsWith("/api/v0/application")) return stateAnswer.clone();
-        if (path.endsWith("/api/v0/options")) return Response.json({ values: {}, revision: "r" });
+    const withheld = { status: 403, body: { error: "access_withheld" } };
+    let sessionAnswer: unknown = withheld;
+    let stateAnswer: unknown = { user: {} };
+    fakeNetwork(
+      ({ pathname }) => {
+        if (pathname.endsWith("/api/v0/session")) return sessionAnswer;
+        if (pathname.endsWith("/api/v0/application")) return stateAnswer;
+        if (pathname.endsWith("/api/v0/options")) return { values: {}, revision: "r" };
         // the stream is refused, so the state and the options are read
-        return Response.json({ error: "Too many streams" }, { status: 429 });
-      })
+        return { status: 429, body: { error: "Too many streams" } };
+      },
+      { stream: false }
     );
     await boot();
     expect(app.phase).toBe("withheld");
     await vi.advanceTimersByTimeAsync(WITHHELD_CHECK_MS);
     expect(app.phase).toBe("withheld");
 
-    sessionAnswer = Response.json({ name: "viewer", role: "ReadOnly", session: null });
+    sessionAnswer = { name: "viewer", role: "ReadOnly", session: null };
     await vi.advanceTimersByTimeAsync(WITHHELD_CHECK_MS + SETTLE_MS);
     expect(app.phase).toBe("app");
 
     // any request may be the first to find the role gone
-    sessionAnswer = withheld();
-    stateAnswer = withheld();
+    sessionAnswer = withheld;
+    stateAnswer = withheld;
     await app.refresh();
     await vi.advanceTimersByTimeAsync(0);
     expect(app.phase).toBe("withheld");
     expect(app.state).not.toBeNull();
 
-    sessionAnswer = Response.json({ error: "Authentication required" }, { status: 401 });
+    sessionAnswer = { status: 401, body: { error: "Authentication required" } };
     await vi.advanceTimersByTimeAsync(WITHHELD_CHECK_MS);
     expect(app.phase).toBe("login");
   });
@@ -228,7 +219,7 @@ describe("the app's bootstrap", () => {
     net.drop();
     role = "ReadOnly";
     // the stream opens again after its wait
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
     expect(session.role).toBe("Administrator");
     net.frame("hello", { principal: { name: "alice", role } } as never);
     await vi.advanceTimersByTimeAsync(0);

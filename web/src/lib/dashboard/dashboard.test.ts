@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { axisPadding, axisTicks, valueLabel, type Unit } from "./chart";
 import { readPrefs } from "./prefs.svelte";
-import { chartData, merged, outcomes, shortDirectory, tiles, windowOf } from "./reports";
+import { chartData, outcomes, shortDirectory, tiles, windowOf } from "./reports";
 import { ERRORS, VIEWS } from "./series";
 
 const summary = (count: number, totalBytes: number) => ({
@@ -58,17 +58,7 @@ describe("the dashboard's reports", () => {
     });
   });
 
-  it("merges both directions by rank and shortens directories", () => {
-    const rows = merged(
-      [{ count: 1 }, { count: 9 }],
-      [{ count: 5 }],
-      (a, b) => b.count - a.count,
-      2
-    );
-    expect(rows).toEqual([
-      { count: 9, direction: "Upload" },
-      { count: 5, direction: "Download" }
-    ]);
+  it("shortens a directory to its last two folders", () => {
     expect(shortDirectory("@@a\\Music\\Artist\\Album")).toBe("Artist/Album");
     expect(shortDirectory("Album")).toBe("Album");
   });

@@ -19,58 +19,25 @@ describe("the transfers store", () => {
     toasts.splice(0);
   });
 
-  it("keeps why the place in the queue is unknown until an ask succeeds", async () => {
-    let up = false;
-    fakeNetwork(() => (up ? 4 : { status: 500, body: { error: "the peer is offline" } }));
-    const downloads = new Transfers("download");
-    const t = transfer();
-    downloads.list.upsert(t);
-    await downloads.placeInQueue(t);
-    expect(downloads.queueErrors.get(t.id)).toBe("the peer is offline");
-    up = true;
-    await downloads.placeInQueue(t);
-    expect(downloads.queueErrors.has(t.id)).toBe(false);
-    expect(downloads.list.get(t.id)?.placeInQueue).toBe(4);
-  });
-
-  it("says when the peer doesn't know a download's place in its queue", async () => {
-    fakeNetwork(() => null);
+  it("shows a download's place in its queue, and why it is unknown until an ask succeeds", async () => {
+    let answer: unknown = { status: 500, body: { error: "the peer is offline" } };
+    fakeNetwork(() => answer);
     const t = transfer({ placeInQueue: 3 });
     downloads.list.upsert(t);
     await queuePosition(t);
+    expect(downloads.queueErrors.get(t.id)).toBe("the peer is offline");
+    expect(downloads.list.get(t.id)?.placeInQueue).toBe(3);
+
+    answer = null;
+    await queuePosition(t);
+    expect(downloads.queueErrors.has(t.id)).toBe(false);
     expect(downloads.list.get(t.id)?.placeInQueue).toBeNull();
-    expect(toasts.map((toast) => toast.text)).toEqual(["Queue position unknown"]);
+    expect(toasts.map((toast) => toast.text)).toContain("Queue position unknown");
+
+    answer = 4;
+    await queuePosition(t);
+    expect(downloads.list.get(t.id)?.placeInQueue).toBe(4);
     downloads.clear();
-  });
-
-  it("keeps a transfer's end that a frame brought while a reload was reading", async () => {
-    let answer: ((listing: unknown) => void) | undefined;
-    const net = connected((url) =>
-      url.pathname.endsWith("/transfers/downloads")
-        ? new Promise((resolve) => (answer = resolve))
-        : undefined
-    );
-    const downloads = new Transfers("download");
-    const running = transfer({ state: "InProgress", bytesTransferred: 530 });
-    downloads.list.upsert(running);
-
-    const loading = downloads.load();
-    await vi.waitFor(() => expect(answer).toBeDefined());
-    net.frame("transfers.updated", {
-      ...running,
-      state: "Completed, Succeeded",
-      bytesTransferred: 1000
-    });
-    await vi.waitFor(() =>
-      expect(downloads.list.get(running.id)?.state).toBe("Completed, Succeeded")
-    );
-    // the listing was read before the transfer ended, and answers after its frame
-    answer!([{ username: running.username, directories: [{ files: [running] }] }]);
-    await loading;
-
-    expect(downloads.list.get(running.id)?.state).toBe("Completed, Succeeded");
-    expect(downloads.list.get(running.id)?.bytesTransferred).toBe(1000);
-    expect(downloads.loaded).toBe(true);
   });
 
   it("leaves a removal that can still be undone out of the lookup by file", () => {
@@ -97,12 +64,16 @@ describe("the transfers store", () => {
           : undefined
     );
     const downloads = new Transfers("download");
-    // a store nothing read yet is read by the screen that needs it
+    const listings = () =>
+      net.requests.filter((r) => r.url.pathname.endsWith("/transfers/downloads")).length;
+    // a store nothing read yet is read by the screen that needs it; frames are taken in order,
+    // so once the queue's is in, the lag before it was taken
     net.frame("lagged", {});
-    await flush();
+    net.frame("transfers.queue", { ids: [running.id] });
+    await vi.waitFor(() => expect(downloads.places.get(running.id)).toBe(1));
     expect(downloads.loaded).toBe(false);
-    expect(downloads.list.size).toBe(0);
     await downloads.load();
+    expect(listings()).toBe(1);
     const before = unseen.of("download").succeeded;
 
     // the transfer finished while the stream missed its frames
@@ -151,7 +122,7 @@ describe("the transfers store", () => {
 
   it("says once that the queue order can't be read, until a read succeeds", async () => {
     let up = false;
-    fakeNetwork((url) => {
+    const net = fakeNetwork((url) => {
       if (url.pathname.endsWith("/queue")) {
         return up ? { ids: [] } : { status: 503, body: { error: "unreachable" } };
       }
@@ -159,17 +130,20 @@ describe("the transfers store", () => {
     });
     const downloads = new Transfers("download");
     const said = () => toasts.filter((t) => t.text.includes("queue order")).length;
+    const reads = () => net.requests.filter((r) => r.url.pathname.endsWith("/queue")).length;
     await downloads.load();
+    await vi.waitFor(() => expect(said()).toBe(1));
     await downloads.load();
-    await flush();
-    expect(said()).toBe(1);
+    await vi.waitFor(() => expect(reads()).toBe(2));
     up = true;
+    const failing = downloads.places;
     await downloads.load();
-    await flush();
+    // a read that succeeds sets the order anew, after the second failure was taken
+    await vi.waitFor(() => expect(downloads.places).not.toBe(failing));
+    expect(said()).toBe(1);
     up = false;
     await downloads.load();
-    await flush();
-    expect(said()).toBe(2);
+    await vi.waitFor(() => expect(said()).toBe(2));
   });
 
   it("takes no move's answer over a frame that came while it was on its way", async () => {

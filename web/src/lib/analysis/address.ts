@@ -9,7 +9,7 @@ export type SlotId = "a" | "b";
  * A file as the address writes it, `<root>:<path>` or `download:<id>:<username>`, null for a local
  * file, which only this tab can name
  */
-export const targetParam = (t: Target): string | null => {
+const targetParam = (t: Target): string | null => {
   if (t.kind === "download") return `download:${t.id}:${t.username}`;
   return t.root === "temporary" ? null : `${t.root}:${t.path}`;
 };

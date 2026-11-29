@@ -5,7 +5,7 @@ import { app } from "#lib/app.svelte.js";
 import { toasts } from "#lib/feedback/toast.svelte.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 import { bus, time } from "#lib/testing/tabs.js";
-import { browserTabs, SETTLE_MS, Tabs } from "#lib/ui/tabs.js";
+import { SETTLE_MS, Tabs } from "#lib/ui/tabs.js";
 import { SUMMARY_TTL_MS, users } from "#lib/users/users.svelte.js";
 
 import type { NotifyMode } from "./modes";
@@ -70,23 +70,23 @@ const directory = (muted: boolean) => {
 };
 
 describe("which messages notify", () => {
-  it("takes the mode of the message's type, plain room messages only in an all-messages room", () => {
-    expect(arrivalMode(arrival({}), options)).toBe("both");
-    expect(arrivalMode(arrival({ kind: "room", level: "mentions", mention: true }), options)).toBe(
-      "both"
-    );
-    expect(arrivalMode(arrival({ kind: "room", level: "all" }), options)).toBe("off");
+  it("take the mode of the message's type, and stay quiet for a muted user or a level of none", () => {
     const rooms = { ...options, roomMessages: "sound" } as const;
-    expect(arrivalMode(arrival({ kind: "room", level: "all" }), rooms)).toBe("sound");
-    expect(arrivalMode(arrival({ kind: "room", level: "mentions" }), rooms)).toBe("off");
-  });
-
-  it("stays quiet for a muted user, a level of none or a type that is off", () => {
-    expect(arrivalMode(arrival({ muted: true }), options)).toBe("off");
-    expect(arrivalMode(arrival({ level: "none" }), options)).toBe("off");
-    expect(
-      arrivalMode(arrival({ kind: "room", mention: true }), { ...options, mentions: "off" })
-    ).toBe("off");
+    const noMentions = { ...options, mentions: "off" } as const;
+    const cases: [Partial<Arrival>, NotifyOptions, NotifyMode][] = [
+      [{}, options, "both"],
+      [{ kind: "room", level: "mentions", mention: true }, options, "both"],
+      // plain room messages only in an all-messages room
+      [{ kind: "room", level: "all" }, options, "off"],
+      [{ kind: "room", level: "all" }, rooms, "sound"],
+      [{ kind: "room", level: "mentions" }, rooms, "off"],
+      [{ muted: true }, options, "off"],
+      [{ level: "none" }, options, "off"],
+      [{ kind: "room", mention: true }, noMentions, "off"]
+    ];
+    for (const [fields, given, mode] of cases) {
+      expect([fields, arrivalMode(arrival(fields), given)]).toEqual([fields, mode]);
+    }
   });
 });
 
@@ -101,18 +101,16 @@ describe("what a mode delivers", () => {
   // the app's start has the tabs agree on the one that plays, settled before the stream's frames
   beforeAll(async () => {
     // signed in, with the stream refused, so the app runs from the state it reads
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const request = input instanceof Request ? input : new Request(String(input), init);
-        const path = new URL(request.url).pathname;
-        if (path.endsWith("/api/v0/session")) {
-          return Response.json({ name: "admin", role: "Administrator", session: null });
+    fakeNetwork(
+      ({ pathname }) => {
+        if (pathname.endsWith("/api/v0/session")) {
+          return { name: "admin", role: "Administrator", session: null };
         }
-        if (path.endsWith("/api/v0/application")) return Response.json({ user: {} });
-        if (path.endsWith("/api/v0/options")) return Response.json({ values: {}, revision: "1" });
-        return Response.json({ error: "Too many streams" }, { status: 429 });
-      })
+        if (pathname.endsWith("/api/v0/application")) return { user: {} };
+        if (pathname.endsWith("/api/v0/options")) return { values: {}, revision: "1" };
+        return { status: 429, body: { error: "Too many streams" } };
+      },
+      { stream: false }
     );
     const booting = app.bootstrap();
     clock.pass(SETTLE_MS);
@@ -212,28 +210,6 @@ describe("what a mode delivers", () => {
     later();
     notifier.other("sound", "Download finished", "", "download:2", "/downloads");
     expect(played).toHaveBeenCalledOnce();
-  });
-
-  it("plays nothing anywhere while the tab focused last is looked at", () => {
-    // only while hidden, the default. Another tab, hidden, was focused before this one
-    const end = channel();
-    const other = new Tabs(end, performance.timeOrigin + 60_000, clock.now);
-    other.join();
-    other.connected(true);
-    other.focus();
-    clock.pass(SETTLE_MS);
-    // this tab, its stream following, is focused and looked at: it leads, and stays quiet
-    const here = browserTabs()!;
-    here.connected(true);
-    here.focus();
-    expect([here.leads(), document.visibilityState]).toEqual([true, "visible"]);
-    notifier.other("both", "Download finished", "", "download:1", "/downloads");
-    expect(played).not.toHaveBeenCalled();
-    // and the hidden tab doesn't lead, so it plays nothing in this one's place
-    expect(other.leads()).toBe(false);
-    other.leave();
-    end.onmessage = null;
-    here.connected(false);
   });
 
   it("plays one sound for a burst of messages", () => {

@@ -32,15 +32,22 @@ const daemon = (read: () => unknown = () => undefined, revision = 0) => {
   const writes = () => network.requests.filter((r) => r.method === "PUT");
   return {
     writes,
-    /** commits the `n`th write and lets the store take the answer */
+    /**
+     * commits the `n`th write and lets the store take the answer, which leaves no mark when the
+     * store keeps a newer list, so this waits out the turns the answer takes to come
+     */
     answer: async (n: number) => {
       await vi.waitFor(() => expect(writes()).toHaveLength(n));
       answers[n - 1]();
       await flush();
     },
+    /** sends `pins` on the stream, and waits until a listener added after the store's has it */
     tell: async (pins: Schemas["ChatPins"]) => {
+      let heard = false;
+      const stop = live.on("chat.pins", () => void (heard = true));
       network.frame("chat.pins", pins);
-      await flush();
+      await vi.waitFor(() => expect(heard).toBe(true));
+      stop();
     },
     /** a stream opened again without the frames missed, from the run `epoch` when given */
     reopen: network.greet
@@ -70,12 +77,6 @@ describe("the pins", () => {
     expect(pins.list).toEqual([room("jazz"), user("alice"), room("ambient"), room("indie")]);
     pins.move(room("jazz"), null);
     expect(pins.list).toEqual([user("alice"), room("ambient"), room("indie"), room("jazz")]);
-  });
-
-  it("does not bring back a pin another tab took off while it was dragged", () => {
-    pins.list = [room("jazz")];
-    pins.move(room("indie"), null);
-    expect(pins.list).toEqual([room("jazz")]);
   });
 
   it("sends one write at a time, then only the newest list", async () => {

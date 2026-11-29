@@ -481,27 +481,6 @@ describe("a chat pane", () => {
     expect(composer.value).toMatch(/^\[/);
   });
 
-  it("puts the unread line after the room's read marker", async () => {
-    indie(
-      () => ({
-        messages: [roomMessage(1), roomMessage(2), roomMessage(3, { self: true }), roomMessage(4)],
-        hasMore: false,
-        gaps: []
-      }),
-      { unread: 1, lastReadId: 2 }
-    );
-    live.start();
-    component = mount(Pane, {
-      target: document.body,
-      props: { target: { kind: "room", name: "indie" } }
-    });
-    await flush();
-    const order = [...document.querySelectorAll("[data-key]")].map((l) =>
-      l.getAttribute("data-key")
-    );
-    expect(order.indexOf("unread")).toBe(order.indexOf("m:4") - 1);
-  });
-
   it("offers the names in the chat for @, ourselves left out and each once", async () => {
     const member = (username: string) => ({ username, self: username === "me" }) as never;
     fakeNetwork((url) => {

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { flush } from "#lib/testing/flush.js";
 import { fakeNetwork } from "#lib/testing/network.js";
-import { TYPING_PAUSE } from "#lib/ui/keys.js";
 
 import UserSearch from "./UserSearch.svelte";
 
@@ -39,9 +38,7 @@ describe("the user search box", () => {
     release();
     await flush();
     type("al");
-    await new Promise((done) => setTimeout(done, TYPING_PAUSE * 2));
-    await flush();
-    expect(asked("al")).toBe(2);
+    await vi.waitFor(() => expect(asked("al")).toBe(2));
     unmount(component);
   });
 });

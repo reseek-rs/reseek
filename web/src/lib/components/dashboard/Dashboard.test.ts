@@ -31,8 +31,18 @@ describe("the dashboard", () => {
     // the chart's choices are kept in this browser, past the test that made them
     Object.assign(dashboardPrefs, { range: "30d", view: "size", hidden: [] });
     vi.unstubAllGlobals();
+    vi.useRealTimers();
     document.body.innerHTML = "";
   });
+
+  /**
+   * Moves the clock on a second. A reload reads up to the time it runs, and one at the same
+   * millisecond as the last reads nothing new
+   */
+  const later = () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 1_000);
+  };
 
   it("keeps the last direction on in the chart, and the choice", async () => {
     app.state = {
@@ -94,7 +104,7 @@ describe("the dashboard", () => {
     expect(sorts().slice(-2)).toEqual(["TotalBytes", "TotalBytes"]);
     // a background reload a moment later reads the same range again
     const asked = sorts().length;
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    later();
     document.dispatchEvent(new Event("visibilitychange"));
     await flush();
     expect(sorts().length).toBe(asked + 2);
@@ -179,8 +189,8 @@ describe("the dashboard", () => {
     app.metrics = finished(2) as never;
     await flush();
     expect(reads()).toBe(asked);
-    // the tab comes back into view, which reloads the reports a moment later
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    // the tab comes back into view a moment later, which reloads the reports
+    later();
     document.dispatchEvent(new Event("visibilitychange"));
     await flush();
     expect(reads()).toBe(asked);

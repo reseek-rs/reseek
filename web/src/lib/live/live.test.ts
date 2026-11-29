@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EPOCH, frameText } from "#lib/testing/frames.js";
 
-import { Live, type Topic } from "./live.svelte";
+import { DEBOUNCE_MS, Live, RETRY_MS, type Topic } from "./live.svelte";
 import { SILENCE_MS } from "./stream";
 
 /** One request the fake server got, with the body it answers through */
@@ -116,7 +116,7 @@ describe("Live", () => {
     await settle();
     expect(live.status).toBe("polling");
     expect(notices).toEqual(["Live connection to reseek lost, refreshing until it is back"]);
-    await vi.advanceTimersByTimeAsync(999);
+    await vi.advanceTimersByTimeAsync(RETRY_MS - 1);
     expect(server.opened).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(server.opened).toHaveLength(2);
@@ -278,7 +278,7 @@ describe("Live", () => {
     server.opened[0].send(hello(1) + frameText(1, "bye", { reason: "shutdown" }));
     await settle();
     expect(live.status).toBe("polling");
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
     expect(server.opened).toHaveLength(2);
   });
 
@@ -297,7 +297,7 @@ describe("Live", () => {
     expect(added).toEqual([]);
 
     const release = live.retain("users");
-    await vi.advanceTimersByTimeAsync(249);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 1);
     expect(server.opened).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(server.opened).toHaveLength(2);
@@ -331,7 +331,7 @@ describe("Live", () => {
     server.opened[0].send(hello(1));
     await settle();
     live.retain("users");
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(server.opened).toHaveLength(2);
 
     server.opened[0].end();
@@ -396,7 +396,7 @@ describe("Live", () => {
     server.opened[0].send(hello(1) + frameText(2, "users.removed", { username: "a" }));
     await settle();
     live.retain("users");
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     await settle();
     // the old stream dropped its frames while the new topics opened, and is closed when they
     // fail; the stream that takes over brings those frames again
@@ -423,7 +423,7 @@ describe("Live", () => {
     await settle();
     expect(server.opened[0].url).toBe("/live?topics=application");
     live.retain("users");
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     await settle();
     // the refused replacement is followed by the reopen with no wait between
     expect(server.fetcher).toHaveBeenCalledTimes(3);
@@ -456,7 +456,7 @@ describe("Live", () => {
 
     release();
     live.retain("users");
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(server.opened).toHaveLength(1);
     server.opened[0].send(hello(1));
     await settle();
@@ -479,13 +479,13 @@ describe("Live", () => {
     expect(missed).toBe(1);
 
     server.opened[0].end();
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
     // the daemon could not resume: its greeting says so, and the lagged after it again
     server.opened[1].send(hello(3) + frameText(3, "lagged", {}));
     await settle();
     expect(missed).toBe(2);
     server.opened[1].end();
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
     server.opened[2].send(hello(3, true));
     await settle();
     expect(missed).toBe(2);

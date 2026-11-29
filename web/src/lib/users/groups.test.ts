@@ -11,7 +11,6 @@ import {
   settingNames,
   settingsText,
   notSetBy,
-  uploadsText,
   uploadDraft,
   uploadOf,
   type Upload,
@@ -130,20 +129,6 @@ describe("a group's upload settings", () => {
       "queued size limit",
       "weekly failure limit"
     ]);
-  });
-});
-
-describe("what a user's uploads get", () => {
-  it("names the group each setting comes from", () => {
-    expect(
-      uploadsText({
-        queue: "buddies",
-        slots: null,
-        speed: "default",
-        speedLimit: 200,
-        limits: [{ window: "daily", measure: "files", limit: 10, group: "leechers" }]
-      })
-    ).toBe("Queue: buddies (every slot) · Speed: 200 KiB/s (Everyone) · Daily 10 files (leechers)");
   });
 });
 

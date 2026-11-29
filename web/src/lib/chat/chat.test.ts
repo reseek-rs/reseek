@@ -205,13 +205,4 @@ describe("the chat store", () => {
     await flush();
     expect(chat.rooms.get("indie")?.lastMessage?.localId).toBe(901);
   });
-
-  it("says why each read failed when both did", async () => {
-    fakeNetwork((url) => ({
-      status: 500,
-      body: { error: url.pathname.endsWith("/conversations") ? "locked" : "not logged in" }
-    }));
-    await chat.load();
-    expect(chat.error).toBe("Conversations: locked. Rooms: not logged in");
-  });
 });

@@ -4,8 +4,8 @@ export type Outcome<T> =
   /** `body` is the error body as sent, for callers that place its detail themselves */
   | { ok: false; error: string; status: number; body?: unknown };
 
-/** The error body every 4xx and 5xx carries */
-type ErrorBody = { error?: string | null; detail?: string | null };
+/** The error body every 4xx and 5xx carries, unchecked: a proxy's may hold anything */
+type ErrorBody = { error?: unknown; detail?: unknown };
 
 /** What openapi-fetch hands back: the body on success, the error body otherwise */
 type Reply<T> = { data?: T; error?: unknown; response: Response };
@@ -16,7 +16,9 @@ export const UNREACHABLE = "Cannot reach reseek. Check that it is running.";
 /** Why a request failed: the daemon's own message with its detail when it sent one */
 export const reason = (status: number, body?: unknown): string => {
   const { error, detail } = (body && typeof body === "object" ? body : {}) as ErrorBody;
-  if (error) return detail ? `${error}: ${detail}` : error;
+  if (typeof error === "string" && error) {
+    return typeof detail === "string" && detail ? `${error}: ${detail}` : error;
+  }
   if (typeof body === "string" && body) return body;
   if (status === 403) return "Permission denied";
   if (status === 404) return "Not found";

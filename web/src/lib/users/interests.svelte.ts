@@ -33,7 +33,7 @@ export const interestsEditability = (view: ConfigView): Editability => {
 };
 
 /** `lists` with `interest` on `side` and off the other list, since it can only be on one */
-export const withInterest = (lists: Interests, side: Side, interest: string): Interests => {
+const withInterest = (lists: Interests, side: Side, interest: string): Interests => {
   const without = (list: string[]) => list.filter((i) => i !== interest);
   return {
     liked: side === "liked" ? [...without(lists.liked), interest] : without(lists.liked),

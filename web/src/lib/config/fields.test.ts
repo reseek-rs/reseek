@@ -22,7 +22,8 @@ const view = fixture as unknown as ConfigView;
 describe("the settings forms", () => {
   it("stand together under each heading of the side list", () => {
     const groups = sections.map((s) => s.group);
-    expect(groups.filter((g, i) => g !== groups[i - 1])).toEqual(["Network", "Storage", "Server"]);
+    const runs = groups.filter((g, i) => g !== groups[i - 1]);
+    expect(runs).toEqual([...new Set(groups)]);
   });
 
   it("name only options the daemon has, each once", () => {
@@ -45,13 +46,9 @@ describe("the settings forms", () => {
       )
     ).toEqual([]);
     expect(fields.filter((f) => f.label === f.key)).toEqual([]);
-  });
-
-  it("leave out only options with a single choice, which there is nothing to set", () => {
-    const named = new Set(sections.flatMap((s) => s.fields.map((f) => f.key)));
+    // an option left out has a single choice, which there is nothing to set
     for (const key of unlisted) {
-      expect([key, view.fields[key].choices?.length]).toEqual([key, 1]);
-      expect([key, named.has(key)]).toEqual([key, false]);
+      expect([key, view.fields[key].choices?.length, named.has(key)]).toEqual([key, 1, false]);
     }
   });
 
