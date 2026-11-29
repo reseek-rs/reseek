@@ -1,37 +1,70 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-/** How long the daemon may take to start, far past what it takes on a busy machine */
+import { type FullConfig, request } from "@playwright/test";
+
+import { session } from "./session";
+
+/** How long a daemon may take to start, far past what it takes on a busy machine */
 const STARTUP_MS = 120_000;
 /** How long it has to stop before it is killed */
 const STOP_MS = 10_000;
 
 /**
- * Starts the daemon for the browser tests through serve.sh, on E2E_PORT or else a port it picks
- * itself, waits until it says it has started, and puts the port it listens on in E2E_PORT, where
- * the workers, which load the config again after this, find it. Gives back what stops it
+ * Starts a daemon for each worker through serve.sh, each on a port it picks itself, waits until
+ * they say they have started, and logs each in with the built-in account. Puts their ports in
+ * E2E_PORTS and the directory of their session cookies in E2E_SESSIONS, where the workers, which
+ * load the config again after this, find them. Gives back what stops them
  */
-export default async function startDaemon(): Promise<() => Promise<void>> {
-  const serve = spawn(fileURLToPath(new URL("./serve.sh", import.meta.url)), {
-    env: { ...process.env, E2E_PORT: process.env.E2E_PORT ?? "0" },
-    // its own process group, which a Ctrl-C at the terminal does not reach and the last resort
-    // of a stop kills whole
-    detached: true,
-    // serve.sh stops the daemon once its standard input ends, which the runner's exit ends too
-    stdio: ["pipe", "pipe", "inherit"]
-  });
+export default async function startDaemons(config: FullConfig): Promise<() => Promise<void>> {
+  const sessions = await mkdtemp(join(tmpdir(), "reseek-e2e-"));
+  process.env.E2E_SESSIONS = sessions;
+  const serves: ChildProcess[] = [];
+  const stopAll = async () => {
+    await Promise.all(serves.map(stop));
+    await rm(sessions, { recursive: true, force: true });
+  };
   try {
-    process.env.E2E_PORT = String(await started(serve));
+    const ports = await Promise.all(
+      Array.from({ length: config.workers }, async (_, index) => {
+        const serve = spawn(fileURLToPath(new URL("./serve.sh", import.meta.url)), {
+          env: { ...process.env, E2E_PORT: "0" },
+          // its own process group, which a Ctrl-C at the terminal does not reach and the last
+          // resort of a stop kills whole
+          detached: true,
+          // serve.sh stops the daemon once its standard input ends, which the runner's exit ends
+          // too
+          stdio: ["pipe", "pipe", "inherit"]
+        });
+        serves.push(serve);
+        const port = await started(serve);
+        await logIn(port, index);
+        return port;
+      })
+    );
+    process.env.E2E_PORTS = ports.join(",");
+    process.stderr.write(`the daemons for the browser tests listen on ports ${ports.join(", ")}\n`);
   } catch (error) {
-    await stop(serve);
+    await stopAll();
     throw error;
   }
-  process.stderr.write(
-    `the daemon for the browser tests listens on port ${process.env.E2E_PORT}\n`
-  );
-  return () => stop(serve);
+  return stopAll;
 }
+
+/** Logs in to the daemon on `port` and keeps its session cookie for the worker `index` */
+const logIn = async (port: number, index: number) => {
+  const context = await request.newContext({ baseURL: `http://127.0.0.1:${port}/reseek/` });
+  const answer = await context.post("api/v0/session", {
+    data: { username: "reseek", password: "reseek" }
+  });
+  if (!answer.ok()) throw new Error(`the login on port ${port} was answered ${answer.status()}`);
+  await context.storageState({ path: session(index) });
+  await context.dispose();
+};
 
 /**
  * The port the daemon names once it has started, read from its log on standard output. A start
