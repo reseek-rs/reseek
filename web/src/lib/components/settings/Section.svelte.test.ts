@@ -68,6 +68,34 @@ describe("a settings section", () => {
     expect(status()).toBe("1 setting changed");
   });
 
+  it("says what auto stands for while the option holds it", () => {
+    app.state = { process: { autoAnalysisWorkers: 4 } } as never;
+    const analysis = render(sections.find((s) => s.id === "analysis")!);
+    const input = analysis.querySelector<HTMLInputElement>('input[id="analysis.workers"]')!;
+    const hint = () => analysis.querySelector('[id="analysis.workers-auto"]')?.textContent;
+    const type = (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      flushSync();
+    };
+    expect(input.value).toBe("auto");
+    expect(hint()).toBe("4 files at once");
+    type("3");
+    expect(hint()).toBeUndefined();
+    type("AUTO");
+    expect(hint()).toBe("4 files at once");
+    expect(input.getAttribute("aria-describedby")).toContain("analysis.workers-auto");
+
+    // the scan workers hold auto as no value, and read the same
+    const shares = render(sections.find((s) => s.id === "shares")!);
+    expect(shares.querySelector<HTMLInputElement>('input[id="shares.cache.workers"]')!.value).toBe(
+      "auto"
+    );
+    expect(shares.querySelector('[id="shares.cache.workers-auto"]')?.textContent).toBe(
+      "One file per processor at once"
+    );
+  });
+
   it("tests each configured identity provider's discovery and shows what it found", async () => {
     const v = structuredClone(view);
     (v.values as { web: { authentication: { oidc: unknown } } }).web.authentication.oidc = {
