@@ -11,8 +11,8 @@ use std::time::Duration;
 use soulseek_client::session::State as ClientState;
 use soulseek_proto::frame::{self, FrameKind};
 use soulseek_proto::server::{
-  CheckPrivilegesResponse, LoginResponse, UserData, UserStatistics, UserStats, UserStatus,
-  WatchUserResponse, WatchedUser,
+  CheckPrivilegesResponse, ExcludedSearchPhrases, LoginResponse, UserData, UserStatistics,
+  UserStats, UserStatus, WatchUserResponse, WatchedUser,
 };
 use soulseek_proto::{Limits, Secret, ServerRequest, ServerResponse, UserPresence};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -162,6 +162,24 @@ impl Server {
   /// Sends `messages` to the client in one write.
   pub fn send(&self, messages: Vec<ServerResponse>) {
     self.control.send(Control::Send(messages)).unwrap();
+  }
+
+  /// Waits until the daemon of `app` has handled the client events raised by what was sent
+  /// before: they are handled in order, so the phrases to exclude sent after them, once taken,
+  /// were handled after them.
+  pub async fn sent_handled(&self, app: &TestApp) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static MARKERS: AtomicUsize = AtomicUsize::new(0);
+    let phrase = format!("marker{}", MARKERS.fetch_add(1, Ordering::SeqCst));
+    self.send(vec![ServerResponse::ExcludedSearchPhrases(
+      ExcludedSearchPhrases {
+        phrases: vec![phrase.clone()],
+      },
+    )]);
+    eventually("the client's events were never handled", async || {
+      app.state.network.excluded_phrases().contains(&phrase)
+    })
+    .await;
   }
 
   /// The next request `pick` takes, skipping the others; panics when none comes in time.
