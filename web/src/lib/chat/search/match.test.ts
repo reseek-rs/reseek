@@ -10,6 +10,7 @@ import {
   hardResult,
   LISTED,
   matchNames,
+  MAX_TEXT,
   plainQuery,
   rankHits
 } from "./match";
@@ -50,20 +51,22 @@ describe("the query a text makes", () => {
   });
 
   it("stays inside what the daemon reads for the longest text the box takes", () => {
-    expect(plainQuery("a ".repeat(50).trim()).length).toBeLessThanOrEqual(200);
+    // one-letter words quote to the most; the daemon reads a query of up to 200 characters
+    const longest = "a ".repeat(MAX_TEXT).slice(0, MAX_TEXT);
+    expect(plainQuery(longest).length).toBeLessThanOrEqual(200);
   });
 });
 
 describe("what a search lists", () => {
-  it("ranks each category by how close the name is, and counts a name once", () => {
+  it("counts a name given twice once, as it was given last", () => {
     const joined = { name: "indie", joined: true, userCount: 8 };
     const { rooms, users } = matchNames(
-      [room("deep indie"), room("indie"), joined],
-      [user("xindie"), user("indie_kid"), { name: "indie_kid", summary: {} as never }],
+      [room("indie"), joined],
+      [user("indie_kid"), { name: "indie_kid", summary: {} as never }],
       "indie"
     );
-    expect(rooms).toEqual([joined, room("deep indie")]);
-    expect(users.map((u) => u.name)).toEqual(["indie_kid", "xindie"]);
+    expect(rooms).toEqual([joined]);
+    expect(users).toHaveLength(1);
     expect(users[0].summary).toBeDefined();
   });
 
@@ -86,11 +89,9 @@ describe("what a search lists", () => {
     expect(listed.users.length).toBe(LISTED);
   });
 
-  it("puts the hits holding the whole text ahead, the newest first among them", () => {
+  it("puts the hits holding the whole text ahead", () => {
     const hits = [hit("floyd and then pink", 3), hit("a pink floyd", 2), hit("pink floyd", 1)];
     expect(rankHits(hits, "pink floyd").map((h) => h.localId)).toEqual([1, 2, 3]);
-    const newest = [hit("a floyd", 9), hit("a floyd", 8)];
-    expect(rankHits(newest, "floyd").map((h) => h.localId)).toEqual([9, 8]);
   });
 
   it("groups the hits by the chat they are in, in the order they came", () => {

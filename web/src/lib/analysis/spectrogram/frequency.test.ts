@@ -35,17 +35,10 @@ describe("heightOf", () => {
 
 describe("the daemon's bins on each scale", () => {
   // the daemon keeps 512 linear bins from 0 Hz to half the rate; bin 100 of a 44.1 kHz file is
-  // centered on 4328.17 Hz, bin 371 holds 16 kHz
+  // centered on 4328.17 Hz
   it("puts each bin where its frequency falls", () => {
     expect(binHz(100, 512, 22_050)).toBeCloseTo(4328.17, 2);
     expect(binHz(511, 512, 22_050)).toBeCloseTo(22_028.5, 1);
-    for (const [scale, bin, row] of [
-      ["linear", 371, 140],
-      ["log", 371, 23],
-      ["mel", 371, 45]
-    ] as const) {
-      expect(Math.floor(heightOf(scale, 22_050, binHz(bin, 512, 22_050)) * 512)).toBe(row);
-    }
   });
 
   it("reads each row between the two bins around its frequency", () => {

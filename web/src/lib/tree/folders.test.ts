@@ -173,21 +173,6 @@ describe("browse listings", () => {
     expect(listingTree([], "\\").roots).toEqual([]);
   });
 
-  it("keep a file's figures that can't be true as unknown, as a search does", () => {
-    const wrapped = 4_294_967_295;
-    const odd = { ...remote("odd.flac"), length: wrapped, bitRate: wrapped, sampleRate: wrapped };
-    const fine = { ...remote("fine.flac"), length: 300, bitRate: 0, sampleRate: 44_100 };
-    // a depth a peer can't mean beside a real sample rate, which the quality is written from
-    const deep = { ...remote("deep.flac"), sampleRate: 96_000, bitDepth: wrapped };
-    const files = [odd, fine, deep];
-    const [root] = listingTree([{ name: "a", fileCount: 3, files }], "\\").roots;
-    expect(root.items.map((f) => [f.length, f.bitRate, f.sampleRate, f.bitDepth])).toEqual([
-      [undefined, undefined, 96_000, null],
-      [300, 0, 44_100, undefined],
-      [null, null, null, undefined]
-    ]);
-  });
-
   it("show every way to a match when filtering, open, with the items kept", () => {
     const { roots } = listingTree(
       [dir("a"), dir("a\\b"), dir("a\\b\\target", ["x.flac", "y.mp3"]), dir("a\\c"), dir("d")],

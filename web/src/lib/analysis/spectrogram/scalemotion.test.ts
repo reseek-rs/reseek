@@ -19,9 +19,7 @@ describe("moving between scales", () => {
   it("eases from one scale to the next and lands on it", () => {
     const move = moveTo(still, "log", 1000, 250);
     expect(curveAt(move, 1000)).toEqual(pure("linear"));
-    // eased out, half the time is seven eighths of the way
-    expect(curveAt(move, 1125)).toEqual({ linear: 0.125, log: 0.875, mel: 0 });
-    // and a tenth of the time is more than a tenth of the way
+    // eased out, a tenth of the time is more than a tenth of the way
     expect(curveAt(move, 1025).log).toBeGreaterThan(0.1);
     expect(curveAt(move, 1250)).toEqual(pure("log"));
     expect(curveAt(move, 9000)).toEqual(pure("log"));

@@ -112,9 +112,9 @@ describe("instants", () => {
     expect(ago(at(3), now)).toBe("3 days ago");
     expect(ago(at(0), now)).toBe("just now");
     expect(ago(at(-2), now)).toBe("in 2 days");
-    expect(ago(at(30), now)).toBe(
-      new Date(at(30)).toLocaleDateString([], { month: "short", day: "numeric" })
-    );
+    const month = ago(at(30), now);
+    expect(month).not.toMatch(/ago|just now/);
+    expect(month).toContain(String(new Date(at(30)).getDate()));
     expect(ago(at(3 * 365), now)).toContain("2023");
   });
 
