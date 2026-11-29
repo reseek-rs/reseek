@@ -3,6 +3,7 @@
 //! test's script says, hands on every request it reads, and sends or closes when told.
 //! [`next_frame`] reads what the daemon writes to a scripted peer.
 
+use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto;
 use std::net::Ipv4Addr;
 use std::time::Duration;
@@ -29,13 +30,19 @@ const RECEIVED_WITHIN: Duration = Duration::from_secs(8);
 /// A daemon to log in to a [`Server`], with the `config.toml` `config`: it listens for peers on
 /// a loopback port of its own, since tests run at once, and asks no router to forward it.
 pub async fn app(config: &str) -> TestApp {
+  app_with(config, &[]).await
+}
+
+/// [`app`] with the environment `env` as well.
+pub async fn app_with(config: &str, env: &[(&str, &str)]) -> TestApp {
   let port = super::ports::free_port().to_string();
-  let env = [
+  let mut all = vec![
     ("RESEEK_SLSK_LISTEN_IP_ADDRESS", "127.0.0.1"),
     ("RESEEK_SLSK_LISTEN_PORT", port.as_str()),
     ("RESEEK_SLSK_PORT_MAPPING", "false"),
   ];
-  super::app(config, &env).await
+  all.extend_from_slice(env);
+  super::app(config, &all).await
 }
 
 enum Control {
@@ -145,13 +152,11 @@ impl Server {
   pub async fn drop_session(&self, app: &TestApp) {
     self.close();
     let client = app.state.network.client();
-    tokio::time::timeout(Duration::from_secs(5), async {
-      while client.state() != ClientState::Disconnected {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-      }
-    })
-    .await
-    .expect("the client never noticed the closed connection");
+    eventually(
+      "the client never noticed the closed connection",
+      async || client.state() == ClientState::Disconnected,
+    )
+    .await;
   }
 
   /// Sends `messages` to the client in one write.

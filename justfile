@@ -149,11 +149,11 @@ lint: web-install
     actionlint
     @view="$({{ just_executable() }} --justfile {{ justfile() }} config-view)" \
       || { echo "the settings fixture could not be generated" >&2; exit 1; }; \
-      printf '%s\n' "$view" | diff -q web/src/lib/config/fixtures/view.json - > /dev/null \
+      printf '%s\n' "$view" | diff -u web/src/lib/config/fixtures/view.json - >&2 \
       || { echo "web/src/lib/config/fixtures/view.json is stale, run \`just config-fixture\`" >&2; exit 1; }
     @notices="$({{ just_executable() }} --justfile {{ justfile() }} notices-json)" \
       || { echo "the license notices could not be generated" >&2; exit 1; }; \
-      printf '%s\n' "$notices" | diff -q {{ notices }} - > /dev/null \
+      printf '%s\n' "$notices" | diff -u {{ notices }} - >&2 \
       || { echo "{{ notices }} is stale, run \`just licenses\`" >&2; exit 1; }
 
 # regenerate api/openapi.json from the handlers, then web/src/lib/api/schema.d.ts from it
@@ -203,7 +203,8 @@ web-e2e: (web-playwright "e2e")
 web-perf: (web-playwright "perf")
 
 # the daemon is the one the test build writes: a plain cargo build leaves out the
-# dev-dependencies, whose features change what it compiles
+# dev-dependencies, whose features change what it compiles. building the examples takes them in,
+# without the test binaries
 [private]
 web-playwright SCRIPT:
     #!/usr/bin/env bash
@@ -214,7 +215,7 @@ web-playwright SCRIPT:
       exit 0
     fi
     {{ just_executable() }} --justfile {{ justfile() }} web-build
-    cargo nextest run {{ tested }} --no-run
+    cargo build {{ tested }} --profile test --bins --examples
     CHROMIUM_BIN="$chromium" pnpm --dir web {{ SCRIPT }}
 
 [private]

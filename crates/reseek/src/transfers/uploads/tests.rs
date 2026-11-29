@@ -3,6 +3,7 @@
 //! of the API, a group we put a user in taking effect at once, and the queued uploads of a user
 //! canceled when the user is blocked.
 
+use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto;
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -20,7 +21,7 @@ use super::{InFlight, NotQueued};
 use crate::network::resolvers::tests::{edges, exposed, from};
 use crate::network::resolvers::{enqueue_download, place_in_queue, user_info};
 use crate::testing::soulseek::Server;
-use crate::testing::{TestApp, app, request, speed_kept};
+use crate::testing::{SCAN, TestApp, app, request, speed_kept};
 use crate::transfers::fixtures::{Row, insert};
 use crate::transfers::state::State;
 use crate::transfers::{Record, store};
@@ -42,7 +43,7 @@ fn config(dir: &Path, extra: &str) -> String {
 
 async fn shared_app(extra: &str) -> (tempfile::TempDir, TestApp) {
   let files = tempfile::tempdir().unwrap();
-  let app = app(&config(files.path(), extra), &[]).await;
+  let app = app(&config(files.path(), extra), &[SCAN]).await;
   (files, app)
 }
 
@@ -71,7 +72,7 @@ async fn reported_app(extra: &str) -> (tempfile::TempDir, TestApp, Server) {
   use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
 
   let files = tempfile::tempdir().unwrap();
-  let app = crate::testing::soulseek::app(&config(files.path(), extra)).await;
+  let app = crate::testing::soulseek::app_with(&config(files.path(), extra), &[SCAN]).await;
   let server = Server::start(|request| match request {
     ServerRequest::GetPeerAddress(asked) => {
       vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
@@ -277,7 +278,7 @@ async fn silent_app_in(files: tempfile::TempDir) -> Silent {
   let port = silent.local_addr().unwrap().port();
   let extra = "[transfers.upload]\nslots = 1\n\
                [soulseek.connection.timeout]\ntransfer_response = \"1h\"\n";
-  let app = crate::testing::soulseek::app(&config(files.path(), extra)).await;
+  let app = crate::testing::soulseek::app_with(&config(files.path(), extra), &[SCAN]).await;
   let stats = UserStats {
     average_speed: 1000,
     upload_count: 10,
@@ -508,13 +509,10 @@ async fn one_address_queues_its_share_of_users_and_more_once_they_leave() {
     }
   }
   let uploads = &app.state.uploads;
-  tokio::time::timeout(std::time::Duration::from_secs(10), async {
-    while !uploads.queue.users().is_empty() {
-      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
+  eventually("the uploads never left the queue", async || {
+    uploads.queue.users().is_empty()
   })
-  .await
-  .expect("the uploads never left the queue");
+  .await;
   assert_eq!(
     ask("one-more".into()).await,
     None,
@@ -641,7 +639,7 @@ async fn a_name_in_no_group_is_answered_without_asking_where_it_is() {
   use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
 
   let files = tempfile::tempdir().unwrap();
-  let app = crate::testing::soulseek::app(&config(files.path(), "")).await;
+  let app = crate::testing::soulseek::app_with(&config(files.path(), ""), &[SCAN]).await;
   // everyone shares enough not to be a leecher, and nobody is privileged
   let mut server = Server::start_scripting_statistics(|request| match request {
     ServerRequest::GetUserStats(asked) => vec![ServerResponse::GetUserStats(UserStatistics {

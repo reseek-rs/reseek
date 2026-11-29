@@ -1,7 +1,8 @@
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 /**
- * Where the login project keeps the session cookie the tests start with. Under test-results,
- * which playwright empties at the start of a run, before the login runs
+ * Where the session cookie of the daemon of the worker `index` is kept, logged in by the global
+ * setup, in the directory it names in E2E_SESSIONS
  */
-export const SESSION = fileURLToPath(new URL("../../test-results/session.json", import.meta.url));
+export const session = (index: number) =>
+  join(process.env.E2E_SESSIONS ?? "", `session-${index}.json`);

@@ -13,7 +13,6 @@ pub use ports::free_port;
 
 use soulseek_client::soulseek_proto;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::time::Duration;
 
 use soulseek_client::config::ConfigBuilder;
 use soulseek_client::handler::{self, BrowseReply, Handler, Peer, UploadReply};
@@ -31,8 +30,7 @@ pub const USERNAME: &str = "alice";
 pub const PASSWORD: &str = "hunter2";
 pub const PUBLIC_IP: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
 
-/// how long a test waits for something that should happen promptly
-pub const PATIENCE: Duration = Duration::from_secs(10);
+pub use reseek_shares::testing::PATIENCE;
 
 /// A handler that answers a browse with an empty listing and a user info request with a blank
 /// info, for the tests that ask either to see a connection carry messages

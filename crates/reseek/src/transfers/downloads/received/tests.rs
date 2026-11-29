@@ -3,6 +3,7 @@
 //! job is made, and a sender is held to the files they may send at once even when their offers
 //! all come together.
 
+use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto;
 use std::net::IpAddr;
 use std::sync::Mutex;
@@ -220,13 +221,10 @@ async fn a_sender_asked_about_and_refused_is_not_put_in_the_directory() {
   // bob's is written
   users.touch("carol", crate::users::Touch::Asked).await;
   let known = |name: &'static str| async move { users.profile(name).await.unwrap().user.known };
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while !known("carol").await {
-      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+  eventually("the touch writer never wrote", async || {
+    known("carol").await
   })
-  .await
-  .expect("the touch writer never wrote");
+  .await;
   assert!(!known("bob").await, "the refused sender has a row");
 }
 

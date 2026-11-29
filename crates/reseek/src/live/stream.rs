@@ -311,6 +311,7 @@ async fn write(
 mod tests {
   use super::*;
   use crate::live::{Live, Opening};
+  use reseek_shares::testing::eventually;
 
   fn published(seq: u64, state: bool) -> Arc<Published> {
     Arc::new(Published {
@@ -339,16 +340,6 @@ mod tests {
     }));
   }
 
-  /// Waits until `done` holds, failing after five seconds.
-  async fn until(what: &str, done: impl Fn() -> bool) {
-    let waited = tokio::time::timeout(Duration::from_secs(5), async {
-      while !done() {
-        tokio::time::sleep(Duration::from_millis(1)).await;
-      }
-    });
-    assert!(waited.await.is_ok(), "{what}");
-  }
-
   /// A stream whose client never reads, with its task waiting for the connection to take a
   /// frame; the body is returned so the connection stays open.
   async fn stalled(live: &Live) -> (Body, Arc<Queue>) {
@@ -360,7 +351,7 @@ mod tests {
     for n in 0..OUTPUT {
       removed(live, n);
     }
-    until("the task takes every frame", || {
+    eventually("the task takes every frame", async || {
       queue.lock().frames.is_empty()
     })
     .await;
@@ -374,7 +365,7 @@ mod tests {
     for n in 0..=QUEUE {
       removed(&live, n);
     }
-    until("the stream closes", || !live.followed(Topic::Users)).await;
+    eventually("the stream closes", async || !live.followed(Topic::Users)).await;
     assert!(live.open(opening()).await.is_ok(), "its place is free");
   }
 
@@ -384,7 +375,7 @@ mod tests {
     let live = Live::new(shutdown.clone());
     let (_unread, _queue) = stalled(&live).await;
     shutdown.cancel();
-    until("the stream closes", || !live.followed(Topic::Users)).await;
+    eventually("the stream closes", async || !live.followed(Topic::Users)).await;
   }
 
   fn written(next: Next) -> u64 {

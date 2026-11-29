@@ -25,3 +25,18 @@ pub fn logged<T>(f: impl FnOnce() -> T) -> (T, String) {
   let text = String::from_utf8_lossy(&crate::lock(&lines.0)).into_owned();
   (result, text)
 }
+
+/// How long a test waits for what its own action brings about: far past what that takes on a
+/// loaded machine, so a wait that runs out is a failure and not a slow run.
+pub const PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Waits until `check` holds, asking again every 10 ms, and fails the test naming `what` once
+/// [`PATIENCE`] has passed.
+pub async fn eventually(what: &str, mut check: impl AsyncFnMut() -> bool) {
+  let waited = tokio::time::timeout(PATIENCE, async {
+    while !check().await {
+      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+  });
+  assert!(waited.await.is_ok(), "waited {PATIENCE:?} in vain: {what}");
+}

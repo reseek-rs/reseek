@@ -3499,6 +3499,7 @@ dependencies = [
  "reseek",
  "reseek-agent",
  "reseek-relay-proto",
+ "reseek-shares",
  "reseek-ui-assets",
  "serde_json",
  "soulseek-client",
