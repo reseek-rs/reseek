@@ -1445,7 +1445,14 @@ mod tests {
         "leave b", "join b", "leave c", "join c", "leave a", "join a"
       ]
     );
-    // a loss now reads each room once more, in order, after any read still owed
+    // the pass ends its gap once no room is owed a read, and a loss after that reads each
+    // room once more, in order
+    let read_at = chrono::Utc::now();
+    eventually("the read never ended", async || {
+      let gaps = messaging.history_gaps().await;
+      gaps.last().is_some_and(|gap| gap.to > Some(read_at))
+    })
+    .await;
     messaging.missed().await;
     let mut next = Vec::new();
     for _ in 0..6 {
