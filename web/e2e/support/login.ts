@@ -26,23 +26,3 @@ export const visit = async (page: Page, route: string) => {
   await open(page, route);
   await expect(page).toHaveURL(new RegExp(`#${route.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
 };
-
-/**
- * A browser's larger font sizes: at a root of 20 px, "Large", the app's 14 px text is 17.5 px.
- * Set before every page, since a navigation may load a new one
- */
-export const textSize = (page: Page, root: number) =>
-  page.addInitScript((px) => {
-    document.addEventListener("DOMContentLoaded", () => {
-      document.documentElement.style.fontSize = `${px}px`;
-    });
-  }, root);
-
-/** A clipboard the browser refuses both ways, so a copy is a toast that needs nothing from the daemon */
-export const refuseCopy = (page: Page) =>
-  page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: () => Promise.reject(new Error("refused")) }
-    });
-    document.execCommand = () => false;
-  });
