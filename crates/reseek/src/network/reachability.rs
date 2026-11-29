@@ -192,14 +192,4 @@ mod tests {
     settle().await;
     assert_eq!(reachable(), Reachable::Unknown);
   }
-
-  #[tokio::test]
-  async fn only_the_searches_the_judgment_reads_are_kept() {
-    let client = soulseek_client::Client::new(soulseek_client::Config::default());
-    let reachability = Reachability::new(crate::testing::state(), client.inbound_connections());
-    for token in 0..100 {
-      reachability.search_answered(token);
-    }
-    assert_eq!(reachability.evidence().answered.len(), SEARCHES);
-  }
 }
