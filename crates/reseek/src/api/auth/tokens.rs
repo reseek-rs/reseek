@@ -347,13 +347,17 @@ mod tests {
     assert_eq!(me["subject"], format!("token:{id}"));
     assert_eq!(me["via"], json!({ "kind": "apiToken", "id": id }));
     assert_eq!(me["session"], json!(null));
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    let listed = app
-      .send(request("GET", "/api/v0/tokens", None))
-      .await
-      .json();
-    assert_eq!(listed[0]["source"], "api");
-    assert_eq!(listed[0]["lastUsedIp"], "192.0.2.1");
+    let listed = async || {
+      app
+        .send(request("GET", "/api/v0/tokens", None))
+        .await
+        .json()
+    };
+    reseek_shares::testing::eventually("the token's use is recorded", async || {
+      listed().await[0]["lastUsedIp"] == "192.0.2.1"
+    })
+    .await;
+    assert_eq!(listed().await[0]["source"], "api");
     let renamed = app
       .send(request(
         "PUT",
@@ -387,10 +391,7 @@ mod tests {
       .await;
     assert_eq!(refused.status, 401);
     assert_eq!(refused.json()["error"], "token_revoked");
-    let listed = app
-      .send(request("GET", "/api/v0/tokens", None))
-      .await
-      .json();
+    let listed = listed().await;
     assert!(
       listed
         .as_array()

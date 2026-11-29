@@ -473,6 +473,7 @@ mod tests {
   use std::sync::{Arc, Mutex};
 
   use api_types::events::{Event, EventType};
+  use reseek_shares::testing::eventually;
   use serde_json::json;
 
   use crate::testing::{OUTSIDE, app, request, set_cookie, with};
@@ -502,10 +503,6 @@ mod tests {
       async { Ok(()) }
     });
     seen
-  }
-
-  async fn settle() {
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
   }
 
   #[tokio::test]
@@ -538,7 +535,10 @@ mod tests {
     assert_eq!(me["via"], json!({ "kind": "local" }));
     assert_eq!(me["provider"], "local");
     assert!(me["session"]["expiresAt"].is_string());
-    settle().await;
+    eventually("the login is raised", async || {
+      !events.lock().unwrap().is_empty()
+    })
+    .await;
     let events = events.lock().unwrap();
     assert!(
       matches!(&events[..], [Event::SessionCreated(created)] if created.subject == "local:reseek")
@@ -601,7 +601,15 @@ mod tests {
       )
       .await;
     assert_eq!(elsewhere.status, 204);
-    settle().await;
+    // the session of the login from elsewhere is raised after the refused attempt
+    eventually("the login from elsewhere is raised", async || {
+      events
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|e| e.event_type() == EventType::SessionCreated)
+    })
+    .await;
     let failed = events
       .lock()
       .unwrap()
