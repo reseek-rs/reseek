@@ -98,6 +98,10 @@ test("a page scrolled down comes back there, and a link under another filter ope
   await visit(page, "/system/settings");
   const content = page.locator("[data-content]");
   await expect(page.getByRole("searchbox", { name: "Search settings" })).toBeVisible();
+  // a wheel over a page shorter than the turn moves it only as far as it goes
+  await expect
+    .poll(() => content.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(1200);
   await content.hover();
   await page.mouse.wheel(0, 1200);
   await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(1000);
