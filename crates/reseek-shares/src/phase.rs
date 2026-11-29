@@ -399,13 +399,11 @@ mod tests {
     .after(&Edge::Counted(recounted))
     .unwrap()
     .after(&Edge::ScanEnded(ScanResult::Canceled))
+    .unwrap()
+    .after(&Edge::Release)
     .unwrap();
-    assert!(matches!(
-      canceled,
-      Phase::Ending {
-        served: Some(served),
-        ended: Ended::Canceled
-      } if served == recounted
-    ));
+    let shown = canceled.to_api(false, Vec::new(), SharedCounts::default());
+    assert!(shown.ready && shown.cancelled);
+    assert_eq!((shown.directories, shown.files), (2, 7));
   }
 }
