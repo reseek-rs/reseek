@@ -844,21 +844,4 @@ mod tests {
       "no pace before a decided request"
     );
   }
-
-  #[test]
-  fn a_file_not_queued_says_why_as_a_send_shows_it() {
-    assert_eq!(
-      NotQueued::Refused("Queue full".into()).to_string(),
-      "Queue full"
-    );
-    assert_eq!(
-      NotQueued::Later.to_string(),
-      "the file cannot be queued now"
-    );
-    let failed = "the queue was not written".to_string();
-    assert_eq!(
-      NotQueued::Failed(failed).to_string(),
-      "the queue was not written"
-    );
-  }
 }

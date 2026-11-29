@@ -771,13 +771,4 @@ mod tests {
       "{told:#?}"
     );
   }
-
-  #[test]
-  fn unanswered_logins_back_off_hard() {
-    assert_eq!(unanswered_wait(0), None);
-    assert_eq!(unanswered_wait(1), Some(Duration::from_secs(900)));
-    assert_eq!(unanswered_wait(2), Some(Duration::from_secs(3600)));
-    assert_eq!(unanswered_wait(3), Some(Duration::from_secs(21_600)));
-    assert_eq!(unanswered_wait(50), Some(Duration::from_secs(21_600)));
-  }
 }

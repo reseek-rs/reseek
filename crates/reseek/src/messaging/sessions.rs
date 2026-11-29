@@ -379,7 +379,7 @@ mod tests {
     let began = Utc::now() - chrono::Duration::minutes(10);
     let ended = began + chrono::Duration::minutes(5);
     let rows = messaging
-      .database()
+      .db
       .write(move |conn| {
         let mut rows = Vec::new();
         for ended_at in [Some(timestamp(ended)), None] {
@@ -397,7 +397,7 @@ mod tests {
     for &row in &rows {
       messaging.rooms_read_again(row).await;
     }
-    let sessions = messaging.database().read(sessions).await.unwrap();
+    let sessions = messaging.db.read(sessions).await.unwrap();
     assert_eq!(
       timestamp(sessions[0].logged_in_at),
       timestamp(began),
@@ -452,7 +452,7 @@ mod tests {
       said("left", ended - chrono::Duration::minutes(5)),
     ];
     messaging
-      .database()
+      .db
       .write(move |conn| {
         conn.execute(
           "INSERT INTO sessions (logged_in_at, last_seen_at, ended_at) VALUES (?1, ?2, ?2)",

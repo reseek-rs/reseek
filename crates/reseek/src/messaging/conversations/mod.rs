@@ -679,7 +679,7 @@ mod tests {
     let mut server = crate::testing::soulseek::Server::start(|_| Vec::new()).await;
     server.login(&app).await;
     // the writer is held until the request is gone
-    let db = app.state.messaging.database().clone();
+    let db = app.state.messaging.db.clone();
     let (holds, held) = tokio::sync::oneshot::channel();
     let (release, released) = std::sync::mpsc::channel::<()>();
     let holding = tokio::spawn(async move {
@@ -704,19 +704,13 @@ mod tests {
     release.send(()).unwrap();
     holding.await.unwrap().unwrap();
     let messaging = &app.state.messaging;
-    let stored = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-      loop {
-        let read = messaging
-          .database()
-          .read(|conn| super::store::exists(conn, "alice"));
-        if read.await.unwrap() {
-          return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-      }
+    reseek_shares::testing::eventually("the message sent was never stored", async || {
+      let read = messaging
+        .db
+        .read(|conn| super::store::exists(conn, "alice"));
+      read.await.unwrap()
     })
     .await;
-    assert!(stored.is_ok(), "the message sent was never stored");
   }
 
   #[tokio::test]

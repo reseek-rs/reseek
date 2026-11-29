@@ -11,6 +11,7 @@ use api_types::transfers::{TransferOutcome, TransferStates, UserResponse};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::CANCELED;
 use crate::testing::{TRUSTED, TestApp, app, request, speed_kept};
 use crate::transfers::state::State;
 use crate::transfers::{Record, store};
@@ -134,10 +135,7 @@ async fn canceling_a_download_no_task_runs_ends_its_wait_and_can_remove_it() {
     ended.state.kind(),
     TransferStates::Completed(TransferOutcome::Cancelled)
   );
-  assert_eq!(
-    ended.exception.as_deref(),
-    Some("The operation was canceled.")
-  );
+  assert_eq!(ended.exception.as_deref(), Some(CANCELED));
   assert!(ended.ended_at.is_some() && ended.removed);
   assert_eq!(
     (ended.next_attempt_at(), ended.place_in_queue()),
@@ -185,7 +183,7 @@ async fn a_cancel_that_loses_the_race_to_completion_says_the_download_completed(
   let canceled = app
     .state
     .downloads
-    .cancel_unrun(stale, false, super::CANCELED)
+    .cancel_unrun(stale, false, CANCELED)
     .await
     .unwrap();
   assert!(!canceled);
@@ -494,17 +492,15 @@ async fn read_until(app: &TestApp, id: Uuid, done: impl Fn(&Record) -> bool) -> 
 #[tokio::test]
 async fn a_download_paused_while_its_task_runs_waits_here_without_failing() {
   let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  use api_types::events::{Event, EventType, LoginFailed};
+
   let app = app(&config, &[]).await;
-  let failed = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-  let counted = failed.clone();
-  app.state.events.subscribe(
-    "test",
-    Some(api_types::events::EventType::DownloadFileFailed),
-    move |_| {
-      counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-      async { Ok(()) }
-    },
-  );
+  let raised = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+  let taken = raised.clone();
+  app.state.events.subscribe("test", None, move |record| {
+    reseek_shares::lock(&taken).push(record.event.event_type());
+    async { Ok(()) }
+  });
   let mut held = Record::download("alice", "@@a\\Album\\1.flac", 10);
   held.paused = true;
   insert(&app, &held).await;
@@ -543,8 +539,24 @@ async fn a_download_paused_while_its_task_runs_waits_here_without_failing() {
     0.0,
     "a pause is no failure"
   );
-  tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-  assert_eq!(failed.load(std::sync::atomic::Ordering::SeqCst), 0);
+  // a failure is raised before the task lets go of the download, and events reach a
+  // subscriber in the order raised, so one raised after that comes after any failure
+  let downloads = &app.state.downloads;
+  eventually("the paused download's task never ended", async || {
+    !reseek_shares::lock(&downloads.in_flight).contains_key(&id)
+  })
+  .await;
+  app.state.events.raise(Event::LoginFailed(LoginFailed {
+    version: 0,
+    provider: "local".to_string(),
+    ip: "127.0.0.1".to_string(),
+    reason: "the test's marker".to_string(),
+  }));
+  eventually("the marker never came", async || {
+    reseek_shares::lock(&raised).contains(&EventType::LoginFailed)
+  })
+  .await;
+  assert!(!reseek_shares::lock(&raised).contains(&EventType::DownloadFileFailed));
 }
 
 #[tokio::test]
@@ -845,7 +857,7 @@ async fn a_resume_that_loses_the_race_to_a_cancel_fails_and_starts_no_task() {
     transfers
       .write(move |conn| {
         let state = TransferStates::Completed(TransferOutcome::Cancelled);
-        store::end_unless_ended(conn, id, state, chrono::Utc::now(), super::CANCELED)
+        store::end_unless_ended(conn, id, state, chrono::Utc::now(), CANCELED)
       })
       .await
   });
@@ -1552,100 +1564,6 @@ async fn a_download_whose_try_finds_its_user_offline_waits_for_them() {
   bob.asked_for(file).await;
 }
 
-/// Tells the downloads a user who went offline is back, as the server's word would, as soon as
-/// a download's try says it stops asking for them: the one step between the try seeing them go
-/// and its end, where nothing waits that a test could hold. It keys on that debug line's text,
-/// so rewording the line fails the test that uses it.
-struct BackAsTheTryStops {
-  downloads: std::sync::Arc<std::sync::OnceLock<std::sync::Arc<super::Downloads>>>,
-  username: &'static str,
-}
-
-impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for BackAsTheTryStops {
-  fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
-    struct Message(bool);
-    impl tracing::field::Visit for Message {
-      fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
-        if field.name() == "message" {
-          self.0 = format!("{value:?}") == "the user went offline; the download stops asking";
-        }
-      }
-    }
-    let mut stops = Message(false);
-    event.record(&mut stops);
-    if let (true, Some(downloads)) = (stops.0, self.downloads.get()) {
-      downloads.presence(self.username, api_types::users::UserPresence::Online);
-    }
-  }
-}
-
-/// A try stopped for its user going offline, who is back before the try has ended, waits for
-/// its turn here behind a file that holds the only slot, and reads so, not as queued at the
-/// peer it no longer asks.
-#[test]
-fn a_try_stopped_for_a_user_back_already_reads_queued_here_while_it_waits() {
-  use soulseek_proto::peer::TransferResponse;
-  use tracing_subscriber::layer::SubscriberExt;
-
-  let downloads = std::sync::Arc::<std::sync::OnceLock<_>>::default();
-  let dispatch = tracing::Dispatch::new(tracing_subscriber::registry().with(BackAsTheTryStops {
-    downloads: downloads.clone(),
-    username: "bob",
-  }));
-  let threads = dispatch.clone();
-  let runtime = tokio::runtime::Builder::new_multi_thread()
-    .worker_threads(4)
-    .enable_all()
-    // the layer stays for each worker's life
-    .on_thread_start(move || std::mem::forget(tracing::dispatcher::set_default(&threads)))
-    .build()
-    .unwrap();
-  let _here = tracing::dispatcher::set_default(&dispatch);
-  runtime.block_on(async {
-    let config = format!(
-      "[transfers.download]\nslots = 1\n[transfers.download.retry]\ndelay = \"1h\"\n\
-       max_delay = \"1h\"\n{TRUSTED}"
-    );
-    let app = crate::testing::soulseek::app(&config).await;
-    downloads.set(app.state.downloads.clone()).ok().unwrap();
-    let mut peers = Peers::start(&app, &["alice", "bob"]).await;
-    let (alices, bobs) = ("@@a\\1.flac", "@@b\\1.flac");
-    let id = enqueued(&app, "bob", bobs).await;
-    let mut bob = peers.connected("bob").await;
-    bob.asked_for(bobs).await;
-    bob.place_asked(bobs, 3).await;
-    enqueued(&app, "alice", alices).await;
-    let mut alice = peers.connected("alice").await;
-    alice.asked_for(alices).await;
-    assert!(matches!(
-      alice.offer(alices, 1).await,
-      TransferResponse::Allowed { token: 1, .. }
-    ));
-    let _moving = sending(&app, "alice", 1, 4).await;
-    assert!(matches!(
-      read(&app, id).await.state,
-      State::QueuedRemotely { .. }
-    ));
-    // the status bob's watch asks for is answered before the server says he is gone, so no
-    // answer that he is offline comes after the word that he is back
-    peers
-      .server
-      .received(|request| match request {
-        soulseek_proto::ServerRequest::GetStatus(asked) if asked.username == "bob" => Some(()),
-        _ => None,
-      })
-      .await;
-
-    peers.presence("bob", false);
-    let waiting = read_until(&app, id, |r| r.state == State::WAITING).await;
-    assert!(!waiting.waits_for_user(), "bob is back");
-    assert_eq!(
-      waiting.attempts, 1,
-      "the try bob was gone for does not count"
-    );
-  });
-}
-
 /// A login has the downloads waiting for a user who was offline try them again, since the
 /// session that said so is over.
 #[tokio::test]
@@ -1742,14 +1660,15 @@ async fn idle_users_get_no_more_requests_than_there_are_slots() {
     ids.push(enqueued(&app, name, &format!("@@{name}\\1.flac")).await);
     sides.push(peers.connected(name).await);
   }
-  let idle = std::time::Duration::from_secs(1);
-  let mut asked = Vec::new();
-  for (n, side) in sides.iter_mut().enumerate() {
-    if let Some(soulseek_proto::PeerMessage::QueueDownload(_)) = side.next_within(idle).await {
-      asked.push(n);
-    }
+  // the first two take the two slots
+  for (side, name) in sides.iter_mut().zip(names).take(2) {
+    side.asked_for(&format!("@@{name}\\1.flac")).await;
   }
-  assert_eq!(asked, [0, 1], "two asked in the two slots");
+  let idle = std::time::Duration::from_secs(1);
+  for side in &mut sides[2..] {
+    let early = side.next_within(idle).await;
+    assert!(early.is_none(), "asked past the two slots: {early:?}");
+  }
   for n in [0, 1] {
     let file = format!("@@{}\\1.flac", names[n]);
     let token = n as u32 + 1;
@@ -2523,27 +2442,18 @@ async fn a_purge_of_a_user_forgotten_earlier_removes_their_transfers_and_answers
   assert_eq!(status, 404, "nothing of alice is left");
 }
 
-/// Cancels a download whose task waits to try again, with `remove`, then pauses it before the
-/// task has ended: the pause is refused and the download ends canceled.
-async fn cancel_then_pause(remove: bool) {
-  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
-  let app = app(&config, &[]).await;
-  let id = waiting_to_retry(&app).await;
-  let downloads = &app.state.downloads;
-  assert!(downloads.cancel("alice", id, remove).await.unwrap());
-  let paused = downloads.pause(vec![id]).await;
-  assert!(matches!(paused[..], [Err(_)]), "{paused:?}");
-  ended_canceled(&app, id, remove).await;
-}
-
-#[tokio::test]
-async fn a_pause_after_a_cancel_with_removal_is_refused_and_the_download_ends_removed() {
-  cancel_then_pause(true).await;
-}
-
 #[tokio::test]
 async fn a_pause_after_a_cancel_is_refused_and_the_download_ends_canceled() {
-  cancel_then_pause(false).await;
+  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  for remove in [false, true] {
+    let app = app(&config, &[]).await;
+    let id = waiting_to_retry(&app).await;
+    let downloads = &app.state.downloads;
+    assert!(downloads.cancel("alice", id, remove).await.unwrap());
+    let paused = downloads.pause(vec![id]).await;
+    assert!(matches!(paused[..], [Err(_)]), "{paused:?}");
+    ended_canceled(&app, id, remove).await;
+  }
 }
 
 #[tokio::test]

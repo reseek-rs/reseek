@@ -836,7 +836,7 @@ mod tests {
     .await;
     assert!(ended.is_ok(), "{}", state().await);
     let any_sent = |request: &ServerRequest| matches!(request, ServerRequest::FileSearch(_));
-    assert!(!server.receives(Duration::from_millis(300), any_sent).await);
+    assert!(!server.sent_by_now(&app, any_sent).await);
   }
 
   #[tokio::test]

@@ -1097,18 +1097,40 @@ mod tests {
   #[tokio::test]
   async fn a_disconnect_asked_for_marks_only_the_session_it_was_asked_in() {
     let app = crate::testing::app(crate::testing::TRUSTED, &[]).await;
+    let (seen, mut received) = tokio::sync::mpsc::unbounded_channel();
+    app.state.events.subscribe(
+      "test",
+      Some(api_types::events::EventType::SoulseekClientDisconnected),
+      move |record| {
+        let seen = seen.clone();
+        async move {
+          seen.send(record).unwrap();
+          Ok(())
+        }
+      },
+    );
     let network = &app.state.network;
     let asked_in = network.client().session().number;
     network.disconnect(None).await;
     // a later session that ends with no error was not ended by that disconnect
-    assert_eq!(network.take_intent(asked_in + 1), None);
-    assert_eq!(
-      network.take_intent(asked_in),
-      None,
-      "gone with the later end"
+    disconnected(&app.state, asked_in + 1, "Connection closed", None, true);
+    let later = loop {
+      let record = tokio::time::timeout(reseek_shares::testing::PATIENCE, received.recv())
+        .await
+        .expect("the later end was never raised")
+        .unwrap();
+      let BusEvent::SoulseekClientDisconnected(ended) = &record.event else {
+        panic!("{:?}", record.event);
+      };
+      if ended.message == "Connection closed" {
+        break ended.clone();
+      }
+    };
+    assert!(
+      later.exception.is_none(),
+      "taken for the disconnect asked for: {:?}",
+      later.exception
     );
-    network.intend(Intent::Relogin);
-    assert_eq!(network.take_intent(asked_in), Some(Intent::Relogin));
   }
 
   #[tokio::test]
@@ -1219,19 +1241,16 @@ mod tests {
     assert_eq!(waiting().await, serde_json::json!(["soulseek.port"]));
     // the client takes an option change in its own task, after the frame is sent, and the
     // session must begin with the change taken
-    let taken = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-      while app.state.network.applied().values.soulseek.port != 2243 {
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-      }
+    reseek_shares::testing::eventually("the client never took the port change", async || {
+      app.state.network.applied().values.soulseek.port == 2243
     })
     .await;
-    assert!(taken.is_ok(), "the client never took the port change");
 
     connected(&app.state, 1).await;
     assert_eq!(waiting().await, serde_json::json!([]));
     assert!(!app.state.state.current().pending_reconnect);
     let told = tokio::time::timeout(
-      std::time::Duration::from_secs(2),
+      reseek_shares::testing::PATIENCE,
       stream.until("application.options"),
     )
     .await;

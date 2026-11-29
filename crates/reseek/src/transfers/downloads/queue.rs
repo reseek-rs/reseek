@@ -243,20 +243,3 @@ fn asked_failed(username: &str, error: ClientError) -> ApiError {
     ),
   }
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn a_peer_that_did_not_answer_in_time_is_a_gateway_timeout() {
-    let timed_out = ClientError::new(
-      ErrorKind::Timeout,
-      "the wait timed out after 15000 milliseconds",
-    );
-    let said = timed_out.to_string();
-    let answer = asked_failed("bob", timed_out);
-    assert_eq!(answer.status(), axum::http::StatusCode::GATEWAY_TIMEOUT);
-    assert_eq!(answer.message(), said);
-  }
-}

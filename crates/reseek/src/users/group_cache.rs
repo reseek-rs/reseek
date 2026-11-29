@@ -1460,15 +1460,16 @@ mod tests {
     watching.await.unwrap();
     assert!(probing.await);
     assert!(users.is_watched("erin"));
-    fn unwatched(name: &str) -> impl Fn(&ServerRequest) -> bool {
-      move |request| matches!(request, ServerRequest::UnwatchUser(asked) if asked.username == name)
-    }
-    let within = std::time::Duration::from_millis(200);
-    assert!(!server.receives(within, unwatched("erin")).await);
     // a user nobody watched is watched only for the question
     assert!(users.exists(client, "frank").await);
     assert!(!users.is_watched("frank"));
-    assert!(server.receives(within, unwatched("frank")).await);
+    let unwatched = server
+      .received(|request| match request {
+        ServerRequest::UnwatchUser(asked) => Some(asked.username.clone()),
+        _ => None,
+      })
+      .await;
+    assert_eq!(unwatched, "frank", "erin's watch was let go");
   }
 
   #[tokio::test]

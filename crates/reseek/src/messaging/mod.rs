@@ -224,11 +224,6 @@ impl Messaging {
     Ok(messaging)
   }
 
-  /// `messaging.db`.
-  pub fn database(&self) -> &Database {
-    &self.db
-  }
-
   fn this(&self) -> Arc<Self> {
     self
       .this

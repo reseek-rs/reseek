@@ -568,20 +568,54 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn our_own_search_that_did_not_ask_us_is_dropped_before_it_counts() {
+  async fn our_own_search_is_taken_only_while_a_search_of_ours_asks_us() {
     use crate::testing::TRUSTED;
     use crate::testing::soulseek::{self, Server, US};
+    use soulseek_proto::ServerRequest;
 
     let app = soulseek::app(TRUSTED).await;
-    let server = Server::silent().await;
+    let mut server = Server::silent().await;
     server.login(&app).await;
     let edges = edges(&app);
-    let received = || metric(&app, "reseek_search_incoming_requests_received");
     let query = SearchQuery::parse("abbey");
-    assert_eq!(search(&edges, US, 7, &query).await, None);
-    assert_eq!(received(), 0.0, "our own search is not taken");
-    search(&edges, "alice", 8, &query).await;
-    assert_eq!(received(), 1.0, "another user's is");
+    // whether a search of `username`'s with `token` is taken, which counts it
+    let taken = async |username: &str, token: u32| {
+      let received = || metric(&app, "reseek_search_incoming_requests_received");
+      let before = received();
+      search(&edges, username, token, &query).await;
+      received() > before
+    };
+    assert!(taken("alice", 7).await, "another user's search");
+    assert!(!taken(US, 7).await, "ours, which asked no one");
+    let others = app.state.network.user_search(7, vec!["bob".into()]);
+    assert!(!taken(US, 7).await, "ours, which asked others");
+    drop(others);
+    let ours = app
+      .state
+      .network
+      .user_search(7, vec!["bob".into(), US.into()]);
+    assert!(taken(US, 7).await, "ours, which asked us");
+    assert!(!taken(US, 8).await, "another of ours");
+    drop(ours);
+    assert!(!taken(US, 7).await, "once it ended");
+
+    // a search of users started through the API is known while it runs
+    let body = json!({
+      "searchText": "pink floyd",
+      "searchTimeout": 60_000,
+      "scope": { "type": "user", "subjects": [US] }
+    });
+    let started = app
+      .send(request("POST", "/api/v0/searches", Some(body)))
+      .await;
+    assert_eq!(started.status, 200, "{:?}", started.body);
+    let token = server
+      .received(|request| match request {
+        ServerRequest::UserSearch(search) => Some(search.token),
+        _ => None,
+      })
+      .await;
+    assert!(taken(US, token).await);
   }
 
   #[tokio::test]
@@ -651,18 +685,20 @@ mod tests {
     let app = shared(dir.path(), "").await;
     let edges = edges(&app);
     // the index lives in memory and is read through its writer, held here until released
+    let (holds, holding_now) = tokio::sync::oneshot::channel();
     let (release, held) = std::sync::mpsc::channel::<()>();
     let index = app.state.shares.database();
     let holding = tokio::spawn(async move {
       index
         .write(move |_| {
+          holds.send(()).expect("the test waits for the hold");
           // a message or a dropped sender both end the hold
           let _ = held.recv();
           Ok(())
         })
         .await
     });
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    holding_now.await.unwrap();
     let query = SearchQuery::parse("abbey");
     let files = query_shares(
       &edges,

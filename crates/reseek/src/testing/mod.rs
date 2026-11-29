@@ -304,6 +304,18 @@ impl Stream {
   }
 }
 
+/// The names of a schema's values in the committed API contract.
+pub fn contract_values(schema: &str) -> Vec<String> {
+  let contract: serde_json::Value =
+    serde_json::from_str(include_str!("../../../../api/openapi.json")).unwrap();
+  contract["components"]["schemas"][schema]["enum"]
+    .as_array()
+    .unwrap_or_else(|| panic!("{schema} has values in the contract"))
+    .iter()
+    .map(|value| value.as_str().unwrap().to_string())
+    .collect()
+}
+
 /// `request` with the header `name` set to `value`.
 pub fn with(mut request: Request<Body>, name: &'static str, value: &str) -> Request<Body> {
   request.headers_mut().append(name, value.parse().unwrap());

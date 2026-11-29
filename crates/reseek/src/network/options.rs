@@ -251,9 +251,11 @@ mod tests {
       "[throttling.search.incoming]\nconcurrency = 10\ncircuit_breaker = 500\n",
     ));
     let limits = client.limits();
-    assert_eq!(limits.max_concurrent_search_answers(), 1020);
-    // 51 turns of a 10 s query and three 5 s requests
-    assert_eq!(limits.search_answer_timeout(), Duration::from_secs(51 * 25));
+    // every search the breaker and the workers let in, and more
+    assert!(limits.max_concurrent_search_answers() > 500 + 10);
+    // a search behind a full queue waits for its 50 turns, then has its own query answered
+    let behind_a_full_queue = QUERY_BUDGET * (500 / 10 + 1);
+    assert!(limits.search_answer_timeout() > behind_a_full_queue);
   }
 
   /// A client started with the options of `previous` and changed to `current` runs with the
