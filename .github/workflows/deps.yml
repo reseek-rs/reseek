@@ -1,5 +1,5 @@
 # the test job runs the bumped code with a read-only token; the merge job runs none of it.
-# action bumps are left for review, since an action's code runs where the release signing key is.
+# every bump but a semver major merges once tested
 #
 # dependabot rebases only on a conflict or at its weekly run, so a merge can land a tree no job
 # built, and the merge's push starts no ci run; the next push to main runs ci on it. accepted for a
@@ -20,7 +20,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      update-type: ${{ steps.bump.outputs.update-type }}
+      merge: ${{ steps.bump.outputs.merge }}
       ecosystem: ${{ steps.bump.outputs.package-ecosystem }}
       group: ${{ steps.bump.outputs.dependency-group }}
       names: ${{ steps.bump.outputs.dependency-names }}
@@ -34,7 +34,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
-      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - uses: tetra-fox/ci/dependabot-metadata@main
         id: bump
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,9 +82,7 @@ jobs:
   merge:
     needs: test
     timeout-minutes: 10
-    if: >-
-      needs.test.outputs.update-type != 'version-update:semver-major'
-      && contains(fromJSON('["cargo", "npm_and_yarn", "docker"]'), needs.test.outputs.ecosystem)
+    if: needs.test.outputs.merge == 'true'
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -130,7 +128,8 @@ jobs:
           git commit -am "chore(deps): update the license notices"
           git push
       # the release notes take the subject, which names the group, or the one dependency and its
-      # new version; dependabot's own titles run past 50 characters
+      # new version; dependabot's own titles run past 50 characters. github works out whether the
+      # branch merges some time after the pushes above, so auto-merge waits for that
       - name: Merge
         run: |
           if [ -n "$GROUP" ]; then
@@ -138,7 +137,7 @@ jobs:
           else
             subject="chore(deps): bump $NAMES to $VERSION"
           fi
-          gh pr merge "$PR" --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)" \
+          gh pr merge "$PR" --auto --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)" \
             --subject "$subject" --body ""
         env:
           PR: ${{ github.event.pull_request.html_url }}
