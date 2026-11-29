@@ -164,3 +164,20 @@ checksum = "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
 [[security-framework.clarify.files]]
 path = "THIRD_PARTY"
 checksum = "522fccc56dcbadbe90ab5524a17b8127cde3f951c30c17002641caf44959c22a"
+
+# the MIT license twice, in LICENSE and LICENSE-MIT.md, which differ by a blank line; cargo-about
+# takes one of the two, and which one differs from one cargo home to another
+[miniz_oxide.clarify]
+license = "MIT OR Zlib OR Apache-2.0"
+[[miniz_oxide.clarify.files]]
+path = "LICENSE-MIT.md"
+license = "MIT"
+checksum = "799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d"
+[[miniz_oxide.clarify.files]]
+path = "LICENSE-ZLIB.md"
+license = "Zlib"
+checksum = "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39"
+[[miniz_oxide.clarify.files]]
+path = "LICENSE-APACHE.md"
+license = "Apache-2.0"
+checksum = "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
