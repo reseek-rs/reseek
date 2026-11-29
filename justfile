@@ -203,7 +203,8 @@ web-e2e: (web-playwright "e2e")
 web-perf: (web-playwright "perf")
 
 # the daemon is the one the test build writes: a plain cargo build leaves out the
-# dev-dependencies, whose features change what it compiles
+# dev-dependencies, whose features change what it compiles. building the examples takes them in,
+# without the test binaries
 [private]
 web-playwright SCRIPT:
     #!/usr/bin/env bash
@@ -214,7 +215,7 @@ web-playwright SCRIPT:
       exit 0
     fi
     {{ just_executable() }} --justfile {{ justfile() }} web-build
-    cargo nextest run {{ tested }} --no-run
+    cargo build {{ tested }} --profile test --bins --examples
     CHROMIUM_BIN="$chromium" pnpm --dir web {{ SCRIPT }}
 
 [private]
