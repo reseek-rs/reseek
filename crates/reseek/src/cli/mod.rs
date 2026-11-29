@@ -683,6 +683,15 @@ mod tests {
   }
 
   #[test]
+  fn a_relative_app_dir_is_read_against_the_working_directory() {
+    let Command::Run(invocation) = run(&["-a", "app"]).unwrap() else {
+      panic!("not a run");
+    };
+    let here = std::env::current_dir().unwrap();
+    assert_eq!(invocation.app_dir, Some(here.join("app")));
+  }
+
+  #[test]
   fn the_environment_gives_the_bootstrap_values_the_command_line_does_not() {
     let schema = Schema::of::<Options>();
     let env = |name: &str| match name {

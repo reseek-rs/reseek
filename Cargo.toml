@@ -34,6 +34,7 @@ reseek-shares = { path = "crates/reseek-shares" }
 reseek-tls = { path = "crates/reseek-tls" }
 reseek-ui-assets = { path = "crates/reseek-ui-assets" }
 
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 base64 = "0.23"
 bitflags = "2"
 bytesize = { version = "2", features = ["serde"] }
@@ -50,6 +51,7 @@ humantime = "2"
 humantime-serde = "1"
 lofty = "0.25"
 notify = "8"
+p12-keystore = "0.4"
 proc-macro2 = "1"
 quote = "1"
 rand = "0.10"

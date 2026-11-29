@@ -16,7 +16,7 @@ reseek-tls.workspace = true
 soulseek-client.workspace = true
 
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
-argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
+argon2.workspace = true
 async-trait = "0.1"
 axum = { version = "0.8", features = ["multipart", "ws"] }
 base64.workspace = true
@@ -42,7 +42,7 @@ image = { version = "0.25", default-features = false, features = ["bmp", "jpeg",
 mime_guess = "2"
 notify.workspace = true
 openidconnect = { version = "4", default-features = false }
-p12-keystore = "0.4"
+p12-keystore.workspace = true
 percent-encoding = "2"
 rand.workspace = true
 # the pool an analysis runs in, which keeps the analyzer's grid scan to one thread a worker
