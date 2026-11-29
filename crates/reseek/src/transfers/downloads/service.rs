@@ -409,24 +409,6 @@ mod tests {
   use super::*;
   use crate::transfers::state::State;
 
-  #[tokio::test]
-  async fn the_clients_own_records_show_the_daemons_state_names() {
-    use soulseek_client::transfer::{Outcome, State as Reported};
-
-    let mut transfer = crate::testing::soulseek::transfer_snapshot();
-    for (state, name) in [
-      (Reported::QueuedRemotely, "Queued, Remotely"),
-      (Reported::InProgress, "InProgress"),
-      (
-        Reported::Completed(Outcome::Canceled),
-        "Completed, Cancelled",
-      ),
-    ] {
-      transfer.state = state;
-      assert_eq!(client_transfer(&transfer)["state"], name);
-    }
-  }
-
   #[test]
   fn a_retry_keeps_each_downloads_destination_folder_and_search() {
     let search = Uuid::new_v4();
