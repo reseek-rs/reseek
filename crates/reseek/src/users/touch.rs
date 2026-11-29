@@ -446,12 +446,12 @@ mod tests {
       is_privileged: false,
     };
     assert!(!toucher.send("alice", status).await);
-    let waiting = tokio::time::timeout(
-      Duration::from_millis(50),
-      toucher.send("alice", Touch::MessageIn),
-    )
-    .await;
-    assert!(waiting.is_err(), "a message touch waits for room");
+    let mut waiting = std::pin::pin!(toucher.send("alice", Touch::MessageIn));
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(
+      waiting.as_mut().poll(&mut cx).is_pending(),
+      "a message touch waits for room"
+    );
   }
 
   #[tokio::test]
