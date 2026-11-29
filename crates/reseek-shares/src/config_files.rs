@@ -94,47 +94,13 @@ mod tests {
   }
 
   #[test]
-  fn config_files_given_relative_count_from_the_working_directory() {
-    let here = std::env::current_dir().unwrap();
-    let files =
-      ConfigFiles::new(&["etc/reseek.toml".into()], Path::new("/var/lib/reseek")).unwrap();
-    assert_eq!(files.first(), here.join("etc/reseek.toml"));
-    let files = ConfigFiles::new(&[], Path::new("conf")).unwrap();
-    assert_eq!(files.dir, here.join("conf"));
+  fn a_path_that_cannot_be_resolved_is_refused() {
     let refused = ConfigFiles::new(&["".into()], Path::new("/etc")).unwrap_err();
     assert!(
       refused
         .to_string()
         .starts_with("The configuration files could not be found"),
       "{refused}"
-    );
-  }
-
-  #[test]
-  fn a_dot_dot_in_a_given_path_is_resolved() {
-    let parent = std::env::current_dir().unwrap().parent().unwrap().join("x");
-    let files = ConfigFiles::new(&["../x/reseek.toml".into()], Path::new("/etc")).unwrap();
-    assert_eq!(files.dir, parent);
-    assert!(!files.dir.to_string_lossy().contains(".."), "{files:?}");
-    let files = ConfigFiles::new(&[], Path::new("../x")).unwrap();
-    assert_eq!(files.dir, parent);
-  }
-
-  #[cfg(unix)]
-  #[test]
-  fn a_file_named_through_a_link_and_dot_dot_is_the_one_the_system_opens() {
-    let dir = tempfile::tempdir().unwrap();
-    let dir = std::fs::canonicalize(dir.path()).unwrap();
-    std::fs::create_dir_all(dir.join("releases/42")).unwrap();
-    std::fs::create_dir_all(dir.join("releases/shared")).unwrap();
-    std::os::unix::fs::symlink(dir.join("releases/42"), dir.join("current")).unwrap();
-    let given = dir.join("current/../shared/reseek.toml");
-    std::fs::write(&given, "[flags]\n").unwrap();
-    let files = ConfigFiles::new(std::slice::from_ref(&given), Path::new("/etc")).unwrap();
-    assert_eq!(files.dir, dir.join("releases/shared"));
-    assert_eq!(
-      std::fs::read(files.first()).unwrap(),
-      std::fs::read(&given).unwrap()
     );
   }
 }

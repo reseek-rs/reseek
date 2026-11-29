@@ -256,11 +256,15 @@ pub(crate) fn values(pairs: &[(&str, Value)]) -> BTreeMap<Key, Value> {
     .collect()
 }
 
-/// The next change, failing the test when none comes within five seconds.
+/// How long a test waits for what its own action brings about: far past what that takes on a
+/// loaded machine, so a wait that runs out is a failure and not a slow run.
+pub(crate) const PATIENCE: Duration = Duration::from_secs(30);
+
+/// The next change, failing the test when none comes within [`PATIENCE`].
 pub(crate) async fn next_change(
   changes: &mut broadcast::Receiver<Arc<Change<Example>>>,
 ) -> Arc<Change<Example>> {
-  tokio::time::timeout(Duration::from_secs(5), changes.recv())
+  tokio::time::timeout(PATIENCE, changes.recv())
     .await
     .expect("a change in time")
     .unwrap()

@@ -21,7 +21,7 @@ use notify::{
 };
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use tracing::{Instrument, debug, info, warn};
+use tracing::{Instrument, debug, info, trace, warn};
 
 use super::phase::Edge;
 use super::repository::{self, DirectoryRows};
@@ -192,7 +192,12 @@ pub(super) async fn apply_changes(
   let mut tick = tokio::time::interval((quiet / 4).max(Duration::from_millis(10)));
   loop {
     tokio::select! {
-      () = retired.cancelled() => return,
+      // retiring also closes the channel, and a retired task applies nothing more
+      biased;
+      () = retired.cancelled() => {
+        debug!(waiting = pending.len(), "share watches retired; what waited for quiet is dropped");
+        return;
+      }
       message = receiver.recv() => {
         let Some(message) = message else {
           // the watches were replaced or dropped: what was still waiting for quiet is applied
@@ -226,6 +231,7 @@ pub(super) async fn apply_changes(
           missed = Some(now);
         } else {
           for path in paths {
+            trace!(path = %path.display(), ?need, "share change waits for quiet");
             let entry = pending.entry(path).or_insert((now, need));
             entry.0 = now;
             if need == Need::Rescan {
