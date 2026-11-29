@@ -3,9 +3,3 @@
 # slowest tests take under 20 s on a ci runner
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 3 }
-
-# the watch stress test runs eight threads that yield in a loop; beside other tests on a small
-# runner it slows them down and takes a minute itself, so it runs alone
-[[profile.default.overrides]]
-filter = "test(=users::group_cache::tests::watch_turns_at_once_drop_no_count_and_leave_nothing)"
-threads-required = "num-cpus"
