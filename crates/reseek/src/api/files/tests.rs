@@ -410,13 +410,11 @@ async fn a_directory_is_sent_as_a_zip_one_at_a_time_and_within_the_limit() {
   drop(first);
   // the slot is freed once the writer sees the first stream gone
   let mut third = 429;
-  for _ in 0..200 {
+  reseek_shares::testing::eventually("the first archive's slot is freed", async || {
     third = app.send(request("GET", &uri, None)).await.status.as_u16();
-    if third != 429 {
-      break;
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-  }
+    third != 429
+  })
+  .await;
   assert_eq!(third, 200, "a finished archive frees its principal's slot");
 
   let small = with_files(&format!(
