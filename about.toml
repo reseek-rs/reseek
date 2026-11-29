@@ -165,8 +165,9 @@ checksum = "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
 path = "THIRD_PARTY"
 checksum = "522fccc56dcbadbe90ab5524a17b8127cde3f951c30c17002641caf44959c22a"
 
-# the MIT license twice, in LICENSE and LICENSE-MIT.md, which differ by a blank line; cargo-about
-# takes one of the two, and which one differs from one cargo home to another
+# a crate with two texts of one license gets one of them from cargo-about, and which one differs
+# from one cargo home to another, so these name theirs. here the MIT license is in LICENSE and in
+# LICENSE-MIT.md, which differ by a blank line
 [miniz_oxide.clarify]
 license = "MIT OR Zlib OR Apache-2.0"
 [[miniz_oxide.clarify.files]]
@@ -181,3 +182,21 @@ checksum = "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39"
 path = "LICENSE-APACHE.md"
 license = "Apache-2.0"
 checksum = "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+
+# the wrapper's MIT license and the bundled C library's, which builds from c_src/mimalloc/v3
+# unless the v2 feature is on
+[libmimalloc-sys.clarify]
+license = "MIT"
+[[libmimalloc-sys.clarify.files]]
+path = "LICENSE.txt"
+checksum = "a08554fab028af3af047e8588d32d019662c1b1bf07959a195a2f75fe340726b"
+[[libmimalloc-sys.clarify.files]]
+path = "c_src/mimalloc/v3/LICENSE"
+checksum = "82ade5d7d9b029044b5fbbc326207fc47c2d44ee4dd71e8a559c36d728217de9"
+
+# src/spin holds the MIT license of code built only without the std feature
+[tracing-core.clarify]
+license = "MIT"
+[[tracing-core.clarify.files]]
+path = "LICENSE"
+checksum = "898b1ae9821e98daf8964c8d6c7f61641f5f5aa78ad500020771c0939ee0dea1"
