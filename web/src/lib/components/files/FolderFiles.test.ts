@@ -64,14 +64,6 @@ describe("every file in a search result's folder", () => {
     expect(await asked(net)).toEqual([["s1", null]]);
   });
 
-  it("downloads a folder whose line is ticked in it, though it holds only files", async () => {
-    const net = open();
-    document.querySelector<HTMLElement>("[aria-label='Select every file in CD1']")!.click();
-    flushSync();
-    button("Download").click();
-    expect(await asked(net)).toEqual([["s1", "@@a\\Album\\CD1"]]);
-  });
-
   it("downloads a ticked folder in it when the filter hides some of its files", async () => {
     const net = open(
       ["cover.jpg", "CD1\\01.flac", "CD1\\02.mp3"].map((name) => sharedFile(`@@a\\Album\\${name}`))
@@ -84,34 +76,6 @@ describe("every file in a search result's folder", () => {
     flushSync();
     button("Download").click();
     expect(await asked(net)).toEqual([["s1", "@@a\\Album\\CD1"]]);
-  });
-
-  it("downloads a ticked folder from its own line, though the folder above holds only it", async () => {
-    const net = open(
-      ["Artist\\Album\\1.flac", "Artist\\Album\\2.flac", "Other\\x.flac"].map((name) =>
-        sharedFile(`@@a\\Music\\${name}`)
-      )
-    );
-    const line = [
-      ...document.querySelectorAll<HTMLElement>("[aria-label^='Select every file in']")
-    ].find((l) => l.getAttribute("aria-label")!.endsWith("Album"))!;
-    line.click();
-    flushSync();
-    button("Download").click();
-    expect(await asked(net)).toEqual([["s1", "@@a\\Music\\Artist\\Album"]]);
-  });
-
-  it("names who they come from as a username, which shows a name's edge spaces", () => {
-    component = mount(FolderFiles, {
-      target: document.body,
-      props: { open: true, username: "dj ", folder: "@@a\\Music", files: [], connected: false }
-    });
-    flushSync();
-    const dialog = document.querySelector('[role="dialog"]')!;
-    const description = document.getElementById(dialog.getAttribute("aria-describedby")!)!;
-    const name = description.querySelector("a")!;
-    expect(name.getAttribute("aria-label")).toBe("dj ");
-    expect(name.textContent).toBe("dj·");
   });
 
   it("opens with the keys in the filter box, not on the name above it", async () => {

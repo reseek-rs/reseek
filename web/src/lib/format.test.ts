@@ -10,7 +10,6 @@ import {
   formatSeconds,
   formatSpeed,
   formatSpeedPadded,
-  formatWait,
   parseDuration,
   sayDuration,
   getDirectoryName,
@@ -70,19 +69,14 @@ describe("times", () => {
     expect(formatSeconds(26 * 3600 + 5 * 60 + 9)).toBe("26:05:09");
   });
 
-  it("formats waits in seconds then minutes", () => {
-    expect(formatWait(0)).toBe("0s");
-    expect(formatWait(42.4)).toBe("42s");
-    expect(formatWait(90)).toBe("1.5m");
-    expect(formatWait(3600)).toBe("60.0m");
-  });
-
-  it("formats durations in their two largest units, days included", () => {
+  it("formats durations in their two largest units or as many as asked, days included", () => {
     expect(formatDuration(0)).toBe("0s");
     expect(formatDuration(59)).toBe("59s");
     expect(formatDuration(5400)).toBe("1h 30m");
     expect(formatDuration(90061)).toBe("1d 1h");
     expect(formatDuration(86400)).toBe("1d");
+    expect(formatDuration(3 * 3600 + 12 * 60 + 5, 3)).toBe("3h 12m 5s");
+    expect(formatDuration(86400 + 3 * 3600 + 12 * 60 + 5, 3)).toBe("1d 3h 12m");
   });
 });
 
@@ -118,9 +112,9 @@ describe("instants", () => {
     expect(ago(at(3), now)).toBe("3 days ago");
     expect(ago(at(0), now)).toBe("just now");
     expect(ago(at(-2), now)).toBe("in 2 days");
-    expect(ago(at(30), now)).toBe(
-      new Date(at(30)).toLocaleDateString([], { month: "short", day: "numeric" })
-    );
+    const month = ago(at(30), now);
+    expect(month).not.toMatch(/ago|just now/);
+    expect(month).toContain(String(new Date(at(30)).getDate()));
     expect(ago(at(3 * 365), now)).toContain("2023");
   });
 

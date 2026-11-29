@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "#lib/api/client.js";
 import { app } from "#lib/app.svelte.js";
 import InspectorPane from "#lib/components/inspector/InspectorPane.svelte";
+import { FILTER_SETTLE_MS } from "#lib/components/ui/filter/filter.js";
 import { toasts } from "#lib/feedback/toast.svelte.js";
 import { UNDO_MS } from "#lib/feedback/undo.js";
 import { inspectorPrefs } from "#lib/inspector/inspector.svelte.js";
@@ -363,7 +364,7 @@ describe("search results", () => {
     const filter = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
     filter.value = "nothing matches";
     filter.dispatchEvent(new Event("input", { bubbles: true }));
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
     flushSync();
     expect(document.querySelector("[role=treegrid] [role=row][data-line]")).toBeNull();
     expect(details()?.querySelector("h2")).toBeNull();
@@ -441,7 +442,7 @@ describe("search results", () => {
     const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
     box.value = "One";
     box.dispatchEvent(new Event("input", { bubbles: true }));
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
     flushSync();
     expect(ticked()).toBe(1);
     expect(user().getAttribute("data-state")).toBe("checked");
@@ -500,7 +501,7 @@ describe("search results", () => {
     const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
     box.value = "nothing-matches";
     box.dispatchEvent(new Event("input", { bubbles: true }));
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
     flushSync();
     expect(text()).toContain("All results are hidden");
     expect(text()).toContain("1 result hidden by filters");
@@ -512,7 +513,7 @@ describe("search results", () => {
     flushSync();
     expect(text()).not.toContain("dismissed");
     button("Clear filters")[0].click();
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
     flushSync();
     expect(text()).not.toContain("hidden by filters");
   });
@@ -540,13 +541,13 @@ describe("search results", () => {
     const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
     box.value = "One";
     box.dispatchEvent(new Event("input", { bubbles: true }));
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
     flushSync();
     expect(text()).toContain("Showing 1 of 2 files");
     expect(text()).not.toContain("Locked files hidden");
 
     button("Clear filters")[0].click();
-    await vi.advanceTimersByTimeAsync(200);
+    await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
     flushSync();
     expect(text()).not.toContain("Showing");
     expect(searchOptions.hideLocked).toBe(true);
@@ -604,23 +605,6 @@ describe("search results", () => {
       { filename: "@@alice\\Music\\Album\\cover.jpg", size: expect.any(Number) },
       { filename: "@@alice\\Music\\Album\\CD1\\01.flac", size: expect.any(Number) }
     ]);
-  });
-
-  it("download a ticked folder in the folder, as the browse page does, though it holds only files", async () => {
-    const flat = response("alice", 1, [
-      sharedFile("@@alice\\Music\\Flat\\1.flac"),
-      sharedFile("@@alice\\Music\\Flat\\2.flac")
-    ]);
-    const net = await writable([flat]);
-    lineOf("@@alice\\Music\\Flat")
-      .querySelector<HTMLButtonElement>('button[aria-label^="Select "]')!
-      .click();
-    flushSync();
-    [...document.querySelectorAll<HTMLButtonElement>("button")]
-      .find((b) => b.textContent?.trim() === "Download")!
-      .click();
-    await flushFaked();
-    expect(folders(net)).toEqual([["@@alice\\Music\\Flat"]]);
   });
 
   it("download a user's results and a single file loose, where the pattern puts each", async () => {

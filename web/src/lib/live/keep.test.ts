@@ -6,7 +6,7 @@ import { frameText } from "#lib/testing/frames.js";
 import Keep from "#lib/testing/Keep.svelte";
 
 import { RECONCILE_MS } from "./keep.svelte";
-import { FALLBACK_MS, live } from "./live.svelte";
+import { DEBOUNCE_MS, FALLBACK_MS, live } from "./live.svelte";
 
 const principal = { name: "a", role: "ReadOnly" };
 /** a stream's greeting after the `seq`th frame of the run */
@@ -134,7 +134,7 @@ describe("keepCurrent", () => {
       await vi.advanceTimersByTimeAsync(0);
       component = mount(Keep, { target: document.body, props: { reload, topic: "transfers" } });
       flushSync();
-      await vi.advanceTimersByTimeAsync(300);
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
       expect(reload).not.toHaveBeenCalled();
       send(resumed(1));
       await vi.advanceTimersByTimeAsync(0);
@@ -147,7 +147,7 @@ describe("keepCurrent", () => {
   it("does not reload on the greeting of a stream reopened for other topics", async () => {
     await connected();
     const release = live.retain("search");
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     send(resumed(1));
     await vi.advanceTimersByTimeAsync(0);
     flushSync();
@@ -156,7 +156,7 @@ describe("keepCurrent", () => {
     release();
   });
 
-  it("waits for its own list only, while another list is held", async () => {
+  it("waits while its own list is held, not another, and reloads once when it is let go", async () => {
     const own = new Freeze();
     const other = new Freeze();
     await connected(own);
@@ -169,21 +169,10 @@ describe("keepCurrent", () => {
     const held = own.hold();
     send(frameText(3, "lagged", {}));
     await pass(RECONCILE_MS);
+    setHidden(true);
+    setHidden(false);
     expect(reload).toHaveBeenCalledOnce();
     held();
     expect(reload).toHaveBeenCalledTimes(2);
-  });
-
-  it("waits while its list is held and reloads once when it is let go", async () => {
-    const freeze = new Freeze();
-    await connected(freeze);
-    const release = freeze.hold();
-    send(LAGGED);
-    await pass(RECONCILE_MS);
-    setHidden(true);
-    setHidden(false);
-    expect(reload).not.toHaveBeenCalled();
-    release();
-    expect(reload).toHaveBeenCalledOnce();
   });
 });

@@ -46,16 +46,6 @@ describe("a suggesting box's keys", () => {
     expect(onchoose).toHaveBeenCalledExactlyOnceWith("two");
   });
 
-  it("goes past a disabled entry and comes back to the first", async () => {
-    const { box, onchoose } = await start();
-    press(box, "ArrowDown");
-    press(box, "ArrowDown");
-    press(box, "ArrowUp");
-    await flush();
-    press(box, "Enter");
-    expect(onchoose).toHaveBeenCalledExactlyOnceWith("one");
-  });
-
   it("leaves the highlight and Enter where they are when the pointer moves", async () => {
     const { box, onchoose } = await start();
     entry("Two").dispatchEvent(

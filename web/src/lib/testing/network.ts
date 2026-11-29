@@ -10,10 +10,12 @@ export type Answer = unknown | { status: number; body?: unknown };
 /**
  * Stands in for the daemon in a test: the event stream is held open and fed by `frame`, and
  * every other request is answered by `answer`, 404 when it gives undefined. A JSON body is
- * handed over parsed, any other as its text. Undone by `vi.unstubAllGlobals()`
+ * handed over parsed, any other as its text. With `stream: false` the event stream is asked of
+ * `answer` too, so a test can refuse it. Undone by `vi.unstubAllGlobals()`
  */
 export const fakeNetwork = (
-  answer: (url: URL, method: string, body: unknown) => Answer | Promise<Answer>
+  answer: (url: URL, method: string, body: unknown) => Answer | Promise<Answer>,
+  { stream = true } = {}
 ) => {
   let send: (text: string) => void = () => {};
   let end: () => void = () => {};
@@ -26,7 +28,7 @@ export const fakeNetwork = (
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = input instanceof Request ? input : new Request(String(input), init);
       const url = new URL(request.url);
-      if (url.pathname.endsWith("/api/v0/live")) {
+      if (stream && url.pathname.endsWith("/api/v0/live")) {
         let controller!: ReadableStreamDefaultController<Uint8Array>;
         const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
         request.signal.addEventListener("abort", () =>

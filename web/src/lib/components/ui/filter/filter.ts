@@ -6,3 +6,6 @@ export { default as Group } from "./Group.svelte";
 export { default as Panel } from "./Panel.svelte";
 export { default as Summary } from "./Summary.svelte";
 export { FILTERING } from "./tint";
+
+/** How long after typing stops a filter's text applies */
+export const FILTER_SETTLE_MS = 150;

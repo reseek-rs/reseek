@@ -90,12 +90,16 @@ describe("session", () => {
     });
     await session.check();
     const calls = fetcher.mock.calls.length;
-    session.visibility(true, 0);
-    session.visibility(false, IDLE_CHECK_MS - 1);
+    // the clock moves on while the tab is hidden, running no timers
+    const away = (ms: number) => {
+      session.visibility(true);
+      vi.setSystemTime(Date.now() + ms);
+      session.visibility(false);
+    };
+    away(IDLE_CHECK_MS - 1);
     await vi.advanceTimersByTimeAsync(0);
     expect(fetcher.mock.calls.length).toBe(calls);
-    session.visibility(true, 0);
-    session.visibility(false, IDLE_CHECK_MS + 1);
+    away(IDLE_CHECK_MS + 1);
     await vi.advanceTimersByTimeAsync(0);
     expect(fetcher.mock.calls.length).toBe(calls + 1);
   });

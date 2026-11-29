@@ -96,7 +96,8 @@ class Session {
   }
 
   /** The tab was hidden or shown; a long absence checks the session again */
-  visibility = (hidden: boolean, now = Date.now()) => {
+  visibility = (hidden: boolean) => {
+    const now = Date.now();
     if (hidden) {
       this.#hiddenAt = now;
       return;

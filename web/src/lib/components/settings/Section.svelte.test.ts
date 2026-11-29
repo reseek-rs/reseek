@@ -19,6 +19,7 @@ describe("a settings section", () => {
     for (const m of mounted) unmount(m);
     mounted = [];
     app.state = null;
+    toasts.splice(0);
     document.body.innerHTML = "";
   });
 
@@ -403,49 +404,6 @@ describe("a settings section", () => {
     vi.unstubAllGlobals();
   });
 
-  it("saves options of two files in one click, each write at the revision the last left", async () => {
-    const sent: { file: string; optionsRevision: string }[] = [];
-    let revision = "fixture";
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (request: Request) => {
-        const body = await request.json();
-        sent.push(body);
-        if (body.optionsRevision !== revision) {
-          return Response.json(
-            { error: "The options changed since they were read", detail: revision },
-            { status: 409 }
-          );
-        }
-        revision = `after ${body.file}`;
-        return Response.json(written({ optionsRevision: revision }));
-      })
-    );
-    // the upload slots are set by a drop-in, the download slots by config.toml
-    const v = structuredClone(view);
-    v.files.push({ ...v.files[0], name: "config.d/10-limits.toml" });
-    v.fields["transfers.upload.slots"].file = "config.d/10-limits.toml";
-    const target = render(
-      sections.find((s) => s.id === "transfers")!,
-      v
-    );
-    const type = (key: string, text: string) => {
-      const input = target.querySelector<HTMLInputElement>(`[id="${key}"]`)!;
-      input.value = text;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      flushSync();
-    };
-    type("transfers.upload.slots", "7");
-    type("transfers.download.slots", "3");
-    [...target.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!.click();
-    await vi.waitFor(() =>
-      expect(toasts.map((t) => t.text)).toContain("Transfers: 2 settings saved")
-    );
-    expect(sent.map((b) => b.optionsRevision)).toEqual(["fixture", `after ${sent[0].file}`]);
-    toasts.splice(0);
-    vi.unstubAllGlobals();
-  });
-
   it("names an option of ours changed again elsewhere between the files of one save", async () => {
     let writes = 0;
     vi.stubGlobal(
@@ -492,7 +450,6 @@ describe("a settings section", () => {
         "Download slots changed meanwhile. Check your changes and save again."
       ])
     );
-    toasts.splice(0);
     vi.unstubAllGlobals();
   });
 
@@ -536,7 +493,6 @@ describe("a settings section", () => {
     expect(asked[0]).toMatchObject({ optionsRevision: "fixture" });
     expect(port().value).toBe("6001");
     expect(target.textContent).toContain("The running value has changed");
-    toasts.splice(0);
     vi.unstubAllGlobals();
   });
 

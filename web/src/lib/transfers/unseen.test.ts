@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { live } from "#lib/live/live.svelte.js";
 import { transfer } from "#lib/testing/fixtures.js";
-import { flush } from "#lib/testing/flush.js";
 import { connected } from "#lib/testing/live.js";
 
 import { unseen } from "./unseen.svelte";
@@ -25,21 +24,21 @@ describe("what finished unseen", () => {
     net.frame("transfers.updated", { ...b, state: "Completed, Errored" });
     net.frame("transfers.updated", { ...b, state: "Completed, Cancelled" });
     net.frame("transfers.updated", up);
-    await flush();
+    // the upload's frame came last, so the downloads' were counted before it
+    await vi.waitFor(() => expect(unseen.of("upload")).toEqual({ succeeded: 1, failed: 0 }));
     expect(unseen.of("download")).toEqual({ succeeded: 1, failed: 1 });
-    expect(unseen.of("upload")).toEqual({ succeeded: 1, failed: 0 });
 
     // the screen open clears its counts and takes what finishes meanwhile as seen
     const close = unseen.view("download");
     expect(unseen.of("download")).toEqual({ succeeded: 0, failed: 0 });
     const c = transfer();
     net.frame("transfers.updated", { ...c, state: "Completed, Succeeded" });
-    await flush();
+    net.frame("transfers.updated", { ...up, id: "up-2" });
+    await vi.waitFor(() => expect(unseen.of("upload").succeeded).toBe(2));
     expect(unseen.of("download")).toEqual({ succeeded: 0, failed: 0 });
     close();
     const d = transfer();
     net.frame("transfers.updated", { ...d, state: "Completed, TimedOut" });
-    await flush();
-    expect(unseen.of("download")).toEqual({ succeeded: 0, failed: 1 });
+    await vi.waitFor(() => expect(unseen.of("download")).toEqual({ succeeded: 0, failed: 1 }));
   });
 });

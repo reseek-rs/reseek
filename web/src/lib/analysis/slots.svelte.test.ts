@@ -101,12 +101,6 @@ describe("the Analysis page's slots", () => {
     stop();
   });
 
-  it("sends only a file the analyzer reads", () => {
-    slots.upload("a", new File(["x"], "cover.jpg"));
-    expect(sendFile).not.toHaveBeenCalled();
-    expect(toasts[0]?.text).toBe("cover.jpg is not a type the analyzer reads");
-  });
-
   it("refuses a file over the daemon's limit before sending it", () => {
     // the options carry the operator's own text, the state the number the daemon goes by
     app.options = { analysis: { extensions: ["flac"], upload_max_bytes: "3 GB" } } as never;

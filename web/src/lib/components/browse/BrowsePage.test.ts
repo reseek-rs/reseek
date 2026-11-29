@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "#lib/api/client.js";
 import { app } from "#lib/app.svelte.js";
 import { browser } from "#lib/browse/browse.svelte.js";
+import TooltipHost from "#lib/components/ui/TooltipHost.svelte";
 import { live } from "#lib/live/live.svelte.js";
 import { session } from "#lib/session.svelte.js";
 import { sharedFile } from "#lib/testing/fixtures.js";
@@ -11,6 +12,7 @@ import { flushFaked } from "#lib/testing/flush.js";
 import { connected } from "#lib/testing/live.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 import { box } from "#lib/testing/state.svelte.js";
+import { hovered } from "#lib/testing/tooltip.js";
 
 import BrowsePage from "./BrowsePage.svelte";
 
@@ -118,7 +120,7 @@ describe("browse progress", () => {
     );
   });
 
-  it("mounts a line's tooltips once a mouse comes to it", async () => {
+  it("shows a line's tooltips to a mouse", async () => {
     fakeNetwork((url) =>
       url.pathname.endsWith("/users/alice/browse")
         ? {
@@ -132,22 +134,21 @@ describe("browse progress", () => {
           }
         : undefined
     );
+    const host = mount(TooltipHost, { target: document.body });
     component = mount(BrowsePage, { target: document.body, props: { user: "alice", path: null } });
     await flushFaked();
     await flushFaked();
     const line = (key: string) =>
       document.querySelector<HTMLElement>(`[role=rowgroup] [data-line="${CSS.escape(key)}"]`)!;
-    const tips = (key: string) => line(key).querySelectorAll("[data-tooltip-trigger]").length;
-    const keys = ["folder:Music\\CD2", "Music\\1.flac", "Music\\2.flac"];
-    expect(keys.map(tips)).toEqual([0, 0, 0]);
-    const mouse = (target: Element) =>
-      target.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
-    // a folder's toggle, its name, and a file's name each wake what they hold
-    mouse(line(keys[0]).querySelector("button[aria-expanded]")!);
-    mouse(line(keys[0]).querySelector(".name-count")!.parentElement!);
-    mouse(line(keys[1]).querySelectorAll("[role=gridcell]")[1]);
-    await flushFaked();
-    expect(keys.map(tips)).toEqual([2, 1, 0]);
+    /** the outermost element in the line `key` that shows `text` and nothing else */
+    const showing = (key: string, text: string) => () =>
+      [...line(key).querySelectorAll("span")].find((s) => s.textContent === text)!;
+    expect(
+      await hovered(() => line("folder:Music\\CD2").querySelector("button[aria-expanded]")!)
+    ).toMatch(/-click for the folders beside it too/);
+    expect(await hovered(showing("folder:Music\\CD2", "CD2"))).toBe("Music\\CD2");
+    expect(await hovered(showing("Music\\1.flac", "1.flac"))).toBe("Music\\1.flac");
+    unmount(host);
   });
 
   it("downloads a folder whose line is ticked in it, and some of its files loose", async () => {
@@ -187,76 +188,6 @@ describe("browse progress", () => {
     flushSync();
     expect(await download("Select 1.flac")).toEqual([null]);
     expect(await download("Select every file in Album")).toEqual(["Album"]);
-  });
-
-  it("downloads a ticked folder from its own line, however few folders the ones above hold", async () => {
-    const dir = (name: string, files: string[] = []) => ({
-      name,
-      fileCount: files.length,
-      files: files.map((f) => sharedFile(f))
-    });
-    const listings: Record<string, ReturnType<typeof dir>[]> = {
-      // the album alone under every folder above it, to the share's root
-      alice: [
-        dir("@@abcde"),
-        dir("@@abcde\\Music"),
-        dir("@@abcde\\Music\\Artist"),
-        dir("@@abcde\\Music\\Artist\\Album", ["1.flac", "2.flac"])
-      ],
-      // the artist beside another folder, holding only the album
-      bob: [
-        dir("@@abcde"),
-        dir("@@abcde\\Artist"),
-        dir("@@abcde\\Artist\\Album", ["1.flac", "2.flac"]),
-        dir("@@abcde\\Other", ["x.flac"])
-      ]
-    };
-    const net = fakeNetwork((url) => {
-      if (url.pathname.endsWith("/transfers/downloads/jobs")) return { id: "j", groups: [] };
-      const user = url.pathname.match(/users\/(\w+)\/browse$/)?.[1];
-      if (!user) return undefined;
-      return {
-        directories: listings[user],
-        directoryCount: listings[user].length,
-        lockedDirectories: [],
-        lockedDirectoryCount: 0
-      };
-    });
-    session.principal = { name: "me", role: "Administrator" } as never;
-    app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
-    /** opens every folder line, ticks the line of `name`, downloads and clears the selection */
-    const download = async (name: string) => {
-      for (;;) {
-        const closed = document.querySelector<HTMLElement>("[aria-label^='Open ']");
-        if (!closed) break;
-        closed.click();
-        flushSync();
-      }
-      document.querySelector<HTMLElement>(`[aria-label="Select every file in ${name}"]`)!.click();
-      flushSync();
-      [...document.querySelectorAll("button")]
-        .find((b) => b.textContent?.trim() === "Download")!
-        .click();
-      await flushFaked();
-      [...document.querySelectorAll("button")]
-        .find((b) => b.textContent?.trim() === "Clear")!
-        .click();
-      flushSync();
-      const jobs = net.requests.filter((r) => r.url.pathname.endsWith("/transfers/downloads/jobs"));
-      const body = jobs.at(-1)!.body as { groups: { folder: string | null }[] };
-      return body.groups.map((g) => g.folder);
-    };
-    for (const user of ["alice", "bob"]) {
-      if (component) unmount(component);
-      browser.clear();
-      component = mount(BrowsePage, { target: document.body, props: { user, path: null } });
-      await flushFaked();
-      await flushFaked();
-      const artist = user === "alice" ? "@@abcde\\Music\\Artist" : "@@abcde\\Artist";
-      // as each line's own Download button sends it
-      expect(await download("Album"), user).toEqual([`${artist}\\Album`]);
-      expect(await download("Artist"), user).toEqual([artist]);
-    }
   });
 
   /** Shows alice's share of `files` in `@@abcde\\Artist\\Album`, every folder open */

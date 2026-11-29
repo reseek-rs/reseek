@@ -4,7 +4,7 @@ import type { GridColumn } from "#lib/lists/table.svelte.js";
 import { fields, stored } from "#lib/stored.svelte.js";
 import { scopedKey } from "#lib/tree/folders.js";
 
-import { type Result, type ResultFile, resultFiles } from "./results";
+import { queueOrder, type Result, type ResultFile, resultFiles } from "./results";
 
 /** One file of the results' list layout, with what its user offers */
 export type ResultRow = {
@@ -88,8 +88,7 @@ export const RESULT_COLUMNS: (GridColumn<ResultRow> & {
     label: "Queue",
     width: columnWidth(badgeCount(Infinity, QUEUE_MOST)),
     end: true,
-    // a queue the user doesn't say sorts as the longest
-    value: (r) => r.queue ?? Number.MAX_SAFE_INTEGER
+    value: (r) => queueOrder(r.queue)
   },
   { id: "free", label: "Free slot", width: "4.5rem", value: (r) => (r.free ? 1 : 0) },
   {

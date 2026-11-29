@@ -5,16 +5,14 @@ import { hiding, showing } from "./filtered";
 const DOWNLOADS = ["download", "downloads"] as const;
 
 describe("a filtered list's summary", () => {
-  it("counts what the filters leave out of everything", () => {
+  it("counts what the filters leave out", () => {
     expect(showing(12, 340, DOWNLOADS)).toBe("Showing 12 of 340 downloads");
     expect(showing(0, 1, DOWNLOADS)).toBe("Showing 0 of 1 download");
     expect(showing(1200, 3400, DOWNLOADS)).toBe("Showing 1,200 of 3,400 downloads");
     // filters on that leave everything
     expect(showing(5, 5, DOWNLOADS)).toBe("Showing all 5 downloads");
     expect(showing(1, 1, DOWNLOADS)).toBe("Showing the only download");
-  });
-
-  it("counts only the matches of a list that does not know its whole", () => {
+    // a list that does not know its whole counts only its matches
     expect(showing(12, null, ["user", "users"])).toBe("12 users match");
     expect(showing(1, null, ["user", "users"])).toBe("1 user matches");
   });

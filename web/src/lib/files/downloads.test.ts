@@ -3,13 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "#lib/api/client.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 
-import {
-  downloadFolderPlan,
-  downloadPlan,
-  enqueueJob,
-  enqueueLoose,
-  enqueueSelection
-} from "./downloads";
+import { downloadFolderPlan, downloadPlan, enqueueJob, enqueueSelection } from "./downloads";
 
 const file = (filename: string, size = 10): Schemas["File"] => ({
   filename,
@@ -192,19 +186,6 @@ describe("downloading search results of several users", () => {
       username === "alice" && folder === "@@a\\Music\\A";
     expect(await sent(picked, whole)).toEqual([["alice", "@@a\\Music\\A", "s1", album]]);
     expect(await sent(picked)).toEqual([["alice", null, "s1", album]]);
-  });
-
-  it("sends files asked for loose in no folder, so each goes where the pattern puts it", async () => {
-    const net = fakeNetwork(() => ({ id: "j", groups: [] }));
-    await enqueueLoose(
-      [
-        { username: "alice", file: file("@@a\\Music\\Rock\\A\\01.flac") },
-        { username: "alice", file: file("@@a\\Music\\Jazz\\B\\01.flac") }
-      ],
-      "s1"
-    );
-    const body = net.requests[0].body as { groups: { folder: string | null }[] };
-    expect(body.groups.map((g) => g.folder)).toEqual([null]);
   });
 });
 

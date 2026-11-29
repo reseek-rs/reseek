@@ -2,7 +2,7 @@
   import { goto } from "$app/navigation";
 
   import { api, byUser } from "#lib/api/client.js";
-  import { NOT_A_USER, SERVER } from "#lib/chat/notices.js";
+  import { NOT_A_USER, takesMessages } from "#lib/chat/notices.js";
   import Field from "#lib/components/Field.svelte";
   import Form from "#lib/components/Form.svelte";
   import Button from "#lib/components/ui/Button.svelte";
@@ -36,7 +36,7 @@
 
   // a name is taken as typed, edge spaces and all; only a blank one is no name
   const name = $derived(username.trim() ? username : "");
-  const refused = $derived(name === SERVER);
+  const refused = $derived(!takesMessages(name));
   const finder = new UserFinder(() => name);
   const problem = $derived(refused ? NOT_A_USER : error);
   const max = $derived(maxLength());

@@ -109,7 +109,7 @@
 
   $effect(() => {
     const value = typed;
-    const timer = setTimeout(() => (text = value), 150);
+    const timer = setTimeout(() => (text = value), Filter.FILTER_SETTLE_MS);
     return () => clearTimeout(timer);
   });
 

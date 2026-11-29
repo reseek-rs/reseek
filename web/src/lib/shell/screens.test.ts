@@ -8,8 +8,9 @@ vi.mock("$app/state", () => ({
 
 /** The module as a fresh page reads it, with `saved` in this browser */
 const load = async (saved: Record<string, string> = {}) => {
-  // what an earlier copy has still to write lands first
-  await new Promise((done) => setTimeout(done));
+  // what an earlier copy has still to write lands first, flushed by the svelte it was loaded with
+  const { flushSync } = await import("svelte");
+  flushSync();
   localStorage.setItem("reseek.screens", JSON.stringify(saved));
   vi.resetModules();
   return import("./screens.svelte");

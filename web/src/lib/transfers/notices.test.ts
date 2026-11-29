@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Schemas } from "#lib/api/client.js";
 import { notifier } from "#lib/chat/notify.svelte.js";
 import { live } from "#lib/live/live.svelte.js";
-import { flush } from "#lib/testing/flush.js";
 import { connected } from "#lib/testing/live.js";
 
 import "./notices.svelte";
@@ -41,7 +40,9 @@ describe("transfer notifications", () => {
     finished({ fileCount: 3, succeededCount: 0, failedCount: 3 });
     finished({ folder: "", fileCount: 2, succeededCount: 0, failedCount: 1, canceledCount: 1 });
     finished({ fileCount: 2, succeededCount: 0, canceledCount: 2 });
-    await flush();
+    // one more after it, told once the one canceled whole was taken
+    finished({});
+    await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(8));
     expect(told.mock.calls.map(([mode, title, body]) => [mode, title, body])).toEqual([
       ["both", "Download finished", "01 One.flac from alice"],
       ["both", "Download failed", "01 One.flac from alice"],
@@ -51,7 +52,8 @@ describe("transfer notifications", () => {
       // whole is not told of
       ["both", "Downloads finished", "2 files from alice"],
       ["both", "Album failed", "3 files from alice, 3 failed"],
-      ["both", "Downloads failed", "2 files from alice, 1 failed, 1 canceled"]
+      ["both", "Downloads failed", "2 files from alice, 1 failed, 1 canceled"],
+      ["both", "Download finished", "01 One.flac from alice"]
     ]);
   });
 });
