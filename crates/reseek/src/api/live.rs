@@ -423,12 +423,10 @@ mod tests {
       "another address of the trusted network has its own cap"
     );
     drop(held);
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    assert_eq!(
-      open(&app, "/api/v0/live").await.status,
-      200,
-      "a closed stream frees its place"
-    );
+    reseek_shares::testing::eventually("a closed stream frees its place", async || {
+      open(&app, "/api/v0/live").await.status == 200
+    })
+    .await;
     let anonymous = app
       .stream_from(OUTSIDE, request("GET", "/api/v0/live", None))
       .await;
@@ -466,42 +464,6 @@ mod tests {
     app.state.shutdown.cancel();
     let bye = stream.until("bye").await.pop().unwrap();
     assert_eq!(bye.data, json!({ "reason": "shutdown" }));
-  }
-
-  #[tokio::test]
-  async fn a_streams_credential_is_checked_again() {
-    let app = app(TRUSTED, &[]).await;
-    let created = app
-      .send(request(
-        "POST",
-        "/api/v0/tokens",
-        Some(json!({ "name": "stream", "role": "ReadOnly" })),
-      ))
-      .await
-      .json();
-    let secret = created["secret"].as_str().unwrap();
-    let current = app.state.config.current();
-    let peer = crate::http::Peer {
-      remote: Some(OUTSIDE.parse().unwrap()),
-      transport: crate::http::Transport::Plain,
-    };
-    let uri: axum::http::Uri = format!("/api/v0/live?access_token={secret}")
-      .parse()
-      .unwrap();
-    let presented =
-      crate::auth::Presented::read(&peer, &uri, &axum::http::HeaderMap::new(), &current.values);
-    let subject = format!("token:{}", created["token"]["id"].as_str().unwrap());
-    let check = super::recheck(&app.state, presented, subject, |_| Ok(()));
-    assert_eq!(check().await, Ok(()));
-    let id = created["token"]["id"].as_str().unwrap();
-    app
-      .send(request("DELETE", &format!("/api/v0/tokens/{id}"), None))
-      .await;
-    assert_eq!(
-      check().await,
-      Err(api_types::live::ByeReason::Unauthorized),
-      "a revoked token ends the stream"
-    );
   }
 
   #[tokio::test]

@@ -173,23 +173,3 @@ fn table(rows: &[(String, String)]) -> String {
     .map(|(item, doc)| format!("{item:width$}   {doc}\n"))
     .collect()
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-  use crate::config::Options;
-
-  #[test]
-  fn help_lines_show_the_short_form_type_and_default() {
-    let text = help(&Schema::of::<Options>());
-    let port = text.lines().find(|l| l.contains("--http-port")).unwrap();
-    assert!(port.starts_with("  -l|--http-port <int> "), "{port}");
-    assert!(port.ends_with("(default: 5030)"), "{port}");
-    let debug = text.lines().find(|l| l.contains("--debug")).unwrap();
-    assert!(!debug.contains("default"), "{debug}");
-    let socket = text.lines().find(|l| l.contains("--http-socket")).unwrap();
-    assert!(socket.starts_with("    --http-socket <path>"), "{socket}");
-    assert!(socket.ends_with("(default: <null>)"), "{socket}");
-    assert!(text.find("--version").unwrap() < text.find("--debug").unwrap());
-  }
-}

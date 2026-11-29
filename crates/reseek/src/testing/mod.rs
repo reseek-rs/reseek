@@ -1,7 +1,8 @@
 //! An in-memory daemon for handler tests: a configuration in a temporary directory, the whole
 //! request pipeline, and requests sent to it without a socket; a reader for its event stream;
-//! a stand-in OpenID Connect provider; and a scripted Soulseek server.
+//! a stand-in OpenID Connect provider; a scripted Soulseek server; and AIFF files.
 
+pub mod aiff;
 pub mod issuer;
 pub mod ports;
 pub mod routes;

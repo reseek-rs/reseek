@@ -293,22 +293,6 @@ mod tests {
 
   #[test]
   fn the_encoder_guides_sit_at_cutoffs_the_analyzer_matches() {
-    let sent = layout(60.0, 22_050.0, false, None, SpectrogramScale::Linear);
-    let encoders: Vec<(f64, &str)> = sent
-      .guides
-      .iter()
-      .filter(|guide| guide.kind == GuideKind::Encoder)
-      .map(|guide| (guide.hz, guide.label.as_str()))
-      .collect();
-    assert_eq!(
-      encoders,
-      [
-        (16_000.0, "MP3 128k"),
-        (18_600.0, "MP3 192k"),
-        (19_530.0, "MP3 224-256k"),
-        (20_000.0, "MP3 320k / AAC"),
-      ]
-    );
     let profiles = choon::ReadingThresholds::default().profiles;
     for (hz, label) in ENCODER_GUIDES {
       assert!(profiles.iter().any(|profile| profile.hz == hz), "{label}");

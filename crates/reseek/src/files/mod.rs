@@ -60,9 +60,6 @@ use serve::Served;
 pub use wav::{wav_bytes, wav_length};
 pub use writing::{WriteGuard, Writing};
 
-#[cfg(test)]
-pub(crate) use aiff::tests::{aiff_c_file, aiff_file};
-
 /// How many pieces of an archive wait to be sent before its writer waits.
 const ARCHIVE_BACKLOG: usize = 8;
 

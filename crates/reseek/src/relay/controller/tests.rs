@@ -19,11 +19,11 @@ use api_types::relay::{
   LoginFailure, RELAY_PROTOCOL, RelayAgentState, RelayEnvelope, RelayMessage,
 };
 use axum::extract::FromRequest;
-use axum::extract::ws::Message;
+use axum::extract::ws::{CloseFrame, Message};
 use cascade::Lasts;
 use futures_util::{Sink, Stream, StreamExt};
 use reseek_shares::lock;
-use reseek_shares::testing::eventually;
+use reseek_shares::testing::{PATIENCE, eventually};
 use tokio::io::AsyncReadExt;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -45,8 +45,16 @@ const DEVICE: Uuid = Uuid::from_u128(0x1a2b3c4d_0000_4000_8000_000000000001);
 struct Fake {
   frames: mpsc::Receiver<Result<Message, axum::Error>>,
   sent: mpsc::Sender<Message>,
-  /// takes no frame while set, as a socket whose agent stopped reading it
-  stalled: Arc<AtomicBool>,
+  stall: Arc<Stall>,
+}
+
+/// Whether a [`Fake`] takes frames, as a socket whose agent may stop reading it.
+#[derive(Default)]
+struct Stall {
+  /// takes no frame while set
+  on: AtomicBool,
+  /// set once a frame waited to be taken
+  waited: AtomicBool,
 }
 
 impl Stream for Fake {
@@ -61,7 +69,8 @@ impl Sink<Message> for Fake {
   type Error = axum::Error;
 
   fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), axum::Error>> {
-    if self.stalled.load(Ordering::Relaxed) {
+    if self.stall.on.load(Ordering::Relaxed) {
+      self.stall.waited.store(true, Ordering::Relaxed);
       return Poll::Pending;
     }
     Poll::Ready(Ok(()))
@@ -80,18 +89,53 @@ impl Sink<Message> for Fake {
   }
 }
 
-/// Lets the served socket handle what was sent to it.
-async fn settle() {
-  for _ in 0..50 {
-    tokio::task::yield_now().await;
+/// The next frame the socket writes, waited for.
+async fn frame(from: &mut mpsc::Receiver<Message>) -> Message {
+  tokio::time::timeout(PATIENCE, from.recv())
+    .await
+    .expect("the socket writes a frame")
+    .expect("the socket is open")
+}
+
+fn is_ping(message: &Message) -> bool {
+  matches!(message, Message::Text(_)) && read(message) == RelayMessage::Ping {}
+}
+
+/// The next frame the socket writes other than its pings, waited for.
+async fn next(from: &mut mpsc::Receiver<Message>) -> Message {
+  loop {
+    let message = frame(from).await;
+    if !is_ping(&message) {
+      return message;
+    }
   }
 }
 
-/// The frames the socket sent since the last look, without its pings.
-fn written(from: &mut mpsc::Receiver<Message>) -> Vec<Message> {
-  std::iter::from_fn(|| from.try_recv().ok())
-    .filter(|m| !matches!(m, Message::Text(_)) || read(m) != RelayMessage::Ping {})
-    .collect()
+/// Waits for the socket's next ping, which it sends only while it is open.
+async fn pinged(from: &mut mpsc::Receiver<Message>) {
+  loop {
+    let message = frame(from).await;
+    assert!(!matches!(message, Message::Close(_)), "{message:?}");
+    if is_ping(&message) {
+      return;
+    }
+  }
+}
+
+/// Sends the socket a ping and waits for its pong, by which it has handled what was sent before
+/// and is still open.
+async fn handled(
+  to: &mpsc::Sender<Result<Message, axum::Error>>,
+  from: &mut mpsc::Receiver<Message>,
+) {
+  to.send(text(RelayMessage::Ping {})).await.unwrap();
+  loop {
+    let message = next(from).await;
+    assert!(!matches!(message, Message::Close(_)), "{message:?}");
+    if read(&message) == (RelayMessage::Pong {}) {
+      return;
+    }
+  }
 }
 
 fn text(message: RelayMessage) -> Result<Message, axum::Error> {
@@ -144,7 +188,7 @@ async fn log_in_while(
   )
   .await;
   assert!(matches!(
-    read(&written(&mut from_socket)[0]),
+    read(&next(&mut from_socket).await),
     RelayMessage::LoginOk { .. }
   ));
   (to_socket, from_socket, served)
@@ -153,7 +197,7 @@ async fn log_in_while(
 /// A socket of `controller`'s from `address`, served on a task of its own, that answered its
 /// challenge as `nas` with `secret`, the share schema `shares_schema` and the device id
 /// `device_id`, opened with a credential that lets the agent in while `admitted` holds, and
-/// taking no frame while `stalled` is set.
+/// taking frames as `stall` says.
 async fn send_login(
   controller: &Arc<Controller>,
   address: IpAddr,
@@ -161,7 +205,7 @@ async fn send_login(
   shares_schema: Option<u32>,
   device_id: Option<Uuid>,
   admitted: Arc<AtomicBool>,
-  stalled: Arc<AtomicBool>,
+  stall: Arc<Stall>,
 ) -> Served {
   let (to_socket, frames) = mpsc::channel(64);
   let (sent, mut from_socket) = mpsc::channel(1024);
@@ -177,13 +221,12 @@ async fn send_login(
     Fake {
       frames,
       sent,
-      stalled,
+      stall,
     },
     address,
     recheck,
   ));
-  settle().await;
-  let RelayMessage::Challenge { token, .. } = read(&written(&mut from_socket)[0]) else {
+  let RelayMessage::Challenge { token, .. } = read(&next(&mut from_socket).await) else {
     panic!("no challenge");
   };
   let credential = Key::derive(secret, "nas").credential(Purpose::Login, &token);
@@ -196,16 +239,21 @@ async fn send_login(
     capabilities: Vec::new(),
   };
   to_socket.send(text(login)).await.unwrap();
-  settle().await;
   (to_socket, from_socket, served)
 }
 
-/// The code of the close frame among what the socket wrote since the last look.
-fn closed(from: &mut mpsc::Receiver<Message>) -> Option<Option<u16>> {
-  written(from).into_iter().find_map(|m| match m {
-    Message::Close(frame) => Some(frame.map(|f| f.code)),
-    _ => None,
-  })
+/// The close frame the socket writes, waited for past any other frame.
+async fn close_frame(from: &mut mpsc::Receiver<Message>) -> Option<CloseFrame> {
+  loop {
+    if let Message::Close(frame) = next(from).await {
+      return frame;
+    }
+  }
+}
+
+/// The code of the close frame the socket writes, waited for.
+async fn closed(from: &mut mpsc::Receiver<Message>) -> Option<u16> {
+  close_frame(from).await.map(|frame| frame.code)
 }
 
 #[tokio::test]
@@ -221,35 +269,25 @@ async fn a_scanning_agent_is_waited_for_until_its_deferral_runs_out() {
   let (to_socket, mut from_socket, served) =
     log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
 
-  // a pong every 15 seconds keeps the socket from going silent, a deferral every minute
+  // a ping every 15 seconds keeps the socket from going silent, a deferral every minute
   let deferral = RelayMessage::SyncDeferred {
     reason: "scanning".into(),
   };
-  for quarter in 1..=24u32 {
+  // the deferral ends 5 minutes after the login
+  for quarter in 1..20u32 {
     tokio::time::advance(Duration::from_secs(15)).await;
-    settle().await;
-    let closed = closed(&mut from_socket);
-    // the deferral ends 5 minutes after the login, which the timer may round up past
-    let elapsed = quarter * 15;
-    if elapsed < 300 {
-      assert_eq!(closed, None, "open at {elapsed}s, past the two minutes");
-    } else if closed.is_some() || elapsed > 300 {
-      assert_eq!(
-        closed,
-        Some(Some(frames::close::TIMEOUT)),
-        "closed at {elapsed}s"
-      );
-      break;
-    }
-    to_socket
-      .send(Ok(Message::Pong(Default::default())))
-      .await
-      .unwrap();
+    pinged(&mut from_socket).await;
     if quarter % 4 == 0 {
       to_socket.send(text(deferral.clone())).await.unwrap();
     }
-    settle().await;
+    handled(&to_socket, &mut from_socket).await;
   }
+  tokio::time::advance(Duration::from_secs(15)).await;
+  let ended = close_frame(&mut from_socket).await.unwrap();
+  assert_eq!(
+    (ended.code, ended.reason.as_str()),
+    (frames::close::TIMEOUT, "sync_timeout")
+  );
   served.await.unwrap();
   assert!(controller.agents().is_empty());
 }
@@ -272,15 +310,13 @@ async fn an_agent_is_disconnected_once_its_networks_or_secret_no_longer_admit_it
 
   let (_to_socket, mut from_socket, _served) = log_in(&controller, home, SECRET).await;
   set("10.0.0.0/8", SECRET).await.unwrap();
-  settle().await;
-  assert_eq!(closed(&mut from_socket), Some(Some(frames::close::KICKED)));
+  assert_eq!(closed(&mut from_socket).await, Some(frames::close::KICKED));
   assert!(
     controller.agents().is_empty(),
     "narrowed out of its networks"
   );
 
   set("127.0.0.0/8", SECRET).await.unwrap();
-  settle().await;
   let (_to_socket, mut from_socket, _served) = log_in(&controller, home, SECRET).await;
   let rotated = "nas-secret-rotated-0123";
   set("127.0.0.0/8", rotated).await.unwrap();
@@ -297,8 +333,7 @@ async fn an_agent_is_disconnected_once_its_networks_or_secret_no_longer_admit_it
       .authenticate(&caller, Purpose::Shares, token)
       .is_err()
   );
-  settle().await;
-  assert_eq!(closed(&mut from_socket), Some(Some(frames::close::KICKED)));
+  assert_eq!(closed(&mut from_socket).await, Some(frames::close::KICKED));
   assert!(controller.agents().is_empty(), "its secret rotated");
 }
 
@@ -455,21 +490,15 @@ async fn an_agent_whose_api_key_no_longer_lets_it_in_is_disconnected() {
   let (to_socket, mut from_socket, served) =
     log_in_while(&controller, [127, 0, 0, 1].into(), SECRET, admitted.clone()).await;
   tokio::time::advance(Duration::from_secs(15)).await;
-  settle().await;
-  assert_eq!(closed(&mut from_socket), None);
-  // a pong keeps the socket from going silent at the same time
-  to_socket
-    .send(Ok(Message::Pong(Default::default())))
-    .await
-    .unwrap();
-  settle().await;
+  pinged(&mut from_socket).await;
+  // a ping keeps the socket from going silent at the check
+  handled(&to_socket, &mut from_socket).await;
   admitted.store(false, Ordering::Relaxed);
-  // past the check at 30 seconds, which the timer may round up past
-  tokio::time::advance(Duration::from_secs(16)).await;
-  settle().await;
+  // to the check at 30 seconds
+  tokio::time::advance(Duration::from_secs(15)).await;
   assert_eq!(
-    closed(&mut from_socket),
-    Some(Some(frames::close::UNAUTHORIZED))
+    closed(&mut from_socket).await,
+    Some(frames::close::UNAUTHORIZED)
   );
   served.await.unwrap();
   assert!(controller.agents().is_empty());
@@ -533,16 +562,15 @@ async fn a_login_on_another_share_schema_is_refused_for_it() {
     Arc::default(),
   )
   .await;
-  let answered = written(&mut from_socket);
   assert_eq!(
-    read(&answered[0]),
+    read(&next(&mut from_socket).await),
     RelayMessage::LoginFailed {
       reason: LoginFailure::SchemaMismatch
     }
   );
-  assert!(
-    matches!(&answered[1], Message::Close(Some(f)) if f.code == frames::close::UNAUTHORIZED),
-    "{answered:?}"
+  assert_eq!(
+    closed(&mut from_socket).await,
+    Some(frames::close::UNAUTHORIZED)
   );
   served.await.unwrap();
   assert!(controller.agents().is_empty());
@@ -558,13 +586,13 @@ async fn a_login_on_another_share_schema_is_refused_for_it() {
   )
   .await;
   assert!(matches!(
-    read(&written(&mut from_socket)[0]),
+    read(&next(&mut from_socket).await),
     RelayMessage::LoginOk { .. }
   ));
 }
 
 /// A login as `nas` from `device`, and how the controller answered it.
-async fn log_in_from(controller: &Arc<Controller>, device: Option<Uuid>) -> (Served, Vec<Message>) {
+async fn log_in_from(controller: &Arc<Controller>, device: Option<Uuid>) -> (Served, RelayMessage) {
   let home: IpAddr = [127, 0, 0, 1].into();
   let admitted = Arc::new(AtomicBool::new(true));
   let schema = Some(Shares::schema_version());
@@ -578,14 +606,14 @@ async fn log_in_from(controller: &Arc<Controller>, device: Option<Uuid>) -> (Ser
     Arc::default(),
   )
   .await;
-  let answered = written(&mut from_socket);
-  ((to_socket, from_socket, served), answered)
+  let answer = read(&next(&mut from_socket).await);
+  ((to_socket, from_socket, served), answer)
 }
 
 /// A socket of `controller`'s logged in as `nas` whose agent then stops reading it and sends a
 /// ping, so the socket's task waits on writing the pong.
 async fn stalled_socket(controller: &Arc<Controller>) -> Served {
-  let stalled = Arc::new(AtomicBool::new(false));
+  let stall = Arc::new(Stall::default());
   let (to_socket, mut from_socket, served) = send_login(
     controller,
     [127, 0, 0, 1].into(),
@@ -593,16 +621,19 @@ async fn stalled_socket(controller: &Arc<Controller>) -> Served {
     Some(Shares::schema_version()),
     Some(DEVICE),
     Arc::new(AtomicBool::new(true)),
-    stalled.clone(),
+    stall.clone(),
   )
   .await;
   assert!(matches!(
-    read(&written(&mut from_socket)[0]),
+    read(&next(&mut from_socket).await),
     RelayMessage::LoginOk { .. }
   ));
-  stalled.store(true, Ordering::Relaxed);
+  stall.on.store(true, Ordering::Relaxed);
   to_socket.send(text(RelayMessage::Ping {})).await.unwrap();
-  settle().await;
+  eventually("the socket waits to write the pong", async || {
+    stall.waited.load(Ordering::Relaxed)
+  })
+  .await;
   assert!(!served.is_finished());
   (to_socket, from_socket, served)
 }
@@ -651,12 +682,12 @@ async fn a_restarted_agent_replaces_its_session_and_another_device_is_refused() 
   let (app, controller) = controller().await;
   let (buffer, _capturing) = crate::testing::captured_logs();
   let mut logs = buffer.subscribe();
-  let ((_first, mut first, _), answered) = log_in_from(&controller, Some(DEVICE)).await;
-  assert!(matches!(read(&answered[0]), RelayMessage::LoginOk { .. }));
+  let ((_first, mut first, _), answer) = log_in_from(&controller, Some(DEVICE)).await;
+  assert!(matches!(answer, RelayMessage::LoginOk { .. }));
 
-  let ((_restarted, mut restarted, _), answered) = log_in_from(&controller, Some(DEVICE)).await;
-  assert!(matches!(read(&answered[0]), RelayMessage::LoginOk { .. }));
-  assert_eq!(closed(&mut first), Some(Some(frames::close::SUPERSEDED)));
+  let ((to_restarted, mut restarted, _), answer) = log_in_from(&controller, Some(DEVICE)).await;
+  assert!(matches!(answer, RelayMessage::LoginOk { .. }));
+  assert_eq!(closed(&mut first).await, Some(frames::close::SUPERSEDED));
   assert_eq!(warnings(&mut logs), Vec::<String>::new());
   let agents = controller.agents();
   assert_eq!(agents.len(), 1);
@@ -664,17 +695,17 @@ async fn a_restarted_agent_replaces_its_session_and_another_device_is_refused() 
 
   let other = Uuid::from_u128(0x5e6f7a8b_0000_4000_8000_000000000002);
   for attempt in 0..2 {
-    let ((_, _, served), answered) = log_in_from(&controller, Some(other)).await;
+    let ((_, mut refused, served), answer) = log_in_from(&controller, Some(other)).await;
     assert_eq!(
-      read(&answered[0]),
+      answer,
       RelayMessage::LoginFailed {
         reason: LoginFailure::AnotherDevice
       },
       "attempt {attempt}"
     );
-    assert!(
-      matches!(&answered[1], Message::Close(Some(f)) if f.code == frames::close::UNAUTHORIZED),
-      "{answered:?}"
+    assert_eq!(
+      closed(&mut refused).await,
+      Some(frames::close::UNAUTHORIZED)
     );
     served.await.unwrap();
   }
@@ -685,7 +716,8 @@ async fn a_restarted_agent_replaces_its_session_and_another_device_is_refused() 
       && warned[0].contains(&other.to_string()),
     "{warned:?}"
   );
-  assert_eq!(closed(&mut restarted), None, "the connected agent stays");
+  // the connected agent stays
+  handled(&to_restarted, &mut restarted).await;
   let state = app.state.state.current();
   let refused = &state.relay.refused_devices;
   assert_eq!(refused.len(), 1);
@@ -694,18 +726,18 @@ async fn a_restarted_agent_replaces_its_session_and_another_device_is_refused() 
 
   // the connected agent restarts: the other device is still refused, listed and not warned
   // about again
-  let ((_restarted, mut restarted, _), answered) = log_in_from(&controller, Some(DEVICE)).await;
-  assert!(matches!(read(&answered[0]), RelayMessage::LoginOk { .. }));
+  let ((to_restarted, mut restarted, _), answer) = log_in_from(&controller, Some(DEVICE)).await;
+  assert!(matches!(answer, RelayMessage::LoginOk { .. }));
   assert_eq!(app.state.state.current().relay.refused_devices.len(), 1);
-  let (_, answered) = log_in_from(&controller, Some(other)).await;
+  let (_, answer) = log_in_from(&controller, Some(other)).await;
   assert_eq!(
-    read(&answered[0]),
+    answer,
     RelayMessage::LoginFailed {
       reason: LoginFailure::AnotherDevice
     }
   );
   assert_eq!(warnings(&mut logs), Vec::<String>::new());
-  assert_eq!(closed(&mut restarted), None);
+  handled(&to_restarted, &mut restarted).await;
 
   // a device that stopped dialing is forgotten, and warned about again once it is back
   for refused in lock(&controller.registry).refused_devices.values_mut() {
@@ -713,9 +745,9 @@ async fn a_restarted_agent_replaces_its_session_and_another_device_is_refused() 
   }
   controller.forget_refused_devices();
   assert!(app.state.state.current().relay.refused_devices.is_empty());
-  let (_, answered) = log_in_from(&controller, Some(other)).await;
+  let (_, answer) = log_in_from(&controller, Some(other)).await;
   assert_eq!(
-    read(&answered[0]),
+    answer,
     RelayMessage::LoginFailed {
       reason: LoginFailure::AnotherDevice
     }
@@ -725,8 +757,8 @@ async fn a_restarted_agent_replaces_its_session_and_another_device_is_refused() 
 
   assert!(controller.kick("nas"));
   assert!(app.state.state.current().relay.refused_devices.is_empty());
-  let (_, answered) = log_in_from(&controller, Some(other)).await;
-  assert!(matches!(read(&answered[0]), RelayMessage::LoginOk { .. }));
+  let (_, answer) = log_in_from(&controller, Some(other)).await;
+  assert!(matches!(answer, RelayMessage::LoginOk { .. }));
   assert_eq!(controller.agents()[0].device.as_deref(), Some("5e6f7a8b"));
 }
 
@@ -736,12 +768,12 @@ async fn a_restarted_agent_replaces_its_session_and_another_device_is_refused() 
 async fn a_login_without_a_device_id_replaces_the_session_under_its_name() {
   let (_app, controller) = controller().await;
   let ((_first, mut first, _), _) = log_in_from(&controller, Some(DEVICE)).await;
-  let ((_older, mut older, _), answered) = log_in_from(&controller, None).await;
-  assert!(matches!(read(&answered[0]), RelayMessage::LoginOk { .. }));
-  assert_eq!(closed(&mut first), Some(Some(frames::close::SUPERSEDED)));
-  let (_, answered) = log_in_from(&controller, Some(DEVICE)).await;
-  assert!(matches!(read(&answered[0]), RelayMessage::LoginOk { .. }));
-  assert_eq!(closed(&mut older), Some(Some(frames::close::SUPERSEDED)));
+  let ((_older, mut older, _), answer) = log_in_from(&controller, None).await;
+  assert!(matches!(answer, RelayMessage::LoginOk { .. }));
+  assert_eq!(closed(&mut first).await, Some(frames::close::SUPERSEDED));
+  let (_, answer) = log_in_from(&controller, Some(DEVICE)).await;
+  assert!(matches!(answer, RelayMessage::LoginOk { .. }));
+  assert_eq!(closed(&mut older).await, Some(frames::close::SUPERSEDED));
 }
 
 #[tokio::test]
@@ -763,14 +795,11 @@ async fn a_kicked_agents_file_in_flight_stops_and_the_upload_reading_it_fails() 
         .await
     }
   });
-  settle().await;
-  let token = written(&mut from_socket)
-    .iter()
-    .find_map(|m| match read(m) {
-      RelayMessage::FileRequest { token, .. } => Some(token),
-      _ => None,
-    })
-    .expect("the agent is asked for the file");
+  let token = loop {
+    if let RelayMessage::FileRequest { token, .. } = read(&next(&mut from_socket).await) {
+      break token;
+    }
+  };
   // the file's first bytes arrive, then nothing more for now
   let start = "--cut\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.flac\"\r\n\r\n\
     first bytes";
@@ -848,24 +877,15 @@ async fn agent_ready(controller: &Controller) {
 
 /// The id of the next file info request the socket sends, waited for.
 async fn file_info_request(from: &mut mpsc::Receiver<Message>) -> Uuid {
-  tokio::time::timeout(Duration::from_secs(10), async {
-    loop {
-      let asked = written(from).iter().find_map(|m| {
-        let Message::Text(text) = m else {
-          return None;
-        };
-        let envelope = frames::decode(text.as_str()).unwrap();
-        matches!(envelope.message, RelayMessage::FileInfoRequest { .. })
-          .then(|| envelope.id.unwrap())
-      });
-      if let Some(id) = asked {
-        return id;
-      }
-      tokio::time::sleep(Duration::from_millis(10)).await;
+  loop {
+    let Message::Text(text) = next(from).await else {
+      continue;
+    };
+    let envelope = frames::decode(text.as_str()).unwrap();
+    if matches!(envelope.message, RelayMessage::FileInfoRequest { .. }) {
+      return envelope.id.unwrap();
     }
-  })
-  .await
-  .expect("the agent is asked about the file")
+  }
 }
 
 /// The agent's answer `id` to a file info request.

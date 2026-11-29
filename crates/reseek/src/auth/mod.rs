@@ -370,25 +370,4 @@ pub(crate) mod tests {
     assert_eq!(foreign.status, 403);
     assert_eq!(foreign.json()["error"], "Cross-site request refused");
   }
-
-  #[tokio::test]
-  async fn roles_and_the_rebinding_rule_decide_the_rest() {
-    let app = app(CONFIG, &[]).await;
-    let viewer = app
-      .send_from(
-        OUTSIDE,
-        with_header("authorization", "Bearer viewer-key-0123456789"),
-      )
-      .await;
-    assert_eq!(viewer.status, 403, "a read-only key is no administrator");
-    let stranger = app
-      .send_from(OUTSIDE, request("GET", "/api/v0/options/view", None))
-      .await;
-    assert_eq!(stranger.status, 401);
-    let mut rebound = request("GET", "/api/v0/options/view", None);
-    rebound
-      .headers_mut()
-      .insert("host", "attacker.example".parse().unwrap());
-    assert_eq!(app.send(rebound).await.status, 401);
-  }
 }

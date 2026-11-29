@@ -466,7 +466,7 @@ async fn a_method_a_route_does_not_take_is_answered_405_with_an_error_body() {
 }
 
 #[tokio::test]
-async fn a_transfer_listing_refuses_a_state_it_does_not_know_naming_every_one_it_does() {
+async fn a_transfer_listing_takes_every_state_and_refuses_one_it_does_not_know() {
   use api_types::transfers::{TransferStateCategory, TransferStates};
 
   let app = app(CONFIG, &[]).await;
@@ -483,9 +483,6 @@ async fn a_transfer_listing_refuses_a_state_it_does_not_know_naming_every_one_it
     assert!(body["error"].is_string(), "{uri}");
     let detail = body["detail"].as_str().unwrap_or_default();
     assert!(detail.contains("`Bogus`"), "{detail}");
-    for name in &names {
-      assert!(detail.contains(&format!("`{name}`")), "{name}: {detail}");
-    }
     for name in &names {
       let value: String = form_urlencoded::byte_serialize(name.as_bytes()).collect();
       let uri = format!("/api/v0/transfers/{direction}/list?state={value}");

@@ -593,13 +593,14 @@ fn presented_credential(headers: &HeaderMap) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+  use reseek_shares::testing::eventually;
+
   use crate::auth::tests::{CONFIG, with_header};
   use crate::testing::{OUTSIDE, app, request};
 
   #[tokio::test]
   async fn a_revoke_whose_request_goes_away_still_tells_of_it() {
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
 
     use api_types::events::{Event, SessionRevokeReason};
     use serde_json::json;
@@ -631,12 +632,10 @@ mod tests {
     let polled = futures_util::FutureExt::now_or_never(&mut ending);
     assert!(polled.is_none(), "the revoke is under way: {polled:?}");
     drop(ending);
-    for _ in 0..500 {
-      if !revoked.lock().unwrap().is_empty() {
-        break;
-      }
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    eventually("the revoke is raised", async || {
+      !revoked.lock().unwrap().is_empty()
+    })
+    .await;
     assert_eq!(*revoked.lock().unwrap(), [id.to_string()]);
   }
 
@@ -819,8 +818,10 @@ mod tests {
     assert_eq!(page.body, "<html>app</html>");
     let cookie = set_cookie(&page.headers, "reseek_session").expect("the page starts a session");
     assert_eq!(rows().await, 1);
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    assert_eq!(*created.lock().unwrap(), 1, "SessionCreated is raised");
+    eventually("SessionCreated is raised", async || {
+      *created.lock().unwrap() == 1
+    })
+    .await;
 
     let me = app
       .send(with(
