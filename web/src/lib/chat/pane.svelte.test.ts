@@ -131,11 +131,15 @@ describe("a pane opened at a message", () => {
   };
 
   it("holds the pages around it, then reads down to the newest", async () => {
-    stored(450);
+    const { asked } = stored(450);
     const pane = new MessagePane(room, () => "me", 150);
     await pane.load();
     expect(ids(pane)).toEqual(Array.from({ length: 200 }, (_, n) => n + 51));
     expect([pane.hasMore, pane.hasNewer]).toEqual([true, true]);
+    asked.length = 0;
+    await pane.load();
+    expect(asked, "a pane short of the newest reads nothing on a refresh").toEqual([]);
+    expect(ids(pane)).toHaveLength(200);
 
     await pane.newer();
     expect(ids(pane).at(-1)).toBe(350);
@@ -173,17 +177,6 @@ describe("a pane opened at a message", () => {
     await pane.load();
     expect(ids(pane).at(-1)).toBe(120);
     expect([pane.hasMore, pane.hasNewer]).toEqual([false, false]);
-  });
-
-  it("leaves a message that arrives to its place past the pages held", async () => {
-    stored(450);
-    const pane = new MessagePane(room, () => "me", 150);
-    await pane.load();
-    const held = ids(pane).length;
-    const { asked } = stored(450);
-    await pane.load();
-    expect(asked, "a pane short of the newest reads nothing on a refresh").toEqual([]);
-    expect(ids(pane).length).toBe(held);
   });
 
   it("goes to the newest page before a message is sent", async () => {

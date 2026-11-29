@@ -226,10 +226,7 @@ describe("a list's selection and focus", () => {
     menu.remove();
     expect(press(grid(), "Escape").defaultPrevented).toBe(true);
     expect(ticked()).toEqual([]);
-  });
-
-  it("clears the selection on Escape whatever is held with it", () => {
-    start(grouped());
+    // whatever is held with it
     for (const held of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
       press(grid(), "ArrowDown");
       press(grid(), " ");

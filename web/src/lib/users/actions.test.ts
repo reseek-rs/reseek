@@ -40,28 +40,25 @@ describe("who can be a buddy or blocked", () => {
     app.options = null;
   });
 
-  it("is anyone but ourselves and server, for a ReadWrite account", () => {
+  it("is anyone but ourselves and server, for a ReadWrite account once the state is in", () => {
     session.principal = { name: "me", role: "ReadWrite" } as never;
+    // nobody before the daemon's state arrives
+    expect([canManage("me"), canManage("alice")]).toEqual([false, false]);
+
     app.state = { user: { username: "me" } } as never;
-    expect(canManage("alice")).toBe(true);
-    expect(canManage("me")).toBe(false);
-    expect(canManage("server")).toBe(false);
-    session.principal = { name: "me", role: "ReadOnly" } as never;
-    expect(canManage("alice")).toBe(false);
-  });
+    expect([canManage("alice"), canManage("me"), canManage("server")]).toEqual([
+      true,
+      false,
+      false
+    ]);
 
-  it("is nobody before the daemon's state arrives", () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
-    expect(canManage("me")).toBe(false);
-    expect(canManage("alice")).toBe(false);
-  });
-
-  it("is never ourselves while disconnected, by the configured name", () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    // while disconnected, ourselves by the configured name
     app.state = { user: { username: null } } as never;
     app.options = { soulseek: { username: "me" } } as never;
-    expect(canManage("me")).toBe(false);
-    expect(canManage("alice")).toBe(true);
+    expect([canManage("alice"), canManage("me")]).toEqual([true, false]);
     expect(ids("me")).toEqual(["profile", "shares", "search"]);
+
+    session.principal = { name: "me", role: "ReadOnly" } as never;
+    expect(canManage("alice")).toBe(false);
   });
 });

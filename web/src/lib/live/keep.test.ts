@@ -156,7 +156,7 @@ describe("keepCurrent", () => {
     release();
   });
 
-  it("waits for its own list only, while another list is held", async () => {
+  it("waits while its own list is held, not another, and reloads once when it is let go", async () => {
     const own = new Freeze();
     const other = new Freeze();
     await connected(own);
@@ -169,21 +169,10 @@ describe("keepCurrent", () => {
     const held = own.hold();
     send(frameText(3, "lagged", {}));
     await pass(RECONCILE_MS);
+    setHidden(true);
+    setHidden(false);
     expect(reload).toHaveBeenCalledOnce();
     held();
     expect(reload).toHaveBeenCalledTimes(2);
-  });
-
-  it("waits while its list is held and reloads once when it is let go", async () => {
-    const freeze = new Freeze();
-    await connected(freeze);
-    const release = freeze.hold();
-    send(LAGGED);
-    await pass(RECONCILE_MS);
-    setHidden(true);
-    setHidden(false);
-    expect(reload).not.toHaveBeenCalled();
-    release();
-    expect(reload).toHaveBeenCalledOnce();
   });
 });
