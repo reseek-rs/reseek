@@ -149,11 +149,11 @@ lint: web-install
     actionlint
     @view="$({{ just_executable() }} --justfile {{ justfile() }} config-view)" \
       || { echo "the settings fixture could not be generated" >&2; exit 1; }; \
-      printf '%s\n' "$view" | diff -q web/src/lib/config/fixtures/view.json - > /dev/null \
+      printf '%s\n' "$view" | diff -u web/src/lib/config/fixtures/view.json - >&2 \
       || { echo "web/src/lib/config/fixtures/view.json is stale, run \`just config-fixture\`" >&2; exit 1; }
     @notices="$({{ just_executable() }} --justfile {{ justfile() }} notices-json)" \
       || { echo "the license notices could not be generated" >&2; exit 1; }; \
-      printf '%s\n' "$notices" | diff -q {{ notices }} - > /dev/null \
+      printf '%s\n' "$notices" | diff -u {{ notices }} - >&2 \
       || { echo "{{ notices }} is stale, run \`just licenses\`" >&2; exit 1; }
 
 # regenerate api/openapi.json from the handlers, then web/src/lib/api/schema.d.ts from it
