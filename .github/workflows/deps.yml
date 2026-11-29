@@ -128,8 +128,8 @@ jobs:
           git commit -am "chore(deps): update the license notices"
           git push
       # the release notes take the subject, which names the group, or the one dependency and its
-      # new version; dependabot's own titles run past 50 characters. github works out whether the
-      # branch merges some time after the pushes above, so auto-merge waits for that
+      # new version; dependabot's own titles run past 50 characters. github reports mergeable as
+      # UNKNOWN until it has computed it for the pushes above, and refuses the merge until then
       - name: Merge
         run: |
           if [ -n "$GROUP" ]; then
@@ -137,7 +137,8 @@ jobs:
           else
             subject="chore(deps): bump $NAMES to $VERSION"
           fi
-          gh pr merge "$PR" --auto --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)" \
+          while [ "$(gh pr view "$PR" --json mergeable -q .mergeable)" = UNKNOWN ]; do sleep 2; done
+          gh pr merge "$PR" --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)" \
             --subject "$subject" --body ""
         env:
           PR: ${{ github.event.pull_request.html_url }}
