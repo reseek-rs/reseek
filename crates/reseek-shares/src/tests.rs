@@ -12,7 +12,7 @@ use soulseek_proto::SearchQuery;
 use tokio_util::sync::CancellationToken;
 
 use super::*;
-use crate::testing::eventually;
+use crate::testing::{Logging, eventually};
 
 /// The options of the tests: a `[shares]` section alone.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
@@ -147,12 +147,17 @@ async fn engine(text: &str) -> Engine {
 
 /// [`engine`], keeping nothing across a stop when `volatile`.
 async fn engine_as(text: &str, volatile: bool) -> Engine {
+  engine_with(text, volatile, QUIET).await
+}
+
+/// [`engine_as`] with `quiet` as the time a changed path must be quiet.
+async fn engine_with(text: &str, volatile: bool, quiet: Duration) -> Engine {
   let dir = tempfile::tempdir().unwrap();
   std::fs::write(dir.path().join("config.toml"), text).unwrap();
   let config = Watcher::new(Layers::<Config>::new().files(dir.path(), ["config.toml"])).unwrap();
   let (mut setup, state) = setup(dir.path(), &dir.path().join("cache"));
   setup.volatile = volatile;
-  let shares = Shares::open(&config, shares_of, setup, CancellationToken::new())
+  let shares = Shares::open_with(&config, shares_of, setup, CancellationToken::new(), quiet)
     .await
     .unwrap();
   shares.initialized().await;
@@ -486,9 +491,12 @@ async fn a_forced_scan_asked_for_during_the_startup_load_is_the_scan_after_it() 
     }))
     .await;
   // the startup load runs on a task of its own, which this one lets go on a step at a time
-  while !matches!(lock(&again.status).phase, Phase::Loading { .. }) {
-    tokio::task::yield_now().await;
-  }
+  let loading = tokio::time::timeout(crate::testing::PATIENCE, async {
+    while !matches!(lock(&again.status).phase, Phase::Loading { .. }) {
+      tokio::task::yield_now().await;
+    }
+  });
+  assert!(loading.await.is_ok(), "the startup load never showed");
   assert_eq!(again.scan(true, ScanOrigin::Asked), Ok(()));
   again.initialized().await;
   eventually("idle(&again)", async || idle(&again)).await;
@@ -959,8 +967,12 @@ async fn changes_lost_for_a_share_scan_it_once_the_losses_stop() {
   let told = started.clone();
   let (shares, _) = engine
     .again_hooked(Box::new(move |notice| {
-      if let ScanNotice::Started { origin, .. } = notice {
-        lock(&told).push(origin);
+      if let ScanNotice::Started {
+        origin: ScanOrigin::Missed,
+        ..
+      } = notice
+      {
+        lock(&told).push(std::time::Instant::now());
       }
       Box::pin(async {})
     }))
@@ -981,31 +993,29 @@ async fn changes_lost_for_a_share_scan_it_once_the_losses_stop() {
   ));
   let lost =
     || Ok(notify::Event::new(notify::EventKind::Other).set_flag(notify::event::Flag::Rescan));
-  // losses closer together than the quiet time, as while a large copy goes on
-  for _ in 0..3 {
+  sender.send(lost()).await.unwrap();
+  eventually("the index is marked drifted at once", async || {
+    lock(&shares.status).scan_pending
+  })
+  .await;
+  // losses closer together than the quiet time, as while a large copy goes on, spread over
+  // more than one of the watcher's checks
+  let mut last = std::time::Instant::now();
+  for _ in 0..2 {
+    tokio::time::sleep(QUIET / 4).await;
+    last = std::time::Instant::now();
     sender.send(lost()).await.unwrap();
-    tokio::time::sleep(QUIET * 2 / 5).await;
   }
-  assert!(
-    lock(&shares.status).scan_pending,
-    "the index is marked drifted at once"
-  );
-  tokio::time::sleep(QUIET / 4).await;
-  assert!(
-    !lock(&started).contains(&ScanOrigin::Missed),
-    "no scan before the shares are quiet"
-  );
-  eventually("lock(&started).contains(&ScanOrigin::Missed)", async || {
-    lock(&started).contains(&ScanOrigin::Missed)
+  eventually("a scan of the missed changes started", async || {
+    !lock(&started).is_empty()
   })
   .await;
   eventually("idle(&shares)", async || idle(&shares)).await;
-  assert_eq!(
-    lock(&started)
-      .iter()
-      .filter(|origin| **origin == ScanOrigin::Missed)
-      .count(),
-    1
+  let started = lock(&started).clone();
+  assert_eq!(started.len(), 1, "one scan for the run of losses");
+  assert!(
+    started[0] >= last + QUIET,
+    "the scan waits for the shares to be quiet after the last loss"
   );
   drop(sender);
   drop(files);
@@ -1055,59 +1065,59 @@ async fn the_retention_check_rescans_only_without_a_recent_trusted_scan() {
   eventually("idle(&shares)", async || idle(&shares)).await;
 }
 
+/// Whether `logging` holds the line of a change to `name` waiting for quiet.
+fn waits_for_quiet(logging: &Logging, name: &str) -> bool {
+  logging
+    .text()
+    .lines()
+    .any(|line| line.contains("share change waits for quiet") && line.contains(name))
+}
+
 #[tokio::test]
 async fn changes_waiting_for_quiet_are_applied_when_the_watches_are_replaced() {
-  let (files, engine) = shared_engine().await;
-  let shares = engine
-    .again_in(
-      &files.path().join("cache"),
-      CancellationToken::new(),
-      Duration::from_secs(600),
-    )
-    .await;
-  shares.initialized().await;
+  let logging = Logging::at(tracing::Level::TRACE);
+  let files = tempfile::tempdir().unwrap();
+  let engine = engine_with(&config(files.path()), false, Duration::from_secs(600)).await;
+  let shares = &engine.shares;
   eventually(
-    "idle(&shares) && lock(&shares.watches).is_some()",
-    async || idle(&shares) && lock(&shares.watches).is_some(),
+    "idle(shares) && lock(&shares.watches).is_some()",
+    async || idle(shares) && lock(&shares.watches).is_some(),
   )
   .await;
   std::fs::write(files.path().join("music/Album/05.mp3"), "five").unwrap();
-  // the notification needs a moment to reach the watcher before the watches are replaced
-  tokio::time::sleep(Duration::from_millis(300)).await;
+  eventually("the change to 05.mp3 waits for quiet", async || {
+    waits_for_quiet(&logging, "05.mp3")
+  })
+  .await;
   let settings = Arc::new(shares.scan_settings());
   shares.watch_shares(settings).await;
   eventually(
-    "names(&shares, '05') == ['Music\\Album\\05.mp3']",
-    async || names(&shares, "05").await == ["Music\\Album\\05.mp3"],
+    "names(shares, '05') == ['Music\\Album\\05.mp3']",
+    async || names(shares, "05").await == ["Music\\Album\\05.mp3"],
   )
   .await;
-  drop(files);
 }
 
 #[tokio::test]
 async fn a_change_seen_before_an_exclusion_is_not_shared_after_the_rescan() {
+  let logging = Logging::at(tracing::Level::TRACE);
   let files = tempfile::tempdir().unwrap();
   let excluding = config(files.path());
   let music = files.path().join("music");
   let open = format!("[shares]\ndirectories = [\"[Music]{}\"]\n", music.display());
-  let engine = engine(&open).await;
-  let shares = engine
-    .again_in(
-      &files.path().join("cache"),
-      CancellationToken::new(),
-      Duration::from_secs(600),
-    )
-    .await;
-  shares.initialized().await;
+  let engine = engine_with(&open, false, Duration::from_secs(600)).await;
+  let shares = &engine.shares;
   eventually(
-    "idle(&shares) && lock(&shares.watches).is_some()",
-    async || idle(&shares) && lock(&shares.watches).is_some(),
+    "idle(shares) && lock(&shares.watches).is_some()",
+    async || idle(shares) && lock(&shares.watches).is_some(),
   )
   .await;
-  assert_eq!(names(&shares, "p").await, ["Music\\private\\p.mp3"]);
+  assert_eq!(names(shares, "p").await, ["Music\\private\\p.mp3"]);
   std::fs::write(music.join("private/q.mp3"), "q").unwrap();
-  // the notification needs a moment to reach the watcher before the options change
-  tokio::time::sleep(Duration::from_millis(300)).await;
+  eventually("the change to q.mp3 waits for quiet", async || {
+    waits_for_quiet(&logging, "q.mp3")
+  })
+  .await;
   engine.reconfigure(&excluding).await;
   eventually("lock(&shares.status).scan_pending", async || {
     lock(&shares.status).scan_pending
@@ -1115,17 +1125,18 @@ async fn a_change_seen_before_an_exclusion_is_not_shared_after_the_rescan() {
   .await;
   shares.scan(false, ScanOrigin::Asked).unwrap();
   eventually("idle and watching, no scan pending", async || {
-    idle(&shares) && lock(&shares.watches).is_some() && !lock(&shares.status).scan_pending
+    idle(shares) && lock(&shares.watches).is_some() && !lock(&shares.status).scan_pending
   })
   .await;
-  // watches dropped rather than retired apply what they saw in a task of their own
-  tokio::time::sleep(Duration::from_millis(300)).await;
-  assert!(names(&shares, "p").await.is_empty());
+  eventually("the watches that saw q.mp3 are retired", async || {
+    logging.count("what waited for quiet is dropped") == 1
+  })
+  .await;
+  assert!(names(shares, "p").await.is_empty());
   assert!(
-    names(&shares, "q").await.is_empty(),
+    names(shares, "q").await.is_empty(),
     "the change waiting for quiet was seen under the options before"
   );
-  drop(files);
 }
 
 #[tokio::test]
