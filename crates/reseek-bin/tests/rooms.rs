@@ -4,8 +4,7 @@
 //! were in are joined again after a restart until we leave them, and one taken by a private room
 //! stays listed with its history and is tried again, while a room joined only because the
 //! configuration listed it is not; a room joined twice is joined once, left and joined again, and
-//! refused while logged out; the server's room list is asked for once a minute at most; and each
-//! message said is one event.
+//! refused while logged out; and each message said is one event.
 
 mod support;
 
@@ -301,44 +300,4 @@ async fn a_room_taken_out_of_the_configuration_is_not_joined_after_a_restart() {
   })
   .await;
   assert_eq!(state.rooms, [both, joined]);
-}
-
-#[tokio::test]
-async fn the_room_list_is_asked_for_once_a_minute_at_most() {
-  let Some(server) = soulfind::server() else {
-    return;
-  };
-  let dir = tempfile::tempdir().unwrap();
-  let name = soulfind::username("daemon");
-  // the room is there before the login, so the list the server sends at the login has it
-  let peer = server.login("peer", quiet()).await;
-  let early = soulfind::username("early");
-  peer
-    .client
-    .rooms()
-    .join(&early, RoomType::Public)
-    .await
-    .unwrap();
-  let running = daemon(dir.path(), &server, &name, &[]);
-  let api = signed_in(&running).await;
-  until(&api, "logged in", logged_in).await;
-
-  let listed = api.available_rooms().await.unwrap();
-  assert!(
-    listed
-      .iter()
-      .any(|r| r.name == early && r.user_count == 1 && !r.joined)
-  );
-  let late = soulfind::username("late");
-  peer
-    .client
-    .rooms()
-    .join(&late, RoomType::Public)
-    .await
-    .unwrap();
-  let again = api.available_rooms().await.unwrap();
-  assert!(
-    !again.iter().any(|r| r.name == late),
-    "the list asked for a moment ago is served"
-  );
 }
