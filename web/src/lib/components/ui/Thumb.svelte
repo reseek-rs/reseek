@@ -1,15 +1,3 @@
-<script lang="ts" module>
-  type Place = { x: number; y: number; width: number; height: number };
-
-  /**
-   * Whether the thumb slides to the chosen item or is put there at once. It slides only when a
-   * new choice is on the same line: not as it first shows, not to another line, where it would
-   * cut across, and not when the track resizes, where it would trail behind
-   */
-  export const slides = (from: Place | undefined, to: Place, chosen: boolean) =>
-    chosen && from !== undefined && from.y === to.y;
-</script>
-
 <script lang="ts">
   import type { ClassValue } from "svelte/elements";
 
@@ -22,6 +10,16 @@
   };
 
   let { value, class: className }: Props = $props();
+
+  type Place = { x: number; y: number; width: number; height: number };
+
+  /**
+   * Whether the thumb slides to the chosen item or is put there at once. It slides only when a
+   * new choice is on the same line: not as it first shows, not to another line, where it would
+   * cut across, and not when the track resizes, where it would trail behind
+   */
+  const slides = (from: Place | undefined, to: Place, chosen: boolean) =>
+    chosen && from !== undefined && from.y === to.y;
 
   let thumb: HTMLSpanElement;
   let shown = $state<{ place: Place; sliding: boolean }>();
