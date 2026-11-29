@@ -34,11 +34,8 @@ jobs:
       # a debug build with symbols outgrows the runner's disk
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
-      # the runner's second disk, which has room for the build without clearing the first
-      CARGO_TARGET_DIR: /mnt/target
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: sudo install -d -o "$USER" "$CARGO_TARGET_DIR"
       - uses: tetra-fox/ci/setup-nix@main
       # the dev shell's toolchain and soulfind, which cache.nixos.org does not have
       - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
@@ -50,7 +47,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: ci
-          workspaces: ". -> /mnt/target"
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.recipes == 'lint test' }}
           cache-on-failure: true
       # both halves install web/'s packages; the store is saved by the same half as the cargo cache
@@ -63,8 +59,6 @@ jobs:
           key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-
       - run: nix develop -c just ${{ matrix.recipes }}
-      - if: always()
-        run: df -h / /mnt
       - if: github.ref == 'refs/heads/main' && matrix.recipes == 'lint test'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -86,8 +80,6 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipPush: ${{ github.event_name != 'push' }}
       - run: nix develop -c just flake-check
-      - if: always()
-        run: df -h / /mnt
 
   vm:
     if: github.actor != 'dependabot[bot]'
@@ -106,5 +98,3 @@ jobs:
           name: ${{ vars.CACHIX_CACHE_NAME }}
           skipPush: true
       - run: nix develop -c just vm-test
-      - if: always()
-        run: df -h / /mnt
