@@ -2520,27 +2520,18 @@ async fn a_purge_of_a_user_forgotten_earlier_removes_their_transfers_and_answers
   assert_eq!(status, 404, "nothing of alice is left");
 }
 
-/// Cancels a download whose task waits to try again, with `remove`, then pauses it before the
-/// task has ended: the pause is refused and the download ends canceled.
-async fn cancel_then_pause(remove: bool) {
-  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
-  let app = app(&config, &[]).await;
-  let id = waiting_to_retry(&app).await;
-  let downloads = &app.state.downloads;
-  assert!(downloads.cancel("alice", id, remove).await.unwrap());
-  let paused = downloads.pause(vec![id]).await;
-  assert!(matches!(paused[..], [Err(_)]), "{paused:?}");
-  ended_canceled(&app, id, remove).await;
-}
-
-#[tokio::test]
-async fn a_pause_after_a_cancel_with_removal_is_refused_and_the_download_ends_removed() {
-  cancel_then_pause(true).await;
-}
-
 #[tokio::test]
 async fn a_pause_after_a_cancel_is_refused_and_the_download_ends_canceled() {
-  cancel_then_pause(false).await;
+  let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  for remove in [false, true] {
+    let app = app(&config, &[]).await;
+    let id = waiting_to_retry(&app).await;
+    let downloads = &app.state.downloads;
+    assert!(downloads.cancel("alice", id, remove).await.unwrap());
+    let paused = downloads.pause(vec![id]).await;
+    assert!(matches!(paused[..], [Err(_)]), "{paused:?}");
+    ended_canceled(&app, id, remove).await;
+  }
 }
 
 #[tokio::test]
