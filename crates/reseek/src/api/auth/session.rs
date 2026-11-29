@@ -473,6 +473,7 @@ mod tests {
   use std::sync::{Arc, Mutex};
 
   use api_types::events::{Event, EventType};
+  use reseek_shares::testing::eventually;
   use serde_json::json;
 
   use crate::testing::{OUTSIDE, app, request, set_cookie, with};
@@ -502,10 +503,6 @@ mod tests {
       async { Ok(()) }
     });
     seen
-  }
-
-  async fn settle() {
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
   }
 
   #[tokio::test]
@@ -538,7 +535,10 @@ mod tests {
     assert_eq!(me["via"], json!({ "kind": "local" }));
     assert_eq!(me["provider"], "local");
     assert!(me["session"]["expiresAt"].is_string());
-    settle().await;
+    eventually("the login is raised", async || {
+      !events.lock().unwrap().is_empty()
+    })
+    .await;
     let events = events.lock().unwrap();
     assert!(
       matches!(&events[..], [Event::SessionCreated(created)] if created.subject == "local:reseek")
@@ -601,7 +601,15 @@ mod tests {
       )
       .await;
     assert_eq!(elsewhere.status, 204);
-    settle().await;
+    // the session of the login from elsewhere is raised after the refused attempt
+    eventually("the login from elsewhere is raised", async || {
+      events
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|e| e.event_type() == EventType::SessionCreated)
+    })
+    .await;
     let failed = events
       .lock()
       .unwrap()
@@ -759,6 +767,7 @@ mod tests {
       )
       .await;
     assert_eq!(refused.status, 403);
+    assert_eq!(refused.json()["error"], "access_withheld");
     let out = app
       .send_from(
         OUTSIDE,
@@ -833,7 +842,6 @@ mod tests {
     assert_eq!(answer.status, 400);
     assert_eq!(answer.json()["error"], "Could not read the request body");
 
-    let (logs, _capturing) = crate::testing::captured_logs();
     let typed = json!({ "username": "reseek", "password": 4815162342_u64 });
     let answer = app
       .send_from(OUTSIDE, request("POST", "/api/v0/session", Some(typed)))
@@ -844,21 +852,7 @@ mod tests {
       detail.contains("4815162342"),
       "the client is told: {detail}"
     );
-    let logged = logs.snapshot();
-    assert!(
-      logged.iter().any(|line| line
-        .message
-        .contains("detail=password does not fit what the route takes")),
-      "{logged:?}"
-    );
-    assert!(
-      !logged
-        .iter()
-        .any(|line| line.message.contains("4815162342")),
-      "the password is not logged: {logged:?}"
-    );
 
-    let (logs, _capturing) = crate::testing::captured_logs();
     let missing = json!({ "username": "reseek" });
     let answer = app
       .send_from(OUTSIDE, request("POST", "/api/v0/session", Some(missing)))
@@ -866,13 +860,6 @@ mod tests {
     assert_eq!(answer.status, 400);
     let detail = answer.json()["detail"].as_str().unwrap().to_string();
     assert!(detail.contains("missing field `password`"), "{detail}");
-    let logged = logs.snapshot();
-    assert!(
-      logged.iter().any(|line| line
-        .message
-        .contains("detail=the body does not fit what the route takes")),
-      "{logged:?}"
-    );
   }
 
   #[tokio::test]

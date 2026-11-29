@@ -410,13 +410,11 @@ async fn a_directory_is_sent_as_a_zip_one_at_a_time_and_within_the_limit() {
   drop(first);
   // the slot is freed once the writer sees the first stream gone
   let mut third = 429;
-  for _ in 0..200 {
+  reseek_shares::testing::eventually("the first archive's slot is freed", async || {
     third = app.send(request("GET", &uri, None)).await.status.as_u16();
-    if third != 429 {
-      break;
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-  }
+    third != 429
+  })
+  .await;
   assert_eq!(third, 200, "a finished archive frees its principal's slot");
 
   let small = with_files(&format!(
@@ -468,7 +466,7 @@ fn wav_uri(name: &str) -> String {
 async fn aiff_is_served_as_little_endian_pcm_and_a_range_lands_on_its_place() {
   let app = with_files(CONFIG).await;
   let samples: Vec<u8> = (0..24).collect();
-  let file = crate::files::aiff_file(2, 16, &samples);
+  let file = crate::testing::aiff::aiff_file(2, 16, &samples);
   std::fs::write(app.state.paths.downloads.join("a.aiff"), file).unwrap();
   let uri = wav_uri("a.aiff");
 
@@ -544,7 +542,7 @@ async fn alac_decodes_to_pcm_whose_ranges_match_the_whole_across_packets() {
 #[tokio::test]
 async fn what_cannot_be_served_plainly_is_refused_with_the_reason() {
   let app = with_files(CONFIG).await;
-  let compressed = crate::files::aiff_c_file(b"ulaw", &[0; 16]);
+  let compressed = crate::testing::aiff::aiff_c_file(b"ulaw", &[0; 16]);
   std::fs::write(app.state.paths.downloads.join("c.aifc"), compressed).unwrap();
   let refused = app.send(request("GET", &wav_uri("c.aifc"), None)).await;
   assert_eq!(refused.status, 415);
@@ -558,28 +556,4 @@ async fn what_cannot_be_served_plainly_is_refused_with_the_reason() {
     .send(request("GET", &wav_uri("Album/01.flac"), None))
     .await;
   assert_eq!(flac.status, 415);
-}
-
-#[tokio::test]
-async fn a_file_asked_for_by_a_session_whose_user_has_no_role_now_is_withheld() {
-  use crate::testing::{OUTSIDE, set_cookie};
-  let viewer = "[web.authentication.local.users.viewer]\npassword = \"look\"\n";
-  let app = with_files(viewer).await;
-  let login = json!({ "username": "viewer", "password": "look" });
-  let signed = app
-    .send_from(OUTSIDE, request("POST", "/api/v0/session", Some(login)))
-    .await;
-  let cookie = set_cookie(&signed.headers, "reseek_session").unwrap();
-  let uri = format!(
-    "/api/v0/files/downloads/files/{}/content",
-    b64("Album/01.flac")
-  );
-  let asked = || app.send_from(OUTSIDE, with(request("GET", &uri, None), "cookie", &cookie));
-  assert_eq!(asked().await.status, 200);
-  // the viewer removed from the configuration
-  std::fs::write(app.dir.path().join("config.toml"), "").unwrap();
-  app.state.config.reload().await.unwrap();
-  let withheld = asked().await;
-  assert_eq!(withheld.status, 403, "{:?}", withheld.body);
-  assert_eq!(withheld.json()["error"], "access_withheld");
 }

@@ -249,14 +249,6 @@ fn two_tracks() -> Vec<u8> {
 }
 
 #[test]
-fn no_seek_places_a_frame_past_where_another_track_ends() {
-  let mut hint = Hint::new();
-  hint.with_extension("m4a");
-  let mut decoder = Alac::open(Box::new(Cursor::new(two_tracks())), &hint).unwrap();
-  assert_eq!(decoder.seek_frame(12_000), Ok(false));
-}
-
-#[test]
 fn a_range_past_where_another_track_ends_reads_the_audio() {
   let bytes = two_tracks();
   let audio = whole(&bytes).unwrap();

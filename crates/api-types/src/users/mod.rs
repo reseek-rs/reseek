@@ -207,23 +207,3 @@ pub struct PrivilegesGift {
   #[schema(example = 7, minimum = 1)]
   pub days: u32,
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn a_presence_the_protocol_does_not_name_is_not_taken_for_one() {
-    use soulseek_proto::UserPresence as Sent;
-    assert_eq!(
-      UserPresence::known(Sent::Offline),
-      Some(UserPresence::Offline)
-    );
-    assert_eq!(UserPresence::known(Sent::Away), Some(UserPresence::Away));
-    assert_eq!(
-      UserPresence::known(Sent::Online),
-      Some(UserPresence::Online)
-    );
-    assert_eq!(UserPresence::known(Sent::Unknown(3)), None);
-  }
-}

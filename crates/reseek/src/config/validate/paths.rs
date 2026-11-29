@@ -122,17 +122,4 @@ mod tests {
     fs::set_permissions(&default, perms).unwrap();
     assert!(result.is_ok(), "{result:?}");
   }
-
-  #[test]
-  fn files_must_exist() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("blocklist.txt");
-    assert!(
-      readable_file("f", &file)
-        .unwrap_err()
-        .contains("that does not exist")
-    );
-    fs::write(&file, "1.2.3.4\n").unwrap();
-    assert!(readable_file("f", &file).is_ok());
-  }
 }

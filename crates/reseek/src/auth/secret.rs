@@ -61,7 +61,7 @@ impl Secret {
 
   /// The keys derived from `master`, for tests that need a secret without a database.
   #[cfg(test)]
-  pub fn for_tests(master: &[u8]) -> Self {
+  pub(crate) fn for_tests(master: &[u8]) -> Self {
     Self::from_master(master)
   }
 

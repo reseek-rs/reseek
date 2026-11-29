@@ -236,7 +236,7 @@ mod tests {
     let mut report = Report::default();
     check_interests(&interests, &mut report);
     assert_eq!(
-      report.messages(),
+      report.0.into_iter().map(|i| i.message).collect::<Vec<_>>(),
       [
         "The interest 'Dub' in soulseek.interests.liked must be lowercase, without spaces around \
          it.",
