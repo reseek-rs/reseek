@@ -70,23 +70,23 @@ const directory = (muted: boolean) => {
 };
 
 describe("which messages notify", () => {
-  it("takes the mode of the message's type, plain room messages only in an all-messages room", () => {
-    expect(arrivalMode(arrival({}), options)).toBe("both");
-    expect(arrivalMode(arrival({ kind: "room", level: "mentions", mention: true }), options)).toBe(
-      "both"
-    );
-    expect(arrivalMode(arrival({ kind: "room", level: "all" }), options)).toBe("off");
+  it("take the mode of the message's type, and stay quiet for a muted user or a level of none", () => {
     const rooms = { ...options, roomMessages: "sound" } as const;
-    expect(arrivalMode(arrival({ kind: "room", level: "all" }), rooms)).toBe("sound");
-    expect(arrivalMode(arrival({ kind: "room", level: "mentions" }), rooms)).toBe("off");
-  });
-
-  it("stays quiet for a muted user, a level of none or a type that is off", () => {
-    expect(arrivalMode(arrival({ muted: true }), options)).toBe("off");
-    expect(arrivalMode(arrival({ level: "none" }), options)).toBe("off");
-    expect(
-      arrivalMode(arrival({ kind: "room", mention: true }), { ...options, mentions: "off" })
-    ).toBe("off");
+    const noMentions = { ...options, mentions: "off" } as const;
+    const cases: [Partial<Arrival>, NotifyOptions, NotifyMode][] = [
+      [{}, options, "both"],
+      [{ kind: "room", level: "mentions", mention: true }, options, "both"],
+      // plain room messages only in an all-messages room
+      [{ kind: "room", level: "all" }, options, "off"],
+      [{ kind: "room", level: "all" }, rooms, "sound"],
+      [{ kind: "room", level: "mentions" }, rooms, "off"],
+      [{ muted: true }, options, "off"],
+      [{ level: "none" }, options, "off"],
+      [{ kind: "room", mention: true }, noMentions, "off"]
+    ];
+    for (const [fields, given, mode] of cases) {
+      expect([fields, arrivalMode(arrival(fields), given)]).toEqual([fields, mode]);
+    }
   });
 });
 
@@ -101,18 +101,16 @@ describe("what a mode delivers", () => {
   // the app's start has the tabs agree on the one that plays, settled before the stream's frames
   beforeAll(async () => {
     // signed in, with the stream refused, so the app runs from the state it reads
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const request = input instanceof Request ? input : new Request(String(input), init);
-        const path = new URL(request.url).pathname;
-        if (path.endsWith("/api/v0/session")) {
-          return Response.json({ name: "admin", role: "Administrator", session: null });
+    fakeNetwork(
+      ({ pathname }) => {
+        if (pathname.endsWith("/api/v0/session")) {
+          return { name: "admin", role: "Administrator", session: null };
         }
-        if (path.endsWith("/api/v0/application")) return Response.json({ user: {} });
-        if (path.endsWith("/api/v0/options")) return Response.json({ values: {}, revision: "1" });
-        return Response.json({ error: "Too many streams" }, { status: 429 });
-      })
+        if (pathname.endsWith("/api/v0/application")) return { user: {} };
+        if (pathname.endsWith("/api/v0/options")) return { values: {}, revision: "1" };
+        return { status: 429, body: { error: "Too many streams" } };
+      },
+      { stream: false }
     );
     const booting = app.bootstrap();
     clock.pass(SETTLE_MS);
