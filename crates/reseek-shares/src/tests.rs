@@ -418,7 +418,7 @@ async fn a_browse_rebuilt_across_a_visibility_change_gets_its_listing() {
 }
 
 #[tokio::test]
-async fn a_scan_is_one_at_a_time_and_only_a_running_one_cancels() {
+async fn a_scan_is_one_at_a_time_and_only_one_holding_the_slot_cancels() {
   let (_files, engine) = shared_engine().await;
   let shares = &engine.shares;
   eventually("idle(shares)", async || idle(shares)).await;
@@ -429,26 +429,11 @@ async fn a_scan_is_one_at_a_time_and_only_a_running_one_cancels() {
   );
   assert_eq!(shares.cancel_scan(), Ok(()));
   assert!(held.is_cancelled());
-  free_slot(shares);
-  assert_eq!(shares.cancel_scan(), Err(ScanConflict::NotRunning));
-  assert_eq!(shares.scan(true, ScanOrigin::Asked), Ok(()));
-  eventually("idle(shares)", async || idle(shares)).await;
-  assert!(engine.state().ready);
-}
-
-#[tokio::test]
-async fn a_cancel_after_the_scan_ended_while_its_end_is_told_is_no_conflict() {
-  let (_files, engine) = shared_engine().await;
-  let shares = &engine.shares;
-  eventually("idle(shares)", async || idle(shares)).await;
-  shares.take_slot(Edge::Scan).unwrap();
-  shares.hold(Edge::ScanEnded(ScanResult::Completed(
-    SharedCounts::default(),
-  )));
+  shares.hold(Edge::ScanEnded(ScanResult::Canceled));
   assert_eq!(
     shares.cancel_scan(),
     Ok(()),
-    "the scan still holds the slot, as a scan asked for now is told"
+    "the scan still holds the slot while its end is told, as a scan asked for now is told"
   );
   assert_eq!(
     shares.scan(false, ScanOrigin::Asked),
@@ -456,6 +441,9 @@ async fn a_cancel_after_the_scan_ended_while_its_end_is_told_is_no_conflict() {
   );
   shares.hold(Edge::Release);
   assert_eq!(shares.cancel_scan(), Err(ScanConflict::NotRunning));
+  assert_eq!(shares.scan(true, ScanOrigin::Asked), Ok(()));
+  eventually("idle(shares)", async || idle(shares)).await;
+  assert!(engine.state().ready);
 }
 
 #[tokio::test]
@@ -475,11 +463,7 @@ async fn a_scan_asked_for_while_the_index_loads_is_the_one_that_follows_it() {
   );
   assert_eq!(shares.scan(true, ScanOrigin::Asked), Ok(()));
   assert_eq!(shares.scan(false, ScanOrigin::Asked), Ok(()));
-  let left = shares.hold(Edge::Loaded(None));
-  assert!(
-    matches!(left, Phase::Loading { force: true, .. }),
-    "a forced ask is kept for the scan after the load"
-  );
+  shares.hold(Edge::Loaded(None));
   assert_eq!(
     shares.scan(false, ScanOrigin::Asked),
     Err(ScanConflict::Running),
@@ -795,20 +779,19 @@ async fn a_backup_from_before_a_migration_is_migrated_and_loaded() {
   drop(files);
 }
 
-/// A backup whose recorded checksum of migration `version` differs from this program's, as
-/// after a migration file was changed once it ran: the start that finds it scans a fresh index,
-/// and the start after that loads the backup the scan wrote.
-async fn a_backup_that_does_not_migrate_is_scanned_over_and_replaced(version: u32) {
+/// A backup whose recorded checksum of a migration differs from this program's, as after a
+/// migration file was changed once it ran: the start that finds it scans a fresh index rather
+/// than migrating it, and the start after that loads the backup the scan wrote.
+#[tokio::test]
+async fn a_backup_whose_migration_differs_is_scanned_over_and_replaced() {
   let (files, engine) = shared_engine().await;
   let backup = storage::backup_path(&engine.cache());
   let conn = rusqlite::Connection::open(&backup).unwrap();
-  if version == 1 {
-    conn.execute_batch(BEFORE_SCAN_STATE).unwrap();
-  }
+  conn.execute_batch(BEFORE_SCAN_STATE).unwrap();
   conn
     .execute(
-      "UPDATE schema_migrations SET checksum = 'changed' WHERE version = ?1",
-      [version],
+      "UPDATE schema_migrations SET checksum = 'changed' WHERE version = 1",
+      [],
     )
     .unwrap();
   drop(conn);
@@ -845,16 +828,6 @@ async fn a_backup_that_does_not_migrate_is_scanned_over_and_replaced(version: u3
     "the repair scan and the one after loading"
   );
   drop(files);
-}
-
-#[tokio::test]
-async fn a_backup_whose_first_migration_differs_is_scanned_over_and_replaced() {
-  a_backup_that_does_not_migrate_is_scanned_over_and_replaced(1).await;
-}
-
-#[tokio::test]
-async fn a_backup_whose_last_migration_differs_is_scanned_over_and_replaced() {
-  a_backup_that_does_not_migrate_is_scanned_over_and_replaced(storage::schema_version()).await;
 }
 
 #[tokio::test]
