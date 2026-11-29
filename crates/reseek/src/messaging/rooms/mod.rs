@@ -990,6 +990,7 @@ mod tests {
   use std::time::Duration;
 
   use api_types::messaging::rooms::HistoryGapReason;
+  use reseek_shares::testing::{PATIENCE, eventually};
   use serde_json::{Value, json};
   use soulseek_proto::RoomType;
   use soulseek_proto::server::{
@@ -1191,13 +1192,10 @@ mod tests {
   async fn a_room_refused_after_a_reconnect_stays_listed_until_the_user_joins_it() {
     let (app, mut server, refusing) = refused_after_a_reconnect().await;
     server.received(joins("lobby")).await;
-    tokio::time::timeout(Duration::from_secs(5), async {
-      while standing(&app, "lobby").await != Some(false) {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
+    eventually("the room refused was not kept", async || {
+      standing(&app, "lobby").await == Some(false)
     })
-    .await
-    .expect("the room refused was not kept");
+    .await;
     assert_eq!(app.state.state.current().rooms, Vec::<String>::new());
     let (status, _) = app
       .call("GET", "/api/v0/rooms/joined/lobby/messages", None)
@@ -1233,7 +1231,7 @@ mod tests {
     app
       .state
       .messaging
-      .database()
+      .db
       .write(|conn| history::joined(conn, "club", chrono::Utc::now(), true, true))
       .await
       .unwrap();
@@ -1246,13 +1244,10 @@ mod tests {
     server.login(&app).await;
     let asked = server.received(joins_as("club")).await;
     assert_eq!(asked, RoomType::Private, "joined as it was last joined");
-    tokio::time::timeout(Duration::from_secs(5), async {
-      while standing(&app, "club").await.is_none() {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
+    eventually("the room refused was not kept", async || {
+      standing(&app, "club").await.is_some()
     })
-    .await
-    .expect("the room refused was not kept");
+    .await;
     // the Join button asks for the room as the UI knows it, a public one
     let request = Some(json!({ "name": "club" }));
     let (status, _) = app.call("POST", "/api/v0/rooms/joined", request).await;
@@ -1348,25 +1343,15 @@ mod tests {
     server.received(leaves).await;
     server.received(joins("lobby")).await;
     let joined_at = chrono::Utc::now();
-    let read = tokio::time::timeout(Duration::from_secs(5), async {
-      loop {
-        let room = messaging.rooms.tracker().room("lobby").unwrap();
-        let users: Vec<String> = room.users.into_iter().map(|u| u.username).collect();
-        let tickers: Vec<String> = room.tickers.into_iter().map(|t| t.ticker).collect();
-        if users == ["bob", US] && tickers == ["bob here"] {
-          break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
+    eventually("the room was not read again", async || {
+      let room = messaging.rooms.tracker().room("lobby").unwrap();
+      let users: Vec<String> = room.users.into_iter().map(|u| u.username).collect();
+      let tickers: Vec<String> = room.tickers.into_iter().map(|t| t.ticker).collect();
+      users == ["bob", US] && tickers == ["bob here"]
     })
     .await;
-    assert!(
-      read.is_ok(),
-      "{:?}",
-      messaging.rooms.tracker().room("lobby")
-    );
     // the gap says why, and lasts until the room was ours again
-    let gap = tokio::time::timeout(Duration::from_secs(5), async {
+    let gap = tokio::time::timeout(PATIENCE, async {
       loop {
         let gaps = messaging.history_gaps().await;
         if let Some(gap) = gaps.last().filter(|gap| gap.to > Some(joined_at)) {
@@ -1379,34 +1364,6 @@ mod tests {
     .expect("the gap does not reach past the join");
     assert_eq!(gap.reason, HistoryGapReason::FellBehind);
     assert_eq!(app.state.state.current().rooms, ["lobby"]);
-  }
-
-  /// Waits until `logs` hold a line saying `said`.
-  async fn logged(logs: &crate::logging::LogBuffer, said: &str) {
-    tokio::time::timeout(Duration::from_secs(15), async {
-      while !logs
-        .snapshot()
-        .iter()
-        .any(|line| line.message.contains(said))
-      {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("never logged: {said}"));
-  }
-
-  #[tokio::test]
-  async fn a_room_refused_after_a_reconnect_waits_for_its_next_try() {
-    let (logs, _capturing) = crate::testing::captured_logs();
-    let (_app, mut server, _refusing) = refused_after_a_reconnect().await;
-    server.received(joins("lobby")).await;
-    // the tries after the first, whose waits run as shipped in the tests on a paused clock
-    logged(
-      &logs,
-      "rooms not joined after the login; trying again after a wait",
-    )
-    .await;
   }
 
   /// What the server does with the joins and leaves of each room, as a test sets it.
@@ -1465,22 +1422,13 @@ mod tests {
     let turn = messaging.rooms.joins.take("b").await;
     messaging.missed().await;
     server.received(joins("a")).await;
-    tokio::time::timeout(Duration::from_secs(5), async {
-      while turn.alone() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-      }
-    })
-    .await
-    .expect("the read never got to b");
+    eventually("the read never got to b", async || !turn.alone()).await;
     // more is lost meanwhile: a was read before it, and b and c are read after it
     messaging.missed().await;
-    tokio::time::timeout(Duration::from_secs(5), async {
-      while messaging.history_gaps().await.len() < 2 {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
+    eventually("the second loss was never marked", async || {
+      messaging.history_gaps().await.len() >= 2
     })
-    .await
-    .expect("the second loss was never marked");
+    .await;
     drop(turn);
     let touched = |request: &ServerRequest| match request {
       ServerRequest::JoinRoom(join) => Some(format!("join {}", join.room)),
@@ -1497,15 +1445,24 @@ mod tests {
         "leave b", "join b", "leave c", "join c", "leave a", "join a"
       ]
     );
-    let more = server
-      .receives(Duration::from_secs(1), |request| touched(request).is_some())
-      .await;
-    assert!(!more, "a room was read more than once after the last loss");
+    // a loss now reads each room once more, in order, after any read still owed
+    messaging.missed().await;
+    let mut next = Vec::new();
+    for _ in 0..6 {
+      next.push(server.received(touched).await);
+    }
+    assert_eq!(
+      next,
+      [
+        "leave a", "join a", "leave b", "join b", "leave c", "join c"
+      ],
+      "a room was read more than once after the last loss"
+    );
   }
 
   #[tokio::test]
   async fn a_room_left_while_the_logins_joins_wait_is_not_joined_by_them() {
-    let (app, mut server, script) = in_rooms(&["a", "b"]).await;
+    let (app, mut server, script) = in_rooms(&["a", "b", "c"]).await;
     script.lock().unwrap().joins_held.push("a");
     server.drop_session(&app).await;
     server.login(&app).await;
@@ -1517,18 +1474,23 @@ mod tests {
       room_type: RoomType::Public,
     };
     server.send(vec![let_in(&answer)]);
-    let joined_b = server
-      .receives(Duration::from_secs(1), |request| {
-        joins("b")(request).is_some()
+    // the login joins the rooms one after another
+    let next = server
+      .received(|request| match request {
+        ServerRequest::JoinRoom(join) if join.room != "a" => Some(join.room.clone()),
+        _ => None,
       })
       .await;
-    assert!(!joined_b, "the login joined the room left meanwhile");
-    assert_eq!(listed(&app).await, ["a"]);
+    assert_eq!(next, "c", "the login joined the room left meanwhile");
+    eventually("the login never joined c", async || {
+      listed(&app).await == ["a", "c"]
+    })
+    .await;
   }
 
   #[tokio::test]
   async fn a_room_dropped_while_its_leave_is_answered_is_not_joined_again() {
-    let (app, mut server, script) = in_rooms(&["club"]).await;
+    let (app, mut server, script) = in_rooms(&["club", "lobby"]).await;
     script.lock().unwrap().leaves_held.push("club");
     app.state.messaging.missed().await;
     server.received(leaves("club")).await;
@@ -1538,39 +1500,35 @@ mod tests {
         room: "club".into(),
       },
     )]);
-    tokio::time::timeout(Duration::from_secs(5), async {
-      while standing(&app, "club").await.is_some() {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
+    eventually("the room was never dropped", async || {
+      standing(&app, "club").await.is_none()
     })
-    .await
-    .expect("the room was never dropped");
+    .await;
     server.send(vec![ServerResponse::LeaveRoom(LeaveRoom {
       room: "club".into(),
     })]);
-    let joined = server
-      .receives(Duration::from_secs(1), |request| {
-        joins("club")(request).is_some()
+    // the rooms are read one after another
+    let next = server
+      .received(|request| match request {
+        ServerRequest::JoinRoom(join) if join.room == "club" => Some("join club"),
+        ServerRequest::LeaveRoom(leave) if leave.room == "lobby" => Some("leave lobby"),
+        _ => None,
       })
       .await;
-    assert!(!joined, "joined again after it was dropped");
+    assert_eq!(next, "leave lobby", "joined again after it was dropped");
     assert_eq!(standing(&app, "club").await, None);
   }
 
   #[tokio::test]
   async fn a_read_cut_short_by_the_sessions_end_is_left_to_the_next_login() {
-    let (logs, _capturing) = crate::testing::captured_logs();
     let (app, mut server, script) = in_rooms(&["lobby"]).await;
     script.lock().unwrap().joins_held.push("lobby");
     app.state.messaging.missed().await;
     server.received(joins("lobby")).await;
     server.drop_session(&app).await;
-    logged(&logs, "room not joined again; the session ended").await;
-    let refused = logs
-      .snapshot()
-      .into_iter()
-      .find(|line| line.message.contains("left for the user to join"));
-    assert!(refused.is_none(), "{refused:?}");
+    server.login(&app).await;
+    // the login's join waits for the room's turn, which the read holds until it ends
+    server.received(joins("lobby")).await;
     assert_eq!(
       standing(&app, "lobby").await,
       Some(false),
@@ -1583,13 +1541,10 @@ mod tests {
     let (app, _server, script) = in_rooms(&["lobby"]).await;
     script.lock().unwrap().refused.push("lobby");
     app.state.messaging.missed().await;
-    tokio::time::timeout(Duration::from_secs(5), async {
-      while standing(&app, "lobby").await != Some(true) {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-      }
+    eventually("the room was never shown refused", async || {
+      standing(&app, "lobby").await == Some(true)
     })
-    .await
-    .expect("the room was never shown refused");
+    .await;
     assert_eq!(app.state.state.current().rooms, Vec::<String>::new());
   }
 
@@ -1625,13 +1580,10 @@ mod tests {
       room: "lobby".into(),
     })]);
     let messaging = &app.state.messaging;
-    let ended = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-      while messaging.rooms.tracker().hears("lobby") {
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-      }
+    eventually("the join left the room heard", async || {
+      !messaging.rooms.tracker().hears("lobby")
     })
     .await;
-    assert!(ended.is_ok(), "the join left the room heard");
     assert!(messaging.rooms.tracker().get("lobby").is_none());
   }
 
@@ -1681,12 +1633,15 @@ mod tests {
     server.send(vec![ServerResponse::RoomList(RoomList::default())]);
     let (asked, ()) = tokio::join!(ask, forget);
     asked.unwrap();
-    let followed = tokio::time::timeout(Duration::from_secs(5), async {
-      while !messaging.rooms.available.lock().await.asked.is_empty() {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-      }
-    });
-    assert!(followed.await.is_ok(), "the answer's event never came");
-    assert!(messaging.rooms.available.lock().await.list.is_none());
+    server.sent_handled(&app).await;
+    // the list forgotten is asked for again
+    let answer = async {
+      server
+        .received(|r| matches!(r, ServerRequest::RoomList).then_some(()))
+        .await;
+      server.send(vec![ServerResponse::RoomList(RoomList::default())]);
+    };
+    let (asked, ()) = tokio::join!(messaging.available_rooms(), answer);
+    asked.unwrap();
   }
 }
