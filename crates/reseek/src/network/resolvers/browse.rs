@@ -246,7 +246,7 @@ mod tests {
 
   use super::*;
   use crate::network::resolvers::tests::{edges, exposed, from};
-  use crate::testing::{TestApp, app};
+  use crate::testing::{SCAN, TestApp, app};
 
   /// A daemon sharing one album from `dir`, with `mallory` blocked by name.
   async fn shared(dir: &std::path::Path) -> TestApp {
@@ -259,7 +259,7 @@ mod tests {
        [transfers.groups.blacklisted]\nmembers = [\"mallory\"]\n",
       dir.join("Music").display()
     );
-    app(&config, &[]).await
+    app(&config, &[SCAN]).await
   }
 
   async fn bytes(reply: BrowseReply) -> Vec<u8> {
@@ -344,7 +344,7 @@ mod tests {
       dir.path().join("Music").display(),
       dir.path().join("Private").display()
     );
-    let app = app(&config, &[]).await;
+    let app = app(&config, &[SCAN]).await;
     let edges = edges(&app);
     let peer = from("198.51.100.7");
     let (logs, _capturing) = crate::testing::captured_logs();
@@ -480,7 +480,7 @@ mod tests {
       "[shares]\ndirectories = [\"{}\"]\n[shares.visible_to]\nMusic = [\"buddies\"]\n",
       dir.path().join("Music").display()
     );
-    let app = app(&config, &[]).await;
+    let app = app(&config, &[SCAN]).await;
     app
       .state
       .users

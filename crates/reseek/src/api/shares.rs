@@ -158,7 +158,7 @@ mod tests {
   use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
   use tempfile::TempDir;
 
-  use crate::testing::{TestApp, app, request};
+  use crate::testing::{SCAN, TestApp, app, request};
 
   /// A folder holding one of everything the route tells apart. Its name is not hidden, as the
   /// default of a temporary directory is.
@@ -215,7 +215,7 @@ mod tests {
   #[tokio::test]
   async fn only_folders_a_scan_would_walk_into_are_listed() {
     let dir = tree();
-    let app = app(&config(dir.path(), true, false), &[]).await;
+    let app = app(&config(dir.path(), true, false), &[SCAN]).await;
     assert_eq!(names(&app, dir.path()).await, ["Music", "photos"]);
     assert_eq!(names(&app, &dir.path().join("Music")).await, ["Albums"]);
   }
@@ -224,7 +224,7 @@ mod tests {
   #[tokio::test]
   async fn links_are_listed_only_when_a_scan_follows_them() {
     let dir = tree();
-    let app = app(&config(dir.path(), true, true), &[]).await;
+    let app = app(&config(dir.path(), true, true), &[SCAN]).await;
     assert_eq!(names(&app, dir.path()).await, ["link", "Music", "photos"]);
     assert!(names(&app, &dir.path().join("link")).await.is_empty());
   }
@@ -232,7 +232,7 @@ mod tests {
   #[tokio::test]
   async fn what_a_scan_refuses_answers_as_what_does_not_exist() {
     let dir = tree();
-    let app = app(&config(dir.path(), true, false), &[]).await;
+    let app = app(&config(dir.path(), true, false), &[SCAN]).await;
     let missing = app
       .send(request("GET", &uri(&dir.path().join("nothing")), None))
       .await;
@@ -272,7 +272,7 @@ mod tests {
        trusted_networks = [\"127.0.0.0/8\"]\n",
       music.display()
     );
-    let app = app(&config, &[]).await;
+    let app = app(&config, &[SCAN]).await;
     let listed = app.send(request("GET", "/api/v0/shares", None)).await;
     assert_eq!(listed.status, 200);
     let local = listed.json()["local"].clone();
@@ -308,7 +308,7 @@ mod tests {
   #[tokio::test]
   async fn listing_folders_needs_remote_configuration() {
     let dir = tree();
-    let off = app(&config(dir.path(), false, false), &[]).await;
+    let off = app(&config(dir.path(), false, false), &[SCAN]).await;
     let listed = off.send(request("GET", &uri(dir.path()), None)).await;
     assert_eq!(listed.status, 403);
   }

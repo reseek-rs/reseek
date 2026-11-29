@@ -85,7 +85,7 @@ fn raisable(name: &str) -> Result<EventType, ApiError> {
 #[cfg(test)]
 mod tests {
   use crate::testing::{OUTSIDE, TRUSTED, app, request};
-  use std::time::Duration;
+  use reseek_shares::testing::eventually;
 
   #[tokio::test]
   async fn a_raised_sample_is_logged_and_counted() {
@@ -104,40 +104,39 @@ mod tests {
       .send(request("POST", "/api/v0/events/ScriptRunCompleted", None))
       .await;
     assert_eq!(record.status, 400, "no sample is made of a script run");
-    for _ in 0..200 {
-      let listed = app
+    let mut listed = None;
+    eventually("the sample logged", async || {
+      let answer = app
         .send(request("GET", "/api/v0/events?type=Noop,UserBlocked", None))
         .await;
-      assert_eq!(listed.status, 200);
-      if listed.headers["x-total-count"] == "1" {
-        assert_eq!(listed.json()[0]["id"], id);
-        return;
-      }
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("the sample was never logged");
+      assert_eq!(answer.status, 200);
+      let logged = answer.headers["x-total-count"] == "1";
+      listed = Some(answer);
+      logged
+    })
+    .await;
+    assert_eq!(listed.unwrap().json()[0]["id"], id);
   }
 
   /// The types of the events the log holds, oldest first, once `count` are there.
   async fn logged(app: &crate::testing::TestApp, count: usize) -> Vec<String> {
-    for _ in 0..200 {
+    let mut types: Vec<String> = Vec::new();
+    eventually(&format!("{count} events logged"), async || {
       let listed = app
         .send(request("GET", "/api/v0/events?limit=100", None))
         .await
         .json();
-      let mut types: Vec<String> = listed
+      types = listed
         .as_array()
         .unwrap()
         .iter()
         .map(|record| record["type"].as_str().unwrap().to_string())
         .collect();
-      if types.len() >= count {
-        types.reverse();
-        return types;
-      }
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("fewer than {count} events were logged");
+      types.len() >= count
+    })
+    .await;
+    types.reverse();
+    types
   }
 
   #[tokio::test]
@@ -185,9 +184,7 @@ mod tests {
       .send(request("DELETE", "/api/v0/users/mallory/block", None))
       .await;
     assert!(unblocked.status.is_success(), "{:?}", unblocked.body);
-    // the share scan at the start is a job of its own, told of as it ends
-    let mut types = logged(&app, 8).await;
-    types.retain(|kind| kind != "JobFinished");
+    let types = logged(&app, 7).await;
     assert_eq!(
       types,
       [

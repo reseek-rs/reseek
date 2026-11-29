@@ -421,7 +421,7 @@ mod tests {
 
   use super::*;
   use crate::network::resolvers::tests::{edges, exposed};
-  use crate::testing::{TestApp, app, request};
+  use crate::testing::{SCAN, TestApp, app, request};
 
   /// A daemon sharing one album from `dir`, with the request filters `filters`, one worker
   /// and the fewest waiting requests the options allow.
@@ -439,7 +439,7 @@ mod tests {
        [transfers.groups.blacklisted]\ncidrs = [\"192.0.2.0/24\"]\n",
       dir.join("Music").display()
     );
-    app(&config, &[]).await
+    app(&config, &[SCAN]).await
   }
 
   async fn found(edges: &Edges, username: &str, text: &str) -> Option<Vec<String>> {
@@ -691,7 +691,7 @@ mod tests {
       "[shares]\ndirectories = [\"{}\"]\n[shares.visible_to]\nMusic = [\"buddies\"]\n",
       dir.path().join("Music").display()
     );
-    let app = app(&config, &[]).await;
+    let app = app(&config, &[SCAN]).await;
     app
       .state
       .users
