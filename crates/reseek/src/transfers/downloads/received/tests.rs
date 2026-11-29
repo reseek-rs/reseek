@@ -232,20 +232,24 @@ async fn a_sender_asked_about_and_refused_is_not_put_in_the_directory() {
 async fn a_sender_no_group_the_server_decides_could_let_in_is_refused_without_asking() {
   let config = format!("{TRUSTED}[transfers.download.received]\nfrom = [\"buddies\"]\n");
   let app = crate::testing::soulseek::app(&config).await;
-  // a status asked of this server is never answered
-  let server = crate::testing::soulseek::Server::silent().await;
+  let mut server = crate::testing::soulseek::Server::silent().await;
   server.login(&app).await;
   let localhost = IpAddr::from(std::net::Ipv4Addr::LOCALHOST);
-  let refused = tokio::time::timeout(
-    std::time::Duration::from_secs(2),
-    app
-      .state
-      .downloads
-      .receive("bob", localhost, "@@s\\spam.flac", 3),
-  )
-  .await
-  .expect("the server was asked about a sender no answer could let in");
+  let refused = app
+    .state
+    .downloads
+    .receive("bob", localhost, "@@s\\spam.flac", 3)
+    .await;
   assert!(matches!(refused, Err(NotTaken::Refused(_))), "{refused:?}");
+  let asked = server
+    .sent_by_now(&app, |request| {
+      matches!(request, soulseek_proto::ServerRequest::GetStatus(asked) if asked.username == "bob")
+    })
+    .await;
+  assert!(
+    !asked,
+    "the server was asked about a sender no answer could let in"
+  );
 }
 
 #[test]

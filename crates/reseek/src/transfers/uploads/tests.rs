@@ -665,7 +665,7 @@ async fn a_name_in_no_group_is_answered_without_asking_where_it_is() {
     app.state.uploads.default_forecast().total_slots
   );
   let looked_up = server
-    .receives(std::time::Duration::from_millis(500), |request| {
+    .sent_by_now(&app, |request| {
       matches!(request, ServerRequest::GetPeerAddress(_))
     })
     .await;
@@ -1231,7 +1231,7 @@ async fn a_forecast_for_someone_not_queued_asks_nobody_about_them() {
   server.login(&app).await;
   assert_eq!(app.state.uploads.forecast("stranger").group, "default");
   let asked = server
-    .receives(std::time::Duration::from_millis(500), |request| {
+    .sent_by_now(&app, |request| {
       matches!(request, ServerRequest::GetUserStats(asked) if asked.username == "stranger")
     })
     .await;

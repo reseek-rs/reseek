@@ -196,6 +196,21 @@ impl Server {
     .expect("the request never came")
   }
 
+  /// Whether the client of `app` sent a request `is` before now, skipping the others. It sends
+  /// a marker request now and reads up to it, since the client writes its requests in order.
+  pub async fn sent_by_now(&mut self, app: &TestApp, is: impl Fn(&ServerRequest) -> bool) -> bool {
+    const MARKER: &str = "the test's marker";
+    let client = app.state.network.client();
+    client.users().unwatch(MARKER).await.unwrap();
+    self
+      .received(|request| match request {
+        ServerRequest::UnwatchUser(asked) if asked.username == MARKER => Some(false),
+        request if is(request) => Some(true),
+        _ => None,
+      })
+      .await
+  }
+
   /// Whether a request `is` comes within `wait`, skipping the others.
   pub async fn receives(&mut self, wait: Duration, is: impl Fn(&ServerRequest) -> bool) -> bool {
     tokio::time::timeout(wait, async {
