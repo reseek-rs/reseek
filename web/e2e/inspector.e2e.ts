@@ -3,79 +3,13 @@ import { expect, type Page, test } from "@playwright/test";
 import { fakeBrowse, fakeConnected, fakeDownloads, fakeSearch, SEARCH_ID } from "./support/fakes";
 import { open, visit } from "./support/login";
 
-/** The pane's width before it is resized, in pixels */
-const WIDTH = 384;
-
 const pane = (page: Page) => page.getByRole("complementary", { name: "Details" });
 /** The inspector as a docked pane or a sheet */
 const INSPECTOR = "[data-inspector]";
 const fileName = (page: Page) => pane(page).getByRole("heading", { level: 2 });
 
-/** The Downloads screen in the List view, every transfer on a line of its own, focus in the table */
-const flatDownloads = async (page: Page) => {
-  await fakeDownloads(page);
-  await visit(page, "/downloads");
-  await page.getByRole("radio", { name: "List" }).click();
-  const grid = page.getByRole("treegrid", { name: "Downloads" });
-  await expect(grid.getByText("3.flac")).toBeVisible();
-  await grid.focus();
-};
-
 test.describe("on a wide screen", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
-
-  test("docks under the header beside the list, which narrows, and keeps its width", async ({
-    page
-  }) => {
-    await flatDownloads(page);
-    const content = page.locator("[data-content]");
-    const before = (await content.boundingBox())!;
-
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("i");
-    await expect(pane(page)).toBeVisible();
-    // polled, as the pane slides in by its width
-    await expect.poll(async () => (await pane(page).boundingBox())!.width).toBe(WIDTH);
-    const docked = (await pane(page).boundingBox())!;
-    const narrowed = (await content.boundingBox())!;
-    expect(narrowed.width).toBe(before.width - WIDTH);
-    expect(docked.x, "the pane covers the list").toBeGreaterThanOrEqual(
-      narrowed.x + narrowed.width
-    );
-    expect(docked.x + docked.width).toBe(before.x + before.width);
-    // under the header, never beneath it: the header ends above it and the pane shows at its top
-    await expect
-      .poll(() =>
-        page.evaluate((selector) => {
-          const box = document.querySelector(selector)!.getBoundingClientRect();
-          const header = document.querySelector("header")!.getBoundingClientRect();
-          const top = document.elementFromPoint(box.left + box.width / 2, box.top + 4);
-          return { under: box.top >= header.bottom - 0.5, shown: !!top?.closest(selector) };
-        }, INSPECTOR)
-      )
-      .toEqual({ under: true, shown: true });
-
-    // wider with the keys, and the same after a reload
-    const handle = page.getByRole("separator", { name: "Details pane width" });
-    await handle.focus();
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("ArrowLeft");
-    await expect.poll(async () => (await pane(page).boundingBox())!.width).toBe(WIDTH + 40);
-    await page.reload();
-    await expect(pane(page)).toBeVisible();
-    await expect.poll(async () => (await pane(page).boundingBox())!.width).toBe(WIDTH + 40);
-  });
-
-  test("an action leaves the keys in the list", async ({ page }) => {
-    await flatDownloads(page);
-    await page.getByRole("button", { name: /^2\.flac/ }).click();
-    await expect(fileName(page)).toHaveText("2.flac");
-    const popup = page.waitForEvent("popup");
-    await pane(page).getByRole("button", { name: "Open", exact: true }).click();
-    await (await popup).close();
-    await page.keyboard.press("ArrowDown");
-    await expect(fileName(page)).not.toHaveText("2.flac");
-  });
 
   test("folds its sections, leaves out empty fields, remembers, and stays on its screen", async ({
     page

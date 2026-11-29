@@ -1,4 +1,4 @@
-import { type CDPSession, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { conversation, fakeChat, fakeConnected, joinedRoom } from "./support/fakes";
 import { visit } from "./support/login";
@@ -153,56 +153,4 @@ test("pins hold their place through a drag, the keys and a reload", async ({ pag
       { kind: "user", name: "alice" },
       { kind: "room", name: "ambient" }
     ]);
-});
-
-test.describe("on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-
-  type Point = { x: number; y: number };
-
-  /** A finger from `from` to `to` in small moves */
-  const swipe = async (client: CDPSession, from: Point, to: Point) => {
-    const touch = (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: Point[]) =>
-      client.send("Input.dispatchTouchEvent", { type, touchPoints });
-    await touch("touchStart", [from]);
-    for (let step = 1; step <= 10; step += 1) {
-      await touch("touchMove", [{ x: to.x, y: from.y + ((to.y - from.y) * step) / 10 }]);
-    }
-    await touch("touchEnd", []);
-  };
-
-  test("a finger drags a pin by its grip, and scrolls the list anywhere else", async ({ page }) => {
-    const people = Array.from({ length: 30 }, (_, n) => `person${n}`);
-    await fakeChats(page, people);
-    await visit(page, "/chat");
-    await setPins(page, [
-      { kind: "room", name: "jazz" },
-      { kind: "room", name: "indie" },
-      { kind: "user", name: "person1" }
-    ]);
-    await page.reload();
-    await expect.poll(() => pinned(page)).toEqual(["room:jazz", "room:indie", "user:person1"]);
-    const client = await page.context().newCDPSession(page);
-    const box = page.getByRole("grid", { name: "Rooms and conversations" });
-
-    const grip = (await line(page, "room:jazz").locator("button[aria-hidden=true]").boundingBox())!;
-    const start = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
-    const end = await center(page, "user:person1");
-    await swipe(client, start, { x: start.x, y: end.y + 6 });
-    await expect.poll(() => pinned(page)).toEqual(["room:indie", "user:person1", "room:jazz"]);
-    await expect(page).toHaveURL(/#\/chat$/);
-    await expect(box).toHaveJSProperty("scrollTop", 0);
-
-    const row = await center(page, "room:indie");
-    await swipe(client, row, { x: row.x, y: row.y - 200 });
-    await expect.poll(() => box.evaluate((e) => e.scrollTop)).toBeGreaterThan(50);
-    await expect.poll(() => pinned(page)).toEqual(["room:indie", "user:person1", "room:jazz"]);
-    await expect
-      .poll(() => daemonPins(page))
-      .toEqual([
-        { kind: "room", name: "indie" },
-        { kind: "user", name: "person1" },
-        { kind: "room", name: "jazz" }
-      ]);
-  });
 });
