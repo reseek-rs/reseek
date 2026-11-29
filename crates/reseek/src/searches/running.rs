@@ -436,7 +436,7 @@ mod tests {
         "Completed, Errored",
       ),
     ];
-    let named = crate::transfers::state::tests::contract_values("SearchState");
+    let named = crate::testing::contract_values("SearchState");
     for (client, name) in rows {
       assert_eq!(state(client).as_str(), name, "{client:?}");
       assert!(

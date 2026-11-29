@@ -192,7 +192,7 @@ pub fn in_states(states: impl IntoIterator<Item = TransferStates>) -> String {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
   use super::*;
   use TransferOutcome::*;
   use TransferStates::*;
@@ -249,18 +249,6 @@ pub(crate) mod tests {
     }
   }
 
-  /// The names of a schema's values in the committed API contract.
-  pub(crate) fn contract_values(schema: &str) -> Vec<String> {
-    let contract: serde_json::Value =
-      serde_json::from_str(include_str!("../../../../api/openapi.json")).unwrap();
-    contract["components"]["schemas"][schema]["enum"]
-      .as_array()
-      .unwrap_or_else(|| panic!("{schema} has values in the contract"))
-      .iter()
-      .map(|value| value.as_str().unwrap().to_string())
-      .collect()
-  }
-
   #[test]
   fn every_client_state_is_reported_by_the_name_and_column_the_daemon_keeps() {
     use soulseek_client::transfer::{Outcome, State as Reported};
@@ -301,7 +289,7 @@ pub(crate) mod tests {
         16 | 1024,
       ),
     ];
-    let named = contract_values("TransferStates");
+    let named = crate::testing::contract_values("TransferStates");
     for (state, name, stored) in rows {
       assert_eq!(reported(state).as_str(), name, "{state:?}");
       assert_eq!(column(reported(state)), stored, "{state:?}");
