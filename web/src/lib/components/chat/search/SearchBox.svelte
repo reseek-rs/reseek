@@ -5,7 +5,7 @@
   import SearchIcon from "@lucide/svelte/icons/search";
   import UsersRoundIcon from "@lucide/svelte/icons/users-round";
 
-  import { chatName, isNotices, SERVER } from "#lib/chat/notices.js";
+  import { chatName, isNotices, takesMessages } from "#lib/chat/notices.js";
   import { foundHref, resultsHref } from "#lib/chat/route.js";
   import {
     dropdown,
@@ -178,7 +178,7 @@
     <p class="px-2 py-1 text-sm text-fg-muted">No rooms, users or messages match</p>
   {/if}
   {#if noName && write}
-    {#if text !== SERVER}
+    {#if takesMessages(text)}
       <Suggest.Item value={NEW} icon={MessageSquarePlusIcon}>
         Message <span class="font-medium">{text}</span>
       </Suggest.Item>

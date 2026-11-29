@@ -7,7 +7,7 @@
   import UsersRoundIcon from "@lucide/svelte/icons/users-round";
   import type { Snippet } from "svelte";
 
-  import { chatName, isNotices, SERVER } from "#lib/chat/notices.js";
+  import { chatName, isNotices, takesMessages } from "#lib/chat/notices.js";
   import type { Target } from "#lib/chat/pane.svelte.js";
   import { foundHref, resultsHref } from "#lib/chat/route.js";
   import {
@@ -159,7 +159,7 @@
       {#snippet action()}
         {#if write}
           <div class="flex flex-wrap justify-center gap-1">
-            {#if q !== SERVER}
+            {#if takesMessages(q)}
               <Button variant="outline" size="sm" onclick={() => onnew(q)}
                 ><MessageSquarePlusIcon />Message {q}</Button>
             {/if}
