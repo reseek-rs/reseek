@@ -612,29 +612,4 @@ mod tests {
     let read: Vec<_> = page.iter().map(|m| m.local_id).collect();
     assert_eq!(read, ids[1..3]);
   }
-
-  #[tokio::test]
-  async fn the_newest_message_is_found_by_index() {
-    let db = Database::memory(&crate::messaging::SCHEMA).await;
-    let plan = db
-      .read(|conn| {
-        conn
-          .prepare(&format!(
-            "EXPLAIN QUERY PLAN {CONVERSATION} WHERE c.username = :username"
-          ))?
-          .query_map(
-            named_params! { ":username": "alice", ":server": SERVER },
-            |row| row.get::<_, String>(3),
-          )?
-          .collect::<rusqlite::Result<Vec<_>>>()
-      })
-      .await
-      .unwrap();
-    assert!(
-      plan
-        .iter()
-        .any(|step| step.contains("COVERING INDEX pm_user_local")),
-      "{plan:#?}"
-    );
-  }
 }

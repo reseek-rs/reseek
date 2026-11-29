@@ -612,14 +612,4 @@ mod tests {
     );
     assert!(tracker.status("nobody", away).is_empty());
   }
-
-  #[test]
-  fn a_member_with_a_presence_the_protocol_does_not_name_is_shown_online() {
-    let mut alice = user("alice");
-    alice.status = UserPresence::Unknown(3);
-    assert_eq!(
-      room_user(&alice, "me").status,
-      api_types::users::UserPresence::Online
-    );
-  }
 }

@@ -11,8 +11,8 @@ use std::time::Duration;
 use soulseek_client::session::State as ClientState;
 use soulseek_proto::frame::{self, FrameKind};
 use soulseek_proto::server::{
-  CheckPrivilegesResponse, LoginResponse, UserData, UserStatistics, UserStats, UserStatus,
-  WatchUserResponse, WatchedUser,
+  CheckPrivilegesResponse, ExcludedSearchPhrases, LoginResponse, UserData, UserStatistics,
+  UserStats, UserStatus, WatchUserResponse, WatchedUser,
 };
 use soulseek_proto::{Limits, Secret, ServerRequest, ServerResponse, UserPresence};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -164,6 +164,24 @@ impl Server {
     self.control.send(Control::Send(messages)).unwrap();
   }
 
+  /// Waits until the daemon of `app` has handled the client events raised by what was sent
+  /// before: they are handled in order, so the phrases to exclude sent after them, once taken,
+  /// were handled after them.
+  pub async fn sent_handled(&self, app: &TestApp) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static MARKERS: AtomicUsize = AtomicUsize::new(0);
+    let phrase = format!("marker{}", MARKERS.fetch_add(1, Ordering::SeqCst));
+    self.send(vec![ServerResponse::ExcludedSearchPhrases(
+      ExcludedSearchPhrases {
+        phrases: vec![phrase.clone()],
+      },
+    )]);
+    eventually("the client's events were never handled", async || {
+      app.state.network.excluded_phrases().contains(&phrase)
+    })
+    .await;
+  }
+
   /// The next request `pick` takes, skipping the others; panics when none comes in time.
   pub async fn received<T>(&mut self, pick: impl Fn(&ServerRequest) -> Option<T>) -> T {
     tokio::time::timeout(RECEIVED_WITHIN, async {
@@ -176,6 +194,21 @@ impl Server {
     })
     .await
     .expect("the request never came")
+  }
+
+  /// Whether the client of `app` sent a request `is` before now, skipping the others. It sends
+  /// a marker request now and reads up to it, since the client writes its requests in order.
+  pub async fn sent_by_now(&mut self, app: &TestApp, is: impl Fn(&ServerRequest) -> bool) -> bool {
+    const MARKER: &str = "the test's marker";
+    let client = app.state.network.client();
+    client.users().unwatch(MARKER).await.unwrap();
+    self
+      .received(|request| match request {
+        ServerRequest::UnwatchUser(asked) if asked.username == MARKER => Some(false),
+        request if is(request) => Some(true),
+        _ => None,
+      })
+      .await
   }
 
   /// Whether a request `is` comes within `wait`, skipping the others.

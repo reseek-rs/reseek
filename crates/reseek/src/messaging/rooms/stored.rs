@@ -162,7 +162,7 @@ mod tests {
   ) -> Vec<i64> {
     let (times, ended, again) = (times.to_vec(), ended.to_string(), again.to_string());
     messaging
-      .database()
+      .db
       .write(move |conn| {
         let mut ids = Vec::new();
         for at in times {
@@ -327,7 +327,7 @@ mod tests {
     .await;
     let left = "2026-10-26T22:00:00Z".parse().unwrap();
     messaging
-      .database()
+      .db
       .write(move |conn| history::left(conn, "indie", left))
       .await
       .unwrap();

@@ -342,30 +342,30 @@ impl Starts {
 
 #[cfg(test)]
 mod tests {
-  use std::time::Duration;
+  use std::pin::Pin;
+  use std::task::Poll;
 
   use super::*;
 
-  /// Starts `id` waiting in `queue` with a turn of `request` when given, and hands back its
-  /// grant once it has one.
-  fn waiter(
-    queue: &Starts,
-    id: Uuid,
-    request: Option<(u64, usize)>,
-  ) -> tokio::task::JoinHandle<Grant> {
-    let queue = queue.clone();
+  type Waiter = Pin<Box<dyn Future<Output = Grant> + Send>>;
+
+  /// Puts `id` waiting in `queue` with a turn of `request` when given; the future is its grant.
+  fn waiter(queue: &Starts, id: Uuid, request: Option<(u64, usize)>) -> Waiter {
     let position = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) as f64;
-    tokio::spawn(async move { queue.wait(id, "alice", position, request).await })
+    Box::pin(queue.wait(id, "alice", position, request))
   }
 
   /// The places the waiters take, in the order they are made.
   static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 
-  async fn granted(waiter: &mut tokio::task::JoinHandle<Grant>) -> Option<Grant> {
-    tokio::time::timeout(Duration::from_millis(50), waiter)
-      .await
-      .ok()
-      .map(Result::unwrap)
+  /// The grant `waiter` has by now, none while it still waits. The queue grants as it changes,
+  /// so one poll tells.
+  async fn granted(waiter: &mut Waiter) -> Option<Grant> {
+    std::future::poll_fn(|cx| match waiter.as_mut().poll(cx) {
+      Poll::Ready(grant) => Poll::Ready(Some(grant)),
+      Poll::Pending => Poll::Ready(None),
+    })
+    .await
   }
 
   #[tokio::test]
@@ -380,10 +380,6 @@ mod tests {
     let mut waiters: Vec<_> = Vec::new();
     for id in &ids[1..] {
       waiters.push(waiter(&queue, *id, Some((request, 1))));
-      tokio::task::yield_now().await;
-    }
-    while queue.order().len() < 3 {
-      tokio::task::yield_now().await;
     }
     assert_eq!(queue.order(), ids[1..]);
     assert_eq!(queue.move_to(&[ids[3]], Some(ids[1])), [ids[3]]);

@@ -361,7 +361,7 @@ mod tests {
       messaging.room_event(said).await;
     }
     let stored = messaging
-      .database()
+      .db
       .read(|conn| history::all(conn, "indie"))
       .await
       .unwrap();
@@ -399,7 +399,7 @@ mod tests {
       messaging.room_event(said).await;
     }
     let stored = messaging
-      .database()
+      .db
       .read(|conn| history::all(conn, "indie"))
       .await
       .unwrap();
@@ -509,18 +509,14 @@ mod tests {
     let app = app("", &[]).await;
     let messaging = &app.state.messaging;
     messaging
-      .database()
+      .db
       .write(|conn| history::joined(conn, "club", chrono::Utc::now(), true, true))
       .await
       .unwrap();
     messaging
       .handle(Event::Room(room::Event::MembershipRemoved("club".into())))
       .await;
-    let remembered = messaging
-      .database()
-      .read(history::remembered)
-      .await
-      .unwrap();
+    let remembered = messaging.db.read(history::remembered).await.unwrap();
     assert!(remembered.is_empty(), "{remembered:?}");
   }
 }

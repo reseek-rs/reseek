@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use super::intake::{QUEUED_PER_ADDRESS, QUEUED_USERS};
 use super::{InFlight, NotQueued};
+use crate::CANCELED;
 use crate::network::resolvers::tests::{edges, exposed, from};
 use crate::network::resolvers::{enqueue_download, place_in_queue, user_info};
 use crate::testing::soulseek::Server;
@@ -665,7 +666,7 @@ async fn a_name_in_no_group_is_answered_without_asking_where_it_is() {
     app.state.uploads.default_forecast().total_slots
   );
   let looked_up = server
-    .receives(std::time::Duration::from_millis(500), |request| {
+    .sent_by_now(&app, |request| {
       matches!(request, ServerRequest::GetPeerAddress(_))
     })
     .await;
@@ -1185,10 +1186,7 @@ async fn canceling_an_upload_no_task_runs_ends_it() {
     TransferStates::Completed(TransferOutcome::Cancelled)
   );
   assert!(ended.ended_at.is_some());
-  assert_eq!(
-    ended.exception.as_deref(),
-    Some("the operation was cancelled")
-  );
+  assert_eq!(ended.exception.as_deref(), Some(CANCELED));
 }
 
 #[tokio::test]
@@ -1234,7 +1232,7 @@ async fn a_forecast_for_someone_not_queued_asks_nobody_about_them() {
   server.login(&app).await;
   assert_eq!(app.state.uploads.forecast("stranger").group, "default");
   let asked = server
-    .receives(std::time::Duration::from_millis(500), |request| {
+    .sent_by_now(&app, |request| {
       matches!(request, ServerRequest::GetUserStats(asked) if asked.username == "stranger")
     })
     .await;

@@ -107,23 +107,23 @@ impl Turn {
 mod tests {
   use super::*;
   use std::task::Poll;
-  use std::time::Duration;
+
+  /// Polls `taking` once and says whether it is still waiting.
+  async fn pending(mut taking: std::pin::Pin<&mut impl Future<Output = Turn>>) -> bool {
+    std::future::poll_fn(|cx| Poll::Ready(taking.as_mut().poll(cx).is_pending())).await
+  }
 
   #[tokio::test]
   async fn a_second_caller_waits_and_the_entry_goes_with_the_last() {
     let turns = Turns::default();
     let first = turns.take("alice").await;
-    let waiting = tokio::spawn({
-      let turns = turns.clone();
-      async move { turns.take("alice").await }
-    });
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    assert!(!waiting.is_finished(), "alice's turn is held");
+    let mut waiting = std::pin::pin!(turns.take("alice"));
+    assert!(pending(waiting.as_mut()).await, "alice's turn is held");
     assert!(!first.alone(), "the second caller waits for it");
     let other = turns.take("bob").await;
     assert!(other.alone());
     drop(first);
-    let second = waiting.await.unwrap();
+    let second = waiting.await;
     assert!(second.alone());
     assert!(turns.held("alice") && turns.held("bob"));
     drop((second, other));
@@ -148,9 +148,8 @@ mod tests {
     let turns = Turns::default();
     let held = turns.take("alice").await;
     {
-      let mut taking = std::pin::pin!(turns.take("alice"));
-      let pending = std::future::poll_fn(|cx| Poll::Ready(taking.as_mut().poll(cx).is_pending()));
-      assert!(pending.await, "in line behind the holder");
+      let taking = std::pin::pin!(turns.take("alice"));
+      assert!(pending(taking).await, "in line behind the holder");
       assert!(!held.alone());
     }
     assert!(held.alone(), "given up");

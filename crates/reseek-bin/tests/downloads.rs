@@ -195,7 +195,10 @@ async fn a_cancel_removes_once_ended_and_a_block_cancels_with_its_reason() {
     ended.state,
     TransferStates::Completed(TransferOutcome::Cancelled)
   );
-  assert_eq!(ended.exception.as_deref(), Some("Operation cancelled"));
+  assert_eq!(
+    ended.exception.as_deref(),
+    Some("the operation was canceled")
+  );
   let missing = api
     .cancel_transfer(TransferDirection::Download, &peer, Uuid::new_v4(), false)
     .await

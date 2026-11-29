@@ -49,7 +49,7 @@ impl std::fmt::Display for NotRun {
     match self {
       Self::Client(error) => error.fmt(f),
       Self::LoggedOut(message) => f.write_str(message),
-      Self::Canceled => f.write_str("the operation was cancelled"),
+      Self::Canceled => f.write_str(crate::CANCELED),
     }
   }
 }
@@ -436,7 +436,7 @@ mod tests {
         "Completed, Errored",
       ),
     ];
-    let named = crate::transfers::state::tests::contract_values("SearchState");
+    let named = crate::testing::contract_values("SearchState");
     for (client, name) in rows {
       assert_eq!(state(client).as_str(), name, "{client:?}");
       assert!(
