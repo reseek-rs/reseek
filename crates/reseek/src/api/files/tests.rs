@@ -466,7 +466,7 @@ fn wav_uri(name: &str) -> String {
 async fn aiff_is_served_as_little_endian_pcm_and_a_range_lands_on_its_place() {
   let app = with_files(CONFIG).await;
   let samples: Vec<u8> = (0..24).collect();
-  let file = crate::files::aiff_file(2, 16, &samples);
+  let file = crate::testing::aiff::aiff_file(2, 16, &samples);
   std::fs::write(app.state.paths.downloads.join("a.aiff"), file).unwrap();
   let uri = wav_uri("a.aiff");
 
@@ -542,7 +542,7 @@ async fn alac_decodes_to_pcm_whose_ranges_match_the_whole_across_packets() {
 #[tokio::test]
 async fn what_cannot_be_served_plainly_is_refused_with_the_reason() {
   let app = with_files(CONFIG).await;
-  let compressed = crate::files::aiff_c_file(b"ulaw", &[0; 16]);
+  let compressed = crate::testing::aiff::aiff_c_file(b"ulaw", &[0; 16]);
   std::fs::write(app.state.paths.downloads.join("c.aifc"), compressed).unwrap();
   let refused = app.send(request("GET", &wav_uri("c.aifc"), None)).await;
   assert_eq!(refused.status, 415);
