@@ -1,7 +1,7 @@
 <script lang="ts">
   import * as Suggest from "#lib/components/ui/suggest/suggest.js";
 
-  // a suggesting box with three entries, the first of them what Enter takes at rest, once
+  // a suggesting box with two entries, the first of them what Enter takes at rest, once
   // `settle` has answered when it is given
   type Props = {
     value: string;
@@ -14,5 +14,4 @@
 <Suggest.Box bind:value first="one" {settle} {onchoose} aria-label="Find">
   <Suggest.Item value="one">One</Suggest.Item>
   <Suggest.Item value="two">Two</Suggest.Item>
-  <Suggest.Item value="three" disabled>Three</Suggest.Item>
 </Suggest.Box>
