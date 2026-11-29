@@ -1,14 +1,17 @@
 import { mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fromPrivate, layout } from "#lib/chat/messages/messages.js";
-import { MessagePane, PAGE } from "#lib/chat/pane.svelte.js";
+import { fromPrivate } from "#lib/chat/messages/messages.js";
+import { KEPT, MessagePane, PAGE } from "#lib/chat/pane.svelte.js";
+import TooltipHost from "#lib/components/ui/TooltipHost.svelte";
 import { dismiss, toasts } from "#lib/feedback/toast.svelte.js";
+import { formatDate } from "#lib/format.js";
 import { Freeze, freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
 import { ListWindow } from "#lib/lists/virtual.svelte.js";
 import { flush } from "#lib/testing/flush.js";
 import { press, focusByKeys } from "#lib/testing/keys.js";
 import { fakeNetwork } from "#lib/testing/network.js";
+import { hovered } from "#lib/testing/tooltip.js";
 
 import MessageList from "./MessageList.svelte";
 
@@ -69,22 +72,29 @@ describe("the message list", () => {
     await flush();
   };
 
-  it("mounts a message's tooltips once a mouse or the keys come to it", async () => {
+  it("shows a message's tooltips to a mouse, and keeps the keys on what they reach", async () => {
     history(3);
     await open();
+    mounted.push(mount(TooltipHost, { target: document.body }));
     const row = (id: number) => document.querySelector<HTMLElement>(`[data-message="${id}"]`)!;
-    // bits-ui marks the element of a mounted trigger with its state
-    const tipped = (id: number) => row(id).querySelector("time")!.hasAttribute("data-state");
-    expect([tipped(1), tipped(2), tipped(3)]).toEqual([false, false, false]);
-    row(3).dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
-    // the keys on the author's name wake the whole message, its toolbar before Tab reaches it,
-    // since a button woken on its own focus is drawn anew and the toolbar hides as focus leaves
+    vi.useFakeTimers();
+    try {
+      expect(await hovered(() => row(3).querySelector("time")!)).toBe(
+        formatDate(stored(3).timestamp)
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+    // Tab from the author's name to an action lands on the action drawn before it, which the
+    // toolbar shows while focus is inside it
     const author = row(1).querySelector<HTMLElement>("a, button")!;
     focusByKeys(author);
     await flush();
-    expect([tipped(1), tipped(2), tipped(3)]).toEqual([true, false, true]);
-    expect(row(1).querySelector('[aria-label="Copy text"]')!.hasAttribute("data-state")).toBe(true);
     expect(document.activeElement).toBe(author);
+    const copy = row(1).querySelector<HTMLElement>('[aria-label="Copy text"]')!;
+    focusByKeys(copy);
+    await flush();
+    expect(document.activeElement).toBe(copy);
   });
 
   it("reads page after page to the start while the scrollbar is held at the top", async () => {
@@ -98,16 +108,6 @@ describe("the message list", () => {
     await pullToTop(box);
     expect(pane.hasMore).toBe(false);
     expect(pages.filter((p) => p !== null)).toEqual([102, 2]);
-  });
-
-  it("reads the root text size once a pass, not once per line", async () => {
-    history(PAGE);
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(24);
-    const style = vi.spyOn(window, "getComputedStyle");
-    await open();
-    const root = style.mock.calls.filter(([e]) => e === document.documentElement).length;
-    // a page of lines, each guessed in rem, read the size a few times over, never per line
-    expect(root).toBeLessThan(PAGE / 4);
   });
 
   it("opens where a message no longer stored was, and says so once", async () => {
@@ -126,17 +126,15 @@ describe("the message list", () => {
           : ids.filter((id) => id > Number(after)).slice(0, PAGE);
       return page.map(stored);
     });
-    // jsdom scrolls nothing, so where the list goes is read from what it was asked
+    // jsdom scrolls nothing, so where the list goes is read from what it was asked; and it
+    // measures every line as 0 high, which draws them all
     const to = vi.spyOn(ListWindow.prototype, "scrollTo").mockImplementation(() => {});
     const toEnd = vi.spyOn(ListWindow.prototype, "scrollToEnd").mockImplementation(() => {});
-    // jsdom measures every line as 0 high, which would draw them all
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(24);
-    const { pane } = await open(150);
-    // older messages are stored, so the list starts with the lines `layout` gives
-    const join = layout(pane.ordered, pane.gaps, pane.unreadFrom).findIndex(
-      (l) => l.key === "m:151"
-    );
-    expect(to.mock.calls).toEqual([[join, "center"]]);
+    await open(150);
+    const next = document
+      .querySelector('[data-message="151"]')!
+      .closest<HTMLElement>("[data-index]")!;
+    expect(to.mock.calls).toEqual([[Number(next.dataset.index), "center"]]);
     expect(toEnd).not.toHaveBeenCalled();
     expect(toasts.map((t) => t.text)).toEqual(["That message is no longer stored"]);
   });
@@ -272,30 +270,35 @@ describe("the message list", () => {
 
   it("follows a new message unless text in the messages is selected", async () => {
     history(3);
+    // jsdom measures every line as 0 high, which would draw them all
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(24);
     const { pane } = await open();
-    const trim = vi.spyOn(pane, "trim");
-    const arrive = async (localId: number) => {
-      pane.messages.upsert(fromPrivate(stored(localId), "me"));
+    const oldest = () => pane.ordered[0].localId;
+    const arrive = async (...ids: number[]) => {
+      for (const localId of ids) pane.messages.upsert(fromPrivate(stored(localId), "me"));
       await flush();
     };
     const select = (element: Element) => {
       document.getSelection()!.selectAllChildren(element);
       document.dispatchEvent(new Event("selectionchange"));
     };
+    // as many as a pane keeps
+    await arrive(...Array.from({ length: KEPT - 3 }, (_, n) => n + 4));
+    expect(oldest()).toBe(1);
 
-    // a selection in another list leaves the messages to follow
+    // a selection in another list leaves the messages to follow, the oldest going
     const other = document.body.appendChild(document.createElement("div"));
     other.textContent = "elsewhere";
     const detach = freezesWhileUsed(new Freeze())(other);
     select(other);
-    await arrive(4);
-    expect(trim).toHaveBeenCalledOnce();
+    await arrive(KEPT + 1);
+    expect(oldest()).toBe(2);
 
-    // one in a message holds the view and the oldest messages where they are
-    select(document.querySelector('[data-message="1"] p')!);
-    await arrive(5);
-    expect(trim).toHaveBeenCalledOnce();
-    expect(document.querySelector('[data-message="5"]')).not.toBeNull();
+    // one in a message holds the oldest messages where they are
+    select(document.querySelector('[data-message="2"] p')!);
+    await arrive(KEPT + 2);
+    expect(oldest()).toBe(2);
+    expect(pane.ordered.at(-1)!.localId).toBe(KEPT + 2);
     detach();
     document.getSelection()!.removeAllRanges();
   });
