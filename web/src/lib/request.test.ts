@@ -13,7 +13,10 @@ describe("reason", () => {
   });
 
   it("never shows an object", () => {
-    expect(reason(400, { errors: { a: 1 } })).toBe("HTTP 400");
+    expect(reason(400, { error: { a: 1 } })).toBe("HTTP 400");
+    expect(reason(400, { error: "invalid configuration", detail: { a: 1 } })).toBe(
+      "invalid configuration"
+    );
   });
 });
 
