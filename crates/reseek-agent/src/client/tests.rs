@@ -17,6 +17,7 @@ use api_types::relay::{
 };
 use cascade::{Layers, Watcher};
 use reseek_relay_proto::frames;
+use reseek_shares::testing::eventually;
 use reseek_shares::{ScanNotice, ScanOrigin, Setup, Shares, lock};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -164,17 +165,6 @@ fn token() -> RelayMessage {
   }
 }
 
-/// Waits until `check` holds, for at most ten seconds.
-async fn eventually(check: impl Fn() -> bool) {
-  for _ in 0..200 {
-    if check() {
-      return;
-    }
-    tokio::time::sleep(Duration::from_millis(50)).await;
-  }
-  panic!("never held");
-}
-
 /// A controller's HTTP side that answers the agent's calls with `answers` in turn, counting
 /// them in `calls`; its address.
 async fn controller(answers: Vec<Answer>, calls: Arc<AtomicUsize>) -> String {
@@ -320,7 +310,10 @@ async fn agent_at(start: Start, address: &str, calls: Arc<AtomicUsize>, ready: b
       assert!(!shares.loading_or_scanning() && shares.index_filled());
     }
     Start::ScanHeld => {
-      eventually(|| shares.loading_or_scanning()).await;
+      eventually("shares.loading_or_scanning()", async || {
+        shares.loading_or_scanning()
+      })
+      .await;
       assert!(!shares.index_filled());
     }
     Start::Unscanned => assert!(!shares.loading_or_scanning() && !shares.index_filled()),
@@ -406,10 +399,13 @@ async fn a_failed_upload_after_one_succeeded_is_tried_again_without_another_chan
   let mut agent = agent(vec![Answer::Status(502), Answer::Status(200)], true).await;
   agent.agent.request_sync();
   agent.answer_ask(token()).await;
-  eventually(|| agent.link.sync_failures() == 1).await;
+  eventually("agent.link.sync_failures() == 1", async || {
+    agent.link.sync_failures() == 1
+  })
+  .await;
   // nothing changed locally; the wait after the failure asks again
   agent.answer_ask(token()).await;
-  eventually(|| {
+  eventually("the second ask synced", async || {
     agent.calls.load(Ordering::SeqCst) == 2
       && agent.link.sync_failures() == 0
       && !agent.agent.syncing.load(Ordering::SeqCst)
@@ -439,7 +435,7 @@ async fn a_first_upload_refused_as_too_large_copies_nothing_and_is_a_refusal() {
   agent
     .agent
     .handle(&agent.link, &frames::encode(None, too_large));
-  eventually(|| agent.link.is_closed()).await;
+  eventually("agent.link.is_closed()", async || agent.link.is_closed()).await;
   let refusal = agent.link.refusal().expect("the refusal is kept");
   assert!(refusal.contains("TooLarge"), "{refusal}");
   assert!(!agent.copied());
@@ -451,10 +447,16 @@ async fn an_upload_stops_when_its_socket_closes() {
   let mut agent = agent(vec![Answer::Silent], true).await;
   agent.agent.request_sync();
   agent.answer_ask(token()).await;
-  eventually(|| agent.calls.load(Ordering::SeqCst) == 1).await;
+  eventually("agent.calls.load(Ordering::SeqCst) == 1", async || {
+    agent.calls.load(Ordering::SeqCst) == 1
+  })
+  .await;
   assert!(agent.agent.syncing.load(Ordering::SeqCst));
   agent.link.close(frames::close::NORMAL);
-  eventually(|| !agent.agent.syncing.load(Ordering::SeqCst)).await;
+  eventually("!agent.agent.syncing.load(Ordering::SeqCst)", async || {
+    !agent.agent.syncing.load(Ordering::SeqCst)
+  })
+  .await;
   assert_eq!(
     agent.link.sync_failures(),
     0,
@@ -465,7 +467,10 @@ async fn an_upload_stops_when_its_socket_closes() {
 /// Uploads once on `agent`'s socket, answering its ask with a token, and waits for the outcome.
 async fn upload_once(agent: &mut Agent) {
   agent.answer_ask(token()).await;
-  eventually(|| !agent.agent.syncing.load(Ordering::SeqCst)).await;
+  eventually("!agent.agent.syncing.load(Ordering::SeqCst)", async || {
+    !agent.agent.syncing.load(Ordering::SeqCst)
+  })
+  .await;
 }
 
 #[tokio::test]
@@ -657,7 +662,10 @@ async fn a_dial_that_connects_ends_the_outage_though_its_socket_is_never_ready()
   let agent = agent_at(Start::Scanned, &format!("http://{socket}/"), calls, false).await;
   agent.agent.dial_failed("connection refused");
   let running = tokio::spawn(agent.agent.clone().run());
-  eventually(|| !lock(&agent.agent.dial_warned).ongoing()).await;
+  eventually("!lock(&agent.agent.dial_warned).ongoing()", async || {
+    !lock(&agent.agent.dial_warned).ongoing()
+  })
+  .await;
   agent.shutdown.cancel();
   running.await.unwrap();
   agent.agent.dial_failed("connection refused");

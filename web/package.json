@@ -14,7 +14,7 @@
     "lint": "oxfmt --check . && oxlint",
     "test": "vitest run",
     "e2e": "playwright test --project localhost --project insecure",
-    "perf": "playwright test --project perf",
+    "perf": "playwright test --project perf --workers 1",
     "api": "openapi-typescript ../api/openapi.json -o src/lib/api/schema.d.ts --empty-objects-unknown --default-non-nullable false",
     "api-check": "pnpm api --check"
   },

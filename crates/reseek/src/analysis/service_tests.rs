@@ -8,7 +8,6 @@
 use crate::transfers::state::State;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 use api_types::events::{Event, EventType};
 use api_types::files::FileRoot;
@@ -18,6 +17,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use choon::fixtures::{Bitrate, music, pink, write_mp3};
 use reseek_shares::lock;
+use reseek_shares::testing::{PATIENCE, eventually};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -69,17 +69,15 @@ fn kept(app: &TestApp) -> usize {
     .count()
 }
 
-/// Waits until no analysis is queued or running.
+/// Waits until no analysis is queued or running; the test app scans no shares, so the queue holds
+/// only what the test asked for.
 async fn settled(app: &TestApp) {
-  for _ in 0..1200 {
+  eventually("the analyses finished", async || {
     let (status, queue) = app.call("GET", "/api/v0/analysis/jobs", None).await;
     assert_eq!(status, 200);
-    if queue["jobs"].as_array().unwrap().is_empty() && queue["backlog"] == 0 {
-      return;
-    }
-    tokio::time::sleep(Duration::from_millis(50)).await;
-  }
-  panic!("the analyses did not finish");
+    queue["jobs"].as_array().unwrap().is_empty() && queue["backlog"] == 0
+  })
+  .await;
 }
 
 /// The ids of the jobs that end from now on, as `JobFinished` tells them.
@@ -100,7 +98,7 @@ fn job_ends(app: &TestApp) -> mpsc::UnboundedReceiver<Uuid> {
 /// Waits until the job `job` has ended.
 async fn ended(ends: &mut mpsc::UnboundedReceiver<Uuid>, job: &str) {
   let job: Uuid = job.parse().unwrap();
-  let waited = tokio::time::timeout(Duration::from_secs(60), async {
+  let waited = tokio::time::timeout(PATIENCE, async {
     while ends.recv().await.unwrap() != job {}
   });
   waited.await.expect("the job ended");
@@ -273,12 +271,10 @@ async fn a_download_is_analyzed_reported_drawn_and_announced_once() {
   assert_eq!(status, 202);
   settled(&app).await;
   // the event subscriber runs on its own task
-  for _ in 0..100 {
-    if events.load(Ordering::SeqCst) == 2 {
-      break;
-    }
-    tokio::time::sleep(Duration::from_millis(20)).await;
-  }
+  eventually("the second analysis announced", async || {
+    events.load(Ordering::SeqCst) >= 2
+  })
+  .await;
   assert_eq!(events.load(Ordering::SeqCst), 2, "once per analysis");
 }
 
@@ -457,12 +453,7 @@ async fn spectrograms_beyond_the_cache_limit_go_least_recently_viewed_first() {
   let lowered = json!({ "set": { "analysis.cache_max_bytes": "1B" } });
   let (status, body) = app.call("PATCH", "/api/v0/options", Some(lowered)).await;
   assert_eq!(status, 200, "{body}");
-  for _ in 0..200 {
-    if kept(&app) == 1 {
-      break;
-    }
-    tokio::time::sleep(Duration::from_millis(20)).await;
-  }
+  eventually("kept(&app) == 1", async || kept(&app) == 1).await;
   assert_eq!(kept(&app), 1, "the most recently viewed kept");
   let (status, gone) = app.call("GET", &spectrogram("b.mp3"), None).await;
   assert_eq!(status, 404, "{gone}");
@@ -723,12 +714,10 @@ fn uploads_held(app: &TestApp) -> usize {
 
 /// Waits until the cache holds `count` uploads.
 async fn uploads_settle(app: &TestApp, count: usize) {
-  for _ in 0..200 {
-    if uploads_held(app) == count {
-      return;
-    }
-    tokio::time::sleep(Duration::from_millis(10)).await;
-  }
+  eventually("uploads_held(app) == count", async || {
+    uploads_held(app) == count
+  })
+  .await;
   assert_eq!(uploads_held(app), count);
 }
 

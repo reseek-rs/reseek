@@ -23,6 +23,7 @@ use axum::extract::ws::Message;
 use cascade::Lasts;
 use futures_util::{Sink, Stream, StreamExt};
 use reseek_shares::lock;
+use reseek_shares::testing::eventually;
 use tokio::io::AsyncReadExt;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -359,16 +360,6 @@ fn upload_files(controller: &Controller) -> usize {
     .count()
 }
 
-/// Waits until `check` holds, for at most ten seconds.
-async fn eventually(what: &str, check: impl Fn() -> bool) {
-  let waited = tokio::time::timeout(Duration::from_secs(10), async {
-    while !check() {
-      tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-  });
-  waited.await.unwrap_or_else(|_| panic!("{what}"));
-}
-
 #[tokio::test]
 async fn a_share_upload_cut_off_partway_leaves_no_file_behind() {
   let (_app, controller) = controller().await;
@@ -377,14 +368,14 @@ async fn a_share_upload_cut_off_partway_leaves_no_file_behind() {
   let socket = lock(&controller.registry).agents["nas"].socket;
   let token = share_token(&controller, socket);
   let upload = stalled_share_upload(&controller, home, token).await;
-  eventually("the upload's file is written", || {
+  eventually("the upload's file is written", async || {
     upload_files(&controller) > 0
   })
   .await;
   // the agent goes away: the call is dropped
   upload.abort();
   assert!(upload.await.unwrap_err().is_cancelled());
-  eventually("the cut-off upload's file is removed", || {
+  eventually("the cut-off upload's file is removed", async || {
     upload_files(&controller) == 0
   })
   .await;
@@ -437,7 +428,7 @@ async fn a_share_upload_stops_when_its_socket_leaves_so_the_next_one_may_send() 
   let socket = lock(&controller.registry).agents["nas"].socket;
   let token = share_token(&controller, socket);
   let upload = stalled_share_upload(&controller, home, token).await;
-  eventually("the upload's file is written", || {
+  eventually("the upload's file is written", async || {
     upload_files(&controller) > 0
   })
   .await;
@@ -450,7 +441,7 @@ async fn a_share_upload_stops_when_its_socket_leaves_so_the_next_one_may_send() 
   let _socket = log_in(&controller, home, SECRET).await;
   let socket = lock(&controller.registry).agents["nas"].socket;
   share_token(&controller, socket);
-  eventually("the stopped upload's file is removed", || {
+  eventually("the stopped upload's file is removed", async || {
     upload_files(&controller) == 0
   })
   .await;

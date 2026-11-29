@@ -3,6 +3,7 @@
 //! finished download's file served from where it was moved, the removals and updates
 //! pushed on the `transfers` topic, and a job told of once its last download ended.
 
+use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto;
 use std::task::Poll;
 
@@ -603,12 +604,10 @@ async fn moving(app: &TestApp) -> (Uuid, tokio::sync::MutexGuard<'_, ()>) {
   app
     .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
     .await;
-  for _ in 0..1000 {
-    if downloads.moving.len() == 1 {
-      break;
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-  }
+  eventually("downloads.moving.len() == 1", async || {
+    downloads.moving.len() == 1
+  })
+  .await;
   assert_eq!(downloads.moving.len(), 1, "the move waits at the gate");
   (held.id, gate)
 }
@@ -963,13 +962,10 @@ async fn a_resume_dropped_once_its_record_is_written_leaves_a_download_a_cancel_
     .await;
   assert_eq!(status, 200);
   assert_eq!(result["ok"], json!([id]));
-  let ended = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while !read(&app, id).await.is_completed() {
-      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
+  eventually("the canceled download never ended", async || {
+    read(&app, id).await.is_completed()
   })
   .await;
-  assert!(ended.is_ok(), "the canceled download never ended");
 }
 
 /// Whether a download of `filename` from alice has not ended.
@@ -1037,13 +1033,10 @@ async fn a_download_interrupted_is_enqueued_at_the_login_after_a_resume_while_lo
   // the daemon is not connected, so nothing can be enqueued
   app.state.downloads.resume().await;
   server.login(&app).await;
-  let enqueued = tokio::time::timeout(std::time::Duration::from_secs(10), async {
-    while !unfinished(&app, "@@a\\Album\\1.flac").await {
-      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+  eventually("not enqueued again after the login", async || {
+    unfinished(&app, "@@a\\Album\\1.flac").await
   })
   .await;
-  assert!(enqueued.is_ok(), "not enqueued again after the login");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -2240,13 +2233,10 @@ async fn a_job_canceled_after_a_restart_before_any_login_is_not_enqueued_by_the_
 
   server.login(&app).await;
   let downloads = &app.state.downloads;
-  let resumed = tokio::time::timeout(std::time::Duration::from_secs(10), async {
-    while !*downloads.resuming.lock().await {
-      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+  eventually("the login's resume never ran", async || {
+    *downloads.resuming.lock().await
   })
   .await;
-  assert!(resumed.is_ok(), "the login's resume never ran");
   assert!(!unfinished(&app, "@@a\\Album\\1.flac").await);
 }
 
@@ -2350,13 +2340,10 @@ async fn paused_while_running(app: &TestApp) -> Uuid {
 /// Waits for the download `id` to let go of its task, then says it ended canceled, out of the
 /// listings when `removed`, and not paused.
 async fn ended_canceled(app: &TestApp, id: Uuid, removed: bool) {
-  let stopped = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while reseek_shares::lock(&app.state.downloads.in_flight).contains_key(&id) {
-      tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
+  eventually("the download's task never ended", async || {
+    !reseek_shares::lock(&app.state.downloads.in_flight).contains_key(&id)
   })
   .await;
-  assert!(stopped.is_ok(), "the download's task never ended");
   let ended = read(app, id).await;
   assert_eq!(
     (ended.state.kind(), ended.removed, ended.paused),

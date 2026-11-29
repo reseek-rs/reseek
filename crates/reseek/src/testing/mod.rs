@@ -7,6 +7,7 @@ pub mod ports;
 pub mod routes;
 pub mod soulseek;
 
+use reseek_shares::testing::eventually;
 use std::ffi::OsString;
 use std::net::SocketAddr;
 
@@ -56,6 +57,10 @@ impl Answer {
   }
 }
 
+/// The environment of a test app that scans its shares at startup, as the daemon does unless told
+/// otherwise.
+pub const SCAN: (&str, &str) = ("RESEEK_NO_SHARE_SCAN", "false");
+
 /// A daemon whose `config.toml` holds `config`, with the environment `env`.
 pub async fn app(config: &str, env: &[(&str, &str)]) -> TestApp {
   let dir = tempfile::tempdir().unwrap();
@@ -66,11 +71,19 @@ pub async fn app(config: &str, env: &[(&str, &str)]) -> TestApp {
 /// A daemon serving from `dir`, which holds its `config.toml`, with the environment `env`.
 async fn start(dir: tempfile::TempDir, env: &[(&str, &str)]) -> TestApp {
   let defaults = Defaults::new(Some(dir.path()));
+  // tests never reach the release feed, and the startup share scan raises a job and its events
+  // beside what the test does, so a test that wants one sets RESEEK_NO_SHARE_SCAN=false
+  let quiet = [
+    ("RESEEK_NO_VERSION_CHECK", "true"),
+    ("RESEEK_NO_SHARE_SCAN", "true"),
+  ];
+  let unset = quiet
+    .iter()
+    .filter(|(name, _)| env.iter().all(|(set, _)| set != name));
   let sources = Sources {
-    // a release build is not a development build, and tests never reach the release feed
     env: env
       .iter()
-      .chain(&[("RESEEK_NO_VERSION_CHECK", "true")])
+      .chain(unset)
       .map(|(k, v)| (OsString::from(k), OsString::from(v)))
       .collect(),
     files: ConfigFiles::new(&[], dir.path()).unwrap(),
@@ -334,7 +347,7 @@ pub async fn load_agent_host(
   std::fs::create_dir_all(&share).unwrap();
   std::fs::write(share.join("a.flac"), "agent").unwrap();
   let config = format!("[shares]\ndirectories = [\"{}\"]\n", share.display());
-  let holder = app(&config, &[]).await;
+  let holder = app(&config, &[SCAN]).await;
   let dump = dir.path().join("dump.db");
   holder.state.shares.dump(&dump).await.unwrap();
   shares
@@ -394,11 +407,8 @@ pub async fn grants(bucket: &crate::transfers::bucket::TokenBucket) -> u32 {
 /// Waits until the speed of a transfer of `app`'s is kept, which its first progress does.
 pub async fn speed_kept(app: &TestApp) {
   let shown = app.state.network.shown_speeds();
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while shown.kept() == 0 {
-      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
+  eventually("the transfer's progress keeps a speed", async || {
+    shown.kept() > 0
   })
-  .await
-  .expect("the transfer's progress keeps a speed");
+  .await;
 }

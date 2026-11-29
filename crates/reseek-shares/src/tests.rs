@@ -12,6 +12,7 @@ use soulseek_proto::SearchQuery;
 use tokio_util::sync::CancellationToken;
 
 use super::*;
+use crate::testing::eventually;
 
 /// The options of the tests: a `[shares]` section alone.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
@@ -184,17 +185,6 @@ async fn shared_engine() -> (tempfile::TempDir, Engine) {
   (files, engine)
 }
 
-/// Waits until `check` holds, for at most ten seconds.
-async fn eventually(mut check: impl AsyncFnMut() -> bool) {
-  for _ in 0..200 {
-    if check().await {
-      return;
-    }
-    tokio::time::sleep(Duration::from_millis(50)).await;
-  }
-  panic!("never held");
-}
-
 async fn names(shares: &Shares, term: &str) -> Vec<String> {
   names_seen(shares, term, &View::everything()).await
 }
@@ -270,7 +260,10 @@ async fn a_share_hidden_from_a_user_is_answered_as_one_we_do_not_have() {
     config(files.path())
   );
   engine.reconfigure(&text).await;
-  eventually(async || shares.shared_counts().borrow().files == 0).await;
+  eventually("shares.shared_counts().borrow().files == 0", async || {
+    shares.shared_counts().borrow().files == 0
+  })
+  .await;
   let everyone = shares.view(&BTreeSet::new());
   let buddies = shares.view(&BTreeSet::from(["buddies".to_string()]));
   assert!(names_seen(shares, "album", &everyone).await.is_empty());
@@ -324,7 +317,7 @@ async fn a_share_hidden_from_a_user_is_answered_as_one_we_do_not_have() {
     config(files.path())
   );
   engine.reconfigure(&text).await;
-  eventually(async || !written.exists()).await;
+  eventually("!written.exists()", async || !written.exists()).await;
   assert!(lock(&shares.browse_views).kept.is_empty());
   assert_ne!(shares.browse_cache(&everyone), written);
   assert!(shares.browse_cache(&View::everything()).exists());
@@ -342,7 +335,10 @@ async fn a_browse_cache_of_a_forgotten_generation_is_not_left_behind() {
     config(files.path())
   );
   engine.reconfigure(&text).await;
-  eventually(async || shares.shared_counts().borrow().files == 0).await;
+  eventually("shares.shared_counts().borrow().files == 0", async || {
+    shares.shared_counts().borrow().files == 0
+  })
+  .await;
   let everyone = shares.view(&BTreeSet::new());
   let older = |name: &str| shares.cache.join(format!("browse.0-{name}.cache"));
 
@@ -351,7 +347,10 @@ async fn a_browse_cache_of_a_forgotten_generation_is_not_left_behind() {
   let written = shares.write_browse_cache(&everyone, &file).await.unwrap();
   std::fs::write(older("removed"), "x").unwrap();
   shares.forget_browse_views();
-  eventually(async || !older("removed").exists()).await;
+  eventually("!older('removed').exists()", async || {
+    !older("removed").exists()
+  })
+  .await;
   let (opened, placed) = shares.place_browse_cache(&everyone, written).await.unwrap();
   assert!(!placed);
   assert!(!file.exists());
@@ -373,7 +372,7 @@ async fn a_browse_cache_of_a_forgotten_generation_is_not_left_behind() {
   tokio::time::sleep(Duration::from_millis(200)).await;
   assert!(file.exists(), "the removal waits for the placement");
   drop(placing);
-  eventually(async || !file.exists()).await;
+  eventually("!file.exists()", async || !file.exists()).await;
 }
 
 /// A browse whose cache is being written as who sees what changes still gets the listing it
@@ -387,7 +386,10 @@ async fn a_browse_rebuilt_across_a_visibility_change_gets_its_listing() {
     config(files.path())
   );
   engine.reconfigure(&text).await;
-  eventually(async || shares.shared_counts().borrow().files == 0).await;
+  eventually("shares.shared_counts().borrow().files == 0", async || {
+    shares.shared_counts().borrow().files == 0
+  })
+  .await;
   let everyone = shares.view(&BTreeSet::new());
   let unfinished = || {
     std::fs::read_dir(&shares.cache).unwrap().any(|entry| {
@@ -401,7 +403,7 @@ async fn a_browse_rebuilt_across_a_visibility_change_gets_its_listing() {
   let placing = shares.browse_placing.lock().await;
   let (rebuilt, ()) = tokio::join!(shares.rebuild_browse_cache(&everyone), async {
     // the listing is written, and waits to be put in place, as the change comes
-    eventually(async || unfinished()).await;
+    eventually("unfinished()", async || unfinished()).await;
     shares.forget_browse_views();
     drop(placing);
   });
@@ -419,7 +421,7 @@ async fn a_browse_rebuilt_across_a_visibility_change_gets_its_listing() {
 async fn a_scan_is_one_at_a_time_and_only_a_running_one_cancels() {
   let (_files, engine) = shared_engine().await;
   let shares = &engine.shares;
-  eventually(async || idle(shares)).await;
+  eventually("idle(shares)", async || idle(shares)).await;
   let held = shares.take_slot(Edge::Scan).unwrap();
   assert_eq!(
     shares.scan(false, ScanOrigin::Asked),
@@ -430,7 +432,7 @@ async fn a_scan_is_one_at_a_time_and_only_a_running_one_cancels() {
   free_slot(shares);
   assert_eq!(shares.cancel_scan(), Err(ScanConflict::NotRunning));
   assert_eq!(shares.scan(true, ScanOrigin::Asked), Ok(()));
-  eventually(async || idle(shares)).await;
+  eventually("idle(shares)", async || idle(shares)).await;
   assert!(engine.state().ready);
 }
 
@@ -438,7 +440,7 @@ async fn a_scan_is_one_at_a_time_and_only_a_running_one_cancels() {
 async fn a_cancel_after_the_scan_ended_while_its_end_is_told_is_no_conflict() {
   let (_files, engine) = shared_engine().await;
   let shares = &engine.shares;
-  eventually(async || idle(shares)).await;
+  eventually("idle(shares)", async || idle(shares)).await;
   shares.take_slot(Edge::Scan).unwrap();
   shares.hold(Edge::ScanEnded(ScanResult::Completed(
     SharedCounts::default(),
@@ -460,7 +462,7 @@ async fn a_cancel_after_the_scan_ended_while_its_end_is_told_is_no_conflict() {
 async fn a_scan_asked_for_while_the_index_loads_is_the_one_that_follows_it() {
   let (_files, engine) = shared_engine().await;
   let shares = &engine.shares;
-  eventually(async || idle(shares)).await;
+  eventually("idle(shares)", async || idle(shares)).await;
   let cancel = shares.take_slot(Edge::Load).unwrap();
   assert_eq!(shares.scan(false, ScanOrigin::Asked), Ok(()));
   assert!(
@@ -505,7 +507,7 @@ async fn a_forced_scan_asked_for_during_the_startup_load_is_the_scan_after_it() 
   }
   assert_eq!(again.scan(true, ScanOrigin::Asked), Ok(()));
   again.initialized().await;
-  eventually(async || idle(&again)).await;
+  eventually("idle(&again)", async || idle(&again)).await;
   assert_eq!(
     lock(&notices).first(),
     Some(&ScanNotice::Started {
@@ -521,7 +523,7 @@ async fn a_forced_scan_asked_for_during_the_startup_load_is_the_scan_after_it() 
 async fn a_scan_requested_while_one_runs_stays_pending_after_it() {
   let (_files, engine) = shared_engine().await;
   let shares = &engine.shares;
-  eventually(async || idle(shares)).await;
+  eventually("idle(shares)", async || idle(shares)).await;
   // a scan that has written its row when a drift from the disk is reported, then completes
   const STARTED: i64 = i64::MAX - 1;
   shares.take_slot(Edge::Scan).unwrap();
@@ -551,7 +553,7 @@ async fn a_scan_requested_while_one_runs_stays_pending_after_it() {
 async fn filters_only_reordered_or_repeated_mark_no_scan_pending() {
   let (_files, engine) = shared_engine().await;
   let shares = &engine.shares;
-  eventually(async || idle(shares)).await;
+  eventually("idle(shares)", async || idle(shares)).await;
   let mut options = engine.config.current().values.shares.clone();
   options.filters = vec!["a$".into(), "b$".into()];
   shares.apply_options(&options);
@@ -578,7 +580,11 @@ async fn a_removed_share_marks_a_scan_pending_and_is_no_longer_watched() {
   );
   let engine = engine(&both).await;
   let shares = engine.shares.clone();
-  eventually(async || idle(&shares) && lock(&shares.watches).is_some()).await;
+  eventually(
+    "idle(&shares) && lock(&shares.watches).is_some()",
+    async || idle(&shares) && lock(&shares.watches).is_some(),
+  )
+  .await;
   let watched = |shares: &Shares| {
     lock(&shares.watches)
       .as_ref()
@@ -587,7 +593,10 @@ async fn a_removed_share_marks_a_scan_pending_and_is_no_longer_watched() {
   };
   assert!(watched(&shares).contains(&other));
   engine.reconfigure(&base).await;
-  eventually(async || engine.state().scan_pending).await;
+  eventually("engine.state().scan_pending", async || {
+    engine.state().scan_pending
+  })
+  .await;
   assert!(
     !watched(&shares).contains(&other),
     "a removed share's watch is dropped at once"
@@ -631,7 +640,7 @@ async fn mark_attributes(shares: &Shares) {
 async fn an_index_that_fails_to_load_is_scanned_again_without_reusing_rows() {
   let (files, engine) = shared_engine().await;
   let shares = engine.shares.clone();
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   mark_attributes(&shares).await;
   shares
     .db
@@ -700,7 +709,7 @@ async fn a_restart_loads_the_backup_and_scans_once() {
     !idle(&again),
     "the scan after loading runs in the background"
   );
-  eventually(async || idle(&again)).await;
+  eventually("idle(&again)", async || idle(&again)).await;
   let scans: i64 = again
     .db
     .read(|conn| conn.query_row("SELECT COUNT(*) FROM scans", [], |row| row.get(0)))
@@ -724,7 +733,7 @@ async fn the_loads_change_is_told_once_the_loaded_index_is_served_and_counted() 
   let counted: u32 = again.local_shares().iter().filter_map(|s| s.files).sum();
   assert_eq!(counted, 1, "and counted");
   again.initialized().await;
-  eventually(async || idle(&again)).await;
+  eventually("idle(&again)", async || idle(&again)).await;
 
   // what an agent reads of the engine to know whether it has an index to upload
   let cancel = again.take_slot(Edge::Load).unwrap();
@@ -776,7 +785,7 @@ async fn a_backup_from_before_a_migration_is_migrated_and_loaded() {
     !idle(&again),
     "the backup was loaded and the scan after loading runs, not a full scan in its place"
   );
-  eventually(async || idle(&again)).await;
+  eventually("idle(&again)", async || idle(&again)).await;
   let scans: i64 = again
     .db
     .read(|conn| conn.query_row("SELECT COUNT(*) FROM scans", [], |row| row.get(0)))
@@ -829,7 +838,7 @@ async fn a_backup_that_does_not_migrate_is_scanned_over_and_replaced(version: u3
   let next = engine.again(CancellationToken::new(), QUIET).await;
   next.initialized().await;
   assert!(!idle(&next), "the backup the repair wrote was loaded");
-  eventually(async || idle(&next)).await;
+  eventually("idle(&next)", async || idle(&next)).await;
   assert_eq!(
     scans(&next).await,
     2,
@@ -880,27 +889,42 @@ async fn watched_changes_are_applied_by_what_is_on_disk() {
     .await;
   shares.initialized().await;
   // the watches are in place again once the scan after loading is done
-  eventually(async || idle(&shares) && lock(&shares.watches).is_some()).await;
+  eventually(
+    "idle(&shares) && lock(&shares.watches).is_some()",
+    async || idle(&shares) && lock(&shares.watches).is_some(),
+  )
+  .await;
   let album = files.path().join("music/Album");
   std::fs::write(album.join("02.mp3"), "two").unwrap();
-  eventually(async || names(&shares, "02").await == ["Music\\Album\\02.mp3"]).await;
+  eventually(
+    "names(&shares, '02') == ['Music\\Album\\02.mp3']",
+    async || names(&shares, "02").await == ["Music\\Album\\02.mp3"],
+  )
+  .await;
   std::fs::rename(album.join("02.mp3"), album.join("03.mp3")).unwrap();
-  eventually(async || {
+  eventually("02 gone and 03 found", async || {
     names(&shares, "02").await.is_empty() && names(&shares, "03").await.len() == 1
   })
   .await;
   let disc = files.path().join("music/Disc 2");
   std::fs::create_dir_all(disc.join("Inner")).unwrap();
   std::fs::write(disc.join("Inner/04.mp3"), "four").unwrap();
-  eventually(async || names(&shares, "04").await == ["Music\\Disc 2\\Inner\\04.mp3"]).await;
+  eventually(
+    "names(&shares, '04') == ['Music\\Disc 2\\Inner\\04.mp3']",
+    async || names(&shares, "04").await == ["Music\\Disc 2\\Inner\\04.mp3"],
+  )
+  .await;
   std::fs::write(files.path().join("music/private/q.mp3"), "q").unwrap();
   std::fs::remove_dir_all(&disc).unwrap();
-  eventually(async || names(&shares, "04").await.is_empty()).await;
+  eventually("names(&shares, '04').is_empty()", async || {
+    names(&shares, "04").await.is_empty()
+  })
+  .await;
   assert!(
     names(&shares, "q").await.is_empty(),
     "an excluded directory stays out"
   );
-  eventually(async || {
+  eventually("idle with two files served", async || {
     let status = lock(&shares.status);
     matches!(status.phase, Phase::Idle { served: Some(served), .. } if served.files == 2)
   })
@@ -912,7 +936,7 @@ async fn watched_changes_are_applied_by_what_is_on_disk() {
 async fn a_startup_scan_leaves_a_held_slot_to_its_scan() {
   let (files, engine) = shared_engine().await;
   let shares = engine.shares.clone();
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   let held = shares.take_slot(Edge::Scan).unwrap();
   assert!(shares.scan_at_startup(false).await);
   assert!(
@@ -932,7 +956,7 @@ async fn a_startup_scan_leaves_a_held_slot_to_its_scan() {
 async fn lost_events_rescan_the_directory_and_drop_what_is_gone() {
   let (files, engine) = shared_engine().await;
   let shares = engine.shares.clone();
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   let album = files.path().join("music/Album");
   std::fs::remove_file(album.join("01.mp3")).unwrap();
   std::fs::write(album.join("02.mp3"), "two").unwrap();
@@ -969,7 +993,11 @@ async fn changes_lost_for_a_share_scan_it_once_the_losses_stop() {
     }))
     .await;
   shares.initialized().await;
-  eventually(async || idle(&shares) && !lock(&shares.status).scan_pending).await;
+  eventually(
+    "idle(&shares) && !lock(&shares.status).scan_pending",
+    async || idle(&shares) && !lock(&shares.status).scan_pending,
+  )
+  .await;
   let (sender, receiver) = tokio::sync::mpsc::channel(8);
   tokio::spawn(watcher::apply_changes(
     shares.clone(),
@@ -994,8 +1022,11 @@ async fn changes_lost_for_a_share_scan_it_once_the_losses_stop() {
     !lock(&started).contains(&ScanOrigin::Missed),
     "no scan before the shares are quiet"
   );
-  eventually(async || lock(&started).contains(&ScanOrigin::Missed)).await;
-  eventually(async || idle(&shares)).await;
+  eventually("lock(&started).contains(&ScanOrigin::Missed)", async || {
+    lock(&started).contains(&ScanOrigin::Missed)
+  })
+  .await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   assert_eq!(
     lock(&started)
       .iter()
@@ -1011,7 +1042,7 @@ async fn changes_lost_for_a_share_scan_it_once_the_losses_stop() {
 async fn a_faulted_scan_keeps_the_served_index_ready_and_marks_a_scan_pending() {
   let (files, engine) = shared_engine().await;
   let shares = engine.shares.clone();
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   let before = engine.state();
   assert!(before.ready);
   shares.take_slot(Edge::Scan).unwrap();
@@ -1037,7 +1068,7 @@ async fn the_retention_check_rescans_only_without_a_recent_trusted_scan() {
   );
   let engine = engine(&config).await;
   let shares = engine.shares.clone();
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   assert!(!shares.retention_tick().await, "the startup scan is recent");
   shares
     .db
@@ -1048,7 +1079,7 @@ async fn the_retention_check_rescans_only_without_a_recent_trusted_scan() {
     shares.retention_tick().await,
     "a suspect scan is no trusted one"
   );
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
 }
 
 #[tokio::test]
@@ -1062,13 +1093,21 @@ async fn changes_waiting_for_quiet_are_applied_when_the_watches_are_replaced() {
     )
     .await;
   shares.initialized().await;
-  eventually(async || idle(&shares) && lock(&shares.watches).is_some()).await;
+  eventually(
+    "idle(&shares) && lock(&shares.watches).is_some()",
+    async || idle(&shares) && lock(&shares.watches).is_some(),
+  )
+  .await;
   std::fs::write(files.path().join("music/Album/05.mp3"), "five").unwrap();
   // the notification needs a moment to reach the watcher before the watches are replaced
   tokio::time::sleep(Duration::from_millis(300)).await;
   let settings = Arc::new(shares.scan_settings());
   shares.watch_shares(settings).await;
-  eventually(async || names(&shares, "05").await == ["Music\\Album\\05.mp3"]).await;
+  eventually(
+    "names(&shares, '05') == ['Music\\Album\\05.mp3']",
+    async || names(&shares, "05").await == ["Music\\Album\\05.mp3"],
+  )
+  .await;
   drop(files);
 }
 
@@ -1087,15 +1126,22 @@ async fn a_change_seen_before_an_exclusion_is_not_shared_after_the_rescan() {
     )
     .await;
   shares.initialized().await;
-  eventually(async || idle(&shares) && lock(&shares.watches).is_some()).await;
+  eventually(
+    "idle(&shares) && lock(&shares.watches).is_some()",
+    async || idle(&shares) && lock(&shares.watches).is_some(),
+  )
+  .await;
   assert_eq!(names(&shares, "p").await, ["Music\\private\\p.mp3"]);
   std::fs::write(music.join("private/q.mp3"), "q").unwrap();
   // the notification needs a moment to reach the watcher before the options change
   tokio::time::sleep(Duration::from_millis(300)).await;
   engine.reconfigure(&excluding).await;
-  eventually(async || lock(&shares.status).scan_pending).await;
+  eventually("lock(&shares.status).scan_pending", async || {
+    lock(&shares.status).scan_pending
+  })
+  .await;
   shares.scan(false, ScanOrigin::Asked).unwrap();
-  eventually(async || {
+  eventually("idle and watching, no scan pending", async || {
     idle(&shares) && lock(&shares.watches).is_some() && !lock(&shares.status).scan_pending
   })
   .await;
@@ -1113,7 +1159,7 @@ async fn a_change_seen_before_an_exclusion_is_not_shared_after_the_rescan() {
 async fn a_canceled_scan_leaves_the_engine_idle_at_full_progress() {
   let (files, engine) = shared_engine().await;
   let shares = engine.shares.clone();
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   let cancel = shares.take_slot(Edge::Scan).unwrap();
   cancel.cancel();
   assert!(!shares.run_scan(false, ScanOrigin::Asked, cancel).await);
@@ -1148,7 +1194,7 @@ fn counts(shares: &Shares, alias: &str) -> (Option<u32>, Option<u32>) {
 async fn a_share_added_since_the_last_scan_is_not_counted_by_watched_changes() {
   let (files, engine) = shared_engine().await;
   let shares = engine.shares.clone();
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   add_other(&engine.shares, &engine.config, files.path());
   let album = files.path().join("music/Album");
   std::fs::write(album.join("02.mp3"), "two").unwrap();
@@ -1183,7 +1229,7 @@ async fn options_changed_while_a_scan_runs_stay_pending_and_uncounted() {
     }))
     .await;
   shares.initialized().await;
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   // the scan has made its settings and waits for the writer while the options change; it
   // makes them as the hook returns, before it next waits
   let (release, held) = std::sync::mpsc::channel::<()>();
@@ -1202,18 +1248,21 @@ async fn options_changed_while_a_scan_runs_stay_pending_and_uncounted() {
   writer_taken.await.unwrap();
   shares.scan(false, ScanOrigin::Asked).unwrap();
   // the startup's scan after the load, then this one
-  eventually(async || started.load(Ordering::Acquire) == 2).await;
+  eventually("started.load(Ordering::Acquire) == 2", async || {
+    started.load(Ordering::Acquire) == 2
+  })
+  .await;
   add_other(&shares, &engine.config, files.path());
   release.send(()).unwrap();
   hold.await.unwrap().unwrap();
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   let shown = state.borrow().clone();
   assert!(shown.ready && !shown.scanning);
   assert!(shown.scan_pending, "the scan did not cover the share added");
   assert_eq!(counts(&shares, "Other"), (None, None));
   assert_eq!(counts(&shares, "Music"), (Some(2), Some(1)));
   shares.scan(false, ScanOrigin::Asked).unwrap();
-  eventually(async || idle(&shares)).await;
+  eventually("idle(&shares)", async || idle(&shares)).await;
   assert!(!state.borrow().scan_pending);
   assert_eq!(counts(&shares, "Other"), (Some(1), Some(1)));
 }
@@ -1236,7 +1285,7 @@ async fn the_scan_after_the_load_covers_the_shares_as_configured_when_it_starts(
   // the index is loaded, and the scan that follows waits on the hook to start
   add_other(&again, &engine.config, files.path());
   open.send_replace(true);
-  eventually(async || idle(&again)).await;
+  eventually("idle(&again)", async || idle(&again)).await;
   assert_eq!(counts(&again, "Other"), (Some(1), Some(1)));
   assert!(
     !lock(&again.status).scan_pending,
@@ -1269,7 +1318,7 @@ async fn a_scan_stopped_before_it_ended_fails_and_frees_the_slot_unless_the_engi
     }))
     .await;
   again.initialized().await;
-  eventually(async || idle(&again)).await;
+  eventually("idle(&again)", async || idle(&again)).await;
   stall.store(true, Ordering::Release);
   let cancel = again.take_slot(Edge::Scan).unwrap();
   let scan = tokio::spawn({
@@ -1277,9 +1326,12 @@ async fn a_scan_stopped_before_it_ended_fails_and_frees_the_slot_unless_the_engi
     async move { again.run_scan(false, ScanOrigin::Asked, cancel).await }
   });
   // the scan after the load started and ended; this one started and never goes on
-  eventually(async || lock(&notices).len() == 3).await;
+  eventually("lock(&notices).len() == 3", async || {
+    lock(&notices).len() == 3
+  })
+  .await;
   scan.abort();
-  eventually(async || idle(&again)).await;
+  eventually("idle(&again)", async || idle(&again)).await;
   assert!(matches!(
     lock(&notices).last(),
     Some(ScanNotice::Ended(ScanEnded::Failed(_)))
@@ -1293,7 +1345,7 @@ async fn a_scan_stopped_before_it_ended_fails_and_frees_the_slot_unless_the_engi
   ));
   stall.store(false, Ordering::Release);
   assert_eq!(again.scan(false, ScanOrigin::Asked), Ok(()));
-  eventually(async || idle(&again)).await;
+  eventually("idle(&again)", async || idle(&again)).await;
 
   // dropped while the hook hears of the end, the slot is freed and the end not told again
   stall_end.store(true, Ordering::Release);
@@ -1303,7 +1355,10 @@ async fn a_scan_stopped_before_it_ended_fails_and_frees_the_slot_unless_the_engi
     let again = again.clone();
     async move { again.run_scan(false, ScanOrigin::Asked, cancel).await }
   });
-  eventually(async || lock(&notices).len() == told + 2).await;
+  eventually("lock(&notices).len() == told + 2", async || {
+    lock(&notices).len() == told + 2
+  })
+  .await;
   scan.abort();
   assert!(scan.await.unwrap_err().is_cancelled());
   assert!(idle(&again));
@@ -1318,7 +1373,10 @@ async fn a_scan_stopped_before_it_ended_fails_and_frees_the_slot_unless_the_engi
     let again = again.clone();
     async move { again.run_scan(false, ScanOrigin::Asked, cancel).await }
   });
-  eventually(async || lock(&notices).len() == told + 1).await;
+  eventually("lock(&notices).len() == told + 1", async || {
+    lock(&notices).len() == told + 1
+  })
+  .await;
   again.shutdown.cancel();
   scan.abort();
   assert!(scan.await.unwrap_err().is_cancelled());
@@ -1348,7 +1406,7 @@ async fn a_scan_cut_off_by_a_stop_is_ended_and_the_index_before_it_loaded(extra:
   let files = tempfile::tempdir().unwrap();
   let engine = engine(&(config(files.path()) + extra)).await;
   let shares = &engine.shares;
-  eventually(async || idle(shares)).await;
+  eventually("idle(shares)", async || idle(shares)).await;
   mark_attributes(shares).await;
   let finished = shares
     .db
@@ -1378,7 +1436,7 @@ async fn a_scan_cut_off_by_a_stop_is_ended_and_the_index_before_it_loaded(extra:
   }
   let again = engine.again(CancellationToken::new(), QUIET).await;
   again.initialized().await;
-  eventually(async || idle(&again)).await;
+  eventually("idle(&again)", async || idle(&again)).await;
   assert_eq!(scan_state(&again, cut).await, "failed");
   assert_eq!(
     attributes(&again).await,
@@ -1429,7 +1487,11 @@ async fn agent_dump() -> Agent {
   std::fs::create_dir_all(files.path().join("music/Other")).unwrap();
   std::fs::write(files.path().join("music/Other/02.flac"), "agent").unwrap();
   engine.shares.scan(false, ScanOrigin::Asked).unwrap();
-  eventually(async || idle(&engine.shares) && engine.state().files == 2).await;
+  eventually(
+    "idle(&engine.shares) && engine.state().files == 2",
+    async || idle(&engine.shares) && engine.state().files == 2,
+  )
+  .await;
   let dump = files.path().join("dump.db");
   engine.shares.dump(&dump).await.unwrap();
   let listed = engine.shares.local_shares();
@@ -1539,7 +1601,7 @@ async fn serves_an_agent(extra: &str, volatile: bool) {
     .await
     .unwrap();
   assert_eq!(names(shares, "flac").await.len(), 1);
-  eventually(async || {
+  eventually("the agent files rewritten", async || {
     let now = agent_files();
     now.len() == kept && (volatile || now != first)
   })
@@ -1583,7 +1645,10 @@ async fn serves_an_agent(extra: &str, volatile: bool) {
     // a volatile start takes no index an earlier start kept, and deletes it
     let volatile = controller.again_as(true).await;
     assert!(volatile.away_holding(theirs, &everything).await.is_empty());
-    eventually(async || agent_files().is_empty()).await;
+    eventually("agent_files().is_empty()", async || {
+      agent_files().is_empty()
+    })
+    .await;
   }
   assert_eq!(restarted.forget_away("nas"), !volatile);
   assert!(shares.forget_away("nas"));
@@ -1655,7 +1720,11 @@ async fn a_browse_cache_read_before_an_agent_changed_never_replaces_one_read_aft
   );
   assert!(cached_directories(shares, &everything).contains(&other));
   assert_eq!(shares.current_browse_cache(&everything), None);
-  eventually(async || shares.current_browse_cache(&everything).is_some()).await;
+  eventually(
+    "shares.current_browse_cache(&everything).is_some()",
+    async || shares.current_browse_cache(&everything).is_some(),
+  )
+  .await;
   assert!(!cached_directories(shares, &everything).contains(&other));
 
   let unfinished: Vec<String> = std::fs::read_dir(controller.cache())

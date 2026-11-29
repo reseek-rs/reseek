@@ -89,6 +89,8 @@ test("the search box lists users best first, picks one, and closes on Escape and
   await expect(page.locator('[data-line="carol"]')).toBeVisible();
 
   await searchBox(page).fill("bob");
+  // the look-up entry is first until the directory's answer comes
+  await expect(options(page).first()).toHaveText(/\bbob\b.*Online/);
   await options(page).first().click();
   await expect(page).toHaveURL(/#\/users\/bob$/);
 });

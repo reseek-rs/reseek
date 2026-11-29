@@ -59,8 +59,7 @@ pub async fn enqueue(api: &Client, username: &str, filename: &str, size: u64) ->
   group.enqueued[0].id
 }
 
-/// How long a test waits for something that should happen promptly.
-pub const PATIENCE: Duration = Duration::from_secs(20);
+pub use reseek_shares::testing::PATIENCE;
 
 /// The data of the events of `kind` in the daemon's event log, oldest first, once there are at
 /// least `count`.
