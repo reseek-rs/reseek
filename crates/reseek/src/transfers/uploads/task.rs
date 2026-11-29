@@ -521,40 +521,47 @@ mod tests {
   use super::*;
 
   #[test]
-  fn a_file_gone_aborts_its_upload_and_a_failure_here_errs() {
-    assert_eq!(outcome(&Failed::Gone), TransferOutcome::Aborted);
-    assert_eq!(reason(&Failed::Gone), "File could not be found");
-    let here = Failed::Here("the client has been shut down".into());
-    assert_eq!(outcome(&here), TransferOutcome::Errored);
-    assert_eq!(reason(&here), "the client has been shut down");
-  }
-
-  #[test]
-  fn an_input_whose_file_is_gone_or_late_aborts_or_times_out_its_upload() {
+  fn each_failure_ends_its_upload_with_its_outcome_and_reason() {
     use std::io::{Error, ErrorKind as IoKind};
     let read =
       |error: Error| Failed::Client(ClientError::new(ErrorKind::Io, "read").with_source(error));
-    let gone = read(Error::new(IoKind::NotFound, "no such file"));
-    assert_eq!(outcome(&gone), TransferOutcome::Aborted);
-    assert_eq!(reason(&gone), "no such file");
-    let late = read(Error::new(IoKind::TimedOut, "too slow"));
-    assert_eq!(outcome(&late), TransferOutcome::TimedOut);
-    let other = read(Error::other("disk"));
-    assert_eq!(outcome(&other), TransferOutcome::Errored);
-  }
-
-  #[test]
-  fn a_refused_upload_shows_the_peers_reason() {
     let refused = ClientError::new(ErrorKind::TransferRejected, "transfer rejected: Queue full")
       .with_reason("Queue full");
-    let failed = Failed::Client(refused);
-    assert_eq!(outcome(&failed), TransferOutcome::Rejected);
-    assert_eq!(reason(&failed), "Queue full");
-  }
-
-  #[test]
-  fn a_canceled_upload_says_so_as_it_always_has() {
-    let canceled = ClientError::new(ErrorKind::Canceled, "the operation was canceled");
-    assert_eq!(reason(&Failed::Client(canceled)), CANCELED);
+    let canceled = ClientError::new(ErrorKind::Canceled, "canceled by the client");
+    for (failed, ended, why) in [
+      (Failed::Gone, TransferOutcome::Aborted, FILE_GONE),
+      (
+        Failed::Here("the client has been shut down".into()),
+        TransferOutcome::Errored,
+        "the client has been shut down",
+      ),
+      (
+        read(Error::new(IoKind::NotFound, "no such file")),
+        TransferOutcome::Aborted,
+        "no such file",
+      ),
+      (
+        read(Error::new(IoKind::TimedOut, "too slow")),
+        TransferOutcome::TimedOut,
+        "too slow",
+      ),
+      (read(Error::other("disk")), TransferOutcome::Errored, "disk"),
+      (
+        Failed::Client(refused),
+        TransferOutcome::Rejected,
+        "Queue full",
+      ),
+      (
+        Failed::Client(canceled),
+        TransferOutcome::Cancelled,
+        CANCELED,
+      ),
+    ] {
+      assert_eq!(
+        (outcome(&failed), reason(&failed).as_str()),
+        (ended, why),
+        "{failed:?}"
+      );
+    }
   }
 }

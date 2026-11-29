@@ -740,64 +740,83 @@ mod tests {
   use super::*;
 
   #[test]
-  fn a_refused_or_duplicate_download_is_not_tried_again_and_a_lost_peer_is() {
+  fn each_client_error_ends_or_retries_a_download_with_its_outcome_and_reason() {
+    use TransferOutcome::{Cancelled, Errored, Rejected, TimedOut};
     use soulseek_client::error::ConnectionKind;
+    let io = |kind, message| {
+      ClientError::new(ErrorKind::Io, "Failed to write the download")
+        .with_source(io::Error::new(kind, message))
+    };
+    // a message of None is the client's own words
     let cases = [
       (
-        ClientError::new(ErrorKind::TransferRejected, "File not shared."),
+        ClientError::new(
+          ErrorKind::TransferRejected,
+          "transfer rejected: File not shared.",
+        )
+        .with_reason("File not shared."),
+        Rejected,
+        Some("File not shared."),
         false,
       ),
       (
         ClientError::new(ErrorKind::DuplicateTransfer, "a duplicate of bob's a"),
+        Errored,
+        Some(DUPLICATE),
         false,
       ),
-      (ClientError::new(ErrorKind::UserOffline, "bob"), true),
+      (
+        ClientError::new(ErrorKind::Canceled, "canceled by the client"),
+        Cancelled,
+        Some(crate::transfers::CANCELED),
+        false,
+      ),
+      (
+        ClientError::new(
+          ErrorKind::Timeout,
+          "the wait timed out after 15000 milliseconds",
+        ),
+        TimedOut,
+        None,
+        true,
+      ),
+      (
+        ClientError::new(ErrorKind::UserOffline, "bob"),
+        Errored,
+        None,
+        true,
+      ),
       (
         ClientError::new(
           ErrorKind::Connection(ConnectionKind::Read),
           "Remote connection closed",
         ),
+        Errored,
+        None,
+        true,
+      ),
+      (
+        io(io::ErrorKind::StorageFull, "disk full"),
+        Errored,
+        None,
+        false,
+      ),
+      (
+        io(io::ErrorKind::Interrupted, "interrupted"),
+        Errored,
+        None,
         true,
       ),
     ];
-    for (error, retryable) in cases {
-      assert_eq!(failure(&error).retryable, retryable, "{error}");
+    for (error, outcome, message, retryable) in cases {
+      let failure = failure(&error);
+      let message = message.map_or_else(|| error.to_string(), str::to_string);
+      assert_eq!(
+        (failure.outcome, failure.message, failure.retryable),
+        (outcome, message, retryable),
+        "{error}"
+      );
     }
-  }
-
-  #[test]
-  fn a_wait_that_timed_out_keeps_the_clients_words() {
-    let timed_out = ClientError::new(
-      ErrorKind::Timeout,
-      "the wait timed out after 15000 milliseconds",
-    );
-    let failure = failure(&timed_out);
-    assert_eq!(failure.outcome, TransferOutcome::TimedOut);
-    assert_eq!(failure.message, timed_out.to_string());
-  }
-
-  #[test]
-  fn a_lasting_disk_error_is_not_tried_again() {
-    let full = ClientError::new(ErrorKind::Io, "Failed to write the download: disk full")
-      .with_source(io::Error::new(io::ErrorKind::StorageFull, "disk full"));
-    let failure = failure(&full);
-    assert_eq!(failure.message, "Failed to write the download: disk full");
-    assert!(!failure.retryable);
-    let passing = ClientError::new(ErrorKind::Io, "Failed to write")
-      .with_source(io::Error::other("interrupted"));
-    assert!(super::failure(&passing).retryable);
-  }
-
-  #[test]
-  fn a_refused_download_shows_the_peers_reason() {
-    let refused = ClientError::new(
-      ErrorKind::TransferRejected,
-      "transfer rejected: File not shared.",
-    )
-    .with_reason("File not shared.");
-    let failure = failure(&refused);
-    assert_eq!(failure.outcome, TransferOutcome::Rejected);
-    assert_eq!(failure.message, "File not shared.");
   }
 
   #[test]
