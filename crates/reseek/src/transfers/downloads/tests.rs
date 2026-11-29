@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::testing::{TRUSTED, TestApp, app, request, speed_kept};
 use crate::transfers::state::State;
-use crate::transfers::{Record, store};
+use crate::transfers::{CANCELED, Record, store};
 
 /// Writes `record` into the daemon's `transfers.db`, at the end of the local queue when it has
 /// no place, as an enqueue writes it.
@@ -134,10 +134,7 @@ async fn canceling_a_download_no_task_runs_ends_its_wait_and_can_remove_it() {
     ended.state.kind(),
     TransferStates::Completed(TransferOutcome::Cancelled)
   );
-  assert_eq!(
-    ended.exception.as_deref(),
-    Some("The operation was canceled.")
-  );
+  assert_eq!(ended.exception.as_deref(), Some(CANCELED));
   assert!(ended.ended_at.is_some() && ended.removed);
   assert_eq!(
     (ended.next_attempt_at(), ended.place_in_queue()),
@@ -185,7 +182,7 @@ async fn a_cancel_that_loses_the_race_to_completion_says_the_download_completed(
   let canceled = app
     .state
     .downloads
-    .cancel_unrun(stale, false, super::CANCELED)
+    .cancel_unrun(stale, false, CANCELED)
     .await
     .unwrap();
   assert!(!canceled);
@@ -845,7 +842,7 @@ async fn a_resume_that_loses_the_race_to_a_cancel_fails_and_starts_no_task() {
     transfers
       .write(move |conn| {
         let state = TransferStates::Completed(TransferOutcome::Cancelled);
-        store::end_unless_ended(conn, id, state, chrono::Utc::now(), super::CANCELED)
+        store::end_unless_ended(conn, id, state, chrono::Utc::now(), CANCELED)
       })
       .await
   });

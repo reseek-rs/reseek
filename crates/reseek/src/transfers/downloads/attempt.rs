@@ -101,7 +101,7 @@ impl Failure {
   pub fn canceled() -> Self {
     Self {
       outcome: TransferOutcome::Cancelled,
-      message: "Operation cancelled".to_string(),
+      message: super::super::CANCELED.to_string(),
       retryable: false,
     }
   }

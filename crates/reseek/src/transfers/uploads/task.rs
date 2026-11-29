@@ -28,13 +28,10 @@ use super::intake::{Located, Locating, NOT_SHARED};
 use crate::relay::Controller;
 use crate::shares::LOCAL_HOST;
 use crate::transfers::state::{self, State};
-use crate::transfers::{PROGRESS_EVERY, Record, removal, store};
+use crate::transfers::{CANCELED, PROGRESS_EVERY, Record, removal, store};
 
 /// Why an upload whose file is gone when its slot comes ended.
 const FILE_GONE: &str = "File could not be found";
-
-/// Why an upload that was canceled ended.
-pub(super) const CANCELED: &str = "the operation was cancelled";
 
 /// Progress not written, which a failing database would repeat four times a second.
 static PROGRESS_UNWRITTEN: LogLimiter = LogLimiter::new();
@@ -558,9 +555,6 @@ mod tests {
   #[test]
   fn a_canceled_upload_says_so_as_it_always_has() {
     let canceled = ClientError::new(ErrorKind::Canceled, "the operation was canceled");
-    assert_eq!(
-      reason(&Failed::Client(canceled)),
-      "the operation was cancelled"
-    );
+    assert_eq!(reason(&Failed::Client(canceled)), CANCELED);
   }
 }

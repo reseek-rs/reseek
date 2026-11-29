@@ -24,7 +24,7 @@ use crate::testing::soulseek::Server;
 use crate::testing::{SCAN, TestApp, app, request, speed_kept};
 use crate::transfers::fixtures::{Row, insert};
 use crate::transfers::state::State;
-use crate::transfers::{Record, store};
+use crate::transfers::{CANCELED, Record, store};
 
 const SHARED: &str = "Music\\Album\\01.mp3";
 
@@ -1185,10 +1185,7 @@ async fn canceling_an_upload_no_task_runs_ends_it() {
     TransferStates::Completed(TransferOutcome::Cancelled)
   );
   assert!(ended.ended_at.is_some());
-  assert_eq!(
-    ended.exception.as_deref(),
-    Some("the operation was cancelled")
-  );
+  assert_eq!(ended.exception.as_deref(), Some(CANCELED));
 }
 
 #[tokio::test]

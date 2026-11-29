@@ -67,9 +67,6 @@ const ENQUEUE_CALLS: usize = 2;
 /// How many places in queue peers sent on their own wait to be written.
 const PLACES_WAITING: usize = 64;
 
-/// Why a download canceled without a running task ended.
-const CANCELED: &str = "The operation was canceled.";
-
 /// Why a pause or cancel of a download that finished, or whose file is being moved, is refused.
 const COMPLETED: &str = "the download has completed";
 
@@ -466,7 +463,7 @@ impl Downloads {
       Running::Arrived => Ok(remove),
       Running::No => {
         let canceled = self
-          .cancel_unrun(record, remove, reason.unwrap_or(CANCELED))
+          .cancel_unrun(record, remove, reason.unwrap_or(super::CANCELED))
           .await?;
         // a resume that started its task after the check above saved its record before the
         // cancel's write, which ended it, so that task is stopped here
