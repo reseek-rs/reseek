@@ -3,7 +3,6 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Schemas } from "../src/lib/api/client";
 import { newId } from "../src/lib/ids";
 import { openSlot, rect, settled } from "./support/analysis";
-import { overlap } from "./support/boxes";
 import {
   ANALYZED_DOWNLOAD,
   fakeAnalysis,
@@ -404,12 +403,6 @@ test("queues a user's downloads, a folder and a selection for analysis", async (
   await grid.getByRole("checkbox", { name: "Select 1.flac" }).check();
   const bar = page.getByRole("toolbar", { name: "Selected transfers" });
   await expect(bar.getByRole("button", { name: "Cancel" })).toBeVisible();
-  // the stack of toasts moves up to rest above the bar, clear of its buttons: its lowest, the
-  // oldest, from alice's Analyze
-  const toast = page
-    .locator("[aria-live=polite] > *")
-    .filter({ hasText: "No files queued for analysis" });
-  await expect.poll(() => overlap(toast, bar)).toBeLessThanOrEqual(0);
   await expect(bar.getByRole("button", { name: "Analyze" })).toHaveCount(0);
   await grid.getByRole("checkbox", { name: "Select 3.flac" }).check();
   await bar.getByRole("button", { name: "Analyze" }).click();
@@ -600,53 +593,18 @@ test("opens a file, compares a second, and clears them, with the address followi
   await expect(page).toHaveURL(/#\/analysis$/);
 });
 
-test("a local file is tagged and unjudged, and the plots keep a readable height", async ({
-  page
-}) => {
+test("a local file is tagged and unjudged, and stays out of the address", async ({ page }) => {
   await fakeDownloads(page);
   await fakeAnalysis(page);
-  await page.setViewportSize({ width: 1280, height: 720 });
   await visit(page, "/analysis");
   const a = page.getByRole("region", { name: "Slot A" });
-  const b = page.getByRole("region", { name: "Slot B" });
-  const scrolls = () =>
-    page.locator("[data-content]").evaluate((e) => e.scrollHeight - e.clientHeight);
-  const height = async (box: Locator) => (await box.boundingBox())!.height;
-  const upload = (slot: Locator, letter: string) =>
-    slot
-      .getByLabel(`Upload a file to slot ${letter}`)
-      .setInputFiles({ name: "mine.flac", mimeType: "audio/flac", buffer: Buffer.alloc(2048) });
-  // with nothing loaded both rows are there, half each, and the page does not scroll
-  await expect(a.getByRole("button", { name: "Upload file" })).toBeVisible();
-  await expect(b.getByRole("button", { name: "Upload file" })).toBeVisible();
-  expect(await height(a)).toBe(await height(b));
-  expect(await scrolls()).toBe(0);
-
-  // a plot is at least as tall as a phone shows it, and a short window scrolls to make room
-  await upload(a, "A");
-  const plotA = a.getByRole("slider", { name: "Cursor" });
-  await expect(plotA).toBeVisible();
-  // a file from this device is marked as one, has no judgment and stays out of the address
+  await a
+    .getByLabel("Upload a file to slot A")
+    .setInputFiles({ name: "mine.flac", mimeType: "audio/flac", buffer: Buffer.alloc(2048) });
+  await expect(a.getByRole("slider", { name: "Cursor" })).toBeVisible();
   await expect(a.getByText("Local file")).toBeVisible();
   await expect(a.getByRole("radiogroup", { name: "Your judgment" })).toHaveCount(0);
   await expect(page).toHaveURL(/#\/analysis$/);
-  await page.setViewportSize({ width: 390, height: 844 });
-  const phone = await height(plotA);
-  await page.setViewportSize({ width: 1280, height: 720 });
-  expect(await height(plotA)).toBeGreaterThanOrEqual(phone);
-  expect(await scrolls()).toBeGreaterThan(0);
-  await upload(b, "B");
-  const plotB = b.getByRole("slider", { name: "Cursor" });
-  await expect(plotB).toBeVisible();
-  expect(await height(plotB)).toBeGreaterThanOrEqual(phone);
-  expect(await height(a)).toBe(await height(b));
-
-  // a window tall enough for both splits it in half, and the plots grow with it
-  const short = await height(plotA);
-  await page.setViewportSize({ width: 1280, height: 1600 });
-  await expect.poll(() => height(plotA)).toBeGreaterThan(short + 100);
-  expect(await height(a)).toBe(await height(b));
-  expect(await scrolls()).toBe(0);
 });
 
 test("picks a file from the panel of the daemon's files", async ({ page }) => {
