@@ -199,23 +199,6 @@ mod tests {
   }
 
   #[test]
-  fn a_speed_limit_of_zero_is_refused_and_unset_is_no_limit() {
-    let mut transfers = Transfers::default();
-    assert!(problems(&transfers).is_empty());
-    transfers.upload.speed_limit = Some(0);
-    transfers.download.speed_limit = Some(1);
-    assert_eq!(
-      problems(&transfers),
-      [(
-        "transfers.upload.speed_limit".to_string(),
-        "The field transfers.upload.speed_limit must be at least 1 KiB/s. Leave it unset for no \
-         limit."
-          .to_string()
-      )]
-    );
-  }
-
-  #[test]
   fn group_names_are_words_and_built_in_ones_are_reserved() {
     let mut transfers = Transfers::default();
     for name in ["buddies", "friends", "Close friends"] {

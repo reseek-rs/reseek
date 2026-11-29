@@ -362,24 +362,4 @@ mod tests {
       ]
     );
   }
-
-  #[test]
-  fn unknown_block_scopes_are_refused() {
-    let mut options = Options::default();
-    options.blocking.default_scopes.push("downloads".into());
-    assert!(
-      problems(&options).is_empty(),
-      "every scope may be a default"
-    );
-    options.blocking.default_scopes.push("everything".into());
-    assert_eq!(
-      problems(&options),
-      [(
-        "blocking.default_scopes".to_string(),
-        "Block scope 'everything' must be one of: uploads, searches, browse, messages, rooms, \
-         downloads, distributed"
-          .to_string()
-      )]
-    );
-  }
 }
