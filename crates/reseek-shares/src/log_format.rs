@@ -99,30 +99,15 @@ where
 
 #[cfg(test)]
 mod tests {
-  use std::sync::{Arc, Mutex};
-
   use tracing_subscriber::fmt::Layer as FmtLayer;
   use tracing_subscriber::layer::SubscriberExt;
 
   use super::*;
-
-  #[derive(Clone, Default)]
-  struct Written(Arc<Mutex<Vec<u8>>>);
-
-  impl std::io::Write for Written {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-      crate::lock(&self.0).extend_from_slice(bytes);
-      Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-      Ok(())
-    }
-  }
+  use crate::testing::Lines;
 
   #[test]
   fn a_line_names_its_module_ahead_of_the_spans_without_the_process_span() {
-    let written = Written::default();
+    let written = Lines::default();
     let writer = written.clone();
     let layer = FmtLayer::default()
       .event_format(Line {
@@ -136,9 +121,8 @@ mod tests {
       let _search = tracing::info_span!("search", token = 7).entered();
       tracing::info!(found = 2, "results");
     });
-    let line = String::from_utf8(crate::lock(&written.0).clone()).unwrap();
     assert_eq!(
-      line,
+      written.text(),
       "[INF] [reseek_shares::log_format::tests] search{token=7}: results found=2\n"
     );
   }

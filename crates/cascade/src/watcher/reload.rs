@@ -497,7 +497,7 @@ mod tests {
 
     let mut states = watcher.subscribe();
     states.mark_unchanged();
-    tokio::time::timeout(Duration::from_secs(5), states.changed())
+    tokio::time::timeout(crate::testing::PATIENCE, states.changed())
       .await
       .unwrap()
       .unwrap();

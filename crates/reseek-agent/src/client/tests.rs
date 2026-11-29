@@ -17,7 +17,7 @@ use api_types::relay::{
 };
 use cascade::{Layers, Watcher};
 use reseek_relay_proto::frames;
-use reseek_shares::testing::eventually;
+use reseek_shares::testing::{Logging, eventually};
 use reseek_shares::{ScanNotice, ScanOrigin, Setup, Shares, lock};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -104,56 +104,6 @@ impl Agent {
 
   fn copied(&self) -> bool {
     self.dir.path().join("uploads/share_index.db").exists()
-  }
-}
-
-/// The lines logged on this thread while it lives.
-struct Logged {
-  text: Arc<std::sync::Mutex<Vec<u8>>>,
-  _logging: tracing::subscriber::DefaultGuard,
-}
-
-impl Logged {
-  /// The warnings and errors.
-  fn warnings() -> Self {
-    Self::at(tracing::Level::WARN)
-  }
-
-  /// The lines at `level` and above.
-  fn at(level: tracing::Level) -> Self {
-    let text = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let written = text.clone();
-    let subscriber = tracing_subscriber::fmt()
-      .with_max_level(level)
-      .with_ansi(false)
-      .with_writer(move || Written(written.clone()))
-      .finish();
-    Self {
-      text,
-      _logging: tracing::subscriber::set_default(subscriber),
-    }
-  }
-
-  /// How many lines hold `message`.
-  fn count(&self, message: &str) -> usize {
-    String::from_utf8_lossy(&lock(&self.text))
-      .lines()
-      .filter(|line| line.contains(message))
-      .count()
-  }
-}
-
-/// Where [`Logged`] lines are written.
-struct Written(Arc<std::sync::Mutex<Vec<u8>>>);
-
-impl std::io::Write for Written {
-  fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-    lock(&self.0).extend_from_slice(bytes);
-    Ok(bytes.len())
-  }
-
-  fn flush(&mut self) -> std::io::Result<()> {
-    Ok(())
   }
 }
 
@@ -475,7 +425,7 @@ async fn upload_once(agent: &mut Agent) {
 
 #[tokio::test]
 async fn a_run_of_upload_failures_after_one_succeeded_is_warned_about_again() {
-  let warnings = Logged::warnings();
+  let warnings = Logging::at(tracing::Level::WARN);
   let answers = [502, 200, 502, 200].map(Answer::Status).to_vec();
   let mut agent = agent(answers, true).await;
   agent.agent.request_sync();
@@ -495,7 +445,7 @@ async fn a_run_of_upload_failures_after_one_succeeded_is_warned_about_again() {
 
 #[tokio::test]
 async fn a_run_of_uploads_whose_connection_drops_is_warned_about_once() {
-  let warnings = Logged::warnings();
+  let warnings = Logging::at(tracing::Level::WARN);
   let answers = vec![Answer::Dropped, Answer::Dropped, Answer::Status(200)];
   let mut agent = agent(answers, true).await;
   agent.agent.request_sync();
@@ -518,7 +468,7 @@ async fn a_run_of_uploads_whose_connection_drops_is_warned_about_once() {
 
 #[tokio::test]
 async fn another_agent_taking_the_socket_is_warned_about_once_across_uploads() {
-  let warnings = Logged::warnings();
+  let warnings = Logging::at(tracing::Level::WARN);
   let mut agent = agent(vec![Answer::Status(200)], false).await;
   let superseded = Ended {
     ready: true,
@@ -558,7 +508,7 @@ impl Agent {
 #[tokio::test]
 async fn a_login_refused_for_the_agents_configuration_is_warned_about_once_until_a_socket_is_ready()
 {
-  let warnings = Logged::warnings();
+  let warnings = Logging::at(tracing::Level::WARN);
   let agent = agent(Vec::new(), false).await;
   for _ in 0..3 {
     agent.login_refused(LoginFailure::BadCredential);
@@ -576,7 +526,7 @@ async fn a_login_refused_for_the_agents_configuration_is_warned_about_once_until
 /// refusing it is a refusal of the agent, not a failed challenge
 #[tokio::test]
 async fn a_login_names_the_share_schema_and_a_refusal_for_it_is_the_agents() {
-  let warnings = Logged::warnings();
+  let warnings = Logging::at(tracing::Level::WARN);
   let mut agent = agent(Vec::new(), false).await;
   let challenge = RelayMessage::Challenge {
     token: "abc".into(),
@@ -601,7 +551,7 @@ async fn a_login_names_the_share_schema_and_a_refusal_for_it_is_the_agents() {
 /// name says so in plain words, once however often it dials again
 #[tokio::test]
 async fn a_login_gives_the_device_id_and_a_refusal_for_another_device_says_so() {
-  let warnings = Logged::warnings();
+  let warnings = Logging::at(tracing::Level::WARN);
   let mut agent = agent(Vec::new(), false).await;
   let challenge = RelayMessage::Challenge {
     token: "abc".into(),
@@ -629,7 +579,7 @@ async fn a_login_gives_the_device_id_and_a_refusal_for_another_device_says_so() 
 
 #[tokio::test]
 async fn a_controller_out_of_reach_is_warned_about_once_until_a_socket_is_ready() {
-  let warnings = Logged::warnings();
+  let warnings = Logging::at(tracing::Level::WARN);
   let agent = agent(Vec::new(), false).await;
   for _ in 0..3 {
     agent.agent.dial_failed("connection refused");
@@ -656,7 +606,7 @@ async fn a_controller_out_of_reach_is_warned_about_once_until_a_socket_is_ready(
 
 #[tokio::test]
 async fn a_dial_that_connects_ends_the_outage_though_its_socket_is_never_ready() {
-  let warnings = Logged::warnings();
+  let warnings = Logging::at(tracing::Level::WARN);
   let socket = socket_controller().await;
   let calls = Arc::new(AtomicUsize::new(0));
   let agent = agent_at(Start::Scanned, &format!("http://{socket}/"), calls, false).await;
@@ -679,7 +629,7 @@ fn names_call(text: &str, token: Uuid) -> bool {
 
 #[tokio::test]
 async fn a_file_whose_call_drops_fails_without_the_call_url() {
-  let warnings = Logged::warnings();
+  let warnings = Logging::at(tracing::Level::WARN);
   let mut agent = agent(vec![Answer::Dropped, Answer::Cut], true).await;
   let shared = &agent.agent.shares.browse().await.unwrap()[0];
   let filename = format!("{}\\{}", shared.name, shared.files[0].filename);
@@ -710,7 +660,7 @@ async fn a_file_whose_call_drops_fails_without_the_call_url() {
 
 #[tokio::test]
 async fn a_download_whose_calls_drop_fails_without_the_call_url() {
-  let warnings = Logged::warnings();
+  let warnings = Logging::at(tracing::Level::WARN);
   let mut agent = agent(vec![Answer::Dropped; 3], true).await;
   let token = Uuid::new_v4();
   let offer = RelayMessage::DownloadAvailable {

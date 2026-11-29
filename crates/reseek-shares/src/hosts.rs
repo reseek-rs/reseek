@@ -664,13 +664,11 @@ mod tests {
         "shares.local.db",
         "shares.local.db-wal",
       ];
-      for _ in 0..200 {
-        if left() == local {
-          break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-      }
-      assert_eq!(left(), local, "keeping: {keep}");
+      crate::testing::eventually(
+        &format!("only the local files left, keeping: {keep}"),
+        async || left() == local,
+      )
+      .await;
       if keep {
         assert!(
           HOST_FILES.load(Ordering::Relaxed) > 7,

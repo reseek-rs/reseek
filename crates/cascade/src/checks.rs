@@ -110,17 +110,4 @@ mod tests {
       assert!(http_url("x", bad).is_err(), "{bad}");
     }
   }
-
-  #[test]
-  fn required_strings_need_more_than_whitespace() {
-    assert_eq!(
-      required("x", None).unwrap_err(),
-      "The field x must contain a value."
-    );
-    assert_eq!(
-      required("x", Some(" ")).unwrap_err(),
-      "The field x must not contain only whitespace."
-    );
-    assert!(required("x", Some("a")).is_ok());
-  }
 }

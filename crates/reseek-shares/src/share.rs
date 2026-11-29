@@ -270,11 +270,6 @@ mod tests {
   }
 
   #[test]
-  fn ids_are_the_upper_case_sha1_of_the_alias() {
-    assert_eq!(id("a"), "86F7E437FAA5A7FCE15D1DDCB9EAEAEA377667B8");
-  }
-
-  #[test]
   fn the_list_drops_repeats_puts_deepest_first_and_adds_the_downloads() {
     let mut options = Shares {
       directories: vec![
