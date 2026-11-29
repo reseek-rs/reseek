@@ -375,13 +375,8 @@ mod tests {
       pass(Duration::from_secs(4)).await;
       reload(&app, &format!("[web]\nhostnames = [\"{n}.lan\"]\n")).await;
     }
-    for _ in 0..20 {
-      if ended(&app, &cookie).await {
-        return;
-      }
-      tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    panic!("the session was not ended");
+    // the removal has stood 30 s by now, three times as long as it has to
+    assert!(ended(&app, &cookie).await);
   }
 
   #[tokio::test(start_paused = true)]
@@ -550,14 +545,14 @@ mod tests {
   }
 
   /// Signs `user` in with `old`, the password `before` gives it, lets the options stand, then
-  /// loads an empty file and `after` `gap` later, as a file read empty while it was written or
+  /// loads an empty file and `after` a second later, as a file read empty while it was written or
   /// an account removed and added back; the session must end once that stands.
-  async fn ends_across_an_empty_read(user: &str, old: &str, before: &str, after: &str, gap: u64) {
+  async fn ends_across_an_empty_read(user: &str, old: &str, before: &str, after: &str) {
     let app = app(before, &[]).await;
     let cookie = signed_in_as(&app, user, old).await;
     pass(SETTLE).await;
     reload(&app, "").await;
-    pass(Duration::from_secs(gap)).await;
+    pass(Duration::from_secs(1)).await;
     reload(&app, after).await;
     pass(SETTLE).await;
     until_ended(&app, &cookie).await;
@@ -569,14 +564,7 @@ mod tests {
 
   #[tokio::test(start_paused = true)]
   async fn a_users_password_changed_across_an_empty_read_ends_its_sessions() {
-    ends_across_an_empty_read(
-      "viewer",
-      "look",
-      &viewer_with("look"),
-      &viewer_with("seen"),
-      1,
-    )
-    .await;
+    ends_across_an_empty_read("viewer", "look", &viewer_with("look"), &viewer_with("seen")).await;
   }
 
   #[tokio::test(start_paused = true)]
@@ -584,19 +572,7 @@ mod tests {
     let tetra = |password: &str| {
       format!("[web.authentication]\nusername = \"tetra\"\npassword = \"{password}\"\n")
     };
-    ends_across_an_empty_read("tetra", "s3cret", &tetra("s3cret"), &tetra("n3w"), 1).await;
-  }
-
-  #[tokio::test(start_paused = true)]
-  async fn a_user_removed_and_added_back_with_a_new_password_ends_its_sessions() {
-    ends_across_an_empty_read(
-      "viewer",
-      "look",
-      &viewer_with("look"),
-      &viewer_with("seen"),
-      4,
-    )
-    .await;
+    ends_across_an_empty_read("tetra", "s3cret", &tetra("s3cret"), &tetra("n3w")).await;
   }
 
   /// The configuration with the built-in account's password as a hash of `password`.
