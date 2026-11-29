@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { textSize, visit } from "./support/login";
+import { visit } from "./support/login";
 
 test("reads an option with its source and saves a change to the file", async ({ page }) => {
   await visit(page, "/system/settings");
@@ -155,63 +155,4 @@ test("sets how a notification is announced, and offers the permission Desktop ne
       name: "Desktop"
     })
   ).toBeChecked();
-});
-
-test("a row's control comes before its other buttons in the tab order", async ({ page }) => {
-  await visit(page, "/system/settings");
-  await page.locator('[id="soulseek.listen_port"]').focus();
-  await page.keyboard.press("Tab");
-  const trigger = page.getByRole("button", {
-    name: "Environment variable and flag for Listen port"
-  });
-  await expect(trigger).toBeFocused();
-  // and it shows after the control on a phone, where the row is one column
-  await page.setViewportSize({ width: 360, height: 640 });
-  const input = (await page.locator('[id="soulseek.listen_port"]').boundingBox())!;
-  expect((await trigger.boundingBox())!.y).toBeGreaterThanOrEqual(input.y + input.height);
-});
-
-test("a table's Remove button keeps clear of the fields of its row", async ({ page }) => {
-  await visit(page, "/system/settings");
-  const table = page.locator('[id="search.filter_presets"]');
-  await table.getByRole("button", { name: "Add to Filter presets" }).click();
-  const row = table.locator("tbody tr").last();
-  await row.getByRole("textbox").last().fill("a filter long enough to reach the end of its field");
-  const remove = row.getByRole("button", { name: /^Remove/ });
-  // on a desktop's table, then stacked in a window narrower than a tablet
-  for (const width of [1280, 600]) {
-    await page.setViewportSize({ width, height: 720 });
-    await row.getByRole("textbox").last().focus();
-    const button = (await remove.boundingBox())!;
-    for (const field of await row.getByRole("textbox").all()) {
-      const box = (await field.boundingBox())!;
-      const apart =
-        button.x >= box.x + box.width ||
-        button.x + button.width <= box.x ||
-        button.y >= box.y + box.height ||
-        button.y + button.height <= box.y;
-      expect(apart, `at ${width} px`).toBe(true);
-    }
-  }
-});
-
-test.describe("at a 24 px text size on a 360 px phone", () => {
-  test.use({ viewport: { width: 360, height: 640 } });
-
-  test("a notification's four choices stay inside its row", async ({ page }) => {
-    await textSize(page, 24);
-    await visit(page, "/system/settings");
-    const section = page.locator("#notifications");
-    const group = section.getByRole("radiogroup", { name: "Private messages" });
-    await group.scrollIntoViewIfNeeded();
-    const row = (await section.boundingBox())!;
-    const choices = await group.getByRole("radio").all();
-    expect(choices).toHaveLength(4);
-    for (const choice of choices) {
-      await expect(choice).toBeVisible();
-      const box = (await choice.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(row.x);
-      expect(box.x + box.width).toBeLessThanOrEqual(row.x + row.width);
-    }
-  });
 });

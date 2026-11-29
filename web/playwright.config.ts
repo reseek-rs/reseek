@@ -22,8 +22,9 @@ export default defineConfig({
   testDir: "e2e",
   testMatch: "**/*.e2e.ts",
   retries: 0,
-  // each worker has a daemon of its own, so a test's changes reach only the tests after it there
-  workers: 4,
+  // each worker, half as many as there are cores, has a daemon of its own, so a test's changes
+  // reach only the tests after it there
+  workers: "50%",
   projects: [
     {
       name: "localhost",

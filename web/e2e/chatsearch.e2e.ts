@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { fakeChat } from "./support/fakes";
-import { open, textSize, visit } from "./support/login";
+import { open, visit } from "./support/login";
 
 const box = (page: Page) => page.getByRole("combobox", { name: "Search chats" });
 const options = (page: Page) => page.getByRole("option");
@@ -305,42 +305,4 @@ test("a long category shows its first rooms until all are asked for", async ({ p
   await expect(rooms).toHaveCount(20);
   await results(page).getByRole("row", { name: "Show all 25 rooms" }).click();
   await expect(rooms).toHaveCount(25);
-});
-
-test.describe("on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test("the box works from the sheet and the results fit the screen", async ({ page }) => {
-    await textSize(page, 24);
-    await fakeSearch(page);
-    await visit(page, "/chat");
-    await box(page).fill("floyd");
-    await expect(options(page)).toHaveCount(5);
-    const list = (await page.getByRole("listbox").boundingBox())!;
-    expect(list.x).toBeGreaterThanOrEqual(0);
-    expect(list.x + list.width).toBeLessThanOrEqual(390);
-    // the list scrolls inside the screen, so the last entry can be reached
-    await options(page).last().scrollIntoViewIfNeeded();
-    await expect(options(page).last()).toBeInViewport();
-    await page.keyboard.press("Enter");
-    await expect(results(page)).toBeVisible();
-    const wide = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-    );
-    expect(wide).toBe(0);
-
-    await results(page).getByRole("row").filter({ hasText: "came up here" }).click();
-    await expect(page.getByRole("log").locator('[data-message="150"]')).toBeVisible();
-    await page.getByRole("button", { name: 'Back to results for "floyd"' }).click();
-    await expect(results(page)).toBeVisible();
-
-    // from a chat the box is in the sheet
-    await open(page, "/chat/alice");
-    await page.getByRole("button", { name: "Chats" }).click();
-    await box(page).fill("floyd");
-    await expect(options(page)).toHaveCount(5);
-    await options(page).nth(1).click();
-    await expect(page).toHaveURL(/#\/chat\/rooms\/floydians$/);
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  });
 });

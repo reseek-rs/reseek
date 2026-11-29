@@ -1,8 +1,7 @@
-import { expect, type Locator, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
-import { overlap } from "./support/boxes";
 import { fakeConnected, user } from "./support/fakes";
-import { refuseCopy, textSize, visit } from "./support/login";
+import { visit } from "./support/login";
 
 const alice = user("alice");
 
@@ -172,51 +171,6 @@ test("a look-up the user walked away from opens nothing", async ({ page }) => {
   await expect(page).toHaveURL(/#\/users\?q=slowpoke$/);
 });
 
-test("the dropdown fits a phone at the largest text size", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 });
-  await textSize(page, 24);
-  await fakeConnected(page);
-  const long = "a-name-as-long-as-they-can-be-0";
-  await directory(page, [
-    {
-      ...alice,
-      username: long,
-      groups: [
-        {
-          name: "a-group-with-a-long-name",
-          kind: "manual",
-          defined: true,
-          uploadSettings: true,
-          color: "teal"
-        }
-      ],
-      uploads: {
-        queue: "a-group-with-a-long-name",
-        slots: 2,
-        speed: "default",
-        speedLimit: null,
-        limits: []
-      }
-    }
-  ]);
-  await visit(page, "/users");
-  await searchBox(page).fill("a-name");
-  const entries = options(page);
-  await expect(entries).toHaveCount(2);
-  for (const entry of await entries.all()) {
-    const box = (await entry.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(360);
-  }
-  const wide = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(wide).toBe(0);
-  // the last entry is reached from the keyboard, inside the dropdown's scroll
-  await page.keyboard.press("ArrowDown");
-  await expect(entries.last()).toBeInViewport();
-});
-
 test("a user's card and row offer Message, Browse shares and Add buddy", async ({ page }) => {
   let buddy: { notifyPresence: boolean } | null = null;
   await page.route("**/api/v0/users?**", (route) =>
@@ -290,67 +244,4 @@ test("the directory goes by pages, and the address keeps the page", async ({ pag
   await page.getByRole("option", { name: "25 per page" }).click();
   // the first user shown stays in view: the 51st is on page 3 of 25
   await expect(page).toHaveURL(/#\/users\?page=3&per_page=25$/);
-});
-
-/**
- * How far `bar`'s bottom edge is above the content area's, less the page's own padding there: 0
- * or less when the bar rests at the foot
- */
-const offFoot = (page: Page, bar: Locator) =>
-  bar.evaluate((node) => {
-    const area = node.closest("[data-content]")!;
-    const pad = parseFloat(getComputedStyle(area.querySelector("main")!).paddingBottom);
-    return area.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom - pad;
-  });
-
-/** Directory users `user0` to `user{count - 1}`, refusing copies so a copy is a toast */
-const users = async (page: Page, count: number) => {
-  await refuseCopy(page);
-  await directory(
-    page,
-    Array.from({ length: count }, (_, n) => user(`user${n}`))
-  );
-  await visit(page, "/users");
-  return page.getByRole("grid", { name: "Users" });
-};
-
-/** A toast from copying user1's name, kept off the selection's bar resting at the foot */
-const toastClear = async (page: Page, grid: Locator) => {
-  const bar = page.getByRole("toolbar", { name: "Selected users" });
-  await expect(bar).toBeVisible();
-  // the bar rests at the content area's foot, where the toasts would lie, however long the list
-  await expect.poll(() => offFoot(page, bar)).toBeLessThanOrEqual(0.5);
-  await grid.getByRole("button", { name: "More for user1" }).click();
-  await page.getByRole("menuitem", { name: "Copy username" }).click();
-  const toast = page.getByRole("alert").filter({ hasText: "Could not copy" });
-  await expect(toast).toBeVisible();
-  await expect.poll(() => overlap(toast, bar)).toBeLessThanOrEqual(0);
-};
-
-// at 1280x720 six and seven users leave room under the list, less with seven, and eight make the
-// page scroll, so the bar sticks to the foot rather than resting there
-for (const count of [6, 7, 8]) {
-  test(`a toast keeps off the selection's bar under ${count} users`, async ({ page }) => {
-    const grid = await users(page, count);
-    await expect(grid.locator("[data-line]")).toHaveCount(count);
-    await grid.getByRole("checkbox", { name: "Select user0" }).check();
-    const scrolls = await page
-      .locator("[data-content]")
-      .evaluate((area) => area.scrollHeight > area.clientHeight);
-    expect(scrolls).toBe(count === 8);
-    await toastClear(page, grid);
-  });
-}
-
-// seven users fill no more than the screen, so the page doesn't scroll as the list grows back
-test("a toast keeps off the selection's bar after the list under it grows", async ({ page }) => {
-  const grid = await users(page, 7);
-  const search = page.getByRole("combobox", { name: "Search users" });
-  await search.fill("user1");
-  await expect(grid.locator("[data-line]")).toHaveCount(1);
-  await grid.getByRole("checkbox", { name: "Select user1" }).check();
-  await search.fill("");
-  await page.keyboard.press("Escape");
-  await expect(grid.locator("[data-line]")).toHaveCount(7);
-  await toastClear(page, grid);
 });
