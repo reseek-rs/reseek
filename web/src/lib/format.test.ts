@@ -77,12 +77,14 @@ describe("times", () => {
     expect(formatWait(3600)).toBe("60.0m");
   });
 
-  it("formats durations in their two largest units, days included", () => {
+  it("formats durations in their two largest units or as many as asked, days included", () => {
     expect(formatDuration(0)).toBe("0s");
     expect(formatDuration(59)).toBe("59s");
     expect(formatDuration(5400)).toBe("1h 30m");
     expect(formatDuration(90061)).toBe("1d 1h");
     expect(formatDuration(86400)).toBe("1d");
+    expect(formatDuration(3 * 3600 + 12 * 60 + 5, 3)).toBe("3h 12m 5s");
+    expect(formatDuration(86400 + 3 * 3600 + 12 * 60 + 5, 3)).toBe("1d 3h 12m");
   });
 });
 
