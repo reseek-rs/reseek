@@ -3,6 +3,8 @@ import { type ComponentProps, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import InspectorPane from "#lib/components/inspector/InspectorPane.svelte";
+import { FILTER_SETTLE_MS } from "#lib/components/ui/filter/filter.js";
+import TooltipHost from "#lib/components/ui/TooltipHost.svelte";
 import { toasts } from "#lib/feedback/toast.svelte.js";
 import { UNDO_MS } from "#lib/feedback/undo.js";
 import { inspectorPrefs, SETTLE_MS } from "#lib/inspector/inspector.svelte.js";
@@ -13,6 +15,7 @@ import { transfer } from "#lib/testing/fixtures.js";
 import { flushFaked } from "#lib/testing/flush.js";
 import { focusByKeys, press, ticked } from "#lib/testing/keys.js";
 import { connected } from "#lib/testing/live.js";
+import { hovered } from "#lib/testing/tooltip.js";
 import { defaults, views } from "#lib/transfers/grid/settings.svelte.js";
 import type { Transfer } from "#lib/transfers/states.js";
 import { downloads } from "#lib/transfers/transfers.svelte.js";
@@ -148,20 +151,19 @@ describe("the transfers table", () => {
     expect(row(a.id)).toBe(first);
   });
 
-  it("mounts a row's tooltips once a mouse comes to one of its cells", async () => {
-    const a = transfer({ filename: "x\\a.flac" });
-    const b = transfer({ filename: "x\\b.flac" });
-    listing = [a, b];
+  it("shows a row's tooltips to a mouse", async () => {
+    signIn();
+    const a = transfer({ filename: "x\\a.flac", state: "Completed, Succeeded" });
+    listing = [a];
     await start();
-    const tipped = (id: string) => !!row(id)!.querySelector("[data-tooltip-trigger]");
-    expect([tipped(a.id), tipped(b.id)]).toEqual([false, false]);
-    // the last cell, as a pointer coming in from the right reaches it first
-    const cells = row(a.id)!.querySelectorAll("[role=gridcell]");
-    cells[cells.length - 1].dispatchEvent(
-      new PointerEvent("pointerenter", { pointerType: "mouse" })
-    );
-    await flushFaked();
-    expect([tipped(a.id), tipped(b.id)]).toEqual([true, false]);
+    const host = mount(TooltipHost, { target: document.body });
+    expect(await hovered(() => row(a.id)!.querySelector('[aria-label="Remove"]')!)).toBe("Remove");
+    expect(
+      await hovered(() =>
+        [...row(a.id)!.querySelectorAll("button")].find((b) => b.textContent.startsWith("a.flac"))!
+      )
+    ).toBe("x\\a.flac");
+    unmount(host);
   });
 
   it("asks why a queued upload waits when the keys come to it", async () => {
@@ -332,17 +334,17 @@ describe("the transfers table", () => {
       expect(row(b.id)).toBeNull();
     });
 
-    it("mount a group header's tooltips once a mouse comes to it", async () => {
+    it("show a group header's tooltips to a mouse", async () => {
       signIn();
       Object.assign(views.download, { layout: "tree", groupBy: "user" });
-      listing = [transfer({ username: "alice" }), transfer({ username: "bob" })];
+      listing = [transfer({ username: "alice", state: "Completed, Succeeded" })];
       await start();
-      const header = (name: string) => row(`user:${name}`)!.querySelector("[role=rowheader]")!;
-      const tipped = (name: string) => !!header(name).querySelector("[data-tooltip-trigger]");
-      expect([tipped("alice"), tipped("bob")]).toEqual([false, false]);
-      header("alice").dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
-      await flushFaked();
-      expect([tipped("alice"), tipped("bob")]).toEqual([true, false]);
+      const host = mount(TooltipHost, { target: document.body });
+      const header = row("user:alice")!.querySelector("[role=rowheader]")!;
+      expect(await hovered(() => header.querySelector('[aria-label="Remove group"]')!)).toBe(
+        "Remove group"
+      );
+      unmount(host);
     });
 
     it("name a job's users as usernames in its header", async () => {
@@ -368,7 +370,7 @@ describe("the transfers table", () => {
       const filter = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
       filter.value = "ext:flac";
       filter.dispatchEvent(new Event("input", { bubbles: true }));
-      await vi.advanceTimersByTimeAsync(200);
+      await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
       flushSync();
       expect(row(b.id)).toBeNull();
       press(grid(), "a", { ctrlKey: true });
@@ -518,6 +520,43 @@ describe("the transfers table", () => {
       expect(downloads.list.freeze.frozen).toBe(true);
     });
 
+    it("offer at a right-click what a row's More offers, and on a user's header the group's", async () => {
+      signIn();
+      Object.assign(views.download, { layout: "tree", groupBy: "user" });
+      const a = transfer({
+        username: "alice",
+        filename: "x\\a.flac",
+        state: "Completed, Succeeded"
+      });
+      listing = [a];
+      await start();
+      const items = () =>
+        [...document.querySelectorAll("[role=menu] [role^=menuitem]")].map((i) =>
+          i.textContent.trim()
+        );
+      const closed = async () => {
+        press(document.querySelector("[role=menuitem]")!, "Escape");
+        await vi.waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
+      };
+      row(a.id)!.querySelector<HTMLElement>('[aria-label="More for a.flac"]')!.click();
+      await flushFaked();
+      const offered = items();
+      expect(offered).toContain("Remove");
+      await closed();
+
+      const at = { bubbles: true, cancelable: true, clientX: 5, clientY: 5 };
+      row(a.id)!.querySelector("[role=gridcell]")!.dispatchEvent(new MouseEvent("contextmenu", at));
+      await flushFaked();
+      expect(items()).toEqual(offered);
+      await closed();
+
+      row("user:alice")!
+        .querySelector("[role=rowheader]")!
+        .dispatchEvent(new MouseEvent("contextmenu", at));
+      await flushFaked();
+      expect(items()).toContain("Remove group");
+    });
+
     it("show no transfer in the inspector once the filter takes it out of the table", async () => {
       const a = transfer({ filename: "x\\a.flac" });
       listing = [a];
@@ -528,7 +567,7 @@ describe("the transfers table", () => {
       const filter = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
       filter.value = "nothing matches";
       filter.dispatchEvent(new Event("input", { bubbles: true }));
-      await vi.advanceTimersByTimeAsync(200);
+      await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
       flushSync();
       expect(row(a.id)).toBeNull();
       expect(pane()?.querySelector("h2")).toBeNull();
@@ -548,6 +587,30 @@ describe("the transfers table", () => {
       flushSync();
       expect(pane()).toBeNull();
       expect(document.activeElement).toBe(grid());
+    });
+
+    it("leave the keys in the table after an action in the inspector", async () => {
+      vi.stubGlobal("open", vi.fn());
+      const done = { state: "Completed, Succeeded", localPath: "/downloads/x" } as const;
+      const a = transfer({ filename: "x\\a.flac", ...done });
+      const b = transfer({ filename: "x\\b.flac", ...done });
+      listing = [a, b];
+      await start();
+      press(grid(), "ArrowDown");
+      press(grid(), "i");
+      expect(pane()?.querySelector("h2")?.textContent).toBe("a.flac");
+      const open = [...pane()!.querySelectorAll("button")].find(
+        (b) => b.textContent.trim() === "Open"
+      )!;
+      // a press that keeps its default would move focus to the button
+      const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      open.dispatchEvent(down);
+      expect(down.defaultPrevented).toBe(true);
+      open.click();
+      await flushFaked();
+      press(grid(), "ArrowDown");
+      await settle();
+      expect(pane()?.querySelector("h2")?.textContent).toBe("b.flac");
     });
 
     it("give focus to the pane when its menu removes the last transfer", async () => {
