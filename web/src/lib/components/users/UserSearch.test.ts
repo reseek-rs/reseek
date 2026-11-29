@@ -7,6 +7,7 @@ import { userSummary } from "#lib/testing/fixtures.js";
 import { flush, flushFaked } from "#lib/testing/flush.js";
 import { pressEnter } from "#lib/testing/keys.js";
 import { fakeNetwork } from "#lib/testing/network.js";
+import { TYPING_PAUSE } from "#lib/ui/keys.js";
 
 import UserSearch from "./UserSearch.svelte";
 
