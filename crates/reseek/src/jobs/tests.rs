@@ -136,12 +136,20 @@ async fn a_job_is_ended_and_told_of_once_and_then_stays_as_it_ended() {
     (job.id, JobEnding::FinishedWithFailures)
   );
   assert_eq!(told.summary.as_deref(), Some("Removed 2 events"));
-  assert!(
-    tokio::time::timeout(std::time::Duration::from_millis(200), finished.recv())
-      .await
-      .is_err(),
-    "told of once"
-  );
+  // events arrive in the order they were raised, so the next job's end comes next
+  let next = jobs
+    .create(NewJob::running(
+      JobKind::Maintenance,
+      "Cleanup",
+      JobStarter::you(),
+    ))
+    .await
+    .unwrap();
+  jobs.end(next.id, Ended::default()).await.unwrap().unwrap();
+  let Some(Event::JobFinished(told)) = finished.recv().await else {
+    panic!("JobFinished is raised");
+  };
+  assert_eq!(told.id, next.id, "told of once");
 }
 
 #[tokio::test]
