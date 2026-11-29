@@ -77,6 +77,10 @@ export type ResultOptions = {
   sort: ResultSort | null;
 };
 
+/** Where a queue sorts: one the user doesn't say sorts as the longest */
+export const queueOrder = (queue: number | null | undefined): number =>
+  queue ?? Number.MAX_SAFE_INTEGER;
+
 /**
  * The results as the page shows them: hidden users dropped, locked files emptied when they are
  * hidden, the filter applied, responses left without files dropped, responses without a free
@@ -104,9 +108,7 @@ export const pipeline = (results: Result[], options: ResultOptions): Result[] =>
   if (options.sort === "uploadSpeed") {
     shown.sort((a, b) => b.response.uploadSpeed - a.response.uploadSpeed);
   } else if (options.sort === "queueLength") {
-    // a queue the user doesn't say sorts as the longest
-    const length = (r: Result) => r.response.queueLength ?? Number.MAX_SAFE_INTEGER;
-    shown.sort((a, b) => length(a) - length(b));
+    shown.sort((a, b) => queueOrder(a.response.queueLength) - queueOrder(b.response.queueLength));
   }
   return shown;
 };
