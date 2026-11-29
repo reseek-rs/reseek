@@ -491,17 +491,15 @@ async fn read_until(app: &TestApp, id: Uuid, done: impl Fn(&Record) -> bool) -> 
 #[tokio::test]
 async fn a_download_paused_while_its_task_runs_waits_here_without_failing() {
   let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
+  use api_types::events::{Event, EventType, LoginFailed};
+
   let app = app(&config, &[]).await;
-  let failed = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-  let counted = failed.clone();
-  app.state.events.subscribe(
-    "test",
-    Some(api_types::events::EventType::DownloadFileFailed),
-    move |_| {
-      counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-      async { Ok(()) }
-    },
-  );
+  let raised = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+  let taken = raised.clone();
+  app.state.events.subscribe("test", None, move |record| {
+    reseek_shares::lock(&taken).push(record.event.event_type());
+    async { Ok(()) }
+  });
   let mut held = Record::download("alice", "@@a\\Album\\1.flac", 10);
   held.paused = true;
   insert(&app, &held).await;
@@ -540,8 +538,24 @@ async fn a_download_paused_while_its_task_runs_waits_here_without_failing() {
     0.0,
     "a pause is no failure"
   );
-  tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-  assert_eq!(failed.load(std::sync::atomic::Ordering::SeqCst), 0);
+  // a failure is raised before the task lets go of the download, and events reach a
+  // subscriber in the order raised, so one raised after that comes after any failure
+  let downloads = &app.state.downloads;
+  eventually("the paused download's task never ended", async || {
+    !reseek_shares::lock(&downloads.in_flight).contains_key(&id)
+  })
+  .await;
+  app.state.events.raise(Event::LoginFailed(LoginFailed {
+    version: 0,
+    provider: "local".to_string(),
+    ip: "127.0.0.1".to_string(),
+    reason: "the test's marker".to_string(),
+  }));
+  eventually("the marker never came", async || {
+    reseek_shares::lock(&raised).contains(&EventType::LoginFailed)
+  })
+  .await;
+  assert!(!reseek_shares::lock(&raised).contains(&EventType::DownloadFileFailed));
 }
 
 #[tokio::test]
@@ -1645,14 +1659,15 @@ async fn idle_users_get_no_more_requests_than_there_are_slots() {
     ids.push(enqueued(&app, name, &format!("@@{name}\\1.flac")).await);
     sides.push(peers.connected(name).await);
   }
-  let idle = std::time::Duration::from_secs(1);
-  let mut asked = Vec::new();
-  for (n, side) in sides.iter_mut().enumerate() {
-    if let Some(soulseek_proto::PeerMessage::QueueDownload(_)) = side.next_within(idle).await {
-      asked.push(n);
-    }
+  // the first two take the two slots
+  for (side, name) in sides.iter_mut().zip(names).take(2) {
+    side.asked_for(&format!("@@{name}\\1.flac")).await;
   }
-  assert_eq!(asked, [0, 1], "two asked in the two slots");
+  let idle = std::time::Duration::from_secs(1);
+  for side in &mut sides[2..] {
+    let early = side.next_within(idle).await;
+    assert!(early.is_none(), "asked past the two slots: {early:?}");
+  }
   for n in [0, 1] {
     let file = format!("@@{}\\1.flac", names[n]);
     let token = n as u32 + 1;
