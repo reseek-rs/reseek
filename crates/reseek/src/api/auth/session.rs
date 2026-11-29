@@ -759,6 +759,7 @@ mod tests {
       )
       .await;
     assert_eq!(refused.status, 403);
+    assert_eq!(refused.json()["error"], "access_withheld");
     let out = app
       .send_from(
         OUTSIDE,
