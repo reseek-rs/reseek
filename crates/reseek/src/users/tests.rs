@@ -2,6 +2,7 @@
 //! listing's filters and sorts, groups, the blocking conflicts, the expiry sweep, imports and
 //! forgetting a user.
 
+use reseek_shares::testing::{PATIENCE, eventually};
 use soulseek_client::soulseek_proto;
 use std::sync::Arc;
 
@@ -568,7 +569,7 @@ async fn a_block_made_while_the_sweep_ends_the_old_one_stands() {
       .unwrap();
     directory.blocks.set(&block);
   }
-  let within = std::time::Duration::from_secs(5);
+  let within = PATIENCE;
   // the sweep's pushes wait while the summaries are being built
   let turns = (
     directory.summary_turns.take("bob").await,
@@ -596,13 +597,10 @@ async fn a_block_made_while_the_sweep_ends_the_old_one_stands() {
       .await
   };
   let releasing = async {
-    tokio::time::timeout(within, async {
-      while !directory.is_blocked("alice", None, BlockScope::Uploads) {
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-      }
+    eventually("the new block was never taken", async || {
+      directory.is_blocked("alice", None, BlockScope::Uploads)
     })
-    .await
-    .expect("the new block was never taken");
+    .await;
     drop(turns);
   };
   let ((), (status, _), ()) = tokio::join!(directory.expire_blocks(), blocking_again, releasing);
@@ -986,13 +984,10 @@ async fn a_buddy_online_across_a_reconnect_is_told_of_no_change() {
   })
   .await;
   let watched = || async {
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-      while !users.is_watched("alice") || alice_cached(&app).await["status"].is_null() {
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-      }
+    eventually("the buddy was never watched", async || {
+      users.is_watched("alice") && !alice_cached(&app).await["status"].is_null()
     })
-    .await
-    .expect("the buddy was never watched");
+    .await;
   };
   server.login(&app).await;
   watched().await;
@@ -1210,13 +1205,7 @@ async fn the_blocklist_turned_on_in_the_file_blocks_at_once_and_waits_for_no_res
   };
   assert!(!blocked());
   app.configure_live(&config(true), "blacklist.enabled").await;
-  let loaded = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while !blocked() {
-      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
-  })
-  .await;
-  assert!(loaded.is_ok(), "the blocklist was not loaded");
+  eventually("the blocklist was not loaded", async || blocked()).await;
 }
 
 /// The scripted server's word that alice is `presence`, as a status and as the answer to a watch.
@@ -1303,13 +1292,10 @@ async fn a_status_that_moves_a_watched_users_groups_pushes_them_once_with_their_
   })
   .await;
   server.login(&app).await;
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while alice(&app).await["presence"] != "Online" {
-      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+  eventually("the buddy was never watched", async || {
+    alice(&app).await["presence"] == "Online"
   })
-  .await
-  .expect("the buddy was never watched");
+  .await;
   let mut stream = app
     .stream_from(
       "127.0.0.1:1",
@@ -1353,13 +1339,10 @@ async fn our_own_status_ask_of_a_watched_user_leaves_the_push_to_the_touch() {
   })
   .await;
   server.login(&app).await;
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while alice(&app).await["presence"] != "Online" {
-      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+  eventually("the buddy was never watched", async || {
+    alice(&app).await["presence"] == "Online"
   })
-  .await
-  .expect("the buddy was never watched");
+  .await;
   // the reply to our own ask, which moves her into the privileged group; its event touches her
   // row, which pushes her summary
   let moved = users.status_fetched("alice", UserPresence::Away, true, &Default::default());
@@ -1382,13 +1365,10 @@ async fn forgetting_a_watched_user_unwatches_them_and_a_later_status_makes_no_ro
   .await;
   server.login(&app).await;
   let watched = || async { app.call("GET", "/api/v0/users/watched", None).await.1 };
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while watched().await != json!(["alice"]) {
-      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+  eventually("the buddy was never watched", async || {
+    watched().await == json!(["alice"])
   })
-  .await
-  .expect("the buddy was never watched");
+  .await;
 
   let (status, _) = app.call("DELETE", "/api/v0/users/alice", None).await;
   assert_eq!(status, 204);
@@ -1423,15 +1403,12 @@ async fn a_status_handled_while_a_watched_user_is_forgotten_makes_no_row() {
   .await;
   server.login(&app).await;
   let watched = || async { app.call("GET", "/api/v0/users/watched", None).await.1 };
-  let within = std::time::Duration::from_secs(5);
+  let within = PATIENCE;
   let pause = || tokio::time::sleep(std::time::Duration::from_millis(10));
-  tokio::time::timeout(within, async {
-    while watched().await != json!(["alice"]) {
-      pause().await;
-    }
+  eventually("the buddy was never watched", async || {
+    watched().await == json!(["alice"])
   })
-  .await
-  .expect("the buddy was never watched");
+  .await;
 
   // the writer is held, so the forget waits at the row's delete
   let (held, holding) = tokio::sync::oneshot::channel();
@@ -1546,13 +1523,10 @@ async fn statistics_asked_before_a_watched_user_is_forgotten_and_answered_after_
     })
     .await;
   server.login(&app).await;
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while !users.is_watched("alice") {
-      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
+  eventually("the buddy was never watched", async || {
+    users.is_watched("alice")
   })
-  .await
-  .expect("the buddy was never watched");
+  .await;
 
   // a presence pushed on its own has her statistics asked for again
   server.send(vec![alice_is(soulseek_proto::UserPresence::Away).0]);
@@ -1835,13 +1809,10 @@ async fn touches_written(app: &crate::testing::TestApp) {
   );
   app.state.users.touch(&marker, Touch::Transfer).await;
   let path = format!("/api/v0/users/{marker}/profile");
-  tokio::time::timeout(touch::WINDOW * 5, async {
-    while app.call("GET", &path, None).await.1["known"] != true {
-      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
+  eventually("the touch writer never wrote the marker", async || {
+    app.call("GET", &path, None).await.1["known"] == true
   })
-  .await
-  .expect("the touch writer never wrote the marker");
+  .await;
 }
 
 /// A logged-in daemon whose conversation with alice is open, she watched and known, then
@@ -1885,13 +1856,10 @@ async fn alice_messaged_then_forgotten(
   server.login(&app).await;
   server.send(vec![message_from_alice(7)]);
   let users = &app.state.users;
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while !users.is_watched("alice") || alice(&app).await["known"] != true {
-      tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    }
+  eventually("the peer was never watched and known", async || {
+    users.is_watched("alice") && alice(&app).await["known"] == true
   })
-  .await
-  .expect("the peer was never watched and known");
+  .await;
   // the watch's own status and statistics are in the row
   assert!(alice_filled_in(&app, UserPresence::Online).await);
   let (status, _) = app.call("DELETE", "/api/v0/users/alice", None).await;
@@ -2289,13 +2257,10 @@ async fn alice_watched_sharing() -> (
     .await;
   stream.until("hello").await;
   server.login(&app).await;
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while alice(&app).await["presence"] != "Online" {
-      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+  eventually("the buddy was never watched", async || {
+    alice(&app).await["presence"] == "Online"
   })
-  .await
-  .expect("the buddy was never watched");
+  .await;
   // carol's touch is written after every touch of alice's so far
   users.touch("carol", Touch::Transfer).await;
   let before = pushed_before(&mut stream, "alice", "carol").await;
@@ -2503,13 +2468,10 @@ async fn a_watched_buddys_status_lost_with_client_events_is_asked_again() {
   })
   .await;
   server.login(&app).await;
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while alice(&app).await["presence"] != "Online" {
-      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+  eventually("the buddy was never watched", async || {
+    alice(&app).await["presence"] == "Online"
   })
-  .await
-  .expect("the buddy was never watched");
+  .await;
   // she went offline, and the status saying so was among the events lost
   gone.store(true, Ordering::SeqCst);
   users.read_presence_again();
@@ -2524,13 +2486,10 @@ async fn a_watched_buddys_status_lost_with_client_events_is_asked_again() {
     (changed.previous, changed.presence),
     (UserPresence::Online, UserPresence::Offline)
   );
-  tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while alice(&app).await["presence"] != "Offline" {
-      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+  eventually("her row never took the status asked again", async || {
+    alice(&app).await["presence"] == "Offline"
   })
-  .await
-  .expect("her row never took the status asked again");
+  .await;
 }
 
 #[tokio::test]

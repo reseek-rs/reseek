@@ -268,6 +268,7 @@ mod tests {
   use super::SETTLE;
   use crate::auth::sessions;
   use crate::testing::{Answer, OUTSIDE, TestApp, app, request, set_cookie, with};
+  use reseek_shares::testing::eventually;
 
   const VIEWER: &str = "[web.authentication.local.users.viewer]\npassword = \"look\"\n";
 
@@ -301,17 +302,9 @@ mod tests {
     session.unwrap().revoked_at.is_some()
   }
 
-  /// Waits up to another [`SETTLE`] until the session of `cookie` ended, which the scan does on
-  /// tasks of its own.
+  /// Waits until the session of `cookie` ended, which the scan does on tasks of its own.
   async fn until_ended(app: &TestApp, cookie: &str) {
-    let step = Duration::from_millis(100);
-    for _ in 0..SETTLE.as_millis() / step.as_millis() {
-      if ended(app, cookie).await {
-        return;
-      }
-      tokio::time::sleep(step).await;
-    }
-    panic!("the session was not ended");
+    eventually("the session ended", async || ended(app, cookie).await).await;
   }
 
   /// Lets the clock pass `wait` and whatever that wakes run to its end: a paused clock moves on

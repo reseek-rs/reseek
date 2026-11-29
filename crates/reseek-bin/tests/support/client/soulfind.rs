@@ -15,9 +15,6 @@ use std::time::{Duration, Instant};
 use soulseek_client::config::ConfigBuilder;
 use soulseek_client::{Client, Event, Events};
 
-/// how long a fresh server may take to accept connections; it starts within milliseconds and
-/// says nothing once bound, so this only ends the wait on one that hangs
-const STARTUP: Duration = Duration::from_secs(10);
 /// ports tried before giving up, each after the previous one turned out to be taken
 const ATTEMPTS: u32 = 5;
 
@@ -115,7 +112,7 @@ impl Soulfind {
   /// Waits until the server accepts connections; false when it exited first, which is what it
   /// does when another process holds the port
   fn ready(&mut self) -> bool {
-    let deadline = Instant::now() + STARTUP;
+    let deadline = Instant::now() + super::PATIENCE;
     while Instant::now() < deadline {
       if self.exited() {
         return false;
@@ -128,7 +125,10 @@ impl Soulfind {
       }
       std::thread::sleep(Duration::from_millis(10));
     }
-    panic!("soulfind did not accept connections within {STARTUP:?}");
+    panic!(
+      "soulfind did not accept connections within {:?}",
+      super::PATIENCE
+    );
   }
 
   fn exited(&mut self) -> bool {
