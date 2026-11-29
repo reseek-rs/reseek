@@ -6,6 +6,7 @@ import { userSummary } from "#lib/testing/fixtures.js";
 import { flushFaked } from "#lib/testing/flush.js";
 import { press } from "#lib/testing/keys.js";
 import { type Answer, fakeNetwork } from "#lib/testing/network.js";
+import { TYPING_PAUSE } from "#lib/ui/keys.js";
 
 import NewMessageDialog from "./NewMessageDialog.svelte";
 
@@ -42,7 +43,7 @@ describe("the new message dialog", () => {
     box.value = text;
     box.dispatchEvent(new Event("input", { bubbles: true }));
     await flushFaked();
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(TYPING_PAUSE);
     await flushFaked();
     await tick();
     return { box, net };
