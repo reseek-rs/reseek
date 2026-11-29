@@ -170,7 +170,7 @@
   // the filter applies a moment after typing stops
   $effect(() => {
     const text = typed;
-    const timer = setTimeout(() => (filterText = text), 150);
+    const timer = setTimeout(() => (filterText = text), Filter.FILTER_SETTLE_MS);
     return () => clearTimeout(timer);
   });
 
