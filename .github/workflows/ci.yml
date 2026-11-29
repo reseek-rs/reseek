@@ -26,7 +26,8 @@ jobs:
         recipes: ["lint test", "web-e2e"]
     name: ci (${{ matrix.recipes }})
     runs-on: ubuntu-latest
-    # each half takes 11 to 16 minutes with a warm cache, 35 to 51 when it builds everything
+    # lint and test take about 12 minutes and the browser tests about 6 with a warm cache, 13 and
+    # 8 without one
     timeout-minutes: 60
     env:
       SOULFIND_REQUIRED: "1"
@@ -68,7 +69,7 @@ jobs:
   nix:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    # 7 to 16 minutes, 33 when the package's dependencies were not in cachix
+    # about 5 minutes, more when the package's dependencies are not in cachix
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,7 +85,7 @@ jobs:
   vm:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    # 10 to 16 minutes, more when a Cargo.lock change builds the dependencies, as nix's 33 did
+    # about 9 minutes, more when a Cargo.lock change builds the dependencies
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
