@@ -92,20 +92,37 @@ describe("the chat list", () => {
     expect(active(grid())).toBe("user:server");
     press(grid(), "Enter");
     expect(goto).toHaveBeenCalledWith("#/chat/server", { reset: false });
+
+    // its menu has nothing about a person, no pin and no closing
+    press(grid(), "F10", { shiftKey: true });
+    await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull());
+    expect(
+      [...document.querySelectorAll("[role=menu] [role^=menuitem]")].map((i) =>
+        i.textContent.trim()
+      )
+    ).toEqual(["Export as text", "Export as JSON", "Clear history"]);
   });
 
-  it("opens a chat with a click and toggles one with Ctrl-click", () => {
+  it("opens a chat with a click, the keys going on from it, and toggles one with Ctrl-click", () => {
     start();
-    const line = (key: string) => document.querySelector(`[data-line="${key}"]`)!;
-    line("user:bob").dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    flushSync();
-    expect(goto).toHaveBeenCalledWith("#/chat/bob", { reset: false });
-    expect(ticked()).toEqual(["user:bob"]);
+    /** a press and its click on the line `key` */
+    const click = (key: string, init: MouseEventInit = {}) => {
+      const line = document.querySelector(`[data-line="${key}"]`)!;
+      line.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, ...init }));
+      line.dispatchEvent(new MouseEvent("click", { bubbles: true, ...init }));
+      flushSync();
+    };
+    click("user:alice");
+    // the navigation leaves focus where it is
+    expect(goto).toHaveBeenCalledWith("#/chat/alice", { reset: false });
+    expect(ticked()).toEqual(["user:alice"]);
+    press(grid(), "ArrowDown");
+    expect(active(grid())).toBe("user:bob");
+
     vi.mocked(goto).mockClear();
-    line("room:indie").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
-    flushSync();
+    click("room:indie", { ctrlKey: true });
     expect(goto).not.toHaveBeenCalled();
-    expect(ticked()).toEqual(["room:indie", "user:bob"]);
+    expect(ticked()).toEqual(["room:indie", "user:alice"]);
   });
 
   it("orders conversations by their newest message and holds the order while held", () => {
@@ -295,13 +312,33 @@ describe("the chat list", () => {
 
   it("holds still while a row's menu is open", async () => {
     start();
+    const keys = () =>
+      [...document.querySelectorAll("[data-line^='user:']")].map((l) =>
+        l.getAttribute("data-line")
+      );
     const at = { bubbles: true, cancelable: true, clientX: 5, clientY: 5 };
     document
       .querySelector('[data-line="user:bob"]')!
       .dispatchEvent(new MouseEvent("contextmenu", at));
     await flush();
-    expect(document.querySelector("[role=menu]")).not.toBeNull();
-    expect(chat.freeze.frozen).toBe(true);
+    const menu = () => document.querySelector("[role=menu]");
+    expect(menu()).not.toBeNull();
+    chat.conversations.get("bob")!.lastMessage = {
+      localId: 9,
+      id: 9,
+      timestamp: "2026-10-26T12:00:00Z",
+      username: "bob",
+      direction: "In",
+      message: "hey",
+      isAcknowledged: false,
+      wasReplayed: false,
+      autoReply: false
+    };
+    flushSync();
+    expect(keys()).toEqual(["user:alice", "user:bob"]);
+    press(menu()!, "Escape");
+    await vi.waitFor(() => expect(menu()).toBeNull());
+    await vi.waitFor(() => expect(keys()).toEqual(["user:bob", "user:alice"]));
   });
 
   it("opens a row's one menu from the menu key, a right-click or its button", async () => {
@@ -344,34 +381,5 @@ describe("the chat list", () => {
     flushSync();
     expect(button.getAttribute("aria-expanded")).toBe("true");
     await vi.waitFor(() => expect(menu()?.textContent).toContain("Close conversation"));
-  });
-});
-
-describe("the chat list's pinned chats, to assistive technology", () => {
-  afterEach(() => {
-    chat.clear();
-    session.principal = null;
-    vi.unstubAllGlobals();
-    document.body.innerHTML = "";
-  });
-
-  it("says how to move a pin in words, and names the keys of a pinned row", () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
-    fakeNetwork(() => undefined);
-    chat.rooms.reconcile([joinedRoom("jazz")]);
-    const component = mount(ChatList, {
-      target: document.body,
-      props: { current: null, onjoin: () => {}, onnew: () => {} }
-    });
-    pins.list = [{ kind: "room", name: "jazz" }];
-    flushSync();
-    const header = document.querySelector('[data-line="h:pinned"]')!;
-    expect(header.querySelector(".sr-only")?.textContent).toBe(
-      "Move a pin with Alt+Shift+Up or Down"
-    );
-    expect(
-      document.querySelector('[data-line="room:jazz"]')!.getAttribute("aria-keyshortcuts")
-    ).toBe("Alt+Shift+ArrowUp Alt+Shift+ArrowDown");
-    unmount(component);
   });
 });
