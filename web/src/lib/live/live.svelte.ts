@@ -24,7 +24,8 @@ export type LiveStatus = "off" | "connecting" | "connected" | "polling" | "rejec
 export const FALLBACK_MS = 5_000;
 /** A topic change waits this long, so a navigation that drops one topic and adds another reopens once */
 export const DEBOUNCE_MS = 250;
-const RETRY_MS = 1_000;
+/** The wait before a lost stream opens again, doubled once it is lost often */
+export const RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 /** Three failures within this window switch from the plain retry to the growing one */
 const BURST_MS = 10_000;

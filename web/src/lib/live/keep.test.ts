@@ -6,7 +6,7 @@ import { frameText } from "#lib/testing/frames.js";
 import Keep from "#lib/testing/Keep.svelte";
 
 import { RECONCILE_MS } from "./keep.svelte";
-import { FALLBACK_MS, live } from "./live.svelte";
+import { DEBOUNCE_MS, FALLBACK_MS, live } from "./live.svelte";
 
 const principal = { name: "a", role: "ReadOnly" };
 /** a stream's greeting after the `seq`th frame of the run */
@@ -134,7 +134,7 @@ describe("keepCurrent", () => {
       await vi.advanceTimersByTimeAsync(0);
       component = mount(Keep, { target: document.body, props: { reload, topic: "transfers" } });
       flushSync();
-      await vi.advanceTimersByTimeAsync(300);
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
       expect(reload).not.toHaveBeenCalled();
       send(resumed(1));
       await vi.advanceTimersByTimeAsync(0);
@@ -147,7 +147,7 @@ describe("keepCurrent", () => {
   it("does not reload on the greeting of a stream reopened for other topics", async () => {
     await connected();
     const release = live.retain("search");
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     send(resumed(1));
     await vi.advanceTimersByTimeAsync(0);
     flushSync();
