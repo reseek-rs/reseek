@@ -54,30 +54,7 @@ impl Migration {
   fn checksum(&self) -> String {
     sha256(&statements(self.sql))
   }
-
-  /// Whether `recorded` is a checksum of the whole file, comments included, as older versions
-  /// recorded it: of this text, or of an earlier text listed in [`WHOLE_FILE_BEFORE`].
-  fn recorded_whole(&self, database: &str, recorded: &str) -> bool {
-    sha256(self.sql) == recorded
-      || WHOLE_FILE_BEFORE
-        .iter()
-        .any(|(file, sum)| *file == format!("{database}/{}", self.file) && *sum == recorded)
-  }
 }
-
-/// Checksums of whole migration files as older versions recorded them, for the files whose
-/// comments have been corrected since: the file under `migrations/` and the checksum of its
-/// earlier text.
-const WHOLE_FILE_BEFORE: &[(&str, &str)] = &[
-  (
-    "users/0002_drop_interests",
-    "2a9a2d16d7977805a69de4e242f72e7a0c0472c9b192ef8310e52fe9ac43ba58",
-  ),
-  (
-    "analysis/0001_initial",
-    "533b134b6f814b1d9dadebf227bc233be03d3014b2dd45d9b71e64e0241f5529",
-  ),
-];
 
 fn sha256(text: &str) -> String {
   let digest = Sha256::digest(text.as_bytes());
@@ -205,7 +182,6 @@ pub(super) fn run(
       })?
       .collect::<rusqlite::Result<Vec<_>>>()?
   };
-  let mut whole = Vec::new();
   for (version, name, checksum) in &applied {
     let Some(known) = schema.migrations.iter().find(|m| m.version() == *version) else {
       return Err(DbError::Newer {
@@ -213,10 +189,7 @@ pub(super) fn run(
         version: *version,
       });
     };
-    if known.checksum() == *checksum {
-      continue;
-    }
-    if !known.recorded_whole(schema.name, checksum) {
+    if known.checksum() != *checksum {
       return Err(DbError::Checksum {
         path: path.to_path_buf(),
         database: schema.name,
@@ -224,22 +197,6 @@ pub(super) fn run(
         name: name.clone(),
       });
     }
-    whole.push(known);
-  }
-  if !whole.is_empty() {
-    let tx = conn.transaction()?;
-    for migration in &whole {
-      tx.execute(
-        "UPDATE schema_migrations SET checksum = ?1 WHERE version = ?2",
-        params![migration.checksum(), migration.version()],
-      )?;
-    }
-    tx.commit()?;
-    info!(
-      database = schema.name,
-      count = whole.len(),
-      "migration checksums recorded again without comments"
-    );
   }
   let current = applied.last().map_or(0, |(version, ..)| *version);
   let pending: Vec<&Migration> = schema
@@ -602,57 +559,6 @@ pub(super) mod tests {
     let path = Path::new("auth.db");
     run(&WRITTEN, &mut conn, path, None).unwrap();
     assert_eq!(run(&CORRECTED, &mut conn, path, None).unwrap(), 0);
-  }
-
-  #[test]
-  fn a_database_recorded_with_whole_file_checksums_is_recorded_again_once() {
-    static ONE: Schema = Schema {
-      private: false,
-      name: "auth",
-      migrations: &[Migration {
-        file: "0001_initial",
-        sql: "-- the first table\nCREATE TABLE a (x INTEGER);\n",
-      }],
-    };
-    let path = Path::new("auth.db");
-    let recorded = |conn: &Connection| -> String {
-      conn
-        .query_row("SELECT checksum FROM schema_migrations", [], |row| {
-          row.get(0)
-        })
-        .unwrap()
-    };
-    let mut conn = Connection::open_in_memory().unwrap();
-    run(&ONE, &mut conn, path, None).unwrap();
-    conn
-      .execute(
-        "UPDATE schema_migrations SET checksum = ?1",
-        [sha256(ONE.migrations[0].sql)],
-      )
-      .unwrap();
-    let (applied, logs) = crate::testing::logged(|| run(&ONE, &mut conn, path, None).unwrap());
-    assert_eq!(applied, 0);
-    assert_eq!(recorded(&conn), ONE.migrations[0].checksum());
-    assert!(
-      logs.contains("INFO") && logs.contains("recorded again without comments"),
-      "{logs}"
-    );
-    let (_, logs) = crate::testing::logged(|| run(&ONE, &mut conn, path, None).unwrap());
-    assert!(!logs.contains("recorded again"), "only once: {logs}");
-
-    conn
-      .execute(
-        "UPDATE schema_migrations SET checksum = ?1",
-        [sha256("CREATE TABLE a (x TEXT);\n")],
-      )
-      .unwrap();
-    assert!(
-      matches!(
-        run(&ONE, &mut conn, path, None),
-        Err(DbError::Checksum { version: 1, .. })
-      ),
-      "the whole-file checksum of other statements is still refused"
-    );
   }
 
   #[tokio::test]
