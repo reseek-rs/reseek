@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # `just ci` in two halves side by side, the browser tests being about as long as the rest
+  # `just ci` in two halves side by side
   ci:
     if: github.actor != 'dependabot[bot]'
     strategy:
