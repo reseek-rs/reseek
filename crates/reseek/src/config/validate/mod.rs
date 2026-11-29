@@ -75,11 +75,6 @@ impl Report {
       self.add(key, message);
     }
   }
-
-  #[cfg(test)]
-  pub(crate) fn messages(&self) -> Vec<String> {
-    self.0.iter().map(|i| i.message.clone()).collect()
-  }
 }
 
 #[cfg(test)]

@@ -81,7 +81,7 @@ mod tests {
     integrations.scripts.insert("notify".into(), script);
     let mut report = Report::default();
     check(&integrations, &mut report);
-    report.messages()
+    report.0.into_iter().map(|i| i.message).collect()
   }
 
   fn command(on: &[&str]) -> Script {
