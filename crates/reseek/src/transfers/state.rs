@@ -197,48 +197,38 @@ pub(crate) mod tests {
   use TransferOutcome::*;
   use TransferStates::*;
 
-  const OPEN: [TransferStates; 5] = [
-    Requested,
-    QueuedLocally,
-    QueuedRemotely,
-    Initializing,
-    InProgress,
+  const ENDS: [TransferStates; 6] = [
+    Completed(Succeeded),
+    Completed(Cancelled),
+    Completed(TimedOut),
+    Completed(Errored),
+    Completed(Rejected),
+    Completed(Aborted),
   ];
 
   #[test]
   fn the_daemon_moves_forward_waits_again_or_completes_and_never_leaves_completed() {
-    let forward = [
-      (QueuedLocally, Requested),
-      (QueuedLocally, Initializing),
-      (Requested, QueuedRemotely),
-      (Requested, Initializing),
-      (QueuedRemotely, Initializing),
-      (Initializing, InProgress),
+    // every state a transfer in the first state may be written in, besides the ends
+    let unended: [(TransferStates, &[TransferStates]); 5] = [
+      (QueuedLocally, &[QueuedLocally, Requested, Initializing]),
+      (
+        Requested,
+        &[QueuedLocally, Requested, QueuedRemotely, Initializing],
+      ),
+      (
+        QueuedRemotely,
+        &[QueuedLocally, QueuedRemotely, Initializing],
+      ),
+      (Initializing, &[QueuedLocally, Initializing, InProgress]),
+      (InProgress, &[QueuedLocally, InProgress]),
     ];
     for from in TransferStates::ALL {
+      let moves = unended.iter().find(|(open, _)| *open == from);
       for to in TransferStates::ALL {
-        let open = OPEN.contains(&from);
-        let allowed = forward.contains(&(from, to))
-          || (open && from == to)
-          || (open && to == QueuedLocally)
-          || (open && to.is_completed());
+        let allowed =
+          moves.is_some_and(|(_, to_states)| to_states.contains(&to) || ENDS.contains(&to));
         assert_eq!(allows(from, to), allowed, "{from} to {to}");
       }
-    }
-    for refused in [
-      (Completed(Succeeded), Completed(Cancelled)),
-      (Completed(Succeeded), Completed(Succeeded)),
-      (Completed(Errored), QueuedLocally),
-      (InProgress, Requested),
-      (QueuedRemotely, Requested),
-      (Initializing, QueuedRemotely),
-    ] {
-      assert!(
-        !allows(refused.0, refused.1),
-        "{} to {}",
-        refused.0,
-        refused.1
-      );
     }
   }
 
