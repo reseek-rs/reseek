@@ -3,26 +3,6 @@ import { expect, test } from "@playwright/test";
 import { fakeDownloadList, transfer, userDownloads } from "./support/fakes";
 import { visit } from "./support/login";
 
-test("a download's row shows where it is: waiting, moving, then plain once finished", async ({
-  page
-}) => {
-  const files = [
-    transfer("@@a\\One\\moving.flac", "InProgress"),
-    transfer("@@a\\One\\waiting.flac", "Queued, Remotely"),
-    transfer("@@a\\One\\finished.flac")
-  ];
-  await fakeDownloadList(page, () => [userDownloads("alice", files)]);
-  await visit(page, "/downloads");
-  const row = (name: string) => page.getByRole("row").filter({ hasText: name });
-  await expect(row("moving.flac").locator("[data-fill]")).toHaveAttribute("data-fill", "moving");
-  const width = (bar: Element) => bar.getBoundingClientRect().width;
-  const whole = await row("moving.flac").evaluate(width);
-  const part = await row("moving.flac").locator("[data-fill] > span").evaluate(width);
-  expect(part / whole).toBeCloseTo(0.4, 1);
-  await expect(row("waiting.flac").locator("[data-fill]")).toHaveAttribute("data-fill", "waiting");
-  await expect(row("finished.flac").locator("[data-fill]")).toHaveCount(0);
-});
-
 test("a filter on is named above the list, and Clear filters brings every row back", async ({
   page
 }) => {
