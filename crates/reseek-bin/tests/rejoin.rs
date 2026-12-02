@@ -2,6 +2,8 @@
 //! in already, which it says by not answering the join, is left and joined again once; and the
 //! configured rooms are joined after a login the daemon's events missed in a burst.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use soulseek_client::soulseek_proto;

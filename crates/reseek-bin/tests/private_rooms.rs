@@ -3,6 +3,8 @@
 //! after we create a room, give one up or are added to one; a room not joined as its owner is
 //! not ours to give up.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use api_client::Client;

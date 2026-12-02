@@ -21,13 +21,14 @@ use crate::share::{self, DERIVED_FROM_DOWNLOADS, Share, trimmed};
 const KEY: &str = "shares.directories";
 
 /// An alias and nothing after it.
-static NO_PATH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(!|-)?(\[.*\])$").unwrap());
+static NO_PATH: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(r"^(!|-)?(\[.*\])$").expect("a valid pattern"));
 /// Nothing but separators after the optional alias: the root of a filesystem.
 static ROOT: LazyLock<Regex> =
-  LazyLock::new(|| Regex::new(r"^(!|-)?(\[[^\]]*\])?[/\\]+$").unwrap());
+  LazyLock::new(|| Regex::new(r"^(!|-)?(\[[^\]]*\])?[/\\]+$").expect("a valid pattern"));
 /// A segment of only dots.
 static TRAVERSAL: LazyLock<Regex> =
-  LazyLock::new(|| Regex::new(r"^\.+[/\\]?|[/\\]\.+[/\\]|[/\\]\.+$").unwrap());
+  LazyLock::new(|| Regex::new(r"^\.+[/\\]?|[/\\]\.+[/\\]|[/\\]\.+$").expect("a valid pattern"));
 
 /// One share of `shares.directories`, or the share `shares.share_downloads` adds, with the
 /// entry as written.

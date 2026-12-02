@@ -3,6 +3,8 @@
 //! delivers it again, and is delivered again only until it is read; the unread counts follow a
 //! read, a message sent and a purge; and each delivery, connect and disconnect is one event.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use std::time::{Duration, Instant};

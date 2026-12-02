@@ -2,6 +2,8 @@
 //! files that match and its upload figures, its share listing, a folder's contents and its user
 //! info, with the profile set through the API.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use std::time::Duration;

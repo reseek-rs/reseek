@@ -95,6 +95,8 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+# a panic on a fallible value is spelled `expect`, with the invariant that makes it safe
+unwrap_used = "deny"
 
 # argon2 is slow by design and much slower unoptimized; tests check passwords
 [profile.dev.package.argon2]

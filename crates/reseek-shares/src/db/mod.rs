@@ -124,8 +124,9 @@ impl Location {
       volatile: false,
       log_sql: false,
     };
-    std::fs::create_dir_all(&location.data).unwrap();
-    std::fs::create_dir_all(&location.backups).unwrap();
+    std::fs::create_dir_all(&location.data).expect("the test directory takes a data directory");
+    std::fs::create_dir_all(&location.backups)
+      .expect("the test directory takes a backups directory");
     location
   }
 }
@@ -192,7 +193,9 @@ impl Database {
   /// An empty database of `schema` in memory, for tests.
   #[cfg(any(test, feature = "testing"))]
   pub async fn memory(schema: &'static Schema) -> Self {
-    Self::open(schema, &Location::memory()).await.unwrap()
+    Self::open(schema, &Location::memory())
+      .await
+      .expect("an empty database opens in memory")
   }
 
   /// Opens the database `schema` describes as [`Database::open`] does, in the file
