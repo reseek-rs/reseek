@@ -65,7 +65,20 @@
   const passwordEdit = $derived(
     view.data ? editability(view.data, "soulseek.password" satisfies OptionKey, "page") : null
   );
-  const canPassword = $derived(admin && remote && !!passwordEdit && passwordEdit.mode !== "locked");
+  // a variable or flag that sets the password keeps it from being saved, but the server takes a
+  // new one all the same and reseek logs in with it until it stops
+  const passwordFixedBy = $derived.by(() => {
+    const source = view.data?.fields["soulseek.password" satisfies OptionKey]?.source;
+    if (source?.layer === "env") return source.var;
+    if (source?.layer === "cli") return source.flag;
+    return null;
+  });
+  const canPassword = $derived(
+    admin &&
+      remote &&
+      !!passwordEdit &&
+      (passwordEdit.mode !== "locked" || passwordFixedBy !== null)
+  );
   // the server takes a new password at once, so the one in the configuration stops working
   const passwordNotice = $derived(
     passwordEdit?.mode === "runtime"
@@ -290,7 +303,7 @@
         <InterestsEditor {interests} disabled={!canInterests} notice={interestsEdit?.notice} />
       </Card>
 
-      <AccountCard {name} allowed={canPassword} notice={passwordNotice} />
+      <AccountCard {name} allowed={canPassword} notice={passwordNotice} fixedBy={passwordFixedBy} />
     </div>
   </div>
 {/if}
