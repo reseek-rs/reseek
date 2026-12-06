@@ -2,6 +2,8 @@
 //! connecting to its listener shows they can, and five searches answered only over connections
 //! the daemon opened show they cannot.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use soulseek_client::soulseek_proto;

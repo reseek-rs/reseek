@@ -6,6 +6,8 @@
 //! configuration listed it is not; a room joined twice is joined once, left and joined again, and
 //! refused while logged out; and each message said is one event.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use soulseek_client::soulseek_proto;

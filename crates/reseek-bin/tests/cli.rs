@@ -1,6 +1,8 @@
 //! The program from the outside: the commands, the exit codes, a start that serves `/health`
 //! and stops cleanly on SIGTERM, and a restart asked for over HTTP.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use std::io::Write;

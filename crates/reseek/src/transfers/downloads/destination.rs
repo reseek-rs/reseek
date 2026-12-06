@@ -33,7 +33,8 @@ const DEFAULT_PATTERN: &str = "${SOURCE_DIRECTORY}";
 const DOWNLOADS_ITSELF: &str = "{}";
 
 /// One `${NAME}` in a pattern.
-static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\{([^{}]*)\}").unwrap());
+static TOKEN: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(r"\$\{([^{}]*)\}").expect("a valid pattern"));
 
 /// The search a download was found by, as the pattern reads it.
 #[derive(Clone, Debug)]

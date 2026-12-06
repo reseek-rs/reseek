@@ -2,6 +2,8 @@
 //! stream and the last of it at 100 %, their presence, info and statistics, watching them, and
 //! the same 404 for a user who is offline and one the configuration blocks.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use soulseek_client::soulseek_proto;

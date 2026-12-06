@@ -4,6 +4,8 @@
 //! question of its queue, the place in its queue a peer gives when asked or on its own, and a
 //! script told how each download ended.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use soulseek_client::soulseek_proto;

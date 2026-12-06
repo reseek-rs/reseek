@@ -5,6 +5,8 @@
 //! after the next start and finishes, one whose every byte arrived before the stop is moved
 //! without asking the peer again, and a finished download is analyzed when the options ask for it.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use std::collections::BTreeMap;
