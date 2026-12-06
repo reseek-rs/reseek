@@ -1,5 +1,6 @@
 import { api, isWithheld, type Schemas } from "#lib/api/client.js";
 import { call, type Outcome } from "#lib/request.js";
+import { fields, stored } from "#lib/stored.svelte.js";
 
 export type Role = Schemas["Role"];
 export type Principal = Schemas["CurrentPrincipal"];
@@ -12,6 +13,15 @@ export const IDLE_CHECK_MS = 5 * 60_000;
 /** The first and the longest wait between checks of a session this browser's clock holds expired */
 const OVERDUE_FIRST_MS = 60_000;
 const OVERDUE_MOST_MS = 30 * 60_000;
+
+/**
+ * The provider of this browser's last session, kept past its end so the login page can go back
+ * to it without a click. A sign-out forgets it
+ */
+const last = stored("reseek.session", (saved) => {
+  const provider = fields(saved).provider;
+  return { provider: typeof provider === "string" ? provider : null };
+});
 
 /**
  * What a session check found: signed in, signed out, signed in but with no role right now, or
@@ -44,6 +54,11 @@ class Session {
   /** A browser session can be signed out of; a trusted network or a token can't */
   get canSignOut(): boolean {
     return !!this.principal?.session;
+  }
+
+  /** The provider this browser last signed in with, until a sign-out */
+  get lastProvider(): string | null {
+    return last.provider;
   }
 
   /** Called when a check finds the session gone after it was in */
@@ -82,6 +97,9 @@ class Session {
 
   /** Ends the session; the identity provider's logout page when it has one, else null */
   logout = async (): Promise<Outcome<string | null>> => {
+    // forgotten before asking: a sign-out that fails leaves the session, and its next check
+    // remembers it again
+    last.provider = null;
     const outcome = await call(() => api.POST("/api/v0/session/logout"));
     if (!outcome.ok) return outcome;
     this.clear();
@@ -110,6 +128,7 @@ class Session {
   #set(principal: Principal) {
     const was = this.principal?.session?.expiresAt;
     this.principal = principal;
+    if (principal.session) last.provider = principal.provider ?? null;
     clearTimeout(this.#expiry);
     const expires = principal.session?.expiresAt;
     if (!expires) return;

@@ -40,9 +40,11 @@
       loadError = outcome.error;
       return;
     }
-    // a trusted network needs no login, and a provider set to log in by itself is gone to
+    // a trusted network needs no login. A provider set to log in by itself, or the one this
+    // browser's last session came from, is gone to: its own session usually lets the user
+    // straight back in
     if (outcome.data.trustedNetwork) return void goto(href(back), { replace: true });
-    const auto = outcome.data.oidc.find((p) => p.autoLogin);
+    const auto = outcome.data.oidc.find((p) => p.autoLogin || p.name === session.lastProvider);
     if (auto && !refused) return void window.location.assign(oidcLogin(auto));
     providers = outcome.data;
   });
