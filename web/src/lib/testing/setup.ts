@@ -14,6 +14,20 @@ globalThis.ResizeObserver ??= class {
 Element.prototype.getAnimations ??= function () {
   return [];
 };
+// nor animate, which svelte calls to set a leaving element's last frame even for a transition
+// that takes no time. the stub ends at once, as there is nothing to draw
+Element.prototype.animate ??= function () {
+  const animation = {
+    playState: "finished",
+    effect: null,
+    onfinish: null as (() => void) | null,
+    cancel() {
+      animation.onfinish = null;
+    }
+  };
+  queueMicrotask(() => animation.onfinish?.());
+  return animation as unknown as Animation;
+};
 // and gives every box no height, so a virtual list would draw no lines: its scroll box, a grid,
 // tree, treegrid or log, reports the height of a screen
 const clientHeight = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight")!;
