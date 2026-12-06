@@ -76,8 +76,19 @@ struct Inner {
   outage: Mutex<Outage>,
   /// the username and password of the latest attempt, which a session it logged in has
   login: Mutex<Option<(String, String)>>,
+  /// our password as the server took it, while the options still hold the one it replaced, as
+  /// when an environment variable sets the password: logins use it until the process ends
+  changed: Mutex<Option<Changed>>,
   /// the span of the timer and of every connect loop
   span: Span,
+}
+
+/// A password the server took for an account, in place of the one the options gave
+struct Changed {
+  username: String,
+  /// the options' password when the server took the new one
+  replaced: Option<String>,
+  password: String,
 }
 
 /// Whether the watchdog is on, and what may turn it on
@@ -193,6 +204,7 @@ impl Watchdog {
         status: Mutex::new(Status::default()),
         outage: Mutex::new(Outage::new()),
         login: Mutex::new(None),
+        changed: Mutex::new(None),
         span: info_span!("connection_watchdog"),
       }),
     };
@@ -214,7 +226,8 @@ impl Watchdog {
       && lock(&self.inner.login).as_ref() == Some(&(username.to_owned(), password.to_owned()))
   }
 
-  /// Takes `password` as the one the logged in session has, once the server took it.
+  /// Takes `password` as the one the logged in session has, once the server took it, and as the
+  /// one to log in with while the options still hold the password it replaced.
   pub fn password_changed(&self, password: &str) {
     let username = self.inner.client.username();
     let mut login = lock(&self.inner.login);
@@ -222,6 +235,31 @@ impl Watchdog {
       && username.as_ref() == Some(held)
     {
       *held_password = password.to_owned();
+      let options = self.inner.config.current();
+      let mut changed = lock(&self.inner.changed);
+      // a second change replaces the same configured password as the first
+      let replaced = match changed.take() {
+        Some(earlier) if earlier.username == *held => earlier.replaced,
+        _ => options.values.soulseek.password.clone(),
+      };
+      *changed = Some(Changed {
+        username: held.clone(),
+        replaced,
+        password: password.to_owned(),
+      });
+    }
+  }
+
+  /// The password to log in as `username` with, given the options' `configured`: the one the
+  /// server took since, while the options still hold the one it replaced.
+  fn password_for(&self, username: &str, configured: &str) -> String {
+    match &*lock(&self.inner.changed) {
+      Some(changed)
+        if changed.username == username && changed.replaced.as_deref() == Some(configured) =>
+      {
+        changed.password.clone()
+      }
+      _ => configured.to_owned(),
     }
   }
 
@@ -521,10 +559,11 @@ impl Watchdog {
     } else {
       debug!(address, port, username, "{told}");
     }
-    *lock(&inner.login) = Some((username.to_owned(), password.to_owned()));
+    let password = self.password_for(username, password);
+    *lock(&inner.login) = Some((username.to_owned(), password.clone()));
     // a connect stops when its future is dropped
     let connected = tokio::select! {
-      connected = inner.client.connect(username, password) => connected,
+      connected = inner.client.connect(username, &password) => connected,
       () = cancel.cancelled() => {
         debug!("Reconnection attempt canceled");
         return Attempt::Canceled;

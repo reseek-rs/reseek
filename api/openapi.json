@@ -645,7 +645,7 @@
         "tags": [
           "application"
         ],
-        "summary": "Changes the password of our Soulseek account. Takes being logged in; refused when the\nenvironment or the command line sets the password, since the next login would use that one.",
+        "summary": "Changes the password of our Soulseek account. Takes being logged in. When the environment or\nthe command line sets the password it is not saved: logins use the new one until reseek\nstops, and the next start logs in with the variable's or flag's unless it is changed too.",
         "operationId": "change_password",
         "requestBody": {
           "content": {
