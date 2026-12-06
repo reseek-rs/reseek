@@ -22,9 +22,11 @@
     allowed: boolean;
     /** why it can't, or what comes of changing it */
     notice: string | null;
+    /** the variable or flag that sets the password, which a change here leaves as it was */
+    fixedBy: string | null;
   };
 
-  let { name, allowed, notice }: Props = $props();
+  let { name, allowed, notice, fixedBy }: Props = $props();
 
   const online = $derived(app.state?.server.isLoggedIn === true);
   let open = $state(false);
@@ -56,7 +58,8 @@
       return;
     }
     open = false;
-    toast("Password changed");
+    if (fixedBy) toast(`Password changed. Set ${fixedBy} to it now`, "info", { ms: Infinity });
+    else toast("Password changed");
   };
 </script>
 
@@ -85,6 +88,15 @@
   title="Change password"
   description="Other clients on this account need it at their next login">
   <form id="change-password" class="flex flex-col gap-group" onsubmit={change}>
+    {#if fixedBy}
+      <Notice kind="warning">
+        <p class="font-medium">{fixedBy} sets this password</p>
+        <p>
+          Change it there too, right away. reseek uses the new password until it restarts, then goes
+          back to the old one and can't log in
+        </p>
+      </Notice>
+    {/if}
     <!-- for password managers, which pair a new password with its account -->
     <input type="text" class="hidden" autocomplete="username" value={name} readonly />
     <label class="flex flex-col gap-1 text-xs font-medium text-fg-muted">
