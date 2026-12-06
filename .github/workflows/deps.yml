@@ -129,7 +129,9 @@ jobs:
           git push
       # the release notes take the subject, which names the group, or the one dependency and its
       # new version; dependabot's own titles run past 50 characters. github reports mergeable as
-      # UNKNOWN until it has computed it for the pushes above, and refuses the merge until then
+      # UNKNOWN until it has computed it for the pushes above, and refuses the merge until then.
+      # the repository deletes the merged branch. gh's --delete-branch would also switch this
+      # shallow checkout to main, which it lacks, and fail the step after the merge
       - name: Merge
         run: |
           if [ -n "$GROUP" ]; then
@@ -138,7 +140,7 @@ jobs:
             subject="chore(deps): bump $NAMES to $VERSION"
           fi
           while [ "$(gh pr view "$PR" --json mergeable -q .mergeable)" = UNKNOWN ]; do sleep 2; done
-          gh pr merge "$PR" --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)" \
+          gh pr merge "$PR" --squash --match-head-commit "$(git rev-parse HEAD)" \
             --subject "$subject" --body ""
         env:
           PR: ${{ github.event.pull_request.html_url }}
