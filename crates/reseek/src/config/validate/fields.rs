@@ -53,11 +53,15 @@ pub(crate) fn cidr_list(value: &str) -> Result<(), String> {
     .map_err(|(element, e)| format!("CIDR {element} is invalid: {e}."))
 }
 
-/// A path the HTTP server serves under: no `?`, `#`, whitespace or `..`.
+/// A path the HTTP server serves under, which the URL base also writes into cookies' `Path`: no
+/// `?`, `#`, `;`, whitespace, control characters or `..`.
 pub(crate) fn url_path(name: &str, value: &str) -> Result<(), String> {
-  if value.contains(['?', '#']) || value.chars().any(char::is_whitespace) || value.contains("..") {
+  if value.contains(['?', '#', ';'])
+    || value.chars().any(|c| c.is_whitespace() || c.is_control())
+    || value.contains("..")
+  {
     return Err(format!(
-      "The field {name} must not contain '?', '#', whitespace or '..'."
+      "The field {name} must not contain '?', '#', ';', whitespace, control characters or '..'."
     ));
   }
   Ok(())
@@ -83,10 +87,18 @@ mod tests {
   }
 
   #[test]
-  fn url_paths_refuse_query_fragment_space_and_dots() {
+  fn url_paths_refuse_what_a_url_or_cookie_path_cannot_hold() {
     assert!(url_path("x", "/reseek/").is_ok());
     assert!(url_path("x", "reseek").is_ok());
-    for bad in ["/a?b", "/a#b", "/a b", "/a/../b"] {
+    for bad in [
+      "/a?b",
+      "/a#b",
+      "/a;b",
+      "/a b",
+      "/a\u{1}b",
+      "/a\u{7f}b",
+      "/a/../b",
+    ] {
       assert!(url_path("x", bad).is_err(), "{bad}");
     }
   }
