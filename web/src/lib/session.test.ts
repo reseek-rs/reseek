@@ -120,4 +120,23 @@ describe("session", () => {
     await api.GET("/api/v0/application");
     expect(gone).toHaveBeenCalledOnce();
   });
+
+  it("keeps the last session's provider past its end, until a sign-out", async () => {
+    let signedIn = true;
+    serve({
+      "GET /api/v0/session": () =>
+        signedIn
+          ? json({ ...principal("2026-10-27T12:00:00Z"), provider: "authentik" })
+          : json({ error: "authentication required" }, 401),
+      "POST /api/v0/session/logout": () => json({ redirect: null })
+    });
+    await session.check();
+    signedIn = false;
+    expect(await session.check()).toBe("out");
+    expect(session.lastProvider).toBe("authentik");
+    signedIn = true;
+    await session.check();
+    await session.logout();
+    expect(session.lastProvider).toBeNull();
+  });
 });
