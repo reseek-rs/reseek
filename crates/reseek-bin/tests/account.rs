@@ -1,7 +1,7 @@
 //! Changing our Soulseek account's password against a scripted server: refused while logged
-//! out, from an API key where the file needs someone at the UI, and when the command line sets
-//! the password, each before the server is asked; otherwise the server is asked first and the
-//! configuration file holds the new password once it agreed.
+//! out and from an API key where the file needs someone at the UI, each before the server is
+//! asked; otherwise the server is asked first and the configuration file holds the new password
+//! once it agreed, unless the command line sets the password, which leaves the file as it was.
 
 #![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
@@ -19,6 +19,16 @@ const KEY: &str = "robot-key-0123456789";
 /// The status a refused call answered with.
 fn refused(result: api_client::Result<()>) -> Option<u16> {
   result.unwrap_err().status().map(|status| status.as_u16())
+}
+
+/// The server's request for a new password, once the daemon sends it.
+async fn new_password_asked(server: &mut client::ServerSide) -> NewPassword {
+  server
+    .request_matching(|request| match request {
+      ServerRequest::NewPassword(asked) => Some(asked),
+      _ => None,
+    })
+    .await
 }
 
 #[tokio::test]
@@ -49,12 +59,7 @@ async fn a_new_password_reaches_the_server_before_the_file() {
     let api = api.clone();
     async move { api.change_password("n3w-password").await }
   });
-  let asked = server
-    .request_matching(|request| match request {
-      ServerRequest::NewPassword(asked) => Some(asked),
-      _ => None,
-    })
-    .await;
+  let asked = new_password_asked(&mut server).await;
   assert_eq!(
     asked.new_password.expose(),
     "n3w-password",
@@ -62,19 +67,19 @@ async fn a_new_password_reaches_the_server_before_the_file() {
   );
   let before = std::fs::read_to_string(&config).unwrap();
   assert!(!before.contains("n3w-password"), "{before}");
-  let echo = NewPassword {
-    new_password: asked.new_password,
-  };
-  server.send(&ServerResponse::NewPassword(echo)).await;
+  // the server agrees by sending the password back
+  server.send(&ServerResponse::NewPassword(asked)).await;
   changing.await.unwrap().unwrap();
   let after = std::fs::read_to_string(&config).unwrap();
   assert!(after.contains("password = \"n3w-password\""), "{after}");
   drop(running);
 
-  // the command line's password is the one the next login uses
-  let (_running, api, _server) = scripted(dir.path()).await;
-  assert_eq!(
-    refused(api.change_password("from-the-page").await),
-    Some(409)
-  );
+  // the command line's password is the one the next login uses, so the file is left alone
+  let (_running, api, mut server) = scripted(dir.path()).await;
+  let changing = tokio::spawn(async move { api.change_password("from-the-page").await });
+  let asked = new_password_asked(&mut server).await;
+  server.send(&ServerResponse::NewPassword(asked)).await;
+  changing.await.unwrap().unwrap();
+  let kept = std::fs::read_to_string(&config).unwrap();
+  assert_eq!(kept, after);
 }
