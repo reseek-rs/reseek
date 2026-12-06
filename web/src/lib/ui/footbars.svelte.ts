@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import { on } from "svelte/events";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -31,7 +32,8 @@ class FootBars {
       const bottom = content.getBoundingClientRect().bottom;
       const box = node.getBoundingClientRect();
       const span = { from: bottom - box.bottom, to: bottom - box.top };
-      const was = this.#bars.get(node);
+      // untracked: the attachment writes the map, so depending on it would run it again forever
+      const was = untrack(() => this.#bars.get(node));
       if (was?.from !== span.from || was.to !== span.to) this.#bars.set(node, span);
     };
     // it moves as the content scrolls, as the page outgrows the content area or shrinks into it,
