@@ -39,7 +39,7 @@ in
         ];
       };
       fetcherVersion = 4;
-      hash = "sha256-GjMXruU/CVq233TwcBb5Q5kWAQAe35QZGCuJosO7zII=";
+      hash = "sha256-E2AVRtCQEWHwTHAlBYyCrFXYIYyL110Iz8OJ/iD5aL4=";
     };
 
     nativeBuildInputs = [
