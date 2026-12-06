@@ -97,6 +97,8 @@ jobs:
         env:
           TESTED: ${{ github.event.pull_request.head.sha }}
         run: test "$(git rev-parse HEAD)" = "$TESTED"
+      # the test job already ran the gate with these files written. [skip ci] keeps the push from
+      # starting runs that wait on approval for the bot and would finish after the merge anyway
       - name: Commit the web hash
         if: needs.test.outputs.web-hash != ''
         env:
@@ -107,7 +109,7 @@ jobs:
           git diff --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore(deps): update the web hash"
+          git commit -am "chore(deps): update the web hash [skip ci]"
           git push
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.test.outputs.notices == 'true'
@@ -125,7 +127,7 @@ jobs:
           git diff --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore(deps): update the license notices"
+          git commit -am "chore(deps): update the license notices [skip ci]"
           git push
       # the release notes take the subject, which names the group, or the one dependency and its
       # new version; dependabot's own titles run past 50 characters. github reports mergeable as
