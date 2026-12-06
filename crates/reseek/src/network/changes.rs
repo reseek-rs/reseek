@@ -509,4 +509,46 @@ mod tests {
     let (_, view) = app.call("GET", "/api/v0/options/view", None).await;
     assert_eq!(view["pendingReconnect"], json!([]));
   }
+
+  #[tokio::test]
+  async fn a_password_an_environment_variable_sets_is_changed_for_this_run() {
+    use soulseek_proto::ServerResponse;
+    use soulseek_proto::server::NewPassword;
+
+    let mut server = Server::start(|request| match request {
+      ServerRequest::NewPassword(asked) => vec![ServerResponse::NewPassword(NewPassword {
+        new_password: asked.new_password.clone(),
+      })],
+      _ => Vec::new(),
+    })
+    .await;
+    let app = crate::testing::soulseek::app_with(
+      &format!(
+        "remote_configuration = true\n[web.authentication]\n\
+         trusted_networks = [\"127.0.0.0/8\"]\n\
+         [soulseek]\naddress = \"127.0.0.1\"\nport = {}\nusername = \"me\"\n",
+        server.port
+      ),
+      &[("RESEEK_SLSK_PASSWORD", "secret")],
+    )
+    .await;
+    let login = |request: &ServerRequest| match request {
+      ServerRequest::Login(login) => Some(login.password.expose().to_string()),
+      _ => None,
+    };
+    assert_eq!(server.received(login).await, "secret");
+    let client = app.state.network.client();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while !client.state().is_logged_in() {
+      assert!(tokio::time::Instant::now() < deadline, "never logged in");
+      tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let change = json!({ "password": "n3w-password" });
+    let answer = app
+      .send(request("PUT", "/api/v0/application/password", Some(change)))
+      .await;
+    assert_eq!(answer.status, 204, "{:?}", answer.body);
+    server.close();
+    assert_eq!(server.received(login).await, "n3w-password");
+  }
 }

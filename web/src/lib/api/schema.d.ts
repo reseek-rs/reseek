@@ -194,8 +194,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * Changes the password of our Soulseek account. Takes being logged in; refused when the
-         *     environment or the command line sets the password, since the next login would use that one.
+         * Changes the password of our Soulseek account. Takes being logged in. When the environment or
+         *     the command line sets the password it is not saved: logins use the new one until reseek
+         *     stops, and the next start logs in with the variable's or flag's unless it is changed too.
          */
         put: operations["change_password"];
         post?: never;
