@@ -90,10 +90,10 @@
   <form id="change-password" class="flex flex-col gap-group" onsubmit={change}>
     {#if fixedBy}
       <Notice kind="warning">
-        <p class="font-medium">{fixedBy} sets this password</p>
+        <p class="font-medium">Your Soulseek password is set by {fixedBy}</p>
         <p>
-          Change it there too, right away. reseek uses the new password until it restarts, then goes
-          back to the old one and can't log in
+          Change it there too, as soon as possible. Otherwise reseek can't log in after its next
+          restart
         </p>
       </Notice>
     {/if}
