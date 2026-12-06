@@ -2,6 +2,8 @@
 //! responses are kept with their counts, a locked file is marked, a file too small for what it
 //! claims carries the hint, and a search ends on its response limit.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use soulseek_client::soulseek_proto;

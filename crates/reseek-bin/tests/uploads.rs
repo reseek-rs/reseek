@@ -5,6 +5,8 @@
 //! one start; an upload that fails once started is queued anew when its peer, told of the
 //! failure, asks again at once; a daemon that stops cuts its uploads without refusing them.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use std::collections::BTreeMap;

@@ -3,6 +3,8 @@
 //! both succeed on one watch. What we like and hate goes to the server at every login, not only
 //! when it changes.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use soulseek_client::soulseek_proto;

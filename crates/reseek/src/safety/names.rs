@@ -9,12 +9,14 @@ use regex::Regex;
 use super::{Os, localize_path};
 
 /// A drive root: `C:` with or without a separator.
-static DRIVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z]:[/\\]?").unwrap());
+static DRIVE: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(r"^[A-Za-z]:[/\\]?").expect("a valid pattern"));
 /// A UNC root: two separators, the server's name and an optional separator.
-static UNC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[/\\]{2}[^/\\]+[/\\]?").unwrap());
+static UNC: LazyLock<Regex> =
+  LazyLock::new(|| Regex::new(r"^[/\\]{2}[^/\\]+[/\\]?").expect("a valid pattern"));
 /// The root SoulseekQt puts before its shares: `@@` and at least five letters or digits.
 static SOULSEEK_QT: LazyLock<Regex> =
-  LazyLock::new(|| Regex::new(r"^@@[A-Za-z0-9]{5,}[/\\]?").unwrap());
+  LazyLock::new(|| Regex::new(r"^@@[A-Za-z0-9]{5,}[/\\]?").expect("a valid pattern"));
 
 /// The name of the SoulseekQt root that `path` is, with or without separators after it: `abcde`
 /// for `@@abcde`. `None` for a path that is anything more or less.

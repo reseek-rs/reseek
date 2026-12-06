@@ -8,6 +8,8 @@
 //! stops closes its agents' sockets as shutting down, and an agent stopped by a signal closes
 //! its own.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use std::path::Path;

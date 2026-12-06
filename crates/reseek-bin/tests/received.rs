@@ -4,6 +4,8 @@
 //! and refused for a file whose download from them was just canceled. From a scripted sender:
 //! such a file never replaces one, and a retry is held to the size first offered.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use soulseek_client::soulseek_proto;

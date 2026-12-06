@@ -3,6 +3,8 @@
 //! it back after the server went away, and an option change that needs a reconnect is flagged
 //! until one happens.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use std::collections::BTreeMap;

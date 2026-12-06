@@ -3,6 +3,8 @@
 //! the password, each before the server is asked; otherwise the server is asked first and the
 //! configuration file holds the new password once it agreed.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 mod support;
 
 use api_client::{Client, Credential};
