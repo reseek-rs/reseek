@@ -2372,7 +2372,7 @@
         },
         {
           "name": "rustls",
-          "version": "0.23.46",
+          "version": "0.23.48",
           "registry": "crates.io",
           "texts": [
             95
@@ -2485,7 +2485,7 @@
         },
         {
           "name": "serde_html_form",
-          "version": "0.4.1",
+          "version": "0.4.2",
           "registry": "crates.io",
           "texts": [
             9
@@ -2565,7 +2565,7 @@
         },
         {
           "name": "sha2",
-          "version": "0.11.2",
+          "version": "0.11.3",
           "registry": "crates.io",
           "texts": [
             115
@@ -2757,7 +2757,7 @@
         },
         {
           "name": "sysinfo",
-          "version": "0.40.4",
+          "version": "0.40.5",
           "registry": "crates.io",
           "texts": [
             186
