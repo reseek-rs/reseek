@@ -3,7 +3,6 @@
 
 pub mod catalog;
 pub mod derived;
-pub mod exposition;
 pub mod registry;
 pub mod reports;
 mod system;

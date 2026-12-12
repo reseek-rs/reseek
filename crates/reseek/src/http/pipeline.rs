@@ -20,13 +20,12 @@ use tracing::{Instrument, debug, info, info_span};
 
 use cascade::Watcher;
 
-use super::{Peer, Transport, idle};
+use super::{Peer, Transport, exposition, idle};
 use crate::api::{self, error::ApiError};
 use crate::app::AppState;
 use crate::auth::{self, Presented, client, networks};
 use crate::config::Options;
 use crate::error::ServiceError;
-use crate::telemetry;
 use crate::ui::Ui;
 
 /// HSTS for 30 days.
@@ -45,7 +44,7 @@ pub fn app(state: AppState, ui: Ui) -> Router {
     .merge(api::router(state.clone()))
     .route("/health", get(health));
   if startup.metrics.enabled {
-    inner = inner.merge(telemetry::exposition::routes(&state));
+    inner = inner.merge(exposition::routes(&state));
   }
   if startup.feature.swagger {
     info!("Publishing Swagger documentation to /swagger");
@@ -284,7 +283,7 @@ async fn health() -> &'static str {
 async fn fallback(app: &AppState, ui: &Ui, request: Request) -> Response {
   let path = request.uri().path();
   let under = |prefix: &str| path == prefix || path.starts_with(&format!("{prefix}/"));
-  let metrics = telemetry::exposition::path(&app.startup.values.metrics.url);
+  let metrics = exposition::path(&app.startup.values.metrics.url);
   if under("/api") || under(&metrics) || under("/swagger") {
     return StatusCode::NOT_FOUND.into_response();
   }
