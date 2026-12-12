@@ -6,7 +6,7 @@ use api_types::search::{Search, SearchListQuery, SearchRequest, SearchResponse};
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 const DOMAIN: &str = "searches";
 

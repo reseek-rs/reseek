@@ -15,8 +15,8 @@ use http::StatusCode;
 use reseek_shares::testing::{PATIENCE, eventually};
 use reseek_transfer_records::fixtures::{Row, insert};
 
-use crate::harness::{Harness, directory};
 use crate::store::Change;
+use crate::testing::harness::{Harness, directory};
 use crate::{BlockingService, Directory, Touch, blocking, info, touch};
 
 const CONFIG: &str = "[soulseek]\nusername = \"me\"\n\

@@ -18,6 +18,7 @@ reseek-jobs.workspace = true
 reseek-network.workspace = true
 reseek-relay-proto.workspace = true
 reseek-scripts.workspace = true
+reseek-searches.workspace = true
 reseek-shares.workspace = true
 reseek-telemetry.workspace = true
 reseek-tls.workspace = true
@@ -34,7 +35,6 @@ bytes.workspace = true
 bytesize.workspace = true
 chrono.workspace = true
 directories.workspace = true
-flate2.workspace = true
 form_urlencoded = "1"
 futures-util = { workspace = true, features = ["sink"] }
 hmac.workspace = true
@@ -91,6 +91,7 @@ reseek-analysis = { workspace = true, features = ["testing"] }
 reseek-auth = { workspace = true, features = ["testing"] }
 reseek-core = { workspace = true, features = ["testing"] }
 reseek-files = { workspace = true, features = ["testing"] }
+reseek-searches = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
 reseek-transfer-records = { workspace = true, features = ["testing"] }
 reseek-users = { workspace = true, features = ["testing"] }
@@ -114,6 +115,7 @@ testing = [
   "reseek-core/testing",
   "reseek-files/testing",
   "reseek-scripts/testing",
+  "reseek-searches/testing",
   "reseek-shares/testing",
   "reseek-transfer-records/testing",
   "reseek-users/testing",

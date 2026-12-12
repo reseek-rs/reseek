@@ -20,9 +20,9 @@ pub fn prune(conn: &Connection, before: DateTime<Utc>) -> rusqlite::Result<Vec<S
 #[cfg(test)]
 mod tests {
   use super::super::blocking;
-  use super::super::harness::users_db;
   use super::super::store::{Change, change, ensure};
   use super::*;
+  use crate::testing::harness::users_db;
   use api_types::users::blocking::{Block, BlockScope, BlockSource};
 
   #[tokio::test]
