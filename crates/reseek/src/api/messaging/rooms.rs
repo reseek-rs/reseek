@@ -58,7 +58,7 @@ async fn joined(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<JoinedRoom>>, ApiError> {
-  app.services.messaging.joined_rooms().await.map(Json)
+  Ok(Json(app.services.messaging.joined_rooms().await?))
 }
 
 /// Joins a room, creating it, as a private room with `private`, when it does not exist.
@@ -102,7 +102,7 @@ async fn room(
   _caller: Authorized<AnyRole>,
   NamedRoom(room): NamedRoom,
 ) -> Result<Json<Room>, ApiError> {
-  app.services.messaging.room(&room).await.map(Json)
+  Ok(Json(app.services.messaging.room(&room).await?))
 }
 
 /// Leaves a room.
@@ -139,7 +139,7 @@ async fn users(
   _caller: Authorized<AnyRole>,
   NamedRoom(room): NamedRoom,
 ) -> Result<Json<Vec<RoomUser>>, ApiError> {
-  app.services.messaging.room_users(&room).await.map(Json)
+  Ok(Json(app.services.messaging.room_users(&room).await?))
 }
 
 /// A page of what was said in a room we are in, oldest first, with the gaps where we were not
@@ -167,6 +167,7 @@ async fn messages(
     .room_messages(&room, query)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Says something in a room, the body a JSON string. It shows once the server sends it back.
@@ -226,7 +227,7 @@ async fn tickers(
   _caller: Authorized<AnyRole>,
   NamedRoom(room): NamedRoom,
 ) -> Result<Json<Vec<RoomTicker>>, ApiError> {
-  app.services.messaging.tickers(&room).await.map(Json)
+  Ok(Json(app.services.messaging.tickers(&room).await?))
 }
 
 /// Adds a member to a private room we own or operate, the body the username as a JSON string.
@@ -465,5 +466,5 @@ async fn available(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<RoomInfo>>, ApiError> {
-  app.services.messaging.available_rooms().await.map(Json)
+  Ok(Json(app.services.messaging.available_rooms().await?))
 }

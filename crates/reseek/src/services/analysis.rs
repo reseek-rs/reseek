@@ -13,7 +13,7 @@ use axum::response::Response;
 use uuid::Uuid;
 
 use super::{FileTarget, not_yet};
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 const DOMAIN: &str = "analysis";
 
@@ -35,13 +35,13 @@ pub enum Piece {
 pub trait AnalysisService: Send + Sync {
   /// Queues an analysis of a file, again with `force` when it has one. One queued or running
   /// for the file already is a conflict.
-  async fn run(&self, target: FileTarget, force: bool) -> Result<AnalysisJobCreated, ApiError> {
+  async fn run(&self, target: FileTarget, force: bool) -> Result<AnalysisJobCreated, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Takes a file a browser uploads for analysis, named `name`, into the analysis cache; 413 past
   /// the upload limit.
-  async fn upload(&self, by: &str, name: &str, body: Body) -> Result<AnalysisUpload, ApiError> {
+  async fn upload(&self, by: &str, name: &str, body: Body) -> Result<AnalysisUpload, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -50,7 +50,7 @@ pub trait AnalysisService: Send + Sync {
   async fn run_batch(
     &self,
     files: Vec<(u32, FileTarget)>,
-  ) -> Result<AnalysisBatchQueued, ApiError> {
+  ) -> Result<AnalysisBatchQueued, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -60,7 +60,7 @@ pub trait AnalysisService: Send + Sync {
     &self,
     target: FileTarget,
     query: AnalysisReportQuery,
-  ) -> Result<AudioAnalysis, ApiError> {
+  ) -> Result<AudioAnalysis, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -71,7 +71,7 @@ pub trait AnalysisService: Send + Sync {
     target: FileTarget,
     piece: Piece,
     headers: &HeaderMap,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -81,40 +81,40 @@ pub trait AnalysisService: Send + Sync {
     by: &Principal,
     target: FileTarget,
     verdict: SetAnalysisOverride,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Takes the user's verdict on a file away.
-  async fn clear_override(&self, target: FileTarget) -> Result<(), ApiError> {
+  async fn clear_override(&self, target: FileTarget) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The reports, without their windows.
-  async fn list(&self, query: AnalysisListQuery) -> Result<Vec<AudioAnalysis>, ApiError> {
+  async fn list(&self, query: AnalysisListQuery) -> Result<Vec<AudioAnalysis>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The analyses queued and running, and how many more files wait than are listed.
-  async fn jobs(&self) -> Result<AnalysisQueue, ApiError> {
+  async fn jobs(&self) -> Result<AnalysisQueue, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Cancels every waiting and paused file of every analysis job; the files being analyzed go
   /// on.
-  async fn clear_jobs(&self) -> Result<(), ApiError> {
+  async fn clear_jobs(&self) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Takes a queued analysis off the queue or stops a running one; 404 when there is no such
   /// job.
-  async fn cancel_job(&self, id: Uuid) -> Result<(), ApiError> {
+  async fn cancel_job(&self, id: Uuid) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The spectrum of one window of a file's report; 404 when there is no such window or it is
   /// no longer kept.
-  async fn window(&self, target: FileTarget, index: u32) -> Result<WindowSpectrum, ApiError> {
+  async fn window(&self, target: FileTarget, index: u32) -> Result<WindowSpectrum, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 }

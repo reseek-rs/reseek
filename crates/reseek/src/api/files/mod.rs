@@ -118,6 +118,7 @@ async fn list_root(
     .list(root, "", query.recursive)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// A directory under a root with what is in it, or everything under it with `recursive`.
@@ -148,6 +149,7 @@ async fn list_directory(
     .list(root, &path, query.recursive)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Deletes a directory under a root and everything in it.
@@ -255,6 +257,7 @@ async fn file_content(
     .files
     .content(FileTarget::File { root, path }, request)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The headers a file's bytes would be served with, without the bytes.
@@ -320,6 +323,7 @@ async fn file_wav(
     .files
     .wav(FileTarget::File { root, path }, request)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The headers a file's WAV would be served with, without the bytes.
@@ -382,6 +386,7 @@ async fn download_wav(
     .files
     .wav(FileTarget::Download { username, id }, request)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The headers a succeeded download's WAV would be served with, without the bytes.
@@ -445,6 +450,7 @@ async fn download_content(
     .files
     .content(FileTarget::Download { username, id }, request)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The headers a succeeded download's file would be served with, without the bytes.
@@ -504,6 +510,7 @@ async fn archive(
     .files
     .archive(&caller.principal, root, &path, query.name)
     .await
+    .map_err(ApiError::from)
 }
 
 /// A token that lets a link load one file for ten minutes, for a browser that cannot send the
@@ -538,7 +545,7 @@ async fn link_token(
         .await
     }
   };
-  token.map(Json)
+  Ok(Json(token?))
 }
 
 #[cfg(test)]

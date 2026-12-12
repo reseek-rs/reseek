@@ -5,7 +5,7 @@ use api_types::users::blocking::{Block, BlockImportResult, BlockRequest, Blocked
 use async_trait::async_trait;
 
 use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 const DOMAIN: &str = "blocking";
 
@@ -34,7 +34,7 @@ pub struct Imported {
 pub trait BlockingService: Send + Sync {
   /// The blocked users, with those the configuration blocks when asked for, and the
   /// configuration's blocking rules.
-  async fn blocked(&self, include_config: bool) -> Result<BlockedUsers, ApiError> {
+  async fn blocked(&self, include_config: bool) -> Result<BlockedUsers, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -47,24 +47,24 @@ pub trait BlockingService: Send + Sync {
     username: &str,
     request: BlockRequest,
     expires_in: Option<std::time::Duration>,
-  ) -> Result<Block, ApiError> {
+  ) -> Result<Block, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Removes a user's block as `by`; 404 when they are not blocked, a conflict when the
   /// configuration blocks them.
-  async fn unblock(&self, by: &Principal, username: &str) -> Result<(), ApiError> {
+  async fn unblock(&self, by: &Principal, username: &str) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Blocks every user of `import` not blocked yet, as `by`; an expired block, one naming no
   /// scope and one whose reason is too long are skipped.
-  async fn import(&self, by: &Principal, import: BlockImport) -> Result<Imported, ApiError> {
+  async fn import(&self, by: &Principal, import: BlockImport) -> Result<Imported, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Every block made through the API, for an export.
-  async fn export(&self) -> Result<Vec<Block>, ApiError> {
+  async fn export(&self) -> Result<Vec<Block>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 }

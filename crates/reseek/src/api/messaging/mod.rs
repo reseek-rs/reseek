@@ -70,5 +70,5 @@ async fn search(
     )));
   }
   validate::positive("limit", query.limit)?;
-  app.services.messaging.search(query).await.map(Json)
+  Ok(Json(app.services.messaging.search(query).await?))
 }

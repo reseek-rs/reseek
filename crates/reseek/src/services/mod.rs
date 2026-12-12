@@ -34,7 +34,7 @@ pub use shares::ShareService;
 pub use transfers::TransferService;
 pub use users::UserService;
 
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 /// The service of every domain.
 #[derive(Clone)]
@@ -103,6 +103,6 @@ impl EventService for Unavailable {}
 impl ReportService for Unavailable {}
 
 /// The answer of a call `domain` has no engine for yet.
-fn not_yet(domain: &str) -> ApiError {
-  ApiError::unavailable(Some(format!("{domain} is not implemented")))
+fn not_yet(domain: &str) -> ServiceError {
+  ServiceError::unavailable(Some(format!("{domain} is not implemented")))
 }

@@ -33,8 +33,8 @@ use tracing::{Instrument, debug, info, info_span, trace, warn};
 
 use super::Messaging;
 use super::conversations::unsent;
-use crate::api::error::ApiError;
 use crate::db::DbError;
+use crate::error::ServiceError;
 use crate::services::Joined;
 use crate::turns::Turns;
 use tracker::{Tracker, country_of};
@@ -136,35 +136,35 @@ fn own_username(client: &Client, verb: &str) -> Result<String, NotJoined> {
   })
 }
 
-fn internal(error: DbError) -> ApiError {
-  ApiError::internal(error)
+fn internal(error: DbError) -> ServiceError {
+  ServiceError::internal(error)
 }
 
-fn not_in(room: &str) -> ApiError {
-  ApiError::not_found(format!("The room {room} is not joined"))
+fn not_in(room: &str) -> ServiceError {
+  ServiceError::not_found(format!("The room {room} is not joined"))
 }
 
 /// The answer to a join the server refused.
-fn refused(error: NotJoined) -> ApiError {
+fn refused(error: NotJoined) -> ServiceError {
   let error = match error {
     NotJoined::Client(error) => error,
-    NotJoined::LoggedOut(detail) => return ApiError::conflict("Not logged in", Some(detail)),
+    NotJoined::LoggedOut(detail) => return ServiceError::conflict("Not logged in", Some(detail)),
     NotJoined::Left => {
-      return ApiError::upstream("Could not reach the server", Some(error.to_string()));
+      return ServiceError::upstream("Could not reach the server", Some(error.to_string()));
     }
   };
   match error.kind() {
     ErrorKind::Room(RoomKind::JoinForbidden) => {
-      ApiError::forbidden("A private room with this name already exists")
+      ServiceError::forbidden("A private room with this name already exists")
     }
-    ErrorKind::InvalidArgument => ApiError::bad_request(error.to_string()),
+    ErrorKind::InvalidArgument => ServiceError::bad_request(error.to_string()),
     _ => unsent(error),
   }
 }
 
 impl Messaging {
   /// Whether the room `name` is tracked.
-  fn tracks(&self, name: &str) -> Result<(), ApiError> {
+  fn tracks(&self, name: &str) -> Result<(), ServiceError> {
     match self.rooms.tracker().get(name) {
       Some(_) => Ok(()),
       None => Err(not_in(name)),
@@ -173,13 +173,13 @@ impl Messaging {
 
   /// Whether we can say something in the room `name`: the server has us in it, or we are not
   /// logged in, which the client then says.
-  fn speaks_in(&self, name: &str) -> Result<(), ApiError> {
+  fn speaks_in(&self, name: &str) -> Result<(), ServiceError> {
     let joined = match self.rooms.tracker().get(name) {
       Some(room) => room.joined,
       None => return Err(not_in(name)),
     };
     if !joined && self.logged_in_now() {
-      return Err(ApiError::conflict(
+      return Err(ServiceError::conflict(
         format!("The room {name} has not been joined again since the connection was lost"),
         None,
       ));
@@ -728,7 +728,7 @@ impl Messaging {
 
   /// Joins the room `request` names for the API. The join runs to its end, so a request
   /// dropped while the server is asked leaves no join half done.
-  pub(super) async fn join(&self, request: JoinRoom) -> Result<Joined, ApiError> {
+  pub(super) async fn join(&self, request: JoinRoom) -> Result<Joined, ServiceError> {
     let leaves = self.rooms.tracker().leaves(&request.name);
     let room = self
       .to_the_end(move |this| async move {
@@ -743,7 +743,7 @@ impl Messaging {
 
   /// Leaves `room`. The leave runs to its end, so a request dropped once the server is told
   /// leaves no room the server took us out of still listed.
-  pub(super) async fn leave(&self, room: &str) -> Result<(), ApiError> {
+  pub(super) async fn leave(&self, room: &str) -> Result<(), ServiceError> {
     let room = room.to_string();
     self
       .to_the_end(move |this| async move {
@@ -753,7 +753,7 @@ impl Messaging {
       .await?
   }
 
-  async fn leave_room(&self, room: &str) -> Result<(), ApiError> {
+  async fn leave_room(&self, room: &str) -> Result<(), ServiceError> {
     let joined = match self.rooms.tracker().get(room) {
       Some(tracked) => tracked.joined,
       None => return Err(not_in(room)),
@@ -795,7 +795,7 @@ impl Messaging {
     }
   }
 
-  pub(super) async fn send_room(&self, room: &str, message: String) -> Result<(), ApiError> {
+  pub(super) async fn send_room(&self, room: &str, message: String) -> Result<(), ServiceError> {
     self.speaks_in(room)?;
     self
       .client()
@@ -805,7 +805,7 @@ impl Messaging {
       .map_err(unsent)
   }
 
-  pub(super) async fn set_ticker(&self, room: &str, ticker: String) -> Result<(), ApiError> {
+  pub(super) async fn set_ticker(&self, room: &str, ticker: String) -> Result<(), ServiceError> {
     self.speaks_in(room)?;
     self
       .client()
@@ -843,14 +843,14 @@ impl Messaging {
     room
   }
 
-  pub(super) fn tickers(&self, room: &str) -> Result<Vec<RoomTicker>, ApiError> {
+  pub(super) fn tickers(&self, room: &str) -> Result<Vec<RoomTicker>, ServiceError> {
     let tracked = self.rooms.tracker().room(room);
     tracked
       .map(|room| self.marked(room).tickers)
       .ok_or_else(|| not_in(room))
   }
 
-  pub(super) async fn room(&self, name: &str) -> Result<Room, ApiError> {
+  pub(super) async fn room(&self, name: &str) -> Result<Room, ServiceError> {
     let tracked = self.rooms.tracker().room(name);
     let mut room = tracked
       .map(|room| self.marked(room))
@@ -871,7 +871,7 @@ impl Messaging {
     Ok(room)
   }
 
-  pub(super) fn room_users(&self, room: &str) -> Result<Vec<RoomUser>, ApiError> {
+  pub(super) fn room_users(&self, room: &str) -> Result<Vec<RoomUser>, ServiceError> {
     let tracker = self.rooms.tracker();
     tracker
       .room(room)
@@ -879,7 +879,7 @@ impl Messaging {
       .ok_or_else(|| not_in(room))
   }
 
-  pub(super) async fn joined_rooms(&self) -> Result<Vec<JoinedRoom>, ApiError> {
+  pub(super) async fn joined_rooms(&self) -> Result<Vec<JoinedRoom>, ServiceError> {
     let rooms: Vec<(String, u32, bool)> = self
       .rooms
       .tracker()
@@ -918,7 +918,7 @@ impl Messaging {
       .map_err(internal)
   }
 
-  pub(super) async fn available_rooms(&self) -> Result<Vec<RoomInfo>, ApiError> {
+  pub(super) async fn available_rooms(&self) -> Result<Vec<RoomInfo>, ServiceError> {
     let list = {
       let mut available = self.rooms.available.lock().await;
       match available
@@ -953,7 +953,7 @@ impl Messaging {
     Ok(rooms)
   }
 
-  pub(super) async fn mark_read(&self, room: &str, local_id: i64) -> Result<(), ApiError> {
+  pub(super) async fn mark_read(&self, room: &str, local_id: i64) -> Result<(), ServiceError> {
     self.tracks(room)?;
     let name = room.to_string();
     self
@@ -969,7 +969,7 @@ impl Messaging {
     &self,
     room: &str,
     notify: NotifyLevel,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     self.tracks(room)?;
     let name = room.to_string();
     self

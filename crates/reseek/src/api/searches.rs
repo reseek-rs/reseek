@@ -46,7 +46,7 @@ async fn wishlist(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<WishlistItem>>, ApiError> {
-  app.searches.wishlist().await.map(Json)
+  Ok(Json(app.searches.wishlist().await?))
 }
 
 /// Adds a search to the wishlist; one with the same text, ignoring case, is answered as it is.
@@ -62,7 +62,7 @@ async fn add_wish(
   _caller: Authorized<ReadWrite>,
   Json(body): Json<AddWishlistItem>,
 ) -> Result<Json<WishlistItem>, ApiError> {
-  app.searches.add_wish(&body.search_text).await.map(Json)
+  Ok(Json(app.searches.add_wish(&body.search_text).await?))
 }
 
 /// Takes a search off the wishlist.
@@ -159,7 +159,7 @@ async fn list(
   if let Some(limit) = query.limit {
     validate::positive("limit", limit)?;
   }
-  app.services.searches.list(query).await.map(Json)
+  Ok(Json(app.services.searches.list(query).await?))
 }
 
 /// One search; `includeResponses` adds its responses.
@@ -184,6 +184,7 @@ async fn get(
     .get(id, query.include_responses)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// One search's responses: those taken so far while it runs.
@@ -201,7 +202,7 @@ async fn responses(
   _caller: Authorized<AnyRole>,
   Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<SearchResponse>>, ApiError> {
-  app.services.searches.responses(id).await.map(Json)
+  Ok(Json(app.services.searches.responses(id).await?))
 }
 
 /// Stops a running search. Answered 304 when it had completed already.

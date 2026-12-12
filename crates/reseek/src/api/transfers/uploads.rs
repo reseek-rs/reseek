@@ -51,7 +51,7 @@ async fn list(
   if let Some(limit) = query.limit {
     validate::positive("limit", limit)?;
   }
-  app.services.transfers.uploads(query).await.map(Json)
+  Ok(Json(app.services.transfers.uploads(query).await?))
 }
 
 /// A page of uploads, flat, filtered and sorted.
@@ -69,7 +69,7 @@ async fn page(
   Query(query): Query<TransferListQuery>,
 ) -> Result<Json<Page<Transfer>>, ApiError> {
   list_query(&query)?;
-  app.services.transfers.upload_list(query).await.map(Json)
+  Ok(Json(app.services.transfers.upload_list(query).await?))
 }
 
 /// The uploads to one user, grouped by remote directory; no directories when there are none.
@@ -92,6 +92,7 @@ async fn user_uploads(
     .user_uploads(&username)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Sends files we share to a user who did not ask for them: each is queued as an upload under
@@ -158,6 +159,7 @@ async fn upload(
     .upload(&username, id, query.include_history)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Why a queued upload waits: its place, its group's slots, the global slots and the user's
@@ -186,6 +188,7 @@ async fn why(
     .upload_queue_status(&username, id)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Moves a queued upload to the front of its group's queue.

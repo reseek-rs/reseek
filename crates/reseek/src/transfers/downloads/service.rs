@@ -16,7 +16,7 @@ use uuid::Uuid;
 use api_types::jobs::JobStarter;
 
 use super::{Downloads, FileRequest, Group, internal};
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::services::TransferService;
 use crate::transfers::categories::FAILED;
 use crate::transfers::{ASKED_ORDER, COLUMNS, Record, listing, removal, store, unreadable};
@@ -48,11 +48,11 @@ fn client_transfer(transfer: &soulseek_client::transfer::Transfer) -> serde_json
 
 impl Downloads {
   /// Takes one of the enqueue calls that may run at once; 429 when all of them run.
-  fn enqueue_call(&self) -> Result<tokio::sync::SemaphorePermit<'_>, ApiError> {
+  fn enqueue_call(&self) -> Result<tokio::sync::SemaphorePermit<'_>, ServiceError> {
     self
       .enqueue_calls
       .try_acquire()
-      .map_err(|_| ApiError::too_many(BUSY))
+      .map_err(|_| ServiceError::too_many(BUSY))
   }
 
   /// Enqueues the completed downloads of `records` again as one new job started by the user,
@@ -104,7 +104,7 @@ impl Downloads {
 
   /// Queues again, as a new job started by the user, the downloads of the job `job` that failed
   /// or were canceled; returns the new job. 409 when none did.
-  pub async fn run_again(&self, job: Uuid) -> Result<Uuid, ApiError> {
+  pub async fn run_again(&self, job: Uuid) -> Result<Uuid, ServiceError> {
     let records = self
       .db
       .read(move |conn| {
@@ -119,12 +119,15 @@ impl Downloads {
       .await
       .map_err(internal)?;
     if records.is_empty() {
-      return Err(ApiError::conflict("No download of the job failed", None));
+      return Err(ServiceError::conflict(
+        "No download of the job failed",
+        None,
+      ));
     }
     let (new, results) = self.retry(records).await;
     let refused = results.iter().filter(|result| result.is_err()).count();
     info!(%job, ?new, refused, "download job run again");
-    new.ok_or_else(|| ApiError::conflict("No download of the job could be queued again", None))
+    new.ok_or_else(|| ServiceError::conflict("No download of the job could be queued again", None))
   }
 }
 
@@ -201,19 +204,19 @@ fn group(request: EnqueueDownloadGroup) -> Group {
 
 #[async_trait]
 impl TransferService for Downloads {
-  async fn downloads(&self, include_removed: bool) -> Result<Vec<UserResponse>, ApiError> {
+  async fn downloads(&self, include_removed: bool) -> Result<Vec<UserResponse>, ServiceError> {
     listing::grouped(&self.db, TransferDirection::Download, include_removed, None)
       .await
       .map_err(internal)
   }
 
-  async fn download_list(&self, query: TransferListQuery) -> Result<Page<Transfer>, ApiError> {
+  async fn download_list(&self, query: TransferListQuery) -> Result<Page<Transfer>, ServiceError> {
     listing::page(&self.db, TransferDirection::Download, query)
       .await
       .map_err(internal)
   }
 
-  async fn user_downloads(&self, username: &str) -> Result<UserResponse, ApiError> {
+  async fn user_downloads(&self, username: &str) -> Result<UserResponse, ServiceError> {
     listing::grouped(
       &self.db,
       TransferDirection::Download,
@@ -223,7 +226,7 @@ impl TransferService for Downloads {
     .await
     .map_err(internal)?
     .pop()
-    .ok_or_else(|| ApiError::not_found(format!("No downloads from {username}")))
+    .ok_or_else(|| ServiceError::not_found(format!("No downloads from {username}")))
   }
 
   async fn download(
@@ -231,7 +234,7 @@ impl TransferService for Downloads {
     username: &str,
     id: Uuid,
     include_history: bool,
-  ) -> Result<Transfer, ApiError> {
+  ) -> Result<Transfer, ServiceError> {
     listing::one(
       &self.db,
       TransferDirection::Download,
@@ -244,14 +247,14 @@ impl TransferService for Downloads {
     .ok_or_else(|| super::not_found(username, id))
   }
 
-  async fn place_in_queue(&self, username: &str, id: Uuid) -> Result<Option<u32>, ApiError> {
+  async fn place_in_queue(&self, username: &str, id: Uuid) -> Result<Option<u32>, ServiceError> {
     Downloads::place_in_queue(self, username, id).await
   }
 
   async fn enqueue_job(
     &self,
     request: EnqueueDownloadJobRequest,
-  ) -> Result<EnqueueDownloadJobResponse, ApiError> {
+  ) -> Result<EnqueueDownloadJobResponse, ServiceError> {
     let _call = self.enqueue_call()?;
     let groups: Vec<Group> = request.groups.into_iter().map(group).collect();
     let usernames: Vec<String> = groups.iter().map(|g| g.username.clone()).collect();
@@ -288,12 +291,17 @@ impl TransferService for Downloads {
     Ok(EnqueueDownloadJobResponse { id: job, groups })
   }
 
-  async fn cancel_download(&self, username: &str, id: Uuid, remove: bool) -> Result<(), ApiError> {
+  async fn cancel_download(
+    &self,
+    username: &str,
+    id: Uuid,
+    remove: bool,
+  ) -> Result<(), ServiceError> {
     // a download that completed is left as it is, which is what a cancel asks
     self.cancel(username, id, remove).await.map(drop)
   }
 
-  async fn remove_completed_downloads(&self) -> Result<(), ApiError> {
+  async fn remove_completed_downloads(&self) -> Result<(), ServiceError> {
     let removed = removal::remove_completed(&self.db, TransferDirection::Download)
       .await
       .map_err(internal)?;
@@ -301,7 +309,7 @@ impl TransferService for Downloads {
     Ok(())
   }
 
-  async fn bulk_downloads(&self, request: BulkRequest) -> Result<BulkResult, ApiError> {
+  async fn bulk_downloads(&self, request: BulkRequest) -> Result<BulkResult, ServiceError> {
     let ids = request.ids.clone();
     let found = self
       .db
@@ -381,7 +389,7 @@ impl TransferService for Downloads {
     Ok(result)
   }
 
-  async fn client_transfers(&self) -> Result<DebugTransfers, ApiError> {
+  async fn client_transfers(&self) -> Result<DebugTransfers, ServiceError> {
     let client = self.network.client();
     Ok(DebugTransfers {
       soulseek: ClientTransfers {

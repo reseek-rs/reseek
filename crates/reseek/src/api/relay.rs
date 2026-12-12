@@ -112,7 +112,7 @@ async fn agents(
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<RelayAgentState>>, ApiError> {
   enabled(&app.startup.values)?;
-  app.services.relay.agents().await.map(Json)
+  Ok(Json(app.services.relay.agents().await?))
 }
 
 /// Closes an agent's connection and unloads its shares; it connects again unless its
@@ -228,6 +228,7 @@ async fn receive_file(
     .receive_file(token, agent, upload)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// An agent fetches a finished download, named in `X-Relay-Filename-Base64` by its path under
@@ -265,6 +266,7 @@ async fn serve_download(
     .relay
     .serve_download(token, agent, filename)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The relative path `X-Relay-Filename-Base64` names, refused when it is missing, does not
@@ -313,7 +315,7 @@ async fn socket(
       .then_some(())
       .ok_or(api_types::live::ByeReason::Unauthorized)
   });
-  app.services.relay.socket(request, recheck).await
+  Ok(app.services.relay.socket(request, recheck).await?)
 }
 
 #[cfg(test)]

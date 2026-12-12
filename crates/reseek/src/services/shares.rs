@@ -5,7 +5,7 @@ use api_types::users::Directory;
 use async_trait::async_trait;
 
 use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 const DOMAIN: &str = "shares";
 
@@ -15,39 +15,39 @@ const DOMAIN: &str = "shares";
 #[allow(unused_variables)]
 pub trait ShareService: Send + Sync {
   /// The shares of every host, this one listed as `local` even when it has none.
-  async fn shares(&self) -> Result<SharesByHost, ApiError> {
+  async fn shares(&self) -> Result<SharesByHost, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The share with the id `id` on any host.
-  async fn share(&self, id: &str) -> Result<Share, ApiError> {
+  async fn share(&self, id: &str) -> Result<Share, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Everything every host shares, as the network sees it.
-  async fn contents(&self) -> Result<Vec<Directory>, ApiError> {
+  async fn contents(&self) -> Result<Vec<Directory>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// What the share with the id `id` holds, its own directory included.
-  async fn share_contents(&self, id: &str) -> Result<Vec<Directory>, ApiError> {
+  async fn share_contents(&self, id: &str) -> Result<Vec<Directory>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The folders of this machine a share could be made of, directly in `path` or at the top
   /// without one. Never a file, and nothing a scan would leave out.
-  async fn folders(&self, path: Option<String>) -> Result<ShareFolders, ApiError> {
+  async fn folders(&self, path: Option<String>) -> Result<ShareFolders, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Starts a scan of this host's shares in the background, reading every file again when
   /// `force` is set. A scan already running is a conflict.
-  async fn scan(&self, force: bool) -> Result<(), ApiError> {
+  async fn scan(&self, force: bool) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Asks the running scan to stop. No scan running is a conflict.
-  async fn cancel_scan(&self) -> Result<(), ApiError> {
+  async fn cancel_scan(&self) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 }

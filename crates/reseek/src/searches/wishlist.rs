@@ -14,8 +14,8 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::Searches;
-use crate::api::error::ApiError;
 use crate::db::{read_timestamp, timestamp};
+use crate::error::ServiceError;
 use crate::jobs::RunOutcome;
 use crate::services::SearchService;
 
@@ -161,17 +161,17 @@ impl Searches {
   }
 
   /// Every wishlist item, oldest first.
-  pub async fn wishlist(&self) -> Result<Vec<WishlistItem>, ApiError> {
-    self.db.read(list).await.map_err(ApiError::internal)
+  pub async fn wishlist(&self) -> Result<Vec<WishlistItem>, ServiceError> {
+    self.db.read(list).await.map_err(ServiceError::internal)
   }
 
   /// Adds `text` to the wishlist, trimmed; an item already there with the same text, ignoring
   /// case, is answered instead. Text a search would refuse is refused.
-  pub async fn add_wish(&self, text: &str) -> Result<WishlistItem, ApiError> {
+  pub async fn add_wish(&self, text: &str) -> Result<WishlistItem, ServiceError> {
     let text = text.trim().to_string();
     super::searchable(&text)?;
     if text.chars().count() > LONGEST {
-      return Err(ApiError::bad_request(format!(
+      return Err(ServiceError::bad_request(format!(
         "The search text is longer than {LONGEST} characters"
       )));
     }
@@ -203,7 +203,7 @@ impl Searches {
         Ok((added, true))
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let (item, new) = added;
     if new {
       info!(id = %item.id, text = item.search_text, "wishlist item added");
@@ -212,7 +212,7 @@ impl Searches {
   }
 
   /// Removes the wishlist item `id` and what it found; 404 when there is none.
-  pub async fn remove_wish(&self, id: Uuid) -> Result<(), ApiError> {
+  pub async fn remove_wish(&self, id: Uuid) -> Result<(), ServiceError> {
     let removed = self
       .db
       .write(move |conn| {
@@ -226,9 +226,9 @@ impl Searches {
         Ok(removed > 0)
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     if !removed {
-      return Err(ApiError::not_found(format!("No wishlist item {id}")));
+      return Err(ServiceError::not_found(format!("No wishlist item {id}")));
     }
     info!(%id, "wishlist item removed");
     Ok(())

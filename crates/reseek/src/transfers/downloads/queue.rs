@@ -15,8 +15,8 @@ use tracing::{debug, info};
 use uuid::Uuid;
 
 use super::Downloads;
-use crate::api::error::ApiError;
 use crate::db::DbError;
+use crate::error::ServiceError;
 use crate::transfers::categories::{Condition, IN_PROGRESS, QUEUED, UNFINISHED};
 use crate::transfers::state::column;
 use crate::transfers::{direction_text, store};
@@ -37,13 +37,20 @@ impl Downloads {
   /// don't know. A download not queued by its peer is a conflict and a peer that does not
   /// answer in time a 504; within `ASK_EVERY` of the last known answer that answer is given
   /// again.
-  pub async fn place_in_queue(&self, username: &str, id: Uuid) -> Result<Option<u32>, ApiError> {
+  pub async fn place_in_queue(
+    &self,
+    username: &str,
+    id: Uuid,
+  ) -> Result<Option<u32>, ServiceError> {
     if self.users.is_blocked(username, None, BlockScope::Downloads) {
       return Err(super::not_found(username, id));
     }
     let record = self.record_of(username, id).await?;
     if record.state.kind() != TransferStates::QueuedRemotely {
-      return Err(ApiError::conflict("Transfer is not queued remotely", None));
+      return Err(ServiceError::conflict(
+        "Transfer is not queued remotely",
+        None,
+      ));
     }
     let recent = lock(&self.asked)
       .get(&id)
@@ -67,7 +74,7 @@ impl Downloads {
     };
     if client.state().is_logged_in() && !client.transfers().downloads().iter().any(running) {
       let detail = format!("no active download of {} from {username}", record.filename);
-      return Err(ApiError::conflict(
+      return Err(ServiceError::conflict(
         "Transfer is not queued remotely",
         Some(detail),
       ));
@@ -81,7 +88,7 @@ impl Downloads {
       Ok(Ok(place)) => queue_count(place),
       Ok(Err(e)) => return Err(asked_failed(username, e)),
       Err(_) => {
-        return Err(ApiError::gateway_timeout(format!(
+        return Err(ServiceError::gateway_timeout(format!(
           "{username} did not report a queue position in time"
         )));
       }
@@ -232,12 +239,12 @@ impl Downloads {
 }
 
 /// The answer to a peer that could not say a place in its queue.
-fn asked_failed(username: &str, error: ClientError) -> ApiError {
+fn asked_failed(username: &str, error: ClientError) -> ServiceError {
   match error.kind() {
-    ErrorKind::Timeout | ErrorKind::NoResponse => ApiError::gateway_timeout(error.to_string()),
-    ErrorKind::UserOffline | ErrorKind::UserNotFound => ApiError::offline(username),
-    ErrorKind::InvalidOperation => ApiError::unavailable(Some(error.to_string())),
-    _ => ApiError::upstream(
+    ErrorKind::Timeout | ErrorKind::NoResponse => ServiceError::gateway_timeout(error.to_string()),
+    ErrorKind::UserOffline | ErrorKind::UserNotFound => ServiceError::offline(username),
+    ErrorKind::InvalidOperation => ServiceError::unavailable(Some(error.to_string())),
+    _ => ServiceError::upstream(
       format!("Could not get the queue position from {username}"),
       Some(error.to_string()),
     ),

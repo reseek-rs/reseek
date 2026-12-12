@@ -9,7 +9,7 @@ use chrono::Utc;
 use tracing::debug;
 
 use super::{history, internal};
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::messaging::{Messaging, export, sessions};
 
 impl Messaging {
@@ -21,7 +21,7 @@ impl Messaging {
     &self,
     room: &str,
     query: RoomMessagesQuery,
-  ) -> Result<RoomHistory, ApiError> {
+  ) -> Result<RoomHistory, ServiceError> {
     let room_name = room.to_string();
     let present = self.tracks(room).is_ok();
     let (messages, has_more, oldest, end) = self
@@ -67,7 +67,7 @@ impl Messaging {
     &self,
     room: &str,
     query: RoomMessagesQuery,
-  ) -> Result<RoomHistory, ApiError> {
+  ) -> Result<RoomHistory, ServiceError> {
     self.tracks(room)?;
     self.history_page(room, query).await
   }
@@ -76,11 +76,11 @@ impl Messaging {
     &self,
     room: &str,
     query: RoomMessagesQuery,
-  ) -> Result<RoomHistory, ApiError> {
+  ) -> Result<RoomHistory, ServiceError> {
     let page = self.history_page(room, query).await?;
     let from_newest = query.before.is_none() && query.after.is_none();
     if page.messages.is_empty() && from_newest && self.tracks(room).is_err() {
-      return Err(ApiError::not_found(format!(
+      return Err(ServiceError::not_found(format!(
         "No messages of the room {room} are stored"
       )));
     }
@@ -90,7 +90,7 @@ impl Messaging {
   pub(in crate::messaging) async fn room_history(
     &self,
     room: Option<String>,
-  ) -> Result<RoomHistoryList, ApiError> {
+  ) -> Result<RoomHistoryList, ServiceError> {
     let joined = self.rooms.tracker().joined_names();
     let rooms = self
       .db
@@ -104,7 +104,7 @@ impl Messaging {
     Ok(RoomHistoryList { rooms })
   }
 
-  pub(in crate::messaging) async fn delete_history(&self, room: &str) -> Result<(), ApiError> {
+  pub(in crate::messaging) async fn delete_history(&self, room: &str) -> Result<(), ServiceError> {
     let name = room.to_string();
     let deleted = self
       .db
@@ -112,7 +112,7 @@ impl Messaging {
       .await
       .map_err(internal)?;
     if deleted == 0 {
-      return Err(ApiError::not_found(format!(
+      return Err(ServiceError::not_found(format!(
         "No messages of the room {room} are stored"
       )));
     }
@@ -125,7 +125,7 @@ impl Messaging {
     &self,
     room: &str,
     format: ExportFormat,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     let name = room.to_string();
     let messages = self
       .db
@@ -133,7 +133,7 @@ impl Messaging {
       .await
       .map_err(internal)?;
     if messages.is_empty() {
-      return Err(ApiError::not_found(format!(
+      return Err(ServiceError::not_found(format!(
         "No messages of the room {room} are stored"
       )));
     }

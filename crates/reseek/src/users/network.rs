@@ -25,8 +25,8 @@ use tracing::debug;
 use super::browse::Browses;
 use super::info::PeerInfo;
 use super::{Directory, StatusUnread, Touch};
-use crate::api::error::ApiError;
 use crate::config::Options;
+use crate::error::ServiceError;
 use crate::live::Live;
 use crate::messaging::Messaging;
 use crate::network::Network;
@@ -47,21 +47,21 @@ pub struct Users {
 }
 
 /// The answer to asking the network about `username` that failed with `error`.
-fn unanswered(username: &str, error: ClientError) -> ApiError {
+fn unanswered(username: &str, error: ClientError) -> ServiceError {
   match error.kind() {
-    ErrorKind::UserOffline => ApiError::offline(username),
-    ErrorKind::UserNotFound => ApiError::not_found(error.to_string()),
-    ErrorKind::InvalidOperation => ApiError::unavailable(Some(error.to_string())),
-    _ => ApiError::upstream(format!("Could not ask {username}"), Some(error.to_string())),
+    ErrorKind::UserOffline => ServiceError::offline(username),
+    ErrorKind::UserNotFound => ServiceError::not_found(error.to_string()),
+    ErrorKind::InvalidOperation => ServiceError::unavailable(Some(error.to_string())),
+    _ => ServiceError::upstream(format!("Could not ask {username}"), Some(error.to_string())),
   }
 }
 
 /// The answer to asking the server for `username`'s status that failed as `unread` says.
-fn status_unread(username: &str, unread: StatusUnread) -> ApiError {
+fn status_unread(username: &str, unread: StatusUnread) -> ServiceError {
   match unread {
     StatusUnread::Client(error) => unanswered(username, error),
     StatusUnread::Unnamed(message) => {
-      ApiError::upstream(format!("Could not ask {username}"), Some(message))
+      ServiceError::upstream(format!("Could not ask {username}"), Some(message))
     }
   }
 }
@@ -129,13 +129,13 @@ impl Users {
   }
 
   /// Refuses a user the configuration's blacklist names, as if they were offline.
-  fn reachable(&self, username: &str) -> Result<(), ApiError> {
+  fn reachable(&self, username: &str) -> Result<(), ServiceError> {
     if self.directory.configuration_blocks(username) {
       debug!(
         username,
         "user the configuration blocks answered as offline"
       );
-      return Err(ApiError::offline(username));
+      return Err(ServiceError::offline(username));
     }
     Ok(())
   }
@@ -169,15 +169,15 @@ impl Users {
   /// answers statistics for any name, and keeping those would store a row for a user who does
   /// not exist. A user stored when the refresh began is only filled in, so forgetting them
   /// while it waits for the answers is not undone.
-  async fn refreshed_profile(&self, username: &str) -> Result<UserProfile, ApiError> {
+  async fn refreshed_profile(&self, username: &str) -> Result<UserProfile, ServiceError> {
     let (row, _) = self
       .directory
       .stored(username)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let stored = row.is_some();
     if !stored && !self.directory.exists(self.network.client(), username).await {
-      return Err(ApiError::not_found(format!(
+      return Err(ServiceError::not_found(format!(
         "User {username} does not exist"
       )));
     }
@@ -231,7 +231,7 @@ impl Users {
 
 #[async_trait]
 impl UserService for Users {
-  async fn endpoint(&self, username: &str) -> Result<UserEndpoint, ApiError> {
+  async fn endpoint(&self, username: &str) -> Result<UserEndpoint, ServiceError> {
     self.reachable(username)?;
     let endpoint = self
       .network
@@ -243,7 +243,7 @@ impl UserService for Users {
     Ok(endpoint.into())
   }
 
-  async fn browse(&self, username: &str) -> Result<BrowseResponse, ApiError> {
+  async fn browse(&self, username: &str) -> Result<BrowseResponse, ServiceError> {
     self.reachable(username)?;
     self.directory.touch(username, Touch::Browse).await;
     self.directory.refetch_statistics(username);
@@ -275,18 +275,18 @@ impl UserService for Users {
     Ok(listing(response))
   }
 
-  async fn browse_status(&self, username: &str) -> Result<BrowseProgress, ApiError> {
+  async fn browse_status(&self, username: &str) -> Result<BrowseProgress, ServiceError> {
     self
       .browses
       .status(username)
-      .ok_or_else(|| ApiError::not_found(format!("No browse of {username} is in progress")))
+      .ok_or_else(|| ServiceError::not_found(format!("No browse of {username} is in progress")))
   }
 
   async fn directory(
     &self,
     username: &str,
     directory: String,
-  ) -> Result<Vec<SharedDirectory>, ApiError> {
+  ) -> Result<Vec<SharedDirectory>, ServiceError> {
     self.reachable(username)?;
     let directories = self
       .network
@@ -299,7 +299,7 @@ impl UserService for Users {
     Ok(directories.into_iter().map(SharedDirectory::from).collect())
   }
 
-  async fn info(&self, username: &str) -> Result<UserInfo, ApiError> {
+  async fn info(&self, username: &str) -> Result<UserInfo, ServiceError> {
     self.reachable(username)?;
     self.directory.refetch_statistics(username);
     // a user with a row when asked is only filled in, so forgetting them meanwhile is not undone
@@ -314,7 +314,7 @@ impl UserService for Users {
     Ok(info)
   }
 
-  async fn status(&self, username: &str) -> Result<UserStatus, ApiError> {
+  async fn status(&self, username: &str) -> Result<UserStatus, ServiceError> {
     self.reachable(username)?;
     let status = self
       .directory
@@ -325,7 +325,7 @@ impl UserService for Users {
     Ok(status)
   }
 
-  async fn statistics(&self, username: &str) -> Result<StatisticsSnapshot, ApiError> {
+  async fn statistics(&self, username: &str) -> Result<StatisticsSnapshot, ServiceError> {
     self.reachable(username)?;
     self
       .directory
@@ -334,7 +334,7 @@ impl UserService for Users {
       .map_err(|e| unanswered(username, e))
   }
 
-  async fn interests(&self, username: &str) -> Result<Interests, ApiError> {
+  async fn interests(&self, username: &str) -> Result<Interests, ServiceError> {
     self.reachable(username)?;
     let interests = self
       .network
@@ -349,7 +349,7 @@ impl UserService for Users {
     })
   }
 
-  async fn watch(&self, username: &str) -> Result<(), ApiError> {
+  async fn watch(&self, username: &str) -> Result<(), ServiceError> {
     self
       .directory
       .watch_again(self.network.client(), username)
@@ -360,7 +360,7 @@ impl UserService for Users {
     Ok(())
   }
 
-  async fn unwatch(&self, username: &str) -> Result<(), ApiError> {
+  async fn unwatch(&self, username: &str) -> Result<(), ServiceError> {
     let client = self.network.client();
     let uploading = client
       .transfers()
@@ -368,7 +368,7 @@ impl UserService for Users {
       .iter()
       .any(|t| t.username == username && !t.state.is_terminal());
     if uploading {
-      return Err(ApiError::conflict(
+      return Err(ServiceError::conflict(
         format!("{username} has uploads that have not completed"),
         Some("Their upload group requires their status to be kept current".to_string()),
       ));
@@ -380,23 +380,23 @@ impl UserService for Users {
       .map_err(|e| unanswered(username, e))
   }
 
-  async fn watched(&self) -> Result<Vec<String>, ApiError> {
+  async fn watched(&self) -> Result<Vec<String>, ServiceError> {
     Ok(self.directory.watched_users())
   }
 
-  async fn cache(&self) -> Result<Vec<CachedUser>, ApiError> {
+  async fn cache(&self) -> Result<Vec<CachedUser>, ServiceError> {
     Ok(self.directory.cached_users())
   }
 
-  async fn list(&self, query: UserListQuery) -> Result<UserList, ApiError> {
+  async fn list(&self, query: UserListQuery) -> Result<UserList, ServiceError> {
     self.directory.list(query).await
   }
 
-  async fn summary(&self, username: &str) -> Result<UserSummary, ApiError> {
+  async fn summary(&self, username: &str) -> Result<UserSummary, ServiceError> {
     self.directory.summary(username).await
   }
 
-  async fn profile(&self, username: &str, refresh: bool) -> Result<UserProfile, ApiError> {
+  async fn profile(&self, username: &str, refresh: bool) -> Result<UserProfile, ServiceError> {
     if refresh {
       self.refreshed_profile(username).await
     } else {
@@ -404,39 +404,39 @@ impl UserService for Users {
     }
   }
 
-  async fn picture(&self, username: &str) -> Result<Response, ApiError> {
+  async fn picture(&self, username: &str) -> Result<Response, ServiceError> {
     self.directory.picture(username).await
   }
 
-  async fn set_notes(&self, username: &str, notes: String) -> Result<(), ApiError> {
+  async fn set_notes(&self, username: &str, notes: String) -> Result<(), ServiceError> {
     self.directory.set_notes(username, notes).await
   }
 
-  async fn set_groups(&self, username: &str, groups: Vec<String>) -> Result<(), ApiError> {
+  async fn set_groups(&self, username: &str, groups: Vec<String>) -> Result<(), ServiceError> {
     self.directory.set_groups(username, groups).await
   }
 
-  async fn groups(&self) -> Result<GroupList, ApiError> {
+  async fn groups(&self) -> Result<GroupList, ServiceError> {
     self.directory.group_list().await
   }
 
-  async fn move_members(&self, from: &str, to: &str) -> Result<u64, ApiError> {
+  async fn move_members(&self, from: &str, to: &str) -> Result<u64, ServiceError> {
     self.directory.move_members(from, to).await
   }
 
-  async fn let_go_members(&self, group: &str) -> Result<u64, ApiError> {
+  async fn let_go_members(&self, group: &str) -> Result<u64, ServiceError> {
     self.directory.let_go_members(group).await
   }
 
-  async fn set_buddy(&self, username: &str, change: BuddyChange) -> Result<(), ApiError> {
+  async fn set_buddy(&self, username: &str, change: BuddyChange) -> Result<(), ServiceError> {
     self.directory.set_buddy(username, change).await
   }
 
-  async fn remove_buddy(&self, username: &str) -> Result<(), ApiError> {
+  async fn remove_buddy(&self, username: &str) -> Result<(), ServiceError> {
     self.directory.remove_buddy(username).await
   }
 
-  async fn set_muted(&self, username: &str, muted: bool) -> Result<(), ApiError> {
+  async fn set_muted(&self, username: &str, muted: bool) -> Result<(), ServiceError> {
     self.directory.set_muted(username, muted).await
   }
 
@@ -444,11 +444,11 @@ impl UserService for Users {
     &self,
     username: &str,
     query: UserTransfersQuery,
-  ) -> Result<UserTransfers, ApiError> {
+  ) -> Result<UserTransfers, ServiceError> {
     self.directory.transfers(username, query).await
   }
 
-  async fn remove(&self, username: &str, purge: bool) -> Result<(), ApiError> {
+  async fn remove(&self, username: &str, purge: bool) -> Result<(), ServiceError> {
     self.directory.remove(username, purge).await?;
     if purge {
       self.messaging.purge(username).await?;

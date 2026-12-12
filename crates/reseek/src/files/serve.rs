@@ -18,6 +18,7 @@ use tracing::{debug, warn};
 
 use super::ServeSpeed;
 use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::safety::{Os, file_name_safely};
 use crate::services::ContentRequest;
 
@@ -237,7 +238,7 @@ pub(super) async fn respond(
   file: Served,
   request: &ContentRequest,
   speed: &ServeSpeed,
-) -> Result<Response, ApiError> {
+) -> Result<Response, ServiceError> {
   let name = file.name();
   let entity = Entity {
     etag: file.etag(),
@@ -321,9 +322,9 @@ pub(super) fn ranged(entity: &Entity, request: &ContentRequest) -> Ranged {
       (StatusCode::PARTIAL_CONTENT, first, last - first + 1)
     }
     Wanted::Unsatisfiable => {
-      let mut response = ApiError::range_not_satisfiable(format!(
+      let mut response = ApiError::from(ServiceError::range_not_satisfiable(format!(
         "The file has {size} bytes. Only one range within them can be requested."
-      ))
+      )))
       .into_response();
       put(
         response.headers_mut(),
@@ -358,14 +359,14 @@ pub(super) async fn body(
   start: u64,
   length: u64,
   speed: ServeSpeed,
-) -> Result<Body, ApiError> {
+) -> Result<Body, ServiceError> {
   let mut opened = tokio::fs::File::open(path)
     .await
     .map_err(|e| not_opened(path, e))?;
   opened
     .seek(std::io::SeekFrom::Start(start))
     .await
-    .map_err(ApiError::internal)?;
+    .map_err(ServiceError::internal)?;
   let shown = path.display().to_string();
   let chunks = stream::unfold(
     (opened, length, shown, speed),
@@ -407,10 +408,10 @@ pub(super) async fn body(
 
 /// What a request for the file at `path` is answered when the file cannot be opened: it is
 /// gone, since it was found when the request was read, or it cannot be read.
-pub(super) fn not_opened(path: &Path, e: std::io::Error) -> ApiError {
+pub(super) fn not_opened(path: &Path, e: std::io::Error) -> ServiceError {
   match e.kind() {
-    std::io::ErrorKind::NotFound => ApiError::not_found("The file no longer exists"),
-    _ => ApiError::internal(format!("{} not opened: {e}", path.display())),
+    std::io::ErrorKind::NotFound => ServiceError::not_found("The file no longer exists"),
+    _ => ServiceError::internal(format!("{} not opened: {e}", path.display())),
   }
 }
 

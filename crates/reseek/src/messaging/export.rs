@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Serialize;
 
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 /// The characters a text viewer may start a new line at, besides `\n`.
 const LINE_BREAKS: [char; 6] = ['\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
@@ -61,8 +61,8 @@ fn attachment(kind: &str, name: &str, format: ExportFormat, body: Vec<u8>) -> Re
   response
 }
 
-fn json(messages: &impl Serialize) -> Result<Vec<u8>, ApiError> {
-  serde_json::to_vec(messages).map_err(ApiError::internal)
+fn json(messages: &impl Serialize) -> Result<Vec<u8>, ServiceError> {
+  serde_json::to_vec(messages).map_err(ServiceError::internal)
 }
 
 /// The conversation with `username` as a file; `us` is the author of the messages we sent.
@@ -71,7 +71,7 @@ pub fn conversation(
   us: &str,
   messages: &[PrivateMessage],
   format: ExportFormat,
-) -> Result<Response, ApiError> {
+) -> Result<Response, ServiceError> {
   let body = match format {
     ExportFormat::Json => json(&messages)?,
     ExportFormat::Text => messages
@@ -94,7 +94,7 @@ pub fn room(
   room: &str,
   messages: &[RoomMessage],
   format: ExportFormat,
-) -> Result<Response, ApiError> {
+) -> Result<Response, ServiceError> {
   let body = match format {
     ExportFormat::Json => json(&messages)?,
     ExportFormat::Text => messages

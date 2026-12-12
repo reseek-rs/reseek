@@ -20,20 +20,20 @@ use soulseek_client::{Error as ClientError, ErrorKind};
 use tracing::{Instrument, debug, info, trace, warn};
 
 use super::{Messaging, export};
-use crate::api::error::ApiError;
 use crate::db::DbError;
+use crate::error::ServiceError;
 use crate::users::Touch;
 use store::{Inbound, SERVER};
 
 /// How many messages a conversation is read with.
 const WINDOW: u32 = 100;
 
-fn internal(error: DbError) -> ApiError {
-  ApiError::internal(error)
+fn internal(error: DbError) -> ServiceError {
+  ServiceError::internal(error)
 }
 
-fn no_conversation(username: &str) -> ApiError {
-  ApiError::not_found(format!("There is no conversation with {username}"))
+fn no_conversation(username: &str) -> ServiceError {
+  ServiceError::not_found(format!("There is no conversation with {username}"))
 }
 
 /// `text` on one line, as a private message has to be: the server drops one holding a line
@@ -56,10 +56,10 @@ fn one_line(text: &str) -> String {
 }
 
 /// The answer to a request the server could not take: 409 while not logged in, else 502.
-pub(super) fn unsent(error: ClientError) -> ApiError {
+pub(super) fn unsent(error: ClientError) -> ServiceError {
   match error.kind() {
-    ErrorKind::InvalidOperation => ApiError::conflict("Not logged in", Some(error.to_string())),
-    _ => ApiError::upstream("Could not reach the server", Some(error.to_string())),
+    ErrorKind::InvalidOperation => ServiceError::conflict("Not logged in", Some(error.to_string())),
+    _ => ServiceError::upstream("Could not reach the server", Some(error.to_string())),
   }
 }
 
@@ -221,7 +221,7 @@ impl Messaging {
   /// Tells the server the messages from `username` with `ids` were read, and marks them so;
   /// the first that cannot be told stops it and is the error, the ones told before stay
   /// marked.
-  async fn acknowledge_ids(&self, username: &str, ids: &[u32]) -> Result<(), ApiError> {
+  async fn acknowledge_ids(&self, username: &str, ids: &[u32]) -> Result<(), ServiceError> {
     let mut told = Vec::new();
     let mut failed = None;
     for &id in ids {
@@ -250,7 +250,7 @@ impl Messaging {
   pub(super) async fn conversations(
     &self,
     query: ConversationListQuery,
-  ) -> Result<Vec<Conversation>, ApiError> {
+  ) -> Result<Vec<Conversation>, ServiceError> {
     self
       .db
       .read(move |conn| store::list(conn, &query))
@@ -262,7 +262,7 @@ impl Messaging {
     &self,
     username: &str,
     include_messages: bool,
-  ) -> Result<Conversation, ApiError> {
+  ) -> Result<Conversation, ServiceError> {
     let name = username.to_string();
     let found = self
       .db
@@ -284,7 +284,7 @@ impl Messaging {
     &self,
     username: &str,
     query: ConversationMessagesQuery,
-  ) -> Result<Vec<PrivateMessage>, ApiError> {
+  ) -> Result<Vec<PrivateMessage>, ServiceError> {
     let name = username.to_string();
     self
       .db
@@ -308,7 +308,11 @@ impl Messaging {
   }
 
   /// Sends a private message someone wrote to `username`, as [`Messaging::send`] does.
-  pub(super) async fn send_private(&self, username: &str, message: String) -> Result<(), ApiError> {
+  pub(super) async fn send_private(
+    &self,
+    username: &str,
+    message: String,
+  ) -> Result<(), ServiceError> {
     self.send(username, message, false).await
   }
 
@@ -321,7 +325,7 @@ impl Messaging {
     username: &str,
     message: String,
     auto_reply: bool,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     let username = username.to_string();
     self
       .to_the_end(move |this| async move { this.send_now(&username, message, auto_reply).await })
@@ -333,13 +337,13 @@ impl Messaging {
     username: &str,
     message: String,
     auto_reply: bool,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     if self.users.is_blocked(username, None, BlockScope::Messages) {
-      return Err(ApiError::forbidden("The user is blocked"));
+      return Err(ServiceError::forbidden("The user is blocked"));
     }
     let message = one_line(&message);
     if message.is_empty() {
-      return Err(ApiError::bad_request("The message is empty"));
+      return Err(ServiceError::bad_request("The message is empty"));
     }
     self
       .client()
@@ -380,7 +384,7 @@ impl Messaging {
   }
 
   /// Whether there is a conversation with `username`, else its 404.
-  async fn existing(&self, username: &str) -> Result<(), ApiError> {
+  async fn existing(&self, username: &str) -> Result<(), ServiceError> {
     let name = username.to_string();
     if self
       .db
@@ -394,7 +398,7 @@ impl Messaging {
     }
   }
 
-  pub(super) async fn acknowledge_all(&self, username: &str) -> Result<(), ApiError> {
+  pub(super) async fn acknowledge_all(&self, username: &str) -> Result<(), ServiceError> {
     self.existing(username).await?;
     let name = username.to_string();
     let ids = self
@@ -407,7 +411,7 @@ impl Messaging {
     told
   }
 
-  pub(super) async fn acknowledge(&self, username: &str, id: u32) -> Result<(), ApiError> {
+  pub(super) async fn acknowledge(&self, username: &str, id: u32) -> Result<(), ServiceError> {
     let name = username.to_string();
     if !self
       .db
@@ -415,7 +419,7 @@ impl Messaging {
       .await
       .map_err(internal)?
     {
-      return Err(ApiError::not_found(format!(
+      return Err(ServiceError::not_found(format!(
         "There is no message {id} from {username}"
       )));
     }
@@ -425,14 +429,14 @@ impl Messaging {
   }
 
   /// Acknowledges a conversation and closes it; with `purge` its messages are deleted.
-  pub(super) async fn close(&self, username: &str, purge: bool) -> Result<(), ApiError> {
+  pub(super) async fn close(&self, username: &str, purge: bool) -> Result<(), ServiceError> {
     self.acknowledge_all(username).await?;
     self.closed(username, purge).await
   }
 
   /// Closes the conversation with `username` and deletes its messages, for a user forgotten:
   /// what can be acknowledged is, and the server delivers the rest again at the next login.
-  pub async fn purge(&self, username: &str) -> Result<(), ApiError> {
+  pub async fn purge(&self, username: &str) -> Result<(), ServiceError> {
     if let Err(e) = self.acknowledge_all(username).await {
       if e.status() == axum::http::StatusCode::NOT_FOUND {
         return Ok(());
@@ -442,7 +446,7 @@ impl Messaging {
     self.closed(username, true).await
   }
 
-  async fn closed(&self, username: &str, purge: bool) -> Result<(), ApiError> {
+  async fn closed(&self, username: &str, purge: bool) -> Result<(), ServiceError> {
     let name = username.to_string();
     let active = self.active.clone();
     self
@@ -463,7 +467,7 @@ impl Messaging {
     &self,
     username: &str,
     format: ExportFormat,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     self.existing(username).await?;
     let name = username.to_string();
     let messages = self
@@ -480,7 +484,7 @@ impl Messaging {
     &self,
     username: &str,
     notify: NotifyLevel,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     let name = username.to_string();
     self
       .db
@@ -491,7 +495,7 @@ impl Messaging {
     Ok(())
   }
 
-  pub(super) async fn set_draft(&self, username: &str, draft: String) -> Result<(), ApiError> {
+  pub(super) async fn set_draft(&self, username: &str, draft: String) -> Result<(), ServiceError> {
     let name = username.to_string();
     self
       .db

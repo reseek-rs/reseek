@@ -18,8 +18,8 @@ use rusqlite::{Connection, params, params_from_iter};
 use tracing::{error, warn};
 
 use super::{EventBus, samples};
-use crate::api::error::ApiError;
 use crate::db::{self, Database, DbError, Location, Schema};
+use crate::error::ServiceError;
 use crate::services::EventService;
 
 /// `events.db`: one table of every event raised.
@@ -104,10 +104,10 @@ impl EventLog {
 
 #[async_trait]
 impl EventService for EventLog {
-  async fn list(&self, query: EventsQuery) -> Result<Page<EventRecord>, ApiError> {
+  async fn list(&self, query: EventsQuery) -> Result<Page<EventRecord>, ServiceError> {
     self.page(query).await.map_err(|e| {
       error!(error = %e, "Failed to list events");
-      ApiError::internal(e).logged()
+      ServiceError::internal(e).logged()
     })
   }
 
@@ -115,9 +115,9 @@ impl EventService for EventLog {
     &self,
     event_type: EventType,
     disambiguator: String,
-  ) -> Result<EventRecord, ApiError> {
+  ) -> Result<EventRecord, ServiceError> {
     let event = samples::sample(event_type, &disambiguator, Utc::now()).ok_or_else(|| {
-      ApiError::bad_request(format!(
+      ServiceError::bad_request(format!(
         "Event type '{}' cannot be raised",
         event_type.name()
       ))

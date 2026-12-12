@@ -19,12 +19,12 @@ use tracing::debug;
 
 use super::store::{self, Change};
 use super::{Directory, SUMMARY_FOR, blocking, profile, transfers};
-use crate::api::error::ApiError;
 use crate::db::shifted;
+use crate::error::ServiceError;
 use crate::services::{BlockImport, BlockingService, Imported};
 
-fn internal(error: impl std::fmt::Display) -> ApiError {
-  ApiError::internal(error)
+fn internal(error: impl std::fmt::Display) -> ServiceError {
+  ServiceError::internal(error)
 }
 
 /// The content type a picture's first bytes say it has.
@@ -81,7 +81,7 @@ pub(crate) fn picture_response(picture: Vec<u8>, cache_control: &'static str) ->
 
 impl Directory {
   /// Applies `change` to `username`'s row and pushes the new summary.
-  pub(super) async fn change(&self, username: &str, change: Change) -> Result<(), ApiError> {
+  pub(super) async fn change(&self, username: &str, change: Change) -> Result<(), ServiceError> {
     let name = username.to_string();
     let reported = self.groups.reported();
     let buddy = match &change {
@@ -123,7 +123,7 @@ impl Directory {
   }
 
   /// Stores `block`, raises `UserBlocked` as `by` and pushes the user's summary.
-  async fn put_block(&self, block: Block, by: &Principal) -> Result<(), ApiError> {
+  async fn put_block(&self, block: Block, by: &Principal) -> Result<(), ServiceError> {
     let stored = block.clone();
     let reported = self.groups.reported();
     {
@@ -148,7 +148,7 @@ impl Directory {
   }
 
   /// Whether `username` has a block of ours that has not expired.
-  async fn blocked_by_us(&self, username: &str) -> Result<bool, ApiError> {
+  async fn blocked_by_us(&self, username: &str) -> Result<bool, ServiceError> {
     let name = username.to_string();
     let now = Utc::now();
     let ours = self
@@ -163,7 +163,7 @@ impl Directory {
 impl Directory {
   /// What is stored about `username`, kept a minute while the options and the speed limits in
   /// force stay the same.
-  pub(crate) async fn summary(&self, username: &str) -> Result<UserSummary, ApiError> {
+  pub(crate) async fn summary(&self, username: &str) -> Result<UserSummary, ServiceError> {
     let config = self.config.current();
     let alternative = self.state.current().alternative_speed_limits;
     let cached = lock(&self.summaries)
@@ -182,7 +182,7 @@ impl Directory {
 
   /// `username`'s whole profile from what is stored. Its figures are read in the user's summary
   /// turn, so figures read before a change are not kept after it.
-  pub(crate) async fn profile(&self, username: &str) -> Result<UserProfile, ApiError> {
+  pub(crate) async fn profile(&self, username: &str) -> Result<UserProfile, ServiceError> {
     let (row, block) = self.stored(username).await.map_err(internal)?;
     let figures = {
       let _turn = self.summary_turns.take(username).await;
@@ -208,20 +208,20 @@ impl Directory {
   }
 
   /// `username`'s stored picture as the whole response, with its type and caching headers.
-  pub(crate) async fn picture(&self, username: &str) -> Result<Response, ApiError> {
+  pub(crate) async fn picture(&self, username: &str) -> Result<Response, ServiceError> {
     let name = username.to_string();
     let picture = self
       .db
       .read(move |conn| store::picture(conn, &name))
       .await
       .map_err(internal)?
-      .ok_or_else(|| ApiError::not_found(format!("No picture of {username} is stored")))?;
+      .ok_or_else(|| ServiceError::not_found(format!("No picture of {username} is stored")))?;
     // profiles name it by a URL that changes with it, so a copy kept a day is never stale
     Ok(picture_response(picture, "private, max-age=86400"))
   }
 
   /// Replaces our notes on `username`.
-  pub(crate) async fn set_notes(&self, username: &str, notes: String) -> Result<(), ApiError> {
+  pub(crate) async fn set_notes(&self, username: &str, notes: String) -> Result<(), ServiceError> {
     self.change(username, Change::Notes(notes)).await
   }
 
@@ -231,7 +231,7 @@ impl Directory {
     &self,
     username: &str,
     wanted: Vec<String>,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     let _regrouping = self.groups.regrouping().await;
     let options = self.config.current().values.clone();
     let held = self
@@ -243,7 +243,7 @@ impl Directory {
     for name in wanted {
       let defined = options.transfers.groups.user_defined.contains_key(&name);
       if !defined && !held.contains(&name) {
-        return Err(ApiError::invalid(
+        return Err(ServiceError::invalid(
           "Unknown group",
           format!("{name} is not a user-defined group"),
         ));
@@ -262,7 +262,7 @@ impl Directory {
 
   /// Moves every member of the group `from` into the user-defined group `to`, and says how
   /// many moved.
-  pub(crate) async fn move_members(&self, from: &str, to: &str) -> Result<u64, ApiError> {
+  pub(crate) async fn move_members(&self, from: &str, to: &str) -> Result<u64, ServiceError> {
     if !self
       .config
       .current()
@@ -272,7 +272,7 @@ impl Directory {
       .user_defined
       .contains_key(to)
     {
-      return Err(ApiError::invalid(
+      return Err(ServiceError::invalid(
         "Unknown group",
         format!("{to} is not a user-defined group"),
       ));
@@ -299,7 +299,7 @@ impl Directory {
   }
 
   /// Takes every member out of the group `group`, and says how many there were.
-  pub(crate) async fn let_go_members(&self, group: &str) -> Result<u64, ApiError> {
+  pub(crate) async fn let_go_members(&self, group: &str) -> Result<u64, ServiceError> {
     let _regrouping = self.groups.regrouping().await;
     let name = group.to_string();
     let members = self
@@ -319,7 +319,7 @@ impl Directory {
   }
 
   /// Mutes or unmutes `username`.
-  pub(crate) async fn set_muted(&self, username: &str, muted: bool) -> Result<(), ApiError> {
+  pub(crate) async fn set_muted(&self, username: &str, muted: bool) -> Result<(), ServiceError> {
     self.change(username, Change::Muted(muted)).await
   }
 
@@ -328,7 +328,7 @@ impl Directory {
     &self,
     username: &str,
     query: UserTransfersQuery,
-  ) -> Result<UserTransfers, ApiError> {
+  ) -> Result<UserTransfers, ServiceError> {
     transfers::page(&self.transfers, username, query)
       .await
       .map_err(internal)
@@ -338,7 +338,7 @@ impl Directory {
   /// listings, the API route having stopped the unfinished ones first. The server stops
   /// telling us their presence, and their touches not written yet are dropped, so neither makes
   /// their row again.
-  pub(crate) async fn remove(&self, username: &str, purge: bool) -> Result<(), ApiError> {
+  pub(crate) async fn remove(&self, username: &str, purge: bool) -> Result<(), ServiceError> {
     // a buddy change made meanwhile would leave the map holding a buddy without a row
     let _changing = self.buddies.changing().await;
     let _regrouping = self.groups.regrouping().await;
@@ -350,7 +350,7 @@ impl Directory {
       // nobody was forgotten: they stay watched and their touches are written
       self.unforget_watched(username, watched);
       deleted.map_err(internal)?;
-      return Err(ApiError::not_found(format!(
+      return Err(ServiceError::not_found(format!(
         "{username} is not in the directory"
       )));
     }
@@ -380,7 +380,7 @@ impl Directory {
 
 #[async_trait]
 impl BlockingService for Directory {
-  async fn blocked(&self, include_config: bool) -> Result<BlockedUsers, ApiError> {
+  async fn blocked(&self, include_config: bool) -> Result<BlockedUsers, ServiceError> {
     let now = Utc::now();
     let mut users = self
       .db
@@ -415,9 +415,12 @@ impl BlockingService for Directory {
     username: &str,
     request: BlockRequest,
     expires_in: Option<std::time::Duration>,
-  ) -> Result<Block, ApiError> {
+  ) -> Result<Block, ServiceError> {
     if self.is_us(username) {
-      return Err(ApiError::conflict("This account cannot block itself", None));
+      return Err(ServiceError::conflict(
+        "This account cannot block itself",
+        None,
+      ));
     }
     let now = Utc::now();
     let expires_at = match (expires_in, request.expires_at) {
@@ -429,12 +432,12 @@ impl BlockingService for Directory {
       (None, at) => at,
     };
     if !blocking::stands(expires_at, now) {
-      return Err(ApiError::bad_request("A block must end in the future"));
+      return Err(ServiceError::bad_request("A block must end in the future"));
     }
-    let addresses = blocking::addresses_of(request.addresses).map_err(ApiError::bad_request)?;
+    let addresses = blocking::addresses_of(request.addresses).map_err(ServiceError::bad_request)?;
     let scopes = request.scopes.unwrap_or_else(|| self.default_scopes());
     if scopes.is_empty() {
-      return Err(ApiError::conflict(
+      return Err(ServiceError::conflict(
         "No scopes to block from",
         Some("blocking.default_scopes is empty; name the scopes in the request".to_string()),
       ));
@@ -453,7 +456,7 @@ impl BlockingService for Directory {
     Ok(block)
   }
 
-  async fn unblock(&self, by: &Principal, username: &str) -> Result<(), ApiError> {
+  async fn unblock(&self, by: &Principal, username: &str) -> Result<(), ServiceError> {
     let name = username.to_string();
     let changing = self.blocks.changing().await;
     let deleted = self
@@ -463,12 +466,14 @@ impl BlockingService for Directory {
       .map_err(internal)?;
     if !deleted {
       if self.blocks.configuration_blocks(username) {
-        return Err(ApiError::conflict(
+        return Err(ServiceError::conflict(
           "Blocked by the configuration",
           Some("Change transfers.groups.blacklisted to unblock the user".to_string()),
         ));
       }
-      return Err(ApiError::not_found(format!("{username} is not blocked")));
+      return Err(ServiceError::not_found(format!(
+        "{username} is not blocked"
+      )));
     }
     self.blocks.unset(username);
     drop(changing);
@@ -482,7 +487,7 @@ impl BlockingService for Directory {
     Ok(())
   }
 
-  async fn import(&self, by: &Principal, import: BlockImport) -> Result<Imported, ApiError> {
+  async fn import(&self, by: &Principal, import: BlockImport) -> Result<Imported, ServiceError> {
     let now = Utc::now();
     let default_scopes = self.default_scopes();
     let (offered, wanted): (usize, Vec<Block>) = match import {
@@ -551,7 +556,7 @@ impl BlockingService for Directory {
     Ok(Imported { counts, blocks })
   }
 
-  async fn export(&self) -> Result<Vec<Block>, ApiError> {
+  async fn export(&self) -> Result<Vec<Block>, ServiceError> {
     let now = Utc::now();
     self
       .db

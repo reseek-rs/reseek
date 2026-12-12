@@ -97,6 +97,7 @@ async fn list(
     .downloads(query.include_removed)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// A page of downloads, flat, filtered and sorted.
@@ -114,7 +115,7 @@ async fn page(
   Query(query): Query<TransferListQuery>,
 ) -> Result<Json<Page<Transfer>>, ApiError> {
   list_query(&query)?;
-  app.services.transfers.download_list(query).await.map(Json)
+  Ok(Json(app.services.transfers.download_list(query).await?))
 }
 
 /// The downloads from one user, grouped by remote directory.
@@ -137,6 +138,7 @@ async fn user_downloads(
     .user_downloads(&username)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// One download; `includeHistory` adds the states it went through.
@@ -166,6 +168,7 @@ async fn download(
     .download(&username, id, query.include_history)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Asks the peer for a queued download's place in its queue: null when the peer answers -1, as
@@ -195,6 +198,7 @@ async fn place_in_queue(
     .place_in_queue(&username, id)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Enqueues files as one download job, in groups of files from one user each, told of once when

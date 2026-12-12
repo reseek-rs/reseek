@@ -18,7 +18,7 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::{Analysis, store};
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::http::idle;
 use crate::paths::UPLOADS_FOLDER;
 use crate::safety::{Os, creatable, file_name_safely};
@@ -133,10 +133,10 @@ impl Analysis {
     by: &str,
     name: &str,
     body: Body,
-  ) -> Result<AnalysisUpload, ApiError> {
+  ) -> Result<AnalysisUpload, ServiceError> {
     let limit = self.config.current().values.analysis.upload_max_bytes;
     let too_large = || {
-      ApiError::too_large(format!(
+      ServiceError::too_large(format!(
         "The file is larger than the upload limit of {limit}"
       ))
     };
@@ -147,43 +147,46 @@ impl Analysis {
     let name = file_name_safely(name, Os::CURRENT)
       .filter(|name| !name.is_empty())
       .map(|name| creatable(&name, Os::CURRENT))
-      .ok_or_else(|| ApiError::bad_request("The file has no name"))?;
+      .ok_or_else(|| ServiceError::bad_request("The file has no name"))?;
     let _slot = self
       .uploading
       .take(by)
-      .ok_or_else(|| ApiError::too_many("A file is already being uploaded"))?;
+      .ok_or_else(|| ServiceError::too_many("A file is already being uploaded"))?;
     let id = Uuid::new_v4();
     let dir = self.uploads.join(id.to_string());
     tokio::fs::create_dir_all(&dir)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let partial = Partial(Some(dir.clone()));
     let part = dir.join(PARTIAL);
     let mut file = tokio::fs::File::create(&part)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let mut size = 0;
     let mut stream = body.into_data_stream();
     while let Some(piece) = stream.next().await {
       let piece = piece.map_err(|e| {
         if idle::stalled(&e) {
           debug!(error = %e, "an upload stopped sending");
-          return ApiError::request_timeout("The upload stopped sending");
+          return ServiceError::request_timeout("The upload stopped sending");
         }
         debug!(error = %e, "an upload stopped before its end");
-        ApiError::bad_request("The upload stopped before its end")
+        ServiceError::bad_request("The upload stopped before its end")
       })?;
       size += piece.len() as u64;
       if size > limit.as_u64() {
         return Err(too_large());
       }
-      file.write_all(&piece).await.map_err(ApiError::internal)?;
+      file
+        .write_all(&piece)
+        .await
+        .map_err(ServiceError::internal)?;
     }
-    file.flush().await.map_err(ApiError::internal)?;
+    file.flush().await.map_err(ServiceError::internal)?;
     drop(file);
     tokio::fs::rename(&part, dir.join(&name))
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     partial.keep();
     let path = format!("{id}/{name}");
     info!(by, bytes = size, "a file uploaded for analysis");

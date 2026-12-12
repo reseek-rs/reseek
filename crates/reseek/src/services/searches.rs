@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 const DOMAIN: &str = "searches";
 
@@ -33,32 +33,32 @@ pub trait SearchService: Send + Sync {
     &self,
     request: SearchRequest,
     search_timeout: Duration,
-  ) -> Result<Search, ApiError> {
+  ) -> Result<Search, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The searches, without their responses.
-  async fn list(&self, query: SearchListQuery) -> Result<Vec<Search>, ApiError> {
+  async fn list(&self, query: SearchListQuery) -> Result<Vec<Search>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// One search, with its responses when asked for.
-  async fn get(&self, id: Uuid, include_responses: bool) -> Result<Search, ApiError> {
+  async fn get(&self, id: Uuid, include_responses: bool) -> Result<Search, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// One search's responses: those taken so far while it runs.
-  async fn responses(&self, id: Uuid) -> Result<Vec<SearchResponse>, ApiError> {
+  async fn responses(&self, id: Uuid) -> Result<Vec<SearchResponse>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Stops a running search.
-  async fn cancel(&self, id: Uuid) -> Result<Canceled, ApiError> {
+  async fn cancel(&self, id: Uuid) -> Result<Canceled, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Deletes a search, stopping it first when it runs.
-  async fn delete(&self, id: Uuid) -> Result<(), ApiError> {
+  async fn delete(&self, id: Uuid) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 }

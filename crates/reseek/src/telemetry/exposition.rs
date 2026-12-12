@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use tracing::{debug, info};
 
+use crate::api::error::ApiError;
 use crate::app::AppState;
 use crate::config::MetricsAuthentication;
 
@@ -57,7 +58,7 @@ async fn exposition(app: &AppState, headers: &HeaderMap) -> Response {
   }
   match app.services.reports.metrics_text().await {
     Ok(text) => ([(header::CONTENT_TYPE, TEXT)], text).into_response(),
-    Err(e) => e.into_response(),
+    Err(e) => ApiError::from(e).into_response(),
   }
 }
 

@@ -293,7 +293,7 @@ async fn schedules_list(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<JobSchedule>>, ApiError> {
-  schedules::cards(&app).await.map(Json)
+  Ok(Json(schedules::cards(&app).await?))
 }
 
 /// Runs a schedule now, started by the user; its next run stays where it was. 409 while it

@@ -35,7 +35,7 @@ async fn list(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<GroupList>, ApiError> {
-  app.services.users.groups().await.map(Json)
+  Ok(Json(app.services.users.groups().await?))
 }
 
 /// Moves every member of a group into a user-defined group of the configuration; a member of

@@ -131,7 +131,7 @@ async fn get_latest_version(
       "Checking for a release requires the ReadWrite role",
     ));
   }
-  app.services.application.check_version().await.map(Json)
+  Ok(Json(app.services.application.check_version().await?))
 }
 
 /// The connection to the Soulseek server.
@@ -229,7 +229,7 @@ async fn get_databases(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<DatabaseFile>>, ApiError> {
-  app.services.application.databases().await.map(Json)
+  Ok(Json(app.services.application.databases().await?))
 }
 
 /// Rebuilds a database file without its free pages, then empties its write-ahead log into
@@ -279,7 +279,7 @@ async fn get_log_files(
   State(app): State<AppState>,
   _admin: Authorized<Administrator>,
 ) -> Result<Json<Vec<api_types::files::FilesystemFile>>, ApiError> {
-  app.services.files.log_files().await.map(Json)
+  Ok(Json(app.services.files.log_files().await?))
 }
 
 /// One log file's text, ranges honored. The name is a bare file name ending in `.log`.
@@ -308,7 +308,7 @@ async fn get_log_file(
     Some(admin.principal),
     ContentQuery::default(),
   );
-  app.services.files.log_file(&filename, request).await
+  Ok(app.services.files.log_file(&filename, request).await?)
 }
 
 /// Refuses a log file name that is blank, holds a separator or a character no file name may
@@ -349,7 +349,7 @@ async fn debug_transfers(
   State(app): State<AppState>,
   _admin: Authorized<Administrator>,
 ) -> Result<Json<DebugTransfers>, ApiError> {
-  app.services.transfers.client_transfers().await.map(Json)
+  Ok(Json(app.services.transfers.client_transfers().await?))
 }
 
 #[cfg(test)]

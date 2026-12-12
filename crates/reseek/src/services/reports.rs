@@ -11,7 +11,7 @@ use api_types::telemetry::PrometheusMetric;
 use async_trait::async_trait;
 
 use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::telemetry::reports::Width;
 
 const DOMAIN: &str = "reports";
@@ -23,22 +23,22 @@ const DOMAIN: &str = "reports";
 #[allow(unused_variables)]
 pub trait ReportService: Send + Sync {
   /// Every metric family, by name.
-  async fn metrics(&self) -> Result<BTreeMap<String, PrometheusMetric>, ApiError> {
+  async fn metrics(&self) -> Result<BTreeMap<String, PrometheusMetric>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The metrics in the Prometheus text format.
-  async fn metrics_text(&self) -> Result<String, ApiError> {
+  async fn metrics_text(&self) -> Result<String, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The metric families a dashboard shows, by name.
-  async fn kpis(&self) -> Result<BTreeMap<String, PrometheusMetric>, ApiError> {
+  async fn kpis(&self) -> Result<BTreeMap<String, PrometheusMetric>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Completed transfers by direction and outcome.
-  async fn summary(&self, query: SummaryQuery) -> Result<SummaryReport, ApiError> {
+  async fn summary(&self, query: SummaryQuery) -> Result<SummaryReport, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -47,12 +47,15 @@ pub trait ReportService: Send + Sync {
     &self,
     query: HistogramQuery,
     width: Width,
-  ) -> Result<BTreeMap<String, DirectionSummaries>, ApiError> {
+  ) -> Result<BTreeMap<String, DirectionSummaries>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Users ranked by their successful transfers.
-  async fn leaderboard(&self, query: LeaderboardQuery) -> Result<Vec<LeaderboardEntry>, ApiError> {
+  async fn leaderboard(
+    &self,
+    query: LeaderboardQuery,
+  ) -> Result<Vec<LeaderboardEntry>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -60,22 +63,25 @@ pub trait ReportService: Send + Sync {
   async fn exceptions(
     &self,
     query: ExceptionsQuery,
-  ) -> Result<Vec<TransferExceptionDetail>, ApiError> {
+  ) -> Result<Vec<TransferExceptionDetail>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Failed transfers counted by why, most frequent first.
-  async fn pareto(&self, query: ParetoQuery) -> Result<Vec<ExceptionCount>, ApiError> {
+  async fn pareto(&self, query: ParetoQuery) -> Result<Vec<ExceptionCount>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The directories other users downloaded most from us.
-  async fn directories(&self, query: DirectoriesQuery) -> Result<Vec<DirectoryCount>, ApiError> {
+  async fn directories(
+    &self,
+    query: DirectoriesQuery,
+  ) -> Result<Vec<DirectoryCount>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// One user's transfers by direction: outcomes, totals and failures.
-  async fn user(&self, username: &str, query: UserReportQuery) -> Result<UserReport, ApiError> {
+  async fn user(&self, username: &str, query: UserReportQuery) -> Result<UserReport, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 }

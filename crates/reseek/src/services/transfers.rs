@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 const DOMAIN: &str = "transfers";
 
@@ -21,18 +21,18 @@ const DOMAIN: &str = "transfers";
 #[allow(unused_variables)]
 pub trait TransferService: Send + Sync {
   /// Every download, grouped by user and remote directory.
-  async fn downloads(&self, include_removed: bool) -> Result<Vec<UserResponse>, ApiError> {
+  async fn downloads(&self, include_removed: bool) -> Result<Vec<UserResponse>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// A page of downloads, flat.
-  async fn download_list(&self, query: TransferListQuery) -> Result<Page<Transfer>, ApiError> {
+  async fn download_list(&self, query: TransferListQuery) -> Result<Page<Transfer>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The downloads from one user not removed, grouped by remote directory; 404 when there are
   /// none.
-  async fn user_downloads(&self, username: &str) -> Result<UserResponse, ApiError> {
+  async fn user_downloads(&self, username: &str) -> Result<UserResponse, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -42,14 +42,14 @@ pub trait TransferService: Send + Sync {
     username: &str,
     id: Uuid,
     include_history: bool,
-  ) -> Result<Transfer, ApiError> {
+  ) -> Result<Transfer, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Asks the peer where a queued download is in its queue, records the answer and returns it.
   /// A download its peer has not queued is a conflict, and a peer that does not answer in the
   /// connection's inactivity timeout a 504.
-  async fn place_in_queue(&self, username: &str, id: Uuid) -> Result<Option<u32>, ApiError> {
+  async fn place_in_queue(&self, username: &str, id: Uuid) -> Result<Option<u32>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -61,39 +61,44 @@ pub trait TransferService: Send + Sync {
   async fn enqueue_job(
     &self,
     request: EnqueueDownloadJobRequest,
-  ) -> Result<EnqueueDownloadJobResponse, ApiError> {
+  ) -> Result<EnqueueDownloadJobResponse, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Cancels a download and, with `remove`, removes it from the listings once it has
   /// completed.
-  async fn cancel_download(&self, username: &str, id: Uuid, remove: bool) -> Result<(), ApiError> {
+  async fn cancel_download(
+    &self,
+    username: &str,
+    id: Uuid,
+    remove: bool,
+  ) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Removes every completed download from the listings.
-  async fn remove_completed_downloads(&self) -> Result<(), ApiError> {
+  async fn remove_completed_downloads(&self) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Applies one action to several downloads.
-  async fn bulk_downloads(&self, request: BulkRequest) -> Result<BulkResult, ApiError> {
+  async fn bulk_downloads(&self, request: BulkRequest) -> Result<BulkResult, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Every upload in `query`'s range, grouped by user and remote directory.
-  async fn uploads(&self, query: UploadsQuery) -> Result<Vec<UserResponse>, ApiError> {
+  async fn uploads(&self, query: UploadsQuery) -> Result<Vec<UserResponse>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// A page of uploads, flat.
-  async fn upload_list(&self, query: TransferListQuery) -> Result<Page<Transfer>, ApiError> {
+  async fn upload_list(&self, query: TransferListQuery) -> Result<Page<Transfer>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The uploads to one user not removed, grouped by remote directory, with no directories
   /// when there are none.
-  async fn user_uploads(&self, username: &str) -> Result<UserResponse, ApiError> {
+  async fn user_uploads(&self, username: &str) -> Result<UserResponse, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -103,22 +108,27 @@ pub trait TransferService: Send + Sync {
     username: &str,
     id: Uuid,
     include_history: bool,
-  ) -> Result<Transfer, ApiError> {
+  ) -> Result<Transfer, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Cancels an upload and, with `remove`, removes it from the listings once it has completed.
-  async fn cancel_upload(&self, username: &str, id: Uuid, remove: bool) -> Result<(), ApiError> {
+  async fn cancel_upload(
+    &self,
+    username: &str,
+    id: Uuid,
+    remove: bool,
+  ) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Removes every completed upload from the listings.
-  async fn remove_completed_uploads(&self) -> Result<(), ApiError> {
+  async fn remove_completed_uploads(&self) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Applies one action to several uploads.
-  async fn bulk_uploads(&self, request: BulkRequest) -> Result<BulkResult, ApiError> {
+  async fn bulk_uploads(&self, request: BulkRequest) -> Result<BulkResult, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -127,18 +137,18 @@ pub trait TransferService: Send + Sync {
     &self,
     username: &str,
     id: Uuid,
-  ) -> Result<UploadQueueStatus, ApiError> {
+  ) -> Result<UploadQueueStatus, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Moves a queued upload to the front of its group's queue until the group next starts an
   /// upload; one that started already or is not in the queue is a conflict.
-  async fn bump(&self, username: &str, id: Uuid) -> Result<(), ApiError> {
+  async fn bump(&self, username: &str, id: Uuid) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The Soulseek client's own records of the transfers it runs, for diagnosis.
-  async fn client_transfers(&self) -> Result<DebugTransfers, ApiError> {
+  async fn client_transfers(&self) -> Result<DebugTransfers, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 }

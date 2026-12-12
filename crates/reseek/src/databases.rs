@@ -6,8 +6,8 @@ use std::path::Path;
 use api_types::application::DatabaseFile;
 use tracing::{debug, warn};
 
-use crate::api::error::ApiError;
 use crate::db::Database;
+use crate::error::ServiceError;
 
 /// Every database the daemon opened.
 pub struct Databases {
@@ -88,14 +88,14 @@ impl Databases {
 
   /// Rebuilds the database file `name` without its free pages; returns how many bytes the
   /// file and its write-ahead log shrank by. 404 for a name no file has.
-  pub async fn vacuum(&self, name: &str) -> Result<u64, ApiError> {
+  pub async fn vacuum(&self, name: &str) -> Result<u64, ServiceError> {
     let db = self
       .named(name)
-      .ok_or_else(|| ApiError::not_found(format!("No database named {name}")))?;
+      .ok_or_else(|| ServiceError::not_found(format!("No database named {name}")))?;
     let before = on_disk(db).await;
     db.vacuum().await.map_err(|e| {
       warn!(database = name, error = %e, "database not vacuumed");
-      ApiError::internal(e).logged()
+      ServiceError::internal(e).logged()
     })?;
     let freed = before.saturating_sub(on_disk(db).await);
     debug!(database = name, freed, "database vacuumed");

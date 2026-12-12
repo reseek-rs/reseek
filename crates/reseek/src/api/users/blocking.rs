@@ -52,6 +52,7 @@ async fn blocked(
     .blocked(query.include_config)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Blocks a user, or replaces their block: from what (`scopes`), why, and until when, given as

@@ -15,20 +15,20 @@ use uuid::Uuid;
 use super::Uploads;
 use super::limits;
 use super::queue::Bumped;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::services::TransferService;
 use crate::transfers::listing::{self, Range};
 use crate::transfers::{removal, store, unreadable};
 
 const UPLOAD: TransferDirection = TransferDirection::Upload;
 
-fn internal(error: impl std::fmt::Display) -> ApiError {
-  ApiError::internal(error)
+fn internal(error: impl std::fmt::Display) -> ServiceError {
+  ServiceError::internal(error)
 }
 
 #[async_trait]
 impl TransferService for Uploads {
-  async fn uploads(&self, query: UploadsQuery) -> Result<Vec<UserResponse>, ApiError> {
+  async fn uploads(&self, query: UploadsQuery) -> Result<Vec<UserResponse>, ServiceError> {
     let range = Range {
       include_removed: query.include_removed,
       since: query.since,
@@ -40,13 +40,13 @@ impl TransferService for Uploads {
       .map_err(internal)
   }
 
-  async fn upload_list(&self, query: TransferListQuery) -> Result<Page<Transfer>, ApiError> {
+  async fn upload_list(&self, query: TransferListQuery) -> Result<Page<Transfer>, ServiceError> {
     listing::page(&self.db, UPLOAD, query)
       .await
       .map_err(internal)
   }
 
-  async fn user_uploads(&self, username: &str) -> Result<UserResponse, ApiError> {
+  async fn user_uploads(&self, username: &str) -> Result<UserResponse, ServiceError> {
     let listed = listing::grouped(&self.db, UPLOAD, false, Some(username.to_string()))
       .await
       .map_err(internal)?;
@@ -61,18 +61,23 @@ impl TransferService for Uploads {
     username: &str,
     id: Uuid,
     include_history: bool,
-  ) -> Result<Transfer, ApiError> {
+  ) -> Result<Transfer, ServiceError> {
     listing::one(&self.db, UPLOAD, username, id, include_history)
       .await
       .map_err(internal)?
       .ok_or_else(|| super::not_found(username, id))
   }
 
-  async fn cancel_upload(&self, username: &str, id: Uuid, remove: bool) -> Result<(), ApiError> {
+  async fn cancel_upload(
+    &self,
+    username: &str,
+    id: Uuid,
+    remove: bool,
+  ) -> Result<(), ServiceError> {
     self.cancel(username, id, remove).await
   }
 
-  async fn remove_completed_uploads(&self) -> Result<(), ApiError> {
+  async fn remove_completed_uploads(&self) -> Result<(), ServiceError> {
     let removed = removal::remove_completed(&self.db, UPLOAD)
       .await
       .map_err(internal)?;
@@ -80,7 +85,7 @@ impl TransferService for Uploads {
     Ok(())
   }
 
-  async fn bulk_uploads(&self, request: BulkRequest) -> Result<BulkResult, ApiError> {
+  async fn bulk_uploads(&self, request: BulkRequest) -> Result<BulkResult, ServiceError> {
     let ids = request.ids.clone();
     let found = self
       .db
@@ -147,7 +152,7 @@ impl TransferService for Uploads {
     &self,
     username: &str,
     id: Uuid,
-  ) -> Result<UploadQueueStatus, ApiError> {
+  ) -> Result<UploadQueueStatus, ServiceError> {
     self.record_of(username, id).await?;
     let standing = self
       .queue
@@ -177,7 +182,7 @@ impl TransferService for Uploads {
     })
   }
 
-  async fn bump(&self, username: &str, id: Uuid) -> Result<(), ApiError> {
+  async fn bump(&self, username: &str, id: Uuid) -> Result<(), ServiceError> {
     let record = self.record_of(username, id).await?;
     match self.queue.bump(id) {
       Bumped::Waiting => {
@@ -187,7 +192,7 @@ impl TransferService for Uploads {
           .publish(LiveFrame::TransfersUpdated(Box::new(record.transfer())));
         Ok(())
       }
-      Bumped::NotWaiting => Err(ApiError::conflict(
+      Bumped::NotWaiting => Err(ServiceError::conflict(
         "The upload is not waiting in the queue",
         None,
       )),

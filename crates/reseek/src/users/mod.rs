@@ -407,17 +407,14 @@ impl Directory {
   /// `username`'s summary, built from what is stored now and cached. Summaries of one user are
   /// built one at a time, so each reads the row after the one before was cached, and one read
   /// before a change is never cached after it.
-  async fn summary_of(&self, username: &str) -> Result<UserSummary, crate::api::error::ApiError> {
+  async fn summary_of(&self, username: &str) -> Result<UserSummary, crate::error::ServiceError> {
     let _turn = self.summary_turns.take(username).await;
     self.build_summary(username).await
   }
 
   /// `username`'s summary from what is stored now, cached; for a caller holding their turn.
-  async fn build_summary(
-    &self,
-    username: &str,
-  ) -> Result<UserSummary, crate::api::error::ApiError> {
-    let internal = crate::api::error::ApiError::internal;
+  async fn build_summary(&self, username: &str) -> Result<UserSummary, crate::error::ServiceError> {
+    let internal = crate::error::ServiceError::internal;
     let (row, block) = self.stored(username).await.map_err(internal)?;
     let figures = self
       .figures

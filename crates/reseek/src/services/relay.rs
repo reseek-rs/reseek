@@ -7,7 +7,7 @@ use axum::response::Response;
 use uuid::Uuid;
 
 use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 const DOMAIN: &str = "relay";
 
@@ -30,12 +30,12 @@ pub struct AgentCredential {
 #[allow(unused_variables)]
 pub trait RelayService: Send + Sync {
   /// The agents that logged in to this controller.
-  async fn agents(&self) -> Result<Vec<RelayAgentState>, ApiError> {
+  async fn agents(&self) -> Result<Vec<RelayAgentState>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Closes an agent's connection and unloads its shares; 404 when it is not connected.
-  async fn kick(&self, name: &str) -> Result<(), ApiError> {
+  async fn kick(&self, name: &str) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -45,7 +45,7 @@ pub trait RelayService: Send + Sync {
     token: Uuid,
     agent: AgentCredential,
     form: Multipart,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -56,7 +56,7 @@ pub trait RelayService: Send + Sync {
     token: Uuid,
     agent: AgentCredential,
     form: Multipart,
-  ) -> Result<RelayFileUploadResult, ApiError> {
+  ) -> Result<RelayFileUploadResult, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -67,7 +67,7 @@ pub trait RelayService: Send + Sync {
     token: Uuid,
     agent: AgentCredential,
     filename: String,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -77,7 +77,7 @@ pub trait RelayService: Send + Sync {
     &self,
     request: axum::extract::Request,
     recheck: crate::live::Revalidate,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 }

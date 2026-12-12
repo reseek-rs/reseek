@@ -11,7 +11,7 @@ use axum::response::Response;
 use uuid::Uuid;
 
 use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 const DOMAIN: &str = "files";
 
@@ -65,17 +65,17 @@ pub trait FileService: Send + Sync {
     root: FileRoot,
     path: &str,
     recursive: bool,
-  ) -> Result<FilesystemDirectory, ApiError> {
+  ) -> Result<FilesystemDirectory, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Deletes a directory under a root and everything in it, never the root itself.
-  async fn delete_directory(&self, root: FileRoot, path: &str) -> Result<(), ApiError> {
+  async fn delete_directory(&self, root: FileRoot, path: &str) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// Deletes a file under a root.
-  async fn delete_file(&self, root: FileRoot, path: &str) -> Result<(), ApiError> {
+  async fn delete_file(&self, root: FileRoot, path: &str) -> Result<(), ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -85,14 +85,18 @@ pub trait FileService: Send + Sync {
     &self,
     target: FileTarget,
     request: ContentRequest,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// A file the browser cannot play as a WAV made as it is read, ranges and caching headers
   /// honored, let in as [`Self::content`] is. Only AIFF and ALAC are served; anything else, and
   /// AIFF that is compressed, is refused.
-  async fn wav(&self, target: FileTarget, request: ContentRequest) -> Result<Response, ApiError> {
+  async fn wav(
+    &self,
+    target: FileTarget,
+    request: ContentRequest,
+  ) -> Result<Response, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -104,7 +108,7 @@ pub trait FileService: Send + Sync {
     root: FileRoot,
     path: &str,
     name: Option<String>,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -114,7 +118,7 @@ pub trait FileService: Send + Sync {
     principal: &Principal,
     root: FileRoot,
     path: &str,
-  ) -> Result<FileToken, ApiError> {
+  ) -> Result<FileToken, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
@@ -123,18 +127,18 @@ pub trait FileService: Send + Sync {
     &self,
     principal: &Principal,
     id: Uuid,
-  ) -> Result<FileToken, ApiError> {
+  ) -> Result<FileToken, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// The log files; 404 when the log directory does not exist.
-  async fn log_files(&self) -> Result<Vec<FilesystemFile>, ApiError> {
+  async fn log_files(&self) -> Result<Vec<FilesystemFile>, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 
   /// One log file's text as the whole response, ranges honored. `name` is a bare `.log`
   /// file name.
-  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response, ApiError> {
+  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response, ServiceError> {
     Err(not_yet(DOMAIN))
   }
 }

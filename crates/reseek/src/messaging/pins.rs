@@ -8,7 +8,7 @@ use rusqlite::{Connection, params};
 use tracing::debug;
 
 use super::Messaging;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 /// A chat kind as stored.
 fn kind_text(kind: ChatKind) -> &'static str {
@@ -73,11 +73,11 @@ fn replace(conn: &mut Connection, pins: &[ChatPin]) -> rusqlite::Result<i64> {
 }
 
 impl Messaging {
-  pub(super) async fn pins(&self) -> Result<ChatPins, ApiError> {
-    self.db.read(list).await.map_err(ApiError::internal)
+  pub(super) async fn pins(&self) -> Result<ChatPins, ServiceError> {
+    self.db.read(list).await.map_err(ServiceError::internal)
   }
 
-  pub(super) async fn set_pins(&self, pins: Vec<ChatPin>) -> Result<ChatPins, ApiError> {
+  pub(super) async fn set_pins(&self, pins: Vec<ChatPin>) -> Result<ChatPins, ServiceError> {
     let set = self
       .db
       .write(move |conn| {
@@ -85,7 +85,7 @@ impl Messaging {
         Ok(ChatPins { revision, pins })
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     debug!(
       pins = set.pins.len(),
       revision = set.revision,

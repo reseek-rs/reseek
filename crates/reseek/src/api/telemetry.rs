@@ -120,7 +120,8 @@ async fn metrics(
       .reports
       .metrics()
       .await
-      .map(|families| Json(families).into_response());
+      .map(|families| Json(families).into_response())
+      .map_err(ApiError::from);
   }
   let text = app.services.reports.metrics_text().await?;
   Ok(
@@ -144,7 +145,7 @@ async fn kpis(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<BTreeMap<String, PrometheusMetric>>, ApiError> {
-  app.services.reports.kpis().await.map(Json)
+  Ok(Json(app.services.reports.kpis().await?))
 }
 
 /// Both directions' transfer figures now: what is queued and in progress and how fast, as the
@@ -178,7 +179,7 @@ async fn summary(
   query.start.get_or_insert_with(week_ago);
   query.end.get_or_insert_with(Utc::now);
   window(query.start, query.end)?;
-  app.services.reports.summary(query).await.map(Json)
+  Ok(Json(app.services.reports.summary(query).await?))
 }
 
 /// Completed transfers by time bucket, direction and outcome, every bucket listed and keyed by
@@ -222,7 +223,7 @@ async fn histogram(
       .ok_or_else(|| ApiError::bad_request("Interval must be at least 1"))?,
     (None, None) => Width::Buckets(BUCKETS_DEFAULT),
   };
-  app.services.reports.histogram(query, width).await.map(Json)
+  Ok(Json(app.services.reports.histogram(query, width).await?))
 }
 
 /// Users ranked by their successful transfers in one direction. The window is everything
@@ -243,7 +244,7 @@ async fn leaderboard(
   query.end.get_or_insert_with(Utc::now);
   window(query.start, query.end)?;
   validate::positive("limit", query.limit)?;
-  app.services.reports.leaderboard(query).await.map(Json)
+  Ok(Json(app.services.reports.leaderboard(query).await?))
 }
 
 /// Transfers in one direction that failed, ordered by when they ended. The window is
@@ -264,7 +265,7 @@ async fn exceptions(
   query.end.get_or_insert_with(db::latest);
   window(query.start, query.end)?;
   validate::positive("limit", query.limit)?;
-  app.services.reports.exceptions(query).await.map(Json)
+  Ok(Json(app.services.reports.exceptions(query).await?))
 }
 
 /// Failed transfers in one direction counted by why they failed, most frequent first. The
@@ -285,7 +286,7 @@ async fn pareto(
   query.end.get_or_insert_with(db::latest);
   window(query.start, query.end)?;
   validate::positive("limit", query.limit)?;
-  app.services.reports.pareto(query).await.map(Json)
+  Ok(Json(app.services.reports.pareto(query).await?))
 }
 
 /// The directories other users downloaded most from us, by how many users did. The window is
@@ -306,7 +307,7 @@ async fn directories(
   query.end.get_or_insert_with(db::latest);
   window(query.start, query.end)?;
   validate::positive("limit", query.limit)?;
-  app.services.reports.directories(query).await.map(Json)
+  Ok(Json(app.services.reports.directories(query).await?))
 }
 
 /// One user's transfers by direction: outcomes, totals and why they failed. The window is
@@ -331,7 +332,7 @@ async fn user(
   query.start.get_or_insert_with(genesis);
   query.end.get_or_insert_with(Utc::now);
   window(query.start, query.end)?;
-  app.services.reports.user(&username, query).await.map(Json)
+  Ok(Json(app.services.reports.user(&username, query).await?))
 }
 
 #[cfg(test)]

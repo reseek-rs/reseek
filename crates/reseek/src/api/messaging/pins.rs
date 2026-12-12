@@ -36,7 +36,7 @@ async fn pins(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<ChatPins>, ApiError> {
-  app.services.messaging.pins().await.map(Json)
+  Ok(Json(app.services.messaging.pins().await?))
 }
 
 /// Replaces the pinned chats with the list given, in its order, and answers the list with the
@@ -82,5 +82,5 @@ async fn set_pins(
       )));
     }
   }
-  app.services.messaging.set_pins(pins).await.map(Json)
+  Ok(Json(app.services.messaging.set_pins(pins).await?))
 }
