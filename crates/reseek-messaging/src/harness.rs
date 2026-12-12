@@ -4,11 +4,9 @@
 use std::sync::Arc;
 
 use reseek_core::state::StateOwner;
-use reseek_network::Network;
 use reseek_shares::db::Database;
 use reseek_users::testing::harness;
 use reseek_users::{Directory, Users};
-use soulseek_client::Handler;
 
 use crate::{Messaging, SCHEMA, conversation_summary, message_figures};
 
@@ -26,11 +24,6 @@ pub struct Harness {
   _dir: tempfile::TempDir,
 }
 
-/// A client that answers no peer: these tests never connect.
-struct NoPeers;
-
-impl Handler for NoPeers {}
-
 /// The engine whose `config.toml` holds `config`, logged out, as the daemon builds it.
 pub async fn messaging(config: &str) -> Harness {
   let db = Database::memory(&SCHEMA).await;
@@ -45,7 +38,8 @@ pub async fn messaging(config: &str) -> Harness {
     dir,
     ..
   } = harness::directory_reading(config, db.clone(), conversation_summary, message_figures).await;
-  let network = Network::new(&config, NoPeers, shares, state.clone(), shutdown.clone()).unwrap();
+  let network =
+    reseek_network::testing::unconnected(&config, shares, state.clone(), shutdown.clone());
   directory.attach_client(network.client().clone());
   let messaging = Messaging::open(
     db,

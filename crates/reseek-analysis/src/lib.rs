@@ -1,10 +1,10 @@
-//! Audio analysis of downloaded files: a tool the user runs to judge whether a file is what it
-//! claims, such as a FLAC that is really a converted MP3. The file is decoded and its spectrum
-//! measured a second at a time; the main output is a spectrogram and a waveform, which the
-//! viewer draws with guide lines where common encoders cut off, and the analyzer's own reading
-//! comes with them as evidence. The user's judgment, once recorded, is what counts. The
-//! analyzer reads files under the downloads and incomplete directories and files uploaded for it,
-//! and never changes one.
+//! Audio analysis of downloaded files and of files uploaded for it: a tool the user runs to judge
+//! whether a file is what it claims, such as a FLAC that is really a converted MP3. The file is
+//! decoded and its spectrum measured a second at a time; the main output is a spectrogram and a
+//! waveform, which the viewer draws with guide lines where common encoders cut off, and the
+//! analyzer's own reading comes with them as evidence. The user's judgment, once recorded, is
+//! what counts. The analyzer reads files under the downloads and incomplete directories and files
+//! uploaded for it, and never changes one.
 
 #![warn(missing_docs)]
 

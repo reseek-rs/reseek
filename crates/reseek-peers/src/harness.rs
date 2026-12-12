@@ -7,14 +7,8 @@ use reseek_core::activity::Activity;
 use reseek_network::Network;
 use reseek_telemetry::Telemetry;
 use reseek_users::testing::harness;
-use soulseek_client::Handler;
 
 use crate::{Edges, IncomingSearches};
-
-/// Answers no peer: these tests never connect.
-struct NoAnswers;
-
-impl Handler for NoAnswers {}
 
 /// The answers and what they were handed.
 pub struct Harness {
@@ -47,14 +41,8 @@ pub async fn edges(config: &str) -> Harness {
     dir,
     ..
   } = harness::directory(config).await;
-  let network = Network::new(
-    &config,
-    NoAnswers,
-    shares.clone(),
-    state.clone(),
-    shutdown.clone(),
-  )
-  .unwrap();
+  let network =
+    reseek_network::testing::unconnected(&config, shares.clone(), state.clone(), shutdown.clone());
   users.attach_client(network.client().clone());
   let searches = IncomingSearches::new(&config.current().values, shutdown.clone());
   let edges = Arc::new(Edges::new(

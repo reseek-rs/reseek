@@ -206,7 +206,7 @@ impl Scripts {
   }
 }
 
-#[cfg(any(test, feature = "testing"))]
+#[cfg(feature = "testing")]
 impl Scripts {
   /// Whether the script `name` has no task running: it never ran, or it left the options and its
   /// task ended.

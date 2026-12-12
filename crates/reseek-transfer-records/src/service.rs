@@ -1,4 +1,5 @@
-//! Downloads and uploads.
+//! The API's transfer calls, which the download and upload engines each answer part of. A call
+//! neither answers is unavailable.
 
 use api_types::Page;
 use api_types::transfers::{

@@ -28,6 +28,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
+reseek-network = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
 reseek-users = { workspace = true, features = ["testing"] }
 tempfile.workspace = true

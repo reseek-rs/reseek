@@ -30,17 +30,14 @@ tokio-util.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
-# the state document of the `testing` feature keeps its configuration in a temporary directory
-tempfile = { workspace = true, optional = true }
-
 [dev-dependencies]
+reseek-config = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
-tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [features]
 # a state document for an engine tested without the rest of the daemon
-testing = ["dep:tempfile"]
+testing = ["reseek-config/testing"]
 
 [lints]
 workspace = true

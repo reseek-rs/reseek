@@ -6,7 +6,7 @@
 //! time: the first attempt at once, then each after an exponential back-off with jitter, or,
 //! after a login the server never answered, 15 minutes, an hour and then 6 hours apart. A timer
 //! starts a new loop while the watchdog is on and none runs. The back-off goes on across loops
-//! until a session stays logged in for [`SETTLED`] or the watchdog is restarted, so a server that
+//! until a session stays logged in for `SETTLED` or the watchdog is restarted, so a server that
 //! drops us during or right after every login is not tried again at once each time. A restart
 //! cancels the running turn, and what
 //! that turn still reports after, a refused login or its session's connect, leaves the watchdog
@@ -287,7 +287,7 @@ impl Watchdog {
   }
 
   /// A session that reached the server was lost: the watchdog is turned on as by a start,
-  /// unless it was held off since. A session lost within [`SETTLED`] of its login counts as a
+  /// unless it was held off since. A session lost within `SETTLED` of its login counts as a
   /// failed attempt.
   pub fn lost(&self) {
     lock(&self.inner.turns).lost(Instant::now());
@@ -418,7 +418,7 @@ impl Watchdog {
 
   /// Forgets the unanswered logins and the failures warned of, once a login succeeded: a failure
   /// from then on is a new outage. The failed attempts are forgotten once the session stays up
-  /// for [`SETTLED`].
+  /// for `SETTLED`.
   pub fn logged_in(&self) {
     lock(&self.inner.turns).logged_in(Instant::now());
     lock(&self.inner.outage).end();

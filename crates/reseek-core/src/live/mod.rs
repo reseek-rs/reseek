@@ -257,7 +257,7 @@ impl Live {
 
   /// Registers a stream. When it saw a frame that is still kept, everything for its topics
   /// since then is queued for it and it needs no snapshots. A reopen at the cap waits up to
-  /// [`CAP_WAIT`] for a stream to close: the client closed its old one on another connection,
+  /// `CAP_WAIT` for a stream to close: the client closed its old one on another connection,
   /// which the daemon may see after the new request. Any other open at the cap is refused.
   pub async fn open(&self, mut opening: Opening) -> Result<Registered, TooManyStreams> {
     let deadline = Instant::now() + CAP_WAIT;
