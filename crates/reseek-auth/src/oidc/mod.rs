@@ -428,34 +428,24 @@ pub fn external_base(url_base: &str, options: &Options, client: &Client) -> Opti
 #[cfg(test)]
 mod tests {
   use super::*;
-  use cascade::Watcher;
-  use reseek_config::load::{self, ConfigFiles, Sources};
-  use reseek_config::paths::Defaults;
-
-  /// The options of the `config.toml` in `dir`, read again on each reload.
-  fn options_in(dir: &std::path::Path) -> Watcher<Options> {
-    let sources = Sources {
-      env: Vec::new(),
-      files: ConfigFiles::new(&[], dir).unwrap(),
-      cli: Vec::new(),
-    };
-    Watcher::new(load::layers(&sources, &Defaults::new(Some(dir)), None)).unwrap()
-  }
+  use reseek_config::testing::{TempConfig, temp_config};
 
   #[tokio::test]
   async fn a_provider_made_for_replaced_options_does_not_replace_a_newer_one() {
     let home = |issuer: &str| {
       format!("[web.authentication.oidc.home]\nissuer = \"{issuer}\"\nclient_id = \"reseek\"\n")
     };
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("config.toml");
-    std::fs::write(&path, home("http://127.0.0.1:9/old")).unwrap();
-    let config = &options_in(dir.path());
+    let TempConfig { config, dir, .. } = temp_config(&home("http://127.0.0.1:9/old"));
+    let config = &config;
     let providers = Providers::default();
     // made for the first options, and finishing once newer ones are in use
     let first = config.current().values.web.authentication.oidc["home"].clone();
     let stale = Arc::new(Provider::new("home", first).await.unwrap());
-    std::fs::write(path, home("http://127.0.0.1:9/new")).unwrap();
+    std::fs::write(
+      dir.path().join("config.toml"),
+      home("http://127.0.0.1:9/new"),
+    )
+    .unwrap();
     config.reload().await.unwrap();
     let newer = providers.get("home", config).await.unwrap().unwrap();
     let kept = providers.keep(stale.clone(), config);

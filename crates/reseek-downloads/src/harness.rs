@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use reseek_analysis::Analysis;
 use reseek_auth::Auth;
-use reseek_config::paths::{Defaults, Paths};
+use reseek_config::paths::Paths;
 use reseek_files::Files;
 use reseek_jobs::Jobs;
 use reseek_network::Network;
@@ -50,13 +50,10 @@ pub async fn downloads(config: &str) -> Harness {
     state,
     live,
     config,
+    paths,
     shutdown,
     dir,
   } = harness::directory(config).await;
-  let paths = Defaults::new(Some(dir.path()))
-    .resolve(&config.current().values)
-    .unwrap();
-  paths.create().unwrap();
   let location = paths.databases(&config.current().values);
   let transfers = reseek_transfer_records::open(&location).await.unwrap();
   let network = Network::new(&config, NoAnswers, shares, state.clone(), shutdown.clone()).unwrap();

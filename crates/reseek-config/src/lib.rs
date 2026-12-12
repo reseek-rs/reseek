@@ -16,6 +16,8 @@ pub mod paths;
 pub mod redact;
 pub mod safety;
 pub mod template;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 pub mod validate;
 pub mod view;
 

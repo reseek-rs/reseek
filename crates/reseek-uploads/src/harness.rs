@@ -40,6 +40,7 @@ pub async fn uploads(config: &str) -> Harness {
     config,
     shutdown,
     dir,
+    ..
   } = harness::directory(config).await;
   let network = Network::new(&config, NoAnswers, shares.clone(), state, shutdown.clone()).unwrap();
   users.attach_client(network.client().clone());
