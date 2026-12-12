@@ -1,12 +1,17 @@
-//! Relay mode: the controller's agents and their uploads.
+//! The relay API's calls: the controller's agents and their uploads, answered by the
+//! controller. The routes check that the daemon started with relay mode on first, so a call only
+//! reaches a controller that runs.
+
+use std::sync::Arc;
 
 use api_types::relay::{RelayAgentState, RelayFileUploadResult};
 use async_trait::async_trait;
-use axum::extract::Multipart;
-use axum::response::Response;
+use http::Response;
+use reseek_core::body::Streamed;
+use reseek_core::error::ServiceError;
 use uuid::Uuid;
 
-use crate::error::ServiceError;
+use crate::{Controller, Form, Relay};
 
 const DOMAIN: &str = "relay";
 
@@ -43,7 +48,7 @@ pub trait RelayService: Send + Sync {
     &self,
     token: Uuid,
     agent: AgentCredential,
-    form: Multipart,
+    form: Form,
   ) -> Result<(), ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
@@ -54,7 +59,7 @@ pub trait RelayService: Send + Sync {
     &self,
     token: Uuid,
     agent: AgentCredential,
-    form: Multipart,
+    form: Form,
   ) -> Result<RelayFileUploadResult, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
@@ -66,17 +71,65 @@ pub trait RelayService: Send + Sync {
     token: Uuid,
     agent: AgentCredential,
     filename: String,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
+}
 
-  /// The agent socket, from the request that asks for it, as the whole response; `recheck`
-  /// says whether the credential the request presented still lets the agent in.
-  async fn socket(
+impl Relay {
+  /// The controller, which runs once the daemon started with relay mode on, as the relay routes
+  /// check before they call it.
+  pub fn controller(&self) -> &Arc<Controller> {
+    self
+      .controller
+      .as_ref()
+      .expect("the relay routes answer only with relay mode on")
+  }
+}
+
+#[async_trait]
+impl RelayService for Relay {
+  async fn agents(&self) -> Result<Vec<RelayAgentState>, ServiceError> {
+    Ok(self.controller().agents())
+  }
+
+  async fn kick(&self, name: &str) -> Result<(), ServiceError> {
+    if self.controller().kick(name) {
+      Ok(())
+    } else {
+      Err(ServiceError::not_found(format!(
+        "Agent {name} is not connected"
+      )))
+    }
+  }
+
+  async fn receive_shares(
     &self,
-    request: axum::extract::Request,
-    recheck: crate::live::Revalidate,
-  ) -> Result<Response, ServiceError> {
-    Err(ServiceError::not_implemented(DOMAIN))
+    token: Uuid,
+    agent: AgentCredential,
+    form: Form,
+  ) -> Result<(), ServiceError> {
+    self.controller().receive_shares(token, agent, form).await
+  }
+
+  async fn receive_file(
+    &self,
+    token: Uuid,
+    agent: AgentCredential,
+    form: Form,
+  ) -> Result<RelayFileUploadResult, ServiceError> {
+    self.controller().receive_file(token, agent, form).await
+  }
+
+  async fn serve_download(
+    &self,
+    token: Uuid,
+    agent: AgentCredential,
+    filename: String,
+  ) -> Result<Response<Streamed>, ServiceError> {
+    self
+      .controller()
+      .serve_download(token, agent, filename)
+      .await
   }
 }

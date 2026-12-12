@@ -3418,6 +3418,7 @@ dependencies = [
  "reseek-files",
  "reseek-jobs",
  "reseek-network",
+ "reseek-relay",
  "reseek-relay-proto",
  "reseek-scripts",
  "reseek-searches",
@@ -3706,6 +3707,31 @@ dependencies = [
  "tokio-util",
  "toml",
  "tracing",
+]
+
+[[package]]
+name = "reseek-relay"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "async-trait",
+ "bytes",
+ "cascade",
+ "chrono",
+ "futures-util",
+ "http",
+ "reseek-config",
+ "reseek-core",
+ "reseek-relay-proto",
+ "reseek-shares",
+ "reseek-telemetry",
+ "reseek-transfer-records",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

@@ -12,7 +12,7 @@ use api_types::relay::LoginFailure;
 use tokio::time::Instant;
 
 use super::Controller;
-use crate::config::RelayAgent;
+use reseek_config::RelayAgent;
 use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_relay_proto::version;
 

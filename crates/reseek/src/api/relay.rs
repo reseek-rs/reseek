@@ -6,15 +6,19 @@
 //! `relay_disabled` otherwise. An agent's calls take an API key or token, never a session.
 
 use api_types::auth::{Principal, Role, Via};
-use api_types::relay::{RelayAgentState, RelayFileUploadResult, RelayState};
+use api_types::relay::{RELAY_SUBPROTOCOL, RelayAgentState, RelayFileUploadResult, RelayState};
 use axum::Extension;
-use axum::extract::multipart::MultipartRejection;
-use axum::extract::{DefaultBodyLimit, Multipart, Request, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::multipart::{MultipartError, MultipartRejection};
+use axum::extract::ws::{self, Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Multipart, Request, State};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
 use base64::Engine;
+use futures_util::{SinkExt, StreamExt};
+use reseek_core::body::Streamed;
+use reseek_relay_proto::frames::MAX_FRAME;
 use reseek_shares::traverses;
-use tracing::info;
+use tracing::{debug, info};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
@@ -25,6 +29,7 @@ use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, Client, Presented, ReadWrite};
 use crate::config::Options;
 use crate::error::ServiceError;
+use crate::relay::{AgentSocket, CloseFrame, Form, FormError, Frame, Part, Piece, SocketError};
 use crate::services::AgentCredential;
 
 /// The relay routes.
@@ -149,9 +154,55 @@ fn token(text: &str, message: &str) -> Result<Uuid, ServiceError> {
   Uuid::parse_str(text).map_err(|_| ServiceError::bad_request(message))
 }
 
-/// The form of an agent's upload; a body that is not `multipart/form-data` is refused with 415.
-fn form(form: Result<Multipart, MultipartRejection>) -> Result<Multipart, ServiceError> {
-  form.map_err(|e| ServiceError::unsupported_media(e.body_text()))
+/// The form of an agent's upload, read from the request only as the controller asks for it; a
+/// body that is not `multipart/form-data` is refused with 415.
+fn form(form: Result<Multipart, MultipartRejection>) -> Result<Form, ServiceError> {
+  let mut form = form.map_err(|e| ServiceError::unsupported_media(e.body_text()))?;
+  // a field borrows its form, so one future reads them all and the stream the controller reads
+  // polls it, one piece ahead at most
+  let (sent, mut received) = tokio::sync::mpsc::channel(1);
+  let reading = async move {
+    loop {
+      let mut field = match form.next_field().await {
+        Ok(Some(field)) => field,
+        Ok(None) => return,
+        Err(e) => {
+          // the controller stops at the error, whether it reads it or has stopped already
+          drop(sent.send(Err(form_error(e))).await);
+          return;
+        }
+      };
+      let part = Part {
+        name: field.name().map(str::to_owned),
+        file_name: field.file_name().map(str::to_owned),
+      };
+      if sent.send(Ok(Piece::Part(part))).await.is_err() {
+        return;
+      }
+      loop {
+        let piece = match field.chunk().await {
+          Ok(Some(bytes)) => Ok(Piece::Bytes(bytes)),
+          Ok(None) => break,
+          Err(e) => Err(form_error(e)),
+        };
+        let failed = piece.is_err();
+        // a send fails once the controller stopped reading
+        if sent.send(piece).await.is_err() || failed {
+          return;
+        }
+      }
+    }
+  };
+  let pieces = futures_util::stream::poll_fn(move |cx| received.poll_recv(cx));
+  let reading = futures_util::stream::once(reading).filter_map(|()| std::future::ready(None));
+  Ok(Form::new(futures_util::stream::select(pieces, reading)))
+}
+
+fn form_error(error: MultipartError) -> FormError {
+  FormError {
+    answer: error.body_text(),
+    error: error.into(),
+  }
 }
 
 /// An agent sends its share list (`shares`, JSON) and share database (`database`) for the
@@ -183,12 +234,12 @@ async fn receive_shares(
   enabled(options)?;
   stored_credential(&caller.principal, options)?;
   let token = token(&text, "Token is not a valid Guid")?;
-  let upload = form(upload)?;
+  let form = form(upload)?;
   let agent = agent_credential(&headers, &client)?;
   app
     .services
     .relay
-    .receive_shares(token, agent, upload)
+    .receive_shares(token, agent, form)
     .await?;
   Ok(StatusCode::OK)
 }
@@ -223,12 +274,12 @@ async fn receive_file(
   enabled(options)?;
   stored_credential(&caller.principal, options)?;
   let token = token(&text, "Token is not a valid Guid")?;
-  let upload = form(upload)?;
+  let form = form(upload)?;
   let agent = agent_credential(&headers, &client)?;
   app
     .services
     .relay
-    .receive_file(token, agent, upload)
+    .receive_file(token, agent, form)
     .await
     .map(Json)
     .map_err(ApiError::from)
@@ -257,7 +308,7 @@ async fn serve_download(
   Path(text): Path<String>,
   Extension(client): Extension<Client>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<axum::http::Response<Streamed>, ApiError> {
   let options = &app.startup.values;
   enabled(options)?;
   stored_credential(&caller.principal, options)?;
@@ -320,7 +371,81 @@ async fn socket(
       .then_some(())
       .ok_or(api_types::live::ByeReason::Unauthorized)
   });
-  Ok(app.services.relay.socket(request, recheck).await?)
+  let (mut parts, _) = request.into_parts();
+  let offered = parts
+    .headers
+    .get_all(header::SEC_WEBSOCKET_PROTOCOL)
+    .iter()
+    .filter_map(|value| value.to_str().ok())
+    .flat_map(|value| value.split(','))
+    .any(|protocol| protocol.trim() == RELAY_SUBPROTOCOL);
+  if !offered {
+    return Err(
+      ServiceError::upgrade_required(format!(
+        "The relay socket requires the {RELAY_SUBPROTOCOL} protocol"
+      ))
+      .into(),
+    );
+  }
+  let address = parts
+    .extensions
+    .get::<Client>()
+    .map(|client| client.ip)
+    .expect("every request carries its client once it is authenticated");
+  let upgrade = WebSocketUpgrade::from_request_parts(&mut parts, &())
+    .await
+    .map_err(|e| {
+      debug!(error = %e, "relay socket upgrade refused");
+      ServiceError::upgrade_required(e.body_text())
+    })?;
+  let controller = app.relay.controller().clone();
+  Ok(
+    upgrade
+      .protocols([RELAY_SUBPROTOCOL])
+      // larger frames than the socket reads are refused by its own check, with a close code
+      .max_message_size(2 * MAX_FRAME)
+      .on_upgrade(move |socket| controller.serve_socket(agent_socket(socket), address, recheck)),
+  )
+}
+
+/// `socket` as the controller reads and writes it.
+fn agent_socket(socket: WebSocket) -> impl AgentSocket {
+  socket
+    .sink_map_err(socket_error)
+    .with(|frame| std::future::ready(Ok::<_, SocketError>(message(frame))))
+    .map(|read| read.map(frame).map_err(socket_error))
+}
+
+fn socket_error(error: axum::Error) -> SocketError {
+  SocketError(error.into())
+}
+
+/// The frame an agent sent, in the controller's terms.
+fn frame(message: Message) -> Frame {
+  match message {
+    Message::Text(text) => Frame::Text(text.as_str().to_owned()),
+    Message::Binary(bytes) => Frame::Binary(bytes),
+    Message::Ping(bytes) => Frame::Ping(bytes),
+    Message::Pong(bytes) => Frame::Pong(bytes),
+    Message::Close(close) => Frame::Close(close.map(|close| CloseFrame {
+      code: close.code,
+      reason: close.reason.as_str().to_owned(),
+    })),
+  }
+}
+
+/// The message that carries the controller's `frame`.
+fn message(frame: Frame) -> Message {
+  match frame {
+    Frame::Text(text) => Message::Text(text.into()),
+    Frame::Binary(bytes) => Message::Binary(bytes),
+    Frame::Ping(bytes) => Message::Ping(bytes),
+    Frame::Pong(bytes) => Message::Pong(bytes),
+    Frame::Close(close) => Message::Close(close.map(|close| ws::CloseFrame {
+      code: close.code,
+      reason: close.reason.into(),
+    })),
+  }
 }
 
 #[cfg(test)]
