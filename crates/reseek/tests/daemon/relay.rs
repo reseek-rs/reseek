@@ -33,8 +33,13 @@ use crate::support::{edges, from};
 
 const SECRET: &str = "nas-secret-0123456789";
 
-const CONTROLLER: &str = "[relay]\nenabled = true\nmode = \"controller\"\n\
-  [relay.agents.nas]\ninstance_name = \"nas\"\nsecret = \"nas-secret-0123456789\"\n";
+/// The configuration of a controller with the agent `nas` configured.
+fn controller_with_nas() -> String {
+  format!(
+    "[relay]\nenabled = true\nmode = \"controller\"\n\
+     [relay.agents.nas]\ninstance_name = \"nas\"\nsecret = \"{SECRET}\"\n"
+  )
+}
 
 /// The files under `dir` that hold the index of the agent `nas`.
 fn kept_indexes(dir: &Path) -> Vec<PathBuf> {
@@ -55,12 +60,12 @@ fn kept_indexes(dir: &Path) -> Vec<PathBuf> {
 
 #[tokio::test]
 async fn a_start_without_relay_mode_deletes_the_kept_agent_indexes() {
-  let controller = app(CONTROLLER, &[]).await;
+  let controller = app(&controller_with_nas(), &[]).await;
   load_agent_host(&controller.state.shares, "nas", "Music").await;
   assert!(controller.state.shares.remove_host("nas"));
   assert!(!kept_indexes(controller.dir.path()).is_empty());
 
-  let off = CONTROLLER.replace("enabled = true", "enabled = false");
+  let off = controller_with_nas().replace("enabled = true", "enabled = false");
   std::fs::write(controller.dir.path().join("config.toml"), off).unwrap();
   let plain = controller.restarted(&[]).await;
   assert!(plain.state.shares.away_hosts().is_empty());
