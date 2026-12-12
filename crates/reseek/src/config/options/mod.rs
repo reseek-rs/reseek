@@ -390,6 +390,10 @@ impl Default for Chat {
   }
 }
 
+/// What a peer is told for a file we do not share to them, and by default a user blocked from
+/// uploads.
+pub const NOT_SHARED: &str = "File not shared.";
+
 /// User blocking.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
 #[serde(default)]
@@ -410,7 +414,7 @@ impl Default for Blocking {
         .iter()
         .map(ToString::to_string)
         .collect(),
-      refusal_message: crate::transfers::uploads::NOT_SHARED.to_string(),
+      refusal_message: NOT_SHARED.to_string(),
     }
   }
 }

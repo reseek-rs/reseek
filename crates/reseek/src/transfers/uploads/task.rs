@@ -24,8 +24,9 @@ use tracing::{Instrument, debug, info, info_span, trace, warn};
 use uuid::Uuid;
 
 use super::Uploads;
-use super::intake::{Located, Locating, NOT_SHARED};
+use super::intake::{Located, Locating};
 use crate::CANCELED;
+use crate::config::NOT_SHARED;
 use crate::relay::Controller;
 use crate::shares::LOCAL_HOST;
 use crate::transfers::state::{self, State};
