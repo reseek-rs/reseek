@@ -18,8 +18,8 @@ use subtle::ConstantTimeEq;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tracing::warn;
 
-use crate::config::{Authentication, LocalUser};
-use crate::crypto;
+use reseek_config::{Authentication, LocalUser};
+use reseek_core::crypto;
 
 /// A local account that a password matched.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,7 +57,7 @@ const CHECK_WAIT: Duration = Duration::from_secs(5);
 pub struct Accounts {
   loaded: Mutex<Option<(Settings, Arc<Hashed>)>>,
   /// one permit per check that may run at once, moved onto the blocking thread that hashes
-  checks: Arc<Semaphore>,
+  pub(crate) checks: Arc<Semaphore>,
 }
 
 impl Default for Accounts {
@@ -155,18 +155,6 @@ impl Accounts {
   fn lock(&self) -> std::sync::MutexGuard<'_, Option<(Settings, Arc<Hashed>)>> {
     lock(&self.loaded)
   }
-
-  /// Takes every turn to check a password, so checks asked for wait until it is dropped.
-  #[cfg(test)]
-  pub(crate) async fn hold_checks(&self) -> OwnedSemaphorePermit {
-    let all = u32::try_from(self.checks.available_permits()).expect("a few permits");
-    self
-      .checks
-      .clone()
-      .acquire_many_owned(all)
-      .await
-      .expect("the check semaphore is never closed")
-  }
 }
 
 impl Hashed {
@@ -255,8 +243,8 @@ pub fn hash(password: &str) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::enums;
-  use crate::config::validate::password_hash;
+  use reseek_config::enums;
+  use reseek_config::validate::password_hash;
 
   #[tokio::test]
   async fn the_built_in_account_and_extra_accounts_check_their_passwords() {

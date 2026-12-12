@@ -12,25 +12,16 @@
 //! The principal, or its absence, is put on the request as an [`Authentication`]; a handler
 //! takes an [`Authorized`] to require a role.
 
-mod account;
-pub mod caller;
 mod chain;
 pub mod client;
 pub mod cookies;
 pub mod csrf;
-pub mod forwarded;
-pub mod keys;
-pub mod limits;
-pub mod local;
-pub mod networks;
-pub mod oidc;
-pub mod passwords;
 pub mod proxy;
-pub mod roles;
-pub mod secret;
-pub mod sessions;
-pub mod store;
-pub mod tokens;
+
+pub use reseek_auth::{
+  Auth, TOKEN_PREFIX, caller, forwarded, keys, limits, local, networks, oidc, passwords, roles,
+  secret, sessions, store, tokens,
+};
 
 use std::marker::PhantomData;
 
@@ -46,7 +37,6 @@ use crate::api::error::ApiError;
 use crate::app::AppState;
 use crate::error::ServiceError;
 use crate::http::Peer;
-pub use account::{Auth, TOKEN_PREFIX};
 pub use caller::Client;
 pub use chain::{
   Check, Identified, Presented, end_sessions, end_sessions_for_new_password,

@@ -15,9 +15,9 @@ use super::forwarded::Forwarded;
 use super::roles::{Mapping, provider_role};
 use super::secret::Secret;
 use super::{local, oidc};
-use crate::config::Authentication;
-use crate::crypto;
-use crate::db::{Database, DbError, read_timestamp, shifted, timestamp};
+use reseek_config::Authentication;
+use reseek_core::crypto;
+use reseek_shares::db::{Database, DbError, read_timestamp, shifted, timestamp};
 
 /// How often a session's last use is written at most, for a long idle limit; a shorter limit
 /// writes it at a tenth of the limit, so the use recorded is never far enough behind to end a

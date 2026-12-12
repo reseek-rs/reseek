@@ -1,12 +1,32 @@
-//! What the daemon keeps about accounts: the authentication database, the cookie key, the failure
-//! limits, the local accounts and the OpenID Connect providers.
+//! The accounts of reseek: who may sign in and how. The local accounts and their passwords,
+//! browser sessions, API tokens and configuration API keys, OpenID Connect providers, the roles
+//! each way in gives, the limits on failed attempts, and the key cookies are made with.
+//!
+//! Reading a credential off a request, and enforcing what it allows, is the daemon's.
 
-use crate::db::{Database, DbError, Location};
+#![warn(missing_docs)]
 
-use super::limits::Limits;
-use super::local::Accounts;
-use super::secret::Secret;
-use super::{oidc, passwords, store};
+pub mod caller;
+pub mod forwarded;
+pub mod keys;
+pub mod limits;
+pub mod local;
+pub mod networks;
+pub mod oidc;
+pub mod passwords;
+pub mod roles;
+pub mod secret;
+pub mod sessions;
+pub mod store;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
+pub mod tokens;
+
+use reseek_shares::db::{Database, DbError, Location};
+
+use limits::Limits;
+use local::Accounts;
+use secret::Secret;
 
 /// The prefix of an API token.
 pub const TOKEN_PREFIX: &str = "slsk_";

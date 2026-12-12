@@ -30,9 +30,9 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use tracing::{debug, info, warn};
 
-use crate::auth::caller::Client;
-use crate::config::{Oidc, Options};
-use crate::http::outbound::error_chain;
+use crate::caller::Client;
+use reseek_config::{Oidc, Options};
+use reseek_core::outbound::error_chain;
 
 /// A provider's discovery document with its signing keys.
 pub type Metadata = ProviderMetadataWithLogout;
@@ -86,11 +86,11 @@ pub type OidcClient = openidconnect::Client<
 >;
 
 /// How long a discovery document is used before it is read again.
-const DISCOVERY_AGE: Duration = Duration::from_secs(24 * 3600);
+pub const DISCOVERY_AGE: Duration = Duration::from_secs(24 * 3600);
 
 /// The least time between two reads of a provider's keys, and between discovery attempts
 /// after one failed.
-pub(crate) const RETRY: Duration = Duration::from_secs(60);
+pub const RETRY: Duration = Duration::from_secs(60);
 
 /// How far a provider's clock may be from ours when its tokens' times are checked.
 pub const LEEWAY: chrono::Duration = chrono::Duration::minutes(5);
@@ -222,7 +222,7 @@ impl Provider {
   async fn new(name: &str, options: Oidc) -> Result<Self, String> {
     Ok(Self {
       name: name.to_string(),
-      http: ProviderHttp(crate::http::outbound::client(options.ca_certificate.as_deref()).await?),
+      http: ProviderHttp(reseek_core::outbound::client(options.ca_certificate.as_deref()).await?),
       options,
       discovery: tokio::sync::Mutex::new(Discovery {
         document: Document::Unread { failed_at: None },
@@ -428,26 +428,18 @@ pub fn external_base(url_base: &str, options: &Options, client: &Client) -> Opti
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::testing::issuer::Issuer;
+  use cascade::Watcher;
+  use reseek_config::load::{self, ConfigFiles, Sources};
+  use reseek_config::paths::Defaults;
 
-  #[tokio::test]
-  async fn metadata_stale_document_is_used_while_the_provider_is_down() {
-    let issuer = Issuer::start().await;
-    let options = Oidc {
-      issuer: Some(issuer.url.clone()),
-      ..Oidc::default()
+  /// The options of the `config.toml` in `dir`, read again on each reload.
+  fn options_in(dir: &std::path::Path) -> Watcher<Options> {
+    let sources = Sources {
+      env: Vec::new(),
+      files: ConfigFiles::new(&[], dir).unwrap(),
+      cli: Vec::new(),
     };
-    let provider = Provider::new("test", options).await.unwrap();
-    provider.metadata().await.unwrap();
-    drop(issuer);
-    tokio::time::pause();
-    tokio::time::advance(DISCOVERY_AGE).await;
-    // the read fails, and the day-old document is used
-    provider.metadata().await.unwrap();
-    // and goes on being used while the provider is not tried again
-    provider.metadata().await.unwrap();
-    tokio::time::advance(RETRY).await;
-    provider.metadata().await.unwrap();
+    Watcher::new(load::layers(&sources, &Defaults::new(Some(dir)), None)).unwrap()
   }
 
   #[tokio::test]
@@ -455,13 +447,14 @@ mod tests {
     let home = |issuer: &str| {
       format!("[web.authentication.oidc.home]\nissuer = \"{issuer}\"\nclient_id = \"reseek\"\n")
     };
-    let app = crate::testing::app(&home("http://127.0.0.1:9/old"), &[]).await;
-    let config = &app.state.config;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, home("http://127.0.0.1:9/old")).unwrap();
+    let config = &options_in(dir.path());
     let providers = Providers::default();
     // made for the first options, and finishing once newer ones are in use
     let first = config.current().values.web.authentication.oidc["home"].clone();
     let stale = Arc::new(Provider::new("home", first).await.unwrap());
-    let path = app.dir.path().join("config.toml");
     std::fs::write(path, home("http://127.0.0.1:9/new")).unwrap();
     config.reload().await.unwrap();
     let newer = providers.get("home", config).await.unwrap().unwrap();

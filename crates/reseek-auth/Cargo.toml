@@ -1,0 +1,46 @@
+[package]
+name = "reseek-auth"
+description = "The accounts of reseek: local accounts, sessions, API tokens and keys, OpenID Connect, roles and the cookie key"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+cascade.workspace = true
+reseek-config.workspace = true
+reseek-core.workspace = true
+reseek-shares.workspace = true
+
+aes-gcm.workspace = true
+argon2.workspace = true
+base64.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+hmac.workspace = true
+openidconnect.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reseek-shares = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[features]
+# a secret without a database, and a hold on the password checks, for the daemon's tests
+testing = []
+
+[lints]
+workspace = true

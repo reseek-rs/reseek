@@ -814,7 +814,7 @@ mod tests {
     };
     // the password checks wait until the hold drops, so every login is under way at once
     let at_once = async |password: &str, count: usize| {
-      let held = app.state.auth.accounts.hold_checks().await;
+      let held = reseek_auth::testing::hold_checks(&app.state.auth.accounts).await;
       let logins = futures_util::future::join_all((0..count).map(|_| login(password)));
       tokio::pin!(logins);
       let waited = tokio::time::timeout(Duration::from_millis(200), &mut logins).await;
@@ -1149,7 +1149,7 @@ mod tests {
       format!("[web.authentication.local.users.viewer]\npassword = \"look\"\nrole = \"{role}\"\n")
     };
     let app = app(&account("administrator"), &[]).await;
-    let held = app.state.auth.accounts.hold_checks().await;
+    let held = reseek_auth::testing::hold_checks(&app.state.auth.accounts).await;
     let login = app.send_from(
       OUTSIDE,
       request(

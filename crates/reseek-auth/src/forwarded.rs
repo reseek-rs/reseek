@@ -3,7 +3,7 @@
 use api_types::auth::Role;
 
 use super::roles::Mapping;
-use crate::config::Proxy;
+use reseek_config::Proxy;
 
 /// The identity a proxy forwarded.
 #[derive(Clone, Debug, PartialEq, Eq)]

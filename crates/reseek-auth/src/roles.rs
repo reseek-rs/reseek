@@ -3,8 +3,8 @@
 use api_types::auth::Role;
 use serde_json::Value;
 
-use crate::config::enums::DefaultRole;
-use crate::config::{Oidc, OidcRoleMapping, RoleMapping};
+use reseek_config::enums::DefaultRole;
+use reseek_config::{Oidc, OidcRoleMapping, RoleMapping};
 
 /// The groups that grant each role, and the role of everyone else.
 pub struct Mapping<'a> {

@@ -3417,6 +3417,7 @@ dependencies = [
  "rcgen",
  "regex",
  "reqwest",
+ "reseek-auth",
  "reseek-config",
  "reseek-core",
  "reseek-jobs",
@@ -3486,6 +3487,37 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "reseek-auth"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "api-types",
+ "argon2",
+ "base64 0.23.1",
+ "cascade",
+ "chrono",
+ "futures-util",
+ "hmac 0.13.0",
+ "openidconnect",
+ "rand 0.10.4",
+ "reqwest",
+ "reseek-config",
+ "reseek-core",
+ "reseek-shares",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
  "url",
  "uuid",
 ]
