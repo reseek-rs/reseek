@@ -1,5 +1,7 @@
 //! The event stream route: `GET /live` as server-sent events, for the topics asked for.
 
+mod snapshots;
+
 use api_types::auth::{PrincipalSummary, Role};
 use api_types::live::{ByeReason, Hello, Lagged, LiveFrame, LiveQuery};
 use axum::Extension;
@@ -91,7 +93,7 @@ async fn stream(
   })];
   if !registered.resumed {
     for topic in &topics {
-      frames.extend(live::snapshot(*topic, &app).await);
+      frames.extend(snapshots::frames(*topic, &app).await);
     }
     if asked.is_some() {
       frames.push(LiveFrame::Lagged(Lagged {}));
