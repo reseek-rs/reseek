@@ -19,9 +19,9 @@ use tracing::debug;
 
 use super::store::{self, Change};
 use super::{Directory, SUMMARY_FOR, blocking, profile, transfers};
-use crate::db::shifted;
-use crate::error::ServiceError;
-use crate::services::{BlockImport, BlockingService, Imported};
+use crate::{BlockImport, BlockingService, Imported};
+use reseek_core::error::ServiceError;
+use reseek_shares::db::shifted;
 
 fn internal(error: impl std::fmt::Display) -> ServiceError {
   ServiceError::internal(error)

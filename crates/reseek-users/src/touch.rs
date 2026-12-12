@@ -21,7 +21,7 @@ use tracing::warn;
 
 use super::group_cache::Reported;
 use super::store::{ensure, presence_text, write_statistics};
-use crate::db::timestamp;
+use reseek_shares::db::timestamp;
 
 /// How many touches may wait for the writer.
 pub const CAPACITY: usize = 1024;
@@ -279,8 +279,8 @@ pub fn write(
 
 #[cfg(test)]
 mod tests {
+  use super::super::harness::users_db;
   use super::super::store::get;
-  use super::super::testing::users_db;
   use super::*;
 
   #[tokio::test(start_paused = true)]

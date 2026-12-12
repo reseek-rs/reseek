@@ -30,7 +30,7 @@ pub mod shares;
 pub use reseek_telemetry as telemetry;
 pub mod transfers;
 pub mod ui;
-pub mod users;
+pub use reseek_users as users;
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;

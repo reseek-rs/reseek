@@ -9,7 +9,7 @@ use api_types::users::{
 
 use super::groups::Placement;
 use super::store::{Info, Stored};
-use crate::config::Options;
+use reseek_config::Options;
 
 /// What the directory holds about `username`, from their row when there is one, with the
 /// block that applies to them and the groups `placement` puts them in, while the alternative
@@ -182,7 +182,7 @@ mod tests {
       buddy: None,
     };
     let options = Options::default();
-    let placement = || crate::users::groups::place(&options, &Default::default(), false);
+    let placement = || crate::groups::place(&options, &Default::default(), false);
     let user = known(&options, false, "alice", Some(&stored), None, placement());
     let alice = summary(user, Some(&stored), &figures());
     assert_eq!(

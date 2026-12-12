@@ -4,7 +4,7 @@
 use chrono::{DateTime, Utc};
 use rusqlite::Connection;
 
-use crate::db::timestamp;
+use reseek_shares::db::timestamp;
 
 /// Deletes the users last seen before `before` that have nothing of ours, and returns them.
 pub fn prune(conn: &Connection, before: DateTime<Utc>) -> rusqlite::Result<Vec<String>> {
@@ -20,8 +20,8 @@ pub fn prune(conn: &Connection, before: DateTime<Utc>) -> rusqlite::Result<Vec<S
 #[cfg(test)]
 mod tests {
   use super::super::blocking;
+  use super::super::harness::users_db;
   use super::super::store::{Change, change, ensure};
-  use super::super::testing::users_db;
   use super::*;
   use api_types::users::blocking::{Block, BlockScope, BlockSource};
 

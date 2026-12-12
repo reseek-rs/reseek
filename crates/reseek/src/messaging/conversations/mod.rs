@@ -601,7 +601,7 @@ mod tests {
       message: format!("hello {id}"),
       replayed: false,
     };
-    let summary = || async { app.state.users.summary("alice").await.unwrap() };
+    let summary = || async { app.state.services.users.summary("alice").await.unwrap() };
     app.state.messaging.received(message(1)).await;
     assert_eq!(summary().await.unread_messages, 1);
     app.state.messaging.received(message(2)).await;
@@ -625,7 +625,7 @@ mod tests {
       message: "hello".into(),
       replayed: false,
     };
-    let (got_there, go_on) = app.state.users.pause_figures();
+    let (got_there, go_on) = reseek_users::testing::pause_figures(&app.state.users);
     let storing = async {
       got_there.await.unwrap();
       let stored = app.state.messaging.received(message);
@@ -637,7 +637,7 @@ mod tests {
       tokio::join!(stored, waited);
     };
     tokio::join!(reading, storing);
-    let summary = app.state.users.summary("alice").await.unwrap();
+    let summary = app.state.services.users.summary("alice").await.unwrap();
     assert_eq!(summary.unread_messages, 1);
   }
 
@@ -645,14 +645,22 @@ mod tests {
   #[tokio::test(start_paused = true)]
   async fn figures_a_profile_read_before_a_message_was_stored_are_not_kept_after_it() {
     let app = app("", &[]).await;
-    let profile = async { app.state.users.profile("alice").await.unwrap() };
+    let profile = async {
+      app
+        .state
+        .services
+        .users
+        .profile("alice", false)
+        .await
+        .unwrap()
+    };
     a_message_stored_during_a_figure_read_is_counted_after_it(&app, profile).await;
   }
 
   #[tokio::test(start_paused = true)]
   async fn a_summary_built_before_a_message_was_stored_is_not_kept_after_it() {
     let app = app("", &[]).await;
-    let summary = async { app.state.users.summary("alice").await.unwrap() };
+    let summary = async { app.state.services.users.summary("alice").await.unwrap() };
     a_message_stored_during_a_figure_read_is_counted_after_it(&app, summary).await;
   }
 

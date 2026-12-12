@@ -12,7 +12,7 @@ use api_types::users::BrowseProgress;
 use reseek_shares::lock;
 use tokio::time::Instant;
 
-use crate::live::Live;
+use reseek_core::live::Live;
 
 /// How long a browse's progress is kept after it ended.
 const KEPT: Duration = Duration::from_secs(5);

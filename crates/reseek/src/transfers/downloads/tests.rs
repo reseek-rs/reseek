@@ -2165,6 +2165,7 @@ async fn a_purge_stops_and_removes_every_transfer_of_the_user_and_leaves_the_oth
   let app = app(&config, &[]).await;
   app
     .state
+    .services
     .users
     .set_buddy("alice", Default::default())
     .await
@@ -2232,6 +2233,7 @@ async fn a_purge_stops_and_removes_every_transfer_of_the_user_and_leaves_the_oth
 async fn waiting_to_retry(app: &TestApp) -> Uuid {
   app
     .state
+    .services
     .users
     .set_buddy("alice", Default::default())
     .await
@@ -2344,6 +2346,7 @@ async fn a_purge_ends_the_users_waiting_job_canceled_and_leaves_another_users_wa
   let (alices, _) = waiting_for_a_login(&app, "alice", "@@a\\Album\\1.flac").await;
   app
     .state
+    .services
     .users
     .set_buddy("alice", Default::default())
     .await
@@ -2419,6 +2422,7 @@ async fn a_purge_of_a_user_forgotten_earlier_removes_their_transfers_and_answers
   let app = app(TRUSTED, &[]).await;
   app
     .state
+    .services
     .users
     .set_buddy("alice", Default::default())
     .await

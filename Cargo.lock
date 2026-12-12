@@ -3425,6 +3425,7 @@ dependencies = [
  "reseek-telemetry",
  "reseek-tls",
  "reseek-transfer-records",
+ "reseek-users",
  "rpassword",
  "rsa",
  "rusqlite",
@@ -3828,6 +3829,31 @@ name = "reseek-ui-assets"
 version = "0.1.0"
 dependencies = [
  "rust-embed",
+]
+
+[[package]]
+name = "reseek-users"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "async-trait",
+ "base64 0.23.1",
+ "cascade",
+ "chrono",
+ "http",
+ "regex",
+ "reseek-config",
+ "reseek-core",
+ "reseek-shares",
+ "reseek-transfer-records",
+ "rusqlite",
+ "serde_json",
+ "sha2 0.11.3",
+ "soulseek-client",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
