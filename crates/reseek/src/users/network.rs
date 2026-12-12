@@ -19,7 +19,7 @@ use async_trait::async_trait;
 use axum::response::Response;
 use base64::Engine;
 use cascade::Watcher;
-use soulseek_client::{Error as ClientError, ErrorKind};
+use soulseek_client::{Client, Error as ClientError, ErrorKind};
 use tracing::debug;
 
 use super::browse::Browses;
@@ -29,7 +29,6 @@ use crate::config::Options;
 use crate::error::ServiceError;
 use crate::live::Live;
 use crate::messaging::Messaging;
-use crate::network::Network;
 use crate::services::UserService;
 
 /// How long a user has to send the contents of one folder.
@@ -40,7 +39,7 @@ const REFRESH_TIMEOUT: Duration = Duration::from_secs(5);
 /// The users service.
 pub struct Users {
   directory: Arc<Directory>,
-  network: Arc<Network>,
+  client: Client,
   messaging: Arc<Messaging>,
   config: Watcher<Options>,
   browses: Arc<Browses>,
@@ -109,19 +108,19 @@ fn listing(response: soulseek_proto::peer::BrowseResponse) -> BrowseResponse {
 }
 
 impl Users {
-  /// The service over `directory`, asking the network through `network`, closing the
+  /// The service over `directory`, asking the network through `client`, closing the
   /// conversations of users forgotten through `messaging`, and pushing browse progress to
   /// `live`.
   pub fn new(
     directory: Arc<Directory>,
-    network: Arc<Network>,
+    client: Client,
     messaging: Arc<Messaging>,
     config: Watcher<Options>,
     live: Live,
   ) -> Self {
     Self {
       directory,
-      network,
+      client,
       messaging,
       config,
       browses: Arc::new(Browses::new(live)),
@@ -148,7 +147,7 @@ impl Users {
     username: &str,
     creates: bool,
   ) -> Result<(UserInfo, bool), ClientError> {
-    let fetched = self.network.client().users().info(username).await?;
+    let fetched = self.client.users().info(username).await?;
     let shown = info(&fetched);
     let said = PeerInfo {
       description: fetched.description.clone(),
@@ -176,14 +175,14 @@ impl Users {
       .await
       .map_err(ServiceError::internal)?;
     let stored = row.is_some();
-    if !stored && !self.directory.exists(self.network.client(), username).await {
+    if !stored && !self.directory.exists(&self.client, username).await {
       return Err(ServiceError::not_found(format!(
         "User {username} does not exist"
       )));
     }
     // stored times keep microseconds, so the start of the refresh is compared at that grain
     let asked_at = chrono::SubsecRound::trunc_subsecs(chrono::Utc::now(), 6);
-    let client = self.network.client();
+    let client = &self.client;
     let (status, statistics, info) = tokio::join!(
       tokio::time::timeout(
         REFRESH_TIMEOUT,
@@ -234,8 +233,7 @@ impl UserService for Users {
   async fn endpoint(&self, username: &str) -> Result<UserEndpoint, ServiceError> {
     self.reachable(username)?;
     let endpoint = self
-      .network
-      .client()
+      .client
       .users()
       .address(username)
       .await
@@ -258,8 +256,7 @@ impl UserService for Users {
       .browse
       .response_timeout;
     let result = self
-      .network
-      .client()
+      .client
       .users()
       .browse(username)
       .timeout(timeout)
@@ -289,8 +286,7 @@ impl UserService for Users {
   ) -> Result<Vec<SharedDirectory>, ServiceError> {
     self.reachable(username)?;
     let directories = self
-      .network
-      .client()
+      .client
       .users()
       .folder(username, directory)
       .timeout(FOLDER_TIMEOUT)
@@ -318,7 +314,7 @@ impl UserService for Users {
     self.reachable(username)?;
     let status = self
       .directory
-      .status_of(self.network.client(), username)
+      .status_of(&self.client, username)
       .await
       .map_err(|e| status_unread(username, e))?;
     self.directory.refetch_statistics(username);
@@ -329,7 +325,7 @@ impl UserService for Users {
     self.reachable(username)?;
     self
       .directory
-      .statistics_of(self.network.client(), username)
+      .statistics_of(&self.client, username)
       .await
       .map_err(|e| unanswered(username, e))
   }
@@ -337,8 +333,7 @@ impl UserService for Users {
   async fn interests(&self, username: &str) -> Result<Interests, ServiceError> {
     self.reachable(username)?;
     let interests = self
-      .network
-      .client()
+      .client
       .interests()
       .of(username)
       .await
@@ -352,7 +347,7 @@ impl UserService for Users {
   async fn watch(&self, username: &str) -> Result<(), ServiceError> {
     self
       .directory
-      .watch_again(self.network.client(), username)
+      .watch_again(&self.client, username)
       .await
       .map_err(|e| unanswered(username, e))?;
     // a watch asked for by hand is a reason to know the user, which its answer alone is not
@@ -361,7 +356,7 @@ impl UserService for Users {
   }
 
   async fn unwatch(&self, username: &str) -> Result<(), ServiceError> {
-    let client = self.network.client();
+    let client = &self.client;
     let uploading = client
       .transfers()
       .uploads()

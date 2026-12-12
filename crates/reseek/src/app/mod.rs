@@ -346,7 +346,7 @@ impl AppState {
     services.messaging = messaging.clone();
     services.users = Arc::new(Users::new(
       users.clone(),
-      network.clone(),
+      network.client().clone(),
       messaging.clone(),
       config.clone(),
       live.clone(),
