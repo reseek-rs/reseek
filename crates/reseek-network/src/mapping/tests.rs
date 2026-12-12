@@ -3,7 +3,7 @@ use std::net::Ipv4Addr;
 use api_types::state::Reachable;
 
 use super::*;
-use crate::testing;
+use reseek_core::testing;
 
 /// A router that answers as it is told and notes every request.
 #[derive(Clone)]

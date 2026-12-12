@@ -896,8 +896,8 @@ fn file_info(id: Uuid, exists: bool, length: u64) -> Result<Message, axum::Error
 
 /// What a peer asking `app` for [`AGENT_FILE`] is told.
 async fn asked(app: &crate::testing::TestApp) -> Result<(), crate::transfers::uploads::NotQueued> {
-  use crate::network::resolvers::tests::{edges, from};
-  crate::network::resolvers::enqueue_download(
+  use crate::peers::tests::{edges, from};
+  crate::peers::enqueue_download(
     &edges(app),
     "alice",
     from("198.51.100.7"),

@@ -245,7 +245,7 @@ mod tests {
   use tokio::io::AsyncReadExt;
 
   use super::*;
-  use crate::network::resolvers::tests::{edges, exposed, from};
+  use crate::peers::tests::{edges, exposed, from};
   use crate::testing::{SCAN, TestApp, app};
 
   /// A daemon sharing one album from `dir`, with `mallory` blocked by name.

@@ -25,7 +25,7 @@ pub(super) async fn sample_health(app: &AppState) {
   let search = &app.telemetry.metrics().search;
   let incoming = IncomingSearchHealth {
     latency: search.response_latency_current.current(),
-    queue_depth: u32::try_from(app.network.searches_waiting()).unwrap_or(u32::MAX),
+    queue_depth: u32::try_from(app.peers.searches().waiting()).unwrap_or(u32::MAX),
     drop_rate: search.request_drop_rate.current() as f64,
   };
   let memory = app.telemetry.resident_memory().await;

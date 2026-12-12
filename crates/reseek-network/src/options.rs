@@ -10,8 +10,11 @@ use soulseek_client::config::{ConfigBuilder, ConnectionBuilder, KeepAlive, Proxy
 use soulseek_client::transfer::RequestStyle;
 use soulseek_proto::Limits;
 
-use crate::config::{IncomingSearchThrottling, Options, Soulseek, enums};
-use crate::network::resolvers::QUERY_BUDGET;
+use reseek_config::{IncomingSearchThrottling, Options, Soulseek, enums};
+
+/// How long the share query of one of other users' searches may take before the search is
+/// dropped.
+pub const QUERY_BUDGET: Duration = Duration::from_secs(10);
 
 /// How many writes may wait on a server, peer or transfer connection. They are meant to have no
 /// bound; this one only stops a stuck connection from growing memory without limit, and leaves

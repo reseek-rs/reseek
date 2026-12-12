@@ -3,5 +3,6 @@
 #![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
 mod auth;
+mod network;
 mod scripts;
 mod telemetry;

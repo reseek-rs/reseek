@@ -26,7 +26,7 @@ pub use natpmp::NatPmp;
 pub use upnp::Upnp;
 
 use super::reachability::Reachability;
-use crate::state::StateOwner;
+use reseek_core::state::StateOwner;
 
 /// How long one request to a router may take before it counts as unanswered.
 const ASKING: Duration = Duration::from_secs(15);
