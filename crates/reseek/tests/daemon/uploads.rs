@@ -5,9 +5,7 @@
 
 use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto;
-use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::Arc;
 use std::task::Poll;
 
 use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates, UserResponse};
@@ -17,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use reseek::CANCELED;
-use reseek::peers::{Edges, enqueue_download, place_in_queue, user_info};
+use reseek::peers::{enqueue_download, place_in_queue, user_info};
 use reseek::testing::soulseek::Server;
 use reseek::testing::{SCAN, TestApp, app, request, speed_kept};
 use reseek::transfers::fixtures::{Row, insert};
@@ -26,23 +24,9 @@ use reseek::transfers::uploads::NotQueued;
 use reseek::transfers::uploads::testing::{QUEUED_PER_ADDRESS, QUEUED_USERS};
 use reseek::transfers::{Record, store};
 
+use crate::support::{edges, exposed, from};
+
 const SHARED: &str = "Music\\Album\\01.mp3";
-
-/// The peer at `ip`, on the port Soulseek clients listen on.
-fn from(ip: &str) -> SocketAddr {
-  format!("{ip}:2234").parse().unwrap()
-}
-
-/// The answers to peers of the daemon `app`.
-fn edges(app: &TestApp) -> Arc<Edges> {
-  app.state.peers.clone()
-}
-
-/// Every metric of `app` as the exposition writes it.
-fn exposed(app: &TestApp) -> String {
-  let metrics = app.state.telemetry.metrics();
-  reseek::telemetry::registry::text(&metrics.registry.families())
-}
 
 /// A configuration sharing `dir/music` as `Music`, with loopback an administrator, and `extra`.
 fn config(dir: &Path, extra: &str) -> String {

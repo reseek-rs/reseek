@@ -24,12 +24,12 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, trace, warn};
 
 use super::{Edges, blocked, forecast, log_refused};
-use crate::config::Options;
-use crate::network::options::QUERY_BUDGET;
-use crate::shares::View;
-use crate::telemetry::catalog::SearchMetrics;
-use crate::telemetry::millis;
-use crate::telemetry::registry::Gauge;
+use reseek_config::Options;
+use reseek_network::options::QUERY_BUDGET;
+use reseek_shares::View;
+use reseek_telemetry::catalog::SearchMetrics;
+use reseek_telemetry::millis;
+use reseek_telemetry::registry::Gauge;
 
 /// Requests dropped for too many waiting, which comes in bursts.
 static CROWDED: LogLimiter = LogLimiter::new();
@@ -231,8 +231,8 @@ pub async fn search(
 
 /// The files a search is answered with, and when they are more than everyone sees, the only
 /// address the answer may go to.
-struct Matches {
-  files: Vec<File>,
+pub(crate) struct Matches {
+  pub(crate) files: Vec<File>,
   confined_to: Option<IpAddr>,
 }
 
@@ -291,7 +291,7 @@ async fn answer(
 /// blocked, a request filter matches, the query names nothing to look for or nothing matches.
 /// A group member's search sees more than everyone's only when its answer is bound for the
 /// address the server reports for them: a connection open in their name must come from it.
-async fn matches(
+pub(crate) async fn matches(
   edges: &Edges,
   options: &Options,
   username: &str,
@@ -413,111 +413,28 @@ fn answerable(edges: &Edges, username: &str, lookup: Result<SocketAddr, ClientEr
 
 #[cfg(test)]
 mod tests {
-  use std::path::Path;
-
-  use serde_json::json;
-
   use super::*;
-  use crate::peers::tests::{edges, exposed};
-  use crate::testing::{SCAN, TestApp, app, request};
+  use crate::harness::{self, Harness};
 
-  /// A daemon sharing one album from `dir`, with the request filters `filters`, one worker
-  /// and the fewest waiting requests the options allow.
-  async fn shared(dir: &Path, filters: &str) -> TestApp {
-    let album = dir.join("Music").join("Abbey Road");
-    std::fs::create_dir_all(&album).unwrap();
-    std::fs::write(album.join("01 - Come Together.mp3"), "one").unwrap();
-    std::fs::write(album.join("02 - Something.mp3"), "two").unwrap();
-    let config = format!(
-      "remote_configuration = true\n\
-       [shares]\ndirectories = [\"{}\"]\n\
-       [filters.search]\nrequest = [{filters}]\n\
+  /// Answers with the request filters `filters`, one worker and the fewest waiting requests the
+  /// options allow.
+  async fn answering(filters: &str) -> Harness {
+    harness::edges(&format!(
+      "[filters.search]\nrequest = [{filters}]\n\
        [throttling.search.incoming]\nconcurrency = 1\ncircuit_breaker = 100\n\
-       [web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n\
-       [transfers.groups.blacklisted]\ncidrs = [\"192.0.2.0/24\"]\n",
-      dir.join("Music").display()
-    );
-    app(&config, &[SCAN]).await
-  }
-
-  async fn found(edges: &Edges, username: &str, text: &str) -> Option<Vec<String>> {
-    let options = edges.config.current();
-    let query = SearchQuery::parse(text);
-    let found = matches(edges, &options.values, username, 1, &query, Instant::now()).await?;
-    Some(
-      found
-        .files
-        .into_iter()
-        .map(|file| file.filename.as_str().to_string())
-        .collect(),
-    )
+       [transfers.groups.blacklisted]\ncidrs = [\"192.0.2.0/24\"]\n"
+    ))
+    .await
   }
 
   /// The value of the metric line that starts with `name `.
-  fn metric(app: &TestApp, name: &str) -> f64 {
-    let text = exposed(app);
+  fn metric(harness: &Harness, name: &str) -> f64 {
+    let text = harness.exposed();
     let line = text
       .lines()
       .find(|line| line.starts_with(&format!("{name} ")))
       .unwrap_or_else(|| panic!("no {name} in {text}"));
     line.rsplit(' ').next().unwrap().parse().unwrap()
-  }
-
-  #[tokio::test]
-  async fn a_search_finds_what_nothing_turns_away() {
-    let dir = tempfile::tempdir().unwrap();
-    let app = shared(dir.path(), "\"^something$\"").await;
-    let edges = edges(&app);
-    assert_eq!(
-      found(&edges, "alice", "abbey -something").await.unwrap(),
-      ["Music\\Abbey Road\\01 - Come Together.mp3"]
-    );
-    assert_eq!(
-      found(&edges, "alice", "help").await,
-      None,
-      "nothing matches"
-    );
-    assert_eq!(
-      found(&edges, "alice", "-abbey").await,
-      None,
-      "only exclusions"
-    );
-    assert_eq!(
-      found(&edges, "alice", "SOMETHING").await,
-      None,
-      "a filter ignores case"
-    );
-    assert_eq!(
-      metric(&app, "reseek_search_incoming_filter_latency_count"),
-      2.0
-    );
-    assert_eq!(
-      metric(&app, "reseek_search_incoming_query_latency_count"),
-      2.0
-    );
-
-    // the server's excluded phrases leave out what they cover
-    app
-      .state
-      .network
-      .exclude(vec!["come together".into(), "something".into()]);
-    assert_eq!(found(&edges, "alice", "abbey").await, None);
-    app.state.network.exclude(Vec::new());
-
-    // a user known to be blocked is turned away before anything is looked up
-    let block = json!({ "scopes": ["searches"] });
-    let answer = app
-      .send(request("PUT", "/api/v0/users/mallory/block", Some(block)))
-      .await;
-    assert_eq!(answer.status, 200);
-    assert!(found(&edges, "mallory", "abbey").await.is_some());
-    assert!(
-      app
-        .state
-        .users
-        .is_blocked("mallory", None, BlockScope::Searches)
-    );
-    assert_eq!(found(&edges, "mallory", "abbey").await, None);
   }
 
   #[test]
@@ -532,22 +449,19 @@ mod tests {
 
   #[tokio::test]
   async fn the_requester_must_be_online_and_not_blocked_at_their_address() {
-    let dir = tempfile::tempdir().unwrap();
-    let app = shared(dir.path(), "").await;
-    let edges = edges(&app);
+    let harness = answering("").await;
+    let edges = &harness.edges;
     let at =
       |ip: &str| -> Result<SocketAddr, ClientError> { Ok(format!("{ip}:2234").parse().unwrap()) };
-    assert!(answerable(&edges, "alice", at("198.51.100.7")));
-    assert!(!answerable(&edges, "alice", at("192.0.2.9")));
+    assert!(answerable(edges, "alice", at("198.51.100.7")));
+    assert!(!answerable(edges, "alice", at("192.0.2.9")));
     let offline = ClientError::new(ErrorKind::UserOffline, "user alice appears to be offline");
-    assert!(!answerable(&edges, "alice", Err(offline)));
+    assert!(!answerable(edges, "alice", Err(offline)));
   }
 
   #[tokio::test]
   async fn a_search_the_client_drops_counts_as_dropped_and_one_never_seen_as_received() {
-    let dir = tempfile::tempdir().unwrap();
-    let app = shared(dir.path(), "").await;
-    let edges = edges(&app);
+    let harness = answering("").await;
     let dropped = |reason| search::Dropped {
       username: "alice".into(),
       token: 7,
@@ -555,91 +469,20 @@ mod tests {
       reason,
     };
     let (received, lost) = (
-      || metric(&app, "reseek_search_incoming_requests_received"),
-      || metric(&app, "reseek_search_incoming_requests_dropped"),
+      || metric(&harness, "reseek_search_incoming_requests_received"),
+      || metric(&harness, "reseek_search_incoming_requests_dropped"),
     );
-    dropped_by_client(&edges, &dropped(search::DropReason::Busy));
+    dropped_by_client(&harness.edges, &dropped(search::DropReason::Busy));
     assert_eq!((received(), lost()), (1.0, 1.0));
     // one cut short for time was counted as received when it reached the daemon
-    dropped_by_client(&edges, &dropped(search::DropReason::TimedOut));
+    dropped_by_client(&harness.edges, &dropped(search::DropReason::TimedOut));
     assert_eq!((received(), lost()), (1.0, 2.0));
   }
 
   #[tokio::test]
-  async fn our_own_search_is_taken_only_while_a_search_of_ours_asks_us() {
-    use crate::testing::TRUSTED;
-    use crate::testing::soulseek::{self, Server, US};
-    use soulseek_proto::ServerRequest;
-
-    let app = soulseek::app(TRUSTED).await;
-    let mut server = Server::silent().await;
-    server.login(&app).await;
-    let edges = edges(&app);
-    let query = SearchQuery::parse("abbey");
-    // whether a search of `username`'s with `token` is taken, which counts it
-    let taken = async |username: &str, token: u32| {
-      let received = || metric(&app, "reseek_search_incoming_requests_received");
-      let before = received();
-      search(&edges, username, token, &query).await;
-      received() > before
-    };
-    assert!(taken("alice", 7).await, "another user's search");
-    assert!(!taken(US, 7).await, "ours, which asked no one");
-    let others = app.state.network.user_search(7, vec!["bob".into()]);
-    assert!(!taken(US, 7).await, "ours, which asked others");
-    drop(others);
-    let ours = app
-      .state
-      .network
-      .user_search(7, vec!["bob".into(), US.into()]);
-    assert!(taken(US, 7).await, "ours, which asked us");
-    assert!(!taken(US, 8).await, "another of ours");
-    drop(ours);
-    assert!(!taken(US, 7).await, "once it ended");
-
-    // a search of users started through the API is known while it runs
-    let body = json!({
-      "searchText": "pink floyd",
-      "searchTimeout": 60_000,
-      "scope": { "type": "user", "subjects": [US] }
-    });
-    let started = app
-      .send(request("POST", "/api/v0/searches", Some(body)))
-      .await;
-    assert_eq!(started.status, 200, "{:?}", started.body);
-    let token = server
-      .received(|request| match request {
-        ServerRequest::UserSearch(search) => Some(search.token),
-        _ => None,
-      })
-      .await;
-    assert!(taken(US, token).await);
-  }
-
-  #[tokio::test]
-  async fn a_live_filter_change_still_ignores_case() {
-    let dir = tempfile::tempdir().unwrap();
-    let app = shared(dir.path(), "").await;
-    let edges = edges(&app);
-    assert!(found(&edges, "alice", "abbey").await.is_some());
-    let change = json!({ "set": { "filters.search.request": ["^ABBEY$"] } });
-    let answer = app
-      .send(request("PATCH", "/api/v0/options", Some(change)))
-      .await;
-    assert_eq!(answer.status, 200, "{:?}", answer.body);
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !edges.searches.filtered("ABBEY") {
-      assert!(Instant::now() < deadline, "the filters never changed");
-      tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    assert_eq!(found(&edges, "alice", "abbey").await, None);
-  }
-
-  #[tokio::test]
   async fn the_breaker_drops_at_the_limit_and_an_abandoned_wait_leaves() {
-    let dir = tempfile::tempdir().unwrap();
-    let app = shared(dir.path(), "").await;
-    let edges = edges(&app);
+    let harness = answering("").await;
+    let edges = &harness.edges;
     let worker = edges.searches.slots.acquire().await.unwrap();
     let query = SearchQuery::parse("abbey");
     let waiting: Vec<_> = (0..100)
@@ -655,13 +498,13 @@ mod tests {
       tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert_eq!(
-      metric(&app, "reseek_search_incoming_requests_dropped"),
+      metric(&harness, "reseek_search_incoming_requests_dropped"),
       0.0,
       "the hundredth request waits"
     );
-    let metrics = &app.state.telemetry.metrics().search;
+    let metrics = &edges.telemetry.metrics().search;
     assert_eq!(metrics.request_queue_depth.get(), 100.0);
-    assert_eq!(search(&edges, "alice", 100, &query).await, None);
+    assert_eq!(search(edges, "alice", 100, &query).await, None);
     assert_eq!(metrics.requests_dropped.get(), 1.0);
     assert_eq!(metrics.request_drop_rate.current(), 1);
     assert_eq!(metrics.requests_received.get(), 101.0);
@@ -679,13 +522,12 @@ mod tests {
 
   #[tokio::test]
   async fn a_share_query_that_takes_too_long_drops_the_request() {
-    let dir = tempfile::tempdir().unwrap();
-    let app = shared(dir.path(), "").await;
-    let edges = edges(&app);
+    let harness = answering("").await;
+    let edges = &harness.edges;
     // the index lives in memory and is read through its writer, held here until released
     let (holds, holding_now) = tokio::sync::oneshot::channel();
     let (release, held) = std::sync::mpsc::channel::<()>();
-    let index = app.state.shares.database();
+    let index = edges.shares.database();
     let holding = tokio::spawn(async move {
       index
         .write(move |_| {
@@ -699,7 +541,7 @@ mod tests {
     holding_now.await.unwrap();
     let query = SearchQuery::parse("abbey");
     let files = query_shares(
-      &edges,
+      edges,
       &query,
       10,
       &View::everything(),
@@ -707,34 +549,8 @@ mod tests {
     )
     .await;
     assert_eq!(files, None);
-    assert_eq!(
-      app.state.telemetry.metrics().search.requests_dropped.get(),
-      1.0
-    );
+    assert_eq!(edges.telemetry.metrics().search.requests_dropped.get(), 1.0);
     release.send(()).unwrap();
     holding.await.unwrap().unwrap();
-  }
-
-  #[tokio::test]
-  async fn a_buddy_name_whose_answer_could_reach_someone_else_is_answered_as_everyone() {
-    let dir = tempfile::tempdir().unwrap();
-    let album = dir.path().join("Music").join("Abbey Road");
-    std::fs::create_dir_all(&album).unwrap();
-    std::fs::write(album.join("01 - Come Together.mp3"), "one").unwrap();
-    let config = format!(
-      "[shares]\ndirectories = [\"{}\"]\n[shares.visible_to]\nMusic = [\"buddies\"]\n",
-      dir.path().join("Music").display()
-    );
-    let app = app(&config, &[SCAN]).await;
-    app
-      .state
-      .services
-      .users
-      .set_buddy("alice", Default::default())
-      .await
-      .unwrap();
-    let edges = edges(&app);
-    // logged out, the server tells nothing of alice, so where an answer would go is unknown
-    assert_eq!(found(&edges, "alice", "abbey").await, None);
   }
 }
