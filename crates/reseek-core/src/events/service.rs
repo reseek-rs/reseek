@@ -1,4 +1,4 @@
-//! The event log.
+//! What the API asks of the event log.
 
 use api_types::Page;
 use api_types::events::{EventRecord, EventType, EventsQuery};

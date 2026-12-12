@@ -2,43 +2,34 @@
 
 #![warn(missing_docs)]
 
-pub mod activity;
 pub mod analysis;
 pub mod api;
 pub mod app;
 pub mod auth;
-pub mod body;
 pub mod cli;
 pub use reseek_config as config;
 pub mod crypto;
 pub mod databases;
 pub use reseek_shares::{db, entries};
-pub mod error;
-pub mod events;
 pub mod files;
 pub mod http;
 pub mod jobs;
-pub mod live;
 pub mod logging;
 pub mod messaging;
 pub mod network;
 pub mod profile;
 pub mod relay;
 pub use reseek_config::{paths, safety};
+pub use reseek_core::wording::CANCELED;
+pub use reseek_core::{activity, error, events, live, state, sync, turns, version, wording};
 pub mod scripts;
 pub mod searches;
 pub mod services;
 pub mod shares;
-pub mod state;
-pub mod sync;
 pub mod telemetry;
 pub mod transfers;
-pub mod turns;
 pub mod ui;
 pub mod users;
-pub mod version;
-pub mod wording;
-pub use wording::CANCELED;
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;

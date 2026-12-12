@@ -9,6 +9,7 @@ members = [
   "crates/reseek-agent",
   "crates/reseek-bin",
   "crates/reseek-config",
+  "crates/reseek-core",
   "crates/reseek-relay-proto",
   "crates/reseek-shares",
   "crates/reseek-tls",
@@ -31,14 +32,17 @@ cascade-derive = { path = "crates/cascade-derive" }
 reseek = { path = "crates/reseek" }
 reseek-agent = { path = "crates/reseek-agent" }
 reseek-config = { path = "crates/reseek-config" }
+reseek-core = { path = "crates/reseek-core" }
 reseek-relay-proto = { path = "crates/reseek-relay-proto" }
 reseek-shares = { path = "crates/reseek-shares" }
 reseek-tls = { path = "crates/reseek-tls" }
 reseek-ui-assets = { path = "crates/reseek-ui-assets" }
 
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
+async-trait = "0.1"
 base64 = "0.23"
 bitflags = "2"
+bytes = "1"
 bytesize = { version = "2", features = ["serde"] }
 # the audio analyzer, made in github.com/tetra-fox/choon; without default features, which are its
 # command-line program
@@ -50,6 +54,8 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 glob = "0.3"
 hmac = "0.13"
 http = "1"
+http-body = "1"
+http-body-util = "0.1"
 humantime = "2"
 humantime-serde = "1"
 lofty = "0.25"

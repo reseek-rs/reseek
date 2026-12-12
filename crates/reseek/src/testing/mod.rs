@@ -9,7 +9,6 @@ pub mod issuer;
 pub mod ports;
 pub mod routes;
 pub mod soulseek;
-mod state;
 
 use reseek_shares::testing::eventually;
 use std::ffi::OsString;
@@ -30,7 +29,7 @@ use crate::http::{Peer, Transport, pipeline};
 use crate::logging::LogBuffer;
 use crate::paths::Defaults;
 use crate::ui::Ui;
-pub use state::state;
+pub use reseek_core::testing::state;
 
 /// A daemon serving from a temporary directory.
 pub struct TestApp {

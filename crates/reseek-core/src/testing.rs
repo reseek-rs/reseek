@@ -1,11 +1,14 @@
-//! A state document for an engine tested without the rest of the daemon.
+//! What a test of an engine outside the daemon is handed: a state document of its own.
+
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
 use cascade::Watcher;
 use tokio_util::sync::CancellationToken;
 
-use crate::config::load::{self, ConfigFiles, Sources};
+use reseek_config::load::{self, ConfigFiles, Sources};
+use reseek_config::paths::Defaults;
+
 use crate::live::Live;
-use crate::paths::Defaults;
 use crate::state::StateOwner;
 
 /// A state document of its own, for a daemon with the default options, for an engine tested

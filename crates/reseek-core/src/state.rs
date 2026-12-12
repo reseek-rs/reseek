@@ -15,9 +15,10 @@ use api_types::state::{
 use cascade::Loaded;
 use tokio::sync::watch;
 
-use crate::config::Options;
+use reseek_config::Options;
+use reseek_config::paths::Paths;
+
 use crate::live::Live;
-use crate::paths::Paths;
 use crate::version;
 
 /// The current state and the stream its changes are pushed to. Cloning gives another handle to
@@ -178,7 +179,7 @@ fn initial(loaded: &Loaded<Options>, paths: &Paths) -> State {
       os: std::env::consts::OS.to_string(),
       arch: std::env::consts::ARCH.to_string(),
       memory_bytes: 0,
-      auto_analysis_workers: crate::config::Workers::auto(),
+      auto_analysis_workers: reseek_config::Workers::auto(),
       upload_max_bytes: loaded.values.analysis.upload_max_bytes.as_u64(),
     },
     listeners: Vec::new(),

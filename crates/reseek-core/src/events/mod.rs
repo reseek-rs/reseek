@@ -2,8 +2,10 @@
 //! keeps them in `events.db` for the events API.
 
 mod bus;
-pub(crate) mod log;
+pub mod log;
 mod samples;
+mod service;
 
 pub use bus::{EventBus, panic_message};
 pub use log::EventLog;
+pub use service::EventService;

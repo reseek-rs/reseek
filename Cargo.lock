@@ -3400,7 +3400,6 @@ dependencies = [
  "futures-util",
  "hmac 0.13.0",
  "http",
- "http-body",
  "http-body-util",
  "humantime",
  "hyper",
@@ -3419,6 +3418,7 @@ dependencies = [
  "regex",
  "reqwest",
  "reseek-config",
+ "reseek-core",
  "reseek-relay-proto",
  "reseek-shares",
  "reseek-tls",
@@ -3536,6 +3536,34 @@ dependencies = [
  "toml",
  "tracing-subscriber",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "reseek-core"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "async-trait",
+ "bytes",
+ "cascade",
+ "chrono",
+ "futures-util",
+ "http",
+ "http-body",
+ "http-body-util",
+ "rand 0.10.4",
+ "reqwest",
+ "reseek-config",
+ "reseek-shares",
+ "reseek-tls",
+ "rusqlite",
+ "rustls",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
  "uuid",
 ]
 

@@ -17,10 +17,10 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, params, params_from_iter};
 use tracing::{error, warn};
 
+use super::EventService;
 use super::{EventBus, samples};
-use crate::db::{self, Database, DbError, Location, Schema};
 use crate::error::ServiceError;
-use crate::services::EventService;
+use reseek_shares::db::{self, Database, DbError, Location, Schema};
 
 /// `events.db`: one table of every event raised.
 pub static SCHEMA: Schema = db::schema!("events", ["0001_initial", "0002_sample_transfer_state"]);

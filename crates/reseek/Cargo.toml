@@ -11,6 +11,7 @@ api-types.workspace = true
 cascade.workspace = true
 choon.workspace = true
 reseek-config.workspace = true
+reseek-core.workspace = true
 reseek-relay-proto.workspace = true
 reseek-shares.workspace = true
 reseek-tls.workspace = true
@@ -18,10 +19,10 @@ soulseek-client.workspace = true
 
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 argon2.workspace = true
-async-trait = "0.1"
+async-trait.workspace = true
 axum = { version = "0.8", features = ["multipart", "ws"] }
 base64.workspace = true
-bytes = "1"
+bytes.workspace = true
 bytesize.workspace = true
 chrono.workspace = true
 crc32fast = "1"
@@ -31,8 +32,7 @@ form_urlencoded = "1"
 futures-util = { workspace = true, features = ["sink"] }
 hmac.workspace = true
 http.workspace = true
-http-body = "1"
-http-body-util = "0.1"
+http-body-util.workspace = true
 humantime.workspace = true
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
@@ -99,6 +99,7 @@ win32job = "2"
 
 [dev-dependencies]
 choon = { workspace = true, features = ["testing"] }
+reseek-core = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
 # turns a generated key into the PKCS#1 form the test identity provider signs with
 rsa.workspace = true
@@ -109,7 +110,13 @@ tokio = { workspace = true, features = ["test-util"] }
 
 [features]
 # the in-memory daemon that the `daemon` tests boot; the binaries never turn it on
-testing = ["dep:rsa", "dep:tempfile", "reseek-shares/testing", "tokio/test-util"]
+testing = [
+  "dep:rsa",
+  "dep:tempfile",
+  "reseek-core/testing",
+  "reseek-shares/testing",
+  "tokio/test-util",
+]
 
 [[test]]
 name = "daemon"

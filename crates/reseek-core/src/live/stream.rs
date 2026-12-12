@@ -167,12 +167,7 @@ pub fn body(registered: Registered, first: Vec<Bytes>, revalidate: Revalidate) -
   tokio::spawn(write(registered, first, revalidate, cancel, output).in_current_span());
   streamed(futures_util::stream::unfold(
     receiver,
-    |mut receiver| async move {
-      receiver
-        .recv()
-        .await
-        .map(|bytes| (Ok(bytes), receiver))
-    },
+    |mut receiver| async move { receiver.recv().await.map(|bytes| (Ok(bytes), receiver)) },
   ))
 }
 
