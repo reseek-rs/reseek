@@ -10,7 +10,7 @@ use tracing::{error, info, warn};
 use uuid::Uuid;
 
 use super::{Downloads, Group};
-use crate::transfers::cleanup;
+use reseek_transfer_records::cleanup;
 
 impl Downloads {
   /// Enqueues again the downloads a stop interrupted that were not removed since, each in its

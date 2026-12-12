@@ -11,10 +11,13 @@ use api_types::transfers::{TransferOutcome, TransferStates, UserResponse};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::CANCELED;
-use crate::testing::{TRUSTED, TestApp, app, request, speed_kept};
-use crate::transfers::state::State;
-use crate::transfers::{Record, store};
+use reseek::testing::{TRUSTED, TestApp, app, request, speed_kept};
+use reseek_core::wording::CANCELED;
+use reseek_downloads::testing::Heard;
+use reseek_transfer_records::state::State;
+use reseek_transfer_records::{Record, store};
+
+mod received;
 
 /// Writes `record` into the daemon's `transfers.db`, at the end of the local queue when it has
 /// no place, as an enqueue writes it.
@@ -169,32 +172,6 @@ async fn a_bulk_cancel_ends_the_running_download_and_fails_the_ended_and_unknown
   assert_eq!(result["failed"].as_array().unwrap().len(), 2);
 }
 
-/// A cancel reads a download no task runs, a task completes the download, and then the cancel
-/// writes: the download keeps how it ended and the cancel answers that it had completed.
-#[tokio::test]
-async fn a_cancel_that_loses_the_race_to_completion_says_the_download_completed() {
-  let app = app(TRUSTED, &[]).await;
-  let mut finished = done("alice", "a.flac");
-  finished.local_path = Some("/music/a.flac".into());
-  insert(&app, &finished).await;
-  let mut stale = Record::download("alice", "a.flac", 3);
-  stale.id = finished.id;
-  stale.state = State::InProgress;
-  let canceled = app
-    .state
-    .downloads
-    .cancel_unrun(stale, false, CANCELED)
-    .await
-    .unwrap();
-  assert!(!canceled);
-  let kept = read(&app, finished.id).await;
-  assert_eq!(
-    kept.state.kind(),
-    TransferStates::Completed(TransferOutcome::Succeeded)
-  );
-  assert_eq!(kept.local_path.as_deref(), Some("/music/a.flac"));
-}
-
 #[tokio::test]
 async fn a_finished_downloads_file_is_served_from_where_it_was_moved() {
   let app = app(TRUSTED, &[]).await;
@@ -326,9 +303,9 @@ async fn a_job_is_told_once_by_the_cancel_that_ends_it_and_leaves_out_a_removed_
 
 /// Lists the download job `job` in the jobs list, as an enqueue does.
 async fn listed_job(app: &TestApp, job: Uuid, name: &str) {
-  let new = crate::jobs::NewJob {
+  let new = reseek_jobs::NewJob {
     id: job,
-    ..crate::jobs::NewJob::running(
+    ..reseek_jobs::NewJob::running(
       api_types::jobs::JobKind::Download,
       name,
       api_types::jobs::JobStarter::you(),
@@ -358,7 +335,7 @@ async fn a_paused_download_holds_its_job_paused_and_stays_paused_across_a_stop()
   assert_eq!(listed.state, api_types::jobs::JobState::Paused);
   assert_eq!(listed.counts.paused, 1);
 
-  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+  reseek_transfer_records::cleanup::end_unfinished(&app.state.transfers)
     .await
     .unwrap();
   let kept = read(&app, waiting.id).await;
@@ -413,68 +390,6 @@ async fn a_download_job_ends_in_the_list_with_its_files_named_under_its_folder()
     parts,
     [("CD1\\1.flac", "succeeded"), ("CD2\\1.flac", "canceled")]
   );
-}
-
-#[tokio::test]
-async fn a_folder_download_skips_the_files_the_filters_match_before_asking_its_user() {
-  let app = app(TRUSTED, &[]).await;
-  let group = |names: &[&str]| super::Group {
-    username: "alice".into(),
-    files: names
-      .iter()
-      .map(|name| super::FileRequest {
-        filename: format!("@@a\\Album\\{name}"),
-        size: 1,
-        position: None,
-      })
-      .collect(),
-    destination: None,
-    folder: None,
-    search_id: None,
-  };
-  let kept = ["Thumbs.db.flac", "01 desktop.ini.mp3", "exe.flac"];
-  let mut groups = vec![group(&["setup.EXE", "Thumbs.db", ".DS_Store"])];
-  groups.extend(kept.map(|name| group(&[name])));
-  let downloads = &app.state.downloads;
-  let mut results = downloads
-    .enqueue(Uuid::new_v4(), groups, true)
-    .await
-    .into_iter();
-  let enqueued = results
-    .next()
-    .unwrap()
-    .expect("nothing left to ask alice for");
-  assert!(enqueued.enqueued.is_empty());
-  let skipped: Vec<&str> = enqueued.failed.iter().map(|f| f.message.as_str()).collect();
-  assert_eq!(skipped, ["Skipped: Filtered"; 3]);
-  // a file the filters pass goes on to ask alice, which the missing server refuses
-  for (name, result) in kept.iter().zip(results) {
-    let refused = result.err().unwrap_or_else(|| panic!("{name} is skipped"));
-    assert!(refused.is_unavailable(), "{name} is downloaded");
-  }
-}
-
-#[tokio::test]
-async fn the_gauges_count_the_downloads_waiting_here_but_not_the_paused_ones() {
-  let app = app(TRUSTED, &[]).await;
-  let with = |username: &str, state: TransferStates, paused: bool| {
-    let mut record = Record::download(username, &format!("{username}.flac"), 100);
-    record.state = State::of(state);
-    record.paused = paused;
-    record
-  };
-  for record in [
-    with("alice", TransferStates::QueuedLocally, false),
-    with("bob", TransferStates::QueuedRemotely, false),
-    with("carol", TransferStates::QueuedLocally, true),
-    with("dave", TransferStates::InProgress, false),
-    done("erin", "e.flac"),
-  ] {
-    insert(&app, &record).await;
-  }
-  let (queued, in_progress) = app.state.downloads.tallies().await.unwrap();
-  assert_eq!(queued, (2, 2, 200));
-  assert_eq!(in_progress, (1, 1, 100));
 }
 
 /// Reads the download `id` until `done` holds for it, for ten seconds at most.
@@ -543,7 +458,7 @@ async fn a_download_paused_while_its_task_runs_waits_here_without_failing() {
   // subscriber in the order raised, so one raised after that comes after any failure
   let downloads = &app.state.downloads;
   eventually("the paused download's task never ended", async || {
-    !reseek_shares::lock(&downloads.in_flight).contains_key(&id)
+    !downloads.is_running(id)
   })
   .await;
   app.state.events.raise(Event::LoginFailed(LoginFailed {
@@ -602,25 +517,25 @@ async fn moving(app: &TestApp) -> (Uuid, tokio::sync::MutexGuard<'_, ()>) {
   let mut held = Record::download("alice", "@@a\\Album\\1.flac", 10);
   held.paused = true;
   insert(app, &held).await;
-  let (incomplete, _) = super::incomplete_path(
-    &downloads.incomplete,
+  let (incomplete, _) = reseek_downloads::incomplete_path(
+    &app.state.paths.incomplete,
     "alice",
     &held.filename,
-    crate::safety::Os::CURRENT,
+    reseek_config::safety::Os::CURRENT,
   )
   .unwrap();
   std::fs::create_dir_all(incomplete.parent().unwrap()).unwrap();
   std::fs::write(&incomplete, [0; 10]).unwrap();
-  let gate = downloads.move_gate.lock().await;
+  let gate = downloads.hold_moves().await;
   let resume = json!({ "ids": [held.id], "action": "resume" });
   app
     .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
     .await;
-  eventually("downloads.moving.len() == 1", async || {
-    downloads.moving.len() == 1
+  eventually("downloads.moving_files() == 1", async || {
+    downloads.moving_files() == 1
   })
   .await;
-  assert_eq!(downloads.moving.len(), 1, "the move waits at the gate");
+  assert_eq!(downloads.moving_files(), 1, "the move waits at the gate");
   (held.id, gate)
 }
 
@@ -663,7 +578,7 @@ async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
     let downloads = downloads.clone();
     async move { downloads.stop().await }
   });
-  tokio::time::sleep(super::STOPPING * 2).await;
+  tokio::time::sleep(reseek_transfer_records::STOPPING * 2).await;
   assert!(
     !stopping.is_finished(),
     "the stop waits for the move past its limit"
@@ -679,49 +594,6 @@ async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
   assert!(
     moved.local_path.is_some(),
     "the record is written with where the file went"
-  );
-}
-
-#[tokio::test]
-async fn a_reorder_of_the_local_queue_is_written_to_the_database() {
-  let app = app(TRUSTED, &[]).await;
-  let downloads = &app.state.downloads;
-  // waiting in the local queue for a request none of whose files may take a turn
-  let request = downloads.starts.request();
-  let mut ids = Vec::new();
-  // kept to the end, as the tasks that wait would be
-  let mut _waiting = Vec::new();
-  for name in ["1.flac", "2.flac", "3.flac"] {
-    let record = Record::download("alice", &format!("@@a\\Album\\{name}"), 10);
-    insert(&app, &record).await;
-    let position = read(&app, record.id).await.queue_position.unwrap();
-    let wait = downloads
-      .starts
-      .wait(record.id, "alice", position, Some((request, 0)));
-    _waiting.push(wait);
-    ids.push(record.id);
-  }
-  assert_eq!(downloads.queue_order(), ids);
-
-  let last_first = json!({ "ids": [ids[2]], "before": ids[0] });
-  let (status, _) = app
-    .call(
-      "POST",
-      "/api/v0/transfers/downloads/queue",
-      Some(last_first),
-    )
-    .await;
-  assert_eq!(status, 200);
-  let mut stored = Vec::new();
-  for id in &ids {
-    stored.push((read(&app, *id).await.queue_position.unwrap(), *id));
-  }
-  stored.sort_by(|a, b| a.0.total_cmp(&b.0));
-  let order: Vec<Uuid> = stored.into_iter().map(|(_, id)| id).collect();
-  assert_eq!(
-    order,
-    [ids[2], ids[0], ids[1]],
-    "a restart reads the new order"
   );
 }
 
@@ -760,158 +632,6 @@ async fn a_job_refused_for_want_of_the_server_says_so_in_words() {
     job.error.as_deref(),
     Some("Not connected to the Soulseek server")
   );
-}
-
-/// The id of the download of `filename` still in the listings.
-async fn listed(app: &TestApp, filename: &str) -> Uuid {
-  let filename = filename.to_string();
-  app
-    .state
-    .transfers
-    .read(move |conn| {
-      conn.query_row(
-        "SELECT Id FROM Transfers WHERE Filename = ?1 AND Removed = 0",
-        [filename],
-        |row| row.get::<_, String>(0),
-      )
-    })
-    .await
-    .unwrap()
-    .parse()
-    .unwrap()
-}
-
-#[tokio::test]
-async fn an_interrupted_download_whole_here_is_moved_though_its_user_cannot_be_reached() {
-  let app = app(TRUSTED, &[]).await;
-  let downloads = &app.state.downloads;
-  let job = Uuid::new_v4();
-  listed_job(&app, job, "Album from alice").await;
-  let mut arrived = Record::download("alice", "@@a\\Album\\1.flac", 10);
-  arrived.job_id = Some(job);
-  let mut partial = Record::download("alice", "@@a\\Album\\2.flac", 10);
-  partial.job_id = Some(job);
-  for (record, bytes) in [(&arrived, 10), (&partial, 4)] {
-    insert(&app, record).await;
-    let (incomplete, _) = super::incomplete_path(
-      &downloads.incomplete,
-      "alice",
-      &record.filename,
-      crate::safety::Os::CURRENT,
-    )
-    .unwrap();
-    std::fs::create_dir_all(incomplete.parent().unwrap()).unwrap();
-    std::fs::write(&incomplete, vec![0; bytes]).unwrap();
-  }
-  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
-    .await
-    .unwrap();
-
-  // the daemon is not connected, so alice cannot be reached
-  downloads.resume().await;
-  let id = listed(&app, "@@a\\Album\\1.flac").await;
-  assert_ne!(id, arrived.id, "enqueued again as a new download");
-  let moved = read_until(&app, id, |r| r.local_path.is_some()).await;
-  assert_eq!(
-    moved.state.kind(),
-    TransferStates::Completed(TransferOutcome::Succeeded)
-  );
-  assert_eq!(
-    listed(&app, "@@a\\Album\\2.flac").await,
-    partial.id,
-    "the partial one waits for its user"
-  );
-}
-
-/// A resume reads a paused download, a cancel ends it, and then the resume writes: the
-/// download stays canceled, so the resume answers that it failed and starts no task. The
-/// writes reach the one writer in the order the test queues them; the read goes to a reader.
-#[tokio::test]
-async fn a_resume_that_loses_the_race_to_a_cancel_fails_and_starts_no_task() {
-  let app = app(TRUSTED, &[]).await;
-  let mut paused = Record::download("alice", "a.flac", 10);
-  paused.paused = true;
-  insert(&app, &paused).await;
-  let id = paused.id;
-  // the writer is held while the cancel's write queues for it and then the resume reads the
-  // paused row and queues its save, so the cancel ends the row before the resume writes
-  let (release, released) = std::sync::mpsc::channel::<()>();
-  let (holding, held) = tokio::sync::oneshot::channel();
-  let transfers = app.state.transfers.clone();
-  let hold = tokio::spawn(async move {
-    transfers
-      .write(move |_| {
-        holding.send(()).unwrap();
-        released.recv().unwrap();
-        Ok(())
-      })
-      .await
-  });
-  held.await.unwrap();
-  let (queuing, queued) = tokio::sync::oneshot::channel();
-  let transfers = app.state.transfers.clone();
-  let canceling = tokio::spawn(async move {
-    // the write takes its place in the writer's queue at its first poll, before this task
-    // gives way, and the test runs on this one thread, so the test resumes after it
-    queuing.send(()).unwrap();
-    transfers
-      .write(move |conn| {
-        let state = TransferStates::Completed(TransferOutcome::Cancelled);
-        store::end_unless_ended(conn, id, state, chrono::Utc::now(), CANCELED)
-      })
-      .await
-  });
-  queued.await.unwrap();
-  let downloads = app.state.downloads.clone();
-  let resuming = tokio::spawn(async move { downloads.resume_paused(vec![id]).await });
-  // the resume puts in the download's handle and queues its save in one go, after its read
-  let saving = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while !reseek_shares::lock(&app.state.downloads.in_flight).contains_key(&id) {
-      tokio::task::yield_now().await;
-    }
-  })
-  .await;
-  assert!(saving.is_ok(), "the resume never got to its save");
-  release.send(()).unwrap();
-  let outcomes = resuming.await.unwrap();
-  hold.await.unwrap().unwrap();
-  assert!(canceling.await.unwrap().unwrap());
-  assert!(
-    matches!(outcomes[..], [Err(ref failed)] if failed.id == id),
-    "{outcomes:?}"
-  );
-  assert!(!reseek_shares::lock(&app.state.downloads.in_flight).contains_key(&id));
-  assert_eq!(
-    read(&app, id).await.state.kind(),
-    TransferStates::Completed(TransferOutcome::Cancelled)
-  );
-}
-
-#[tokio::test]
-async fn a_resume_while_logged_out_leaves_the_interrupted_downloads_for_the_next_login() {
-  let app = app(TRUSTED, &[]).await;
-  let job = Uuid::new_v4();
-  listed_job(&app, job, "Album from alice").await;
-  let mut interrupted = Record::download("alice", "@@a\\Album\\1.flac", 10);
-  interrupted.job_id = Some(job);
-  insert(&app, &interrupted).await;
-  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
-    .await
-    .unwrap();
-
-  // the daemon is not connected, so nothing can be enqueued
-  app.state.downloads.resume().await;
-  let left = crate::transfers::cleanup::take_resumable(&app.state.transfers)
-    .await
-    .unwrap();
-  let files: Vec<&str> = left
-    .get(&job)
-    .into_iter()
-    .flatten()
-    .flat_map(|group| &group.files)
-    .map(|file| file.filename.as_str())
-    .collect();
-  assert_eq!(files, ["@@a\\Album\\1.flac"]);
 }
 
 #[tokio::test]
@@ -958,7 +678,7 @@ async fn a_resume_dropped_once_its_record_is_written_leaves_a_download_a_cancel_
   let mut resuming = Box::pin(downloads.resume_paused(vec![id]));
   // polled until it holds the download's cancel handle, which is when its record is being
   // written
-  while !reseek_shares::lock(&downloads.in_flight).contains_key(&id) {
+  while !downloads.is_running(id) {
     let polled = std::future::poll_fn(|cx| Poll::Ready(resuming.as_mut().poll(cx))).await;
     assert!(polled.is_pending());
     tokio::time::sleep(std::time::Duration::from_millis(1)).await;
@@ -1010,7 +730,7 @@ async fn a_download_interrupted_is_enqueued_at_the_login_after_a_resume_while_lo
   use soulseek_proto::server::GetPeerAddressResponse;
   use soulseek_proto::{ServerRequest, ServerResponse};
 
-  let app = crate::testing::soulseek::app(TRUSTED).await;
+  let app = reseek::testing::soulseek::app(TRUSTED).await;
   // alice's address, where connections are accepted and held open
   let peer = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = peer.local_addr().unwrap().port();
@@ -1020,7 +740,7 @@ async fn a_download_interrupted_is_enqueued_at_the_login_after_a_resume_while_lo
       held.push(stream);
     }
   });
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::GetPeerAddress(asked) => {
       vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
         username: asked.username.clone(),
@@ -1037,7 +757,7 @@ async fn a_download_interrupted_is_enqueued_at_the_login_after_a_resume_while_lo
   let mut interrupted = Record::download("alice", "@@a\\Album\\1.flac", 10);
   interrupted.job_id = Some(job);
   insert(&app, &interrupted).await;
-  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+  reseek_transfer_records::cleanup::end_unfinished(&app.state.transfers)
     .await
     .unwrap();
   assert!(!unfinished(&app, "@@a\\Album\\1.flac").await);
@@ -1052,41 +772,15 @@ async fn a_download_interrupted_is_enqueued_at_the_login_after_a_resume_while_lo
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn places_a_peer_sends_on_its_own_are_kept_in_the_order_sent() {
-  let app = app(TRUSTED, &[]).await;
-  let queued = |filename: &str| {
-    let mut record = Record::download("alice", filename, 10);
-    record.state = State::QueuedRemotely {
-      place_in_queue: None,
-    };
-    record
-  };
-  let (sent_often, sent_last) = (queued("a.flac"), queued("b.flac"));
-  insert(&app, &sent_often).await;
-  insert(&app, &sent_last).await;
-  let downloads = &app.state.downloads;
-  for place in 1..=20 {
-    downloads
-      .place_sent("alice".into(), "a.flac".into(), place)
-      .await;
-  }
-  downloads
-    .place_sent("alice".into(), "b.flac".into(), 7)
-    .await;
-  read_until(&app, sent_last.id, |r| r.place_in_queue() == Some(7)).await;
-  assert_eq!(read(&app, sent_often.id).await.place_in_queue(), Some(20));
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_albums_files_are_asked_of_their_user_in_the_order_enqueued() {
   use soulseek_proto::frame::FrameKind;
   use soulseek_proto::server::GetPeerAddressResponse;
   use soulseek_proto::{InitMessage, PeerMessage, ServerRequest, ServerResponse};
 
-  let app = crate::testing::soulseek::app(TRUSTED).await;
+  let app = reseek::testing::soulseek::app(TRUSTED).await;
   let alice = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = alice.local_addr().unwrap().port();
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::GetPeerAddress(asked) => {
       vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
         username: asked.username.clone(),
@@ -1102,11 +796,11 @@ async fn an_albums_files_are_asked_of_their_user_in_the_order_enqueued() {
   let album: Vec<String> = (1..=20)
     .map(|track| format!("@@a\\Album\\{track:02}.flac"))
     .collect();
-  let group = super::Group {
+  let group = reseek_downloads::Group {
     username: "alice".into(),
     files: album
       .iter()
-      .map(|filename| super::FileRequest {
+      .map(|filename| reseek_downloads::FileRequest {
         filename: filename.clone(),
         size: 10,
         position: None,
@@ -1126,7 +820,7 @@ async fn an_albums_files_are_asked_of_their_user_in_the_order_enqueued() {
     .expect("the daemon connects to alice")
     .unwrap();
   let mut buffer = Vec::new();
-  let init = crate::testing::soulseek::next_frame(&mut stream, &mut buffer, FrameKind::Init).await;
+  let init = reseek::testing::soulseek::next_frame(&mut stream, &mut buffer, FrameKind::Init).await;
   assert!(matches!(
     InitMessage::decode(&init).unwrap(),
     InitMessage::PeerInit(_)
@@ -1135,7 +829,7 @@ async fn an_albums_files_are_asked_of_their_user_in_the_order_enqueued() {
   while asked.len() < album.len() {
     let frame = tokio::time::timeout(
       within,
-      crate::testing::soulseek::next_frame(&mut stream, &mut buffer, FrameKind::Peer),
+      reseek::testing::soulseek::next_frame(&mut stream, &mut buffer, FrameKind::Peer),
     )
     .await
     .expect("every file is asked for");
@@ -1153,7 +847,7 @@ async fn an_albums_files_are_asked_of_their_user_in_the_order_enqueued() {
 /// that says where each listener's user is while they are online, and that they are offline
 /// otherwise.
 struct Peers {
-  server: crate::testing::soulseek::Server,
+  server: reseek::testing::soulseek::Server,
   listeners: std::collections::HashMap<&'static str, tokio::net::TcpListener>,
   online: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
@@ -1180,7 +874,7 @@ impl Peers {
         .collect::<std::collections::HashSet<_>>(),
     ));
     let seen = online.clone();
-    let server = crate::testing::soulseek::Server::start(move |request| {
+    let server = reseek::testing::soulseek::Server::start(move |request| {
       let is_online = |username: &str| reseek_shares::lock(&seen).contains(username);
       let presence = |username: &str| {
         if is_online(username) {
@@ -1267,7 +961,7 @@ impl Peers {
       stream,
       buffer: Vec::new(),
     };
-    let init = crate::testing::soulseek::next_frame(
+    let init = reseek::testing::soulseek::next_frame(
       &mut peer.stream,
       &mut peer.buffer,
       soulseek_proto::frame::FrameKind::Init,
@@ -1321,7 +1015,7 @@ impl Peer {
   ) -> Option<soulseek_proto::PeerMessage> {
     let frame = tokio::time::timeout(
       within,
-      crate::testing::soulseek::next_frame(
+      reseek::testing::soulseek::next_frame(
         &mut self.stream,
         &mut self.buffer,
         soulseek_proto::frame::FrameKind::Peer,
@@ -1417,9 +1111,9 @@ impl Peer {
 
 /// Enqueues `filename` from `username` and returns its download.
 async fn enqueued(app: &TestApp, username: &str, filename: &str) -> Uuid {
-  let group = super::Group {
+  let group = reseek_downloads::Group {
     username: username.into(),
-    files: vec![super::FileRequest {
+    files: vec![reseek_downloads::FileRequest {
       filename: filename.into(),
       size: 10,
       position: None,
@@ -1445,7 +1139,7 @@ async fn a_download_whose_user_goes_offline_waits_for_them_without_spending_its_
   let config = format!(
     "[transfers.download.retry]\nattempts = 2\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}"
   );
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let peers = Peers::start(&app, &["bob"]).await;
   let file = "@@b\\Album\\1.flac";
   let id = enqueued(&app, "bob", file).await;
@@ -1487,17 +1181,16 @@ async fn a_download_whose_user_goes_offline_waits_for_them_without_spending_its_
 /// both taken leaves the newer word: the server says bob is offline, then that he is back.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_status_check_resumed_late_leaves_the_newer_word_on_the_user() {
-  use super::away::Heard;
   use soulseek_proto::server::UserStatus;
   use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
 
-  let app = crate::testing::soulseek::app(TRUSTED).await;
-  let mut server = crate::testing::soulseek::Server::silent().await;
+  let app = reseek::testing::soulseek::app(TRUSTED).await;
+  let mut server = reseek::testing::soulseek::Server::silent().await;
   server.login(&app).await;
   let downloads = &app.state.downloads;
-  let _bob = downloads.away.follow("bob");
-  let mut carol = downloads.away.follow("carol");
-  let mut asking = Box::pin(downloads.status_offline("bob"));
+  let _bob = downloads.follow("bob");
+  let mut carol = downloads.follow("carol");
+  let mut asking = Box::pin(downloads.ask_offline("bob"));
   let asked = |request: &ServerRequest| {
     matches!(request, ServerRequest::GetStatus(asked) if asked.username == "bob").then_some(())
   };
@@ -1528,7 +1221,7 @@ async fn a_status_check_resumed_late_leaves_the_newer_word_on_the_user() {
   .expect("the statuses are taken")
   .unwrap();
   assert_eq!(asking.await, Some(true), "the answer to the check");
-  assert_eq!(downloads.away.now("bob"), Heard::Nothing);
+  assert_eq!(downloads.heard("bob"), Heard::Nothing);
 }
 
 /// A try that finds its user offline does not count: the download waits for them to come back,
@@ -1538,7 +1231,7 @@ async fn a_download_whose_try_finds_its_user_offline_waits_for_them() {
   let config = format!(
     "[transfers.download.retry]\nattempts = 2\ndelay = \"1s\"\nmax_delay = \"30s\"\n{TRUSTED}"
   );
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let peers = Peers::start(&app, &["bob"]).await;
   // bob went offline without the server telling us
   reseek_shares::lock(&peers.online).remove("bob");
@@ -1568,16 +1261,16 @@ async fn a_download_whose_try_finds_its_user_offline_waits_for_them() {
 /// session that said so is over.
 #[tokio::test]
 async fn a_login_has_the_downloads_waiting_for_an_offline_user_try_them_again() {
-  let app = crate::testing::soulseek::app(TRUSTED).await;
-  let server = crate::testing::soulseek::Server::silent().await;
+  let app = reseek::testing::soulseek::app(TRUSTED).await;
+  let server = reseek::testing::soulseek::Server::silent().await;
   let downloads = &app.state.downloads;
-  let mut away = downloads.away.follow("bob");
-  downloads.away.heard("bob", true);
-  assert_eq!(*away.borrow_and_update(), super::away::Heard::Offline);
+  let mut away = downloads.follow("bob");
+  downloads.presence("bob", api_types::users::UserPresence::Offline);
+  assert_eq!(*away.borrow_and_update(), Heard::Offline);
   server.login(&app).await;
   let back = tokio::time::timeout(
     std::time::Duration::from_secs(5),
-    away.wait_for(|heard| *heard == super::away::Heard::Nothing),
+    away.wait_for(|heard| *heard == Heard::Nothing),
   )
   .await;
   assert!(back.is_ok(), "the login left bob offline");
@@ -1590,7 +1283,7 @@ async fn a_file_moving_when_its_user_goes_offline_keeps_moving() {
   use soulseek_proto::peer::TransferResponse;
   use tokio::io::AsyncWriteExt;
 
-  let app = crate::testing::soulseek::app(TRUSTED).await;
+  let app = reseek::testing::soulseek::app(TRUSTED).await;
   let peers = Peers::start(&app, &["alice"]).await;
   let file = "@@a\\Album\\1.flac";
   let id = enqueued(&app, "alice", file).await;
@@ -1623,7 +1316,7 @@ async fn a_file_cut_off_by_its_user_logging_off_waits_for_them_without_counting(
   use soulseek_proto::peer::TransferResponse;
 
   let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let peers = Peers::start(&app, &["alice"]).await;
   let file = "@@a\\Album\\1.flac";
   let id = enqueued(&app, "alice", file).await;
@@ -1651,7 +1344,7 @@ async fn idle_users_get_no_more_requests_than_there_are_slots() {
   use soulseek_proto::peer::TransferResponse;
 
   let config = format!("[transfers.download]\nslots = 2\n{TRUSTED}");
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let names = ["u1", "u2", "u3", "u4", "u5"];
   let peers = Peers::start(&app, &names).await;
   let mut ids = Vec::new();
@@ -1698,14 +1391,14 @@ async fn idle_users_get_no_more_requests_than_there_are_slots() {
 /// That peer's next file is not waited for again, so the file after it is asked at once.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_silent_peer_holds_the_asking_slot_for_the_window_only_and_once() {
-  use super::attempt::SETTLED_AFTER;
+  use reseek_downloads::testing::SETTLED_AFTER;
 
   // peer connections stay open well past the window, so each peer is asked on the one its
   // enqueue made
   let config = format!(
     "[transfers.download]\nslots = 1\n[soulseek.connection.timeout]\ninactivity = \"60s\"\n{TRUSTED}"
   );
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let peers = Peers::start(&app, &["alice", "bob"]).await;
   let alices = ["@@a\\1.flac", "@@a\\2.flac"];
   let bobs = "@@b\\1.flac";
@@ -1754,11 +1447,11 @@ async fn a_silent_peer_that_answers_or_offers_is_waited_for_again() {
     "[transfers.download]\nslots = 2\n[transfers.download.retry]\ndelay = \"1h\"\n\
      max_delay = \"1h\"\n[soulseek.connection.timeout]\ninactivity = \"60s\"\n{TRUSTED}"
   );
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let peers = Peers::start(&app, &["alice"]).await;
-  let away = &app.state.downloads.away;
+  let downloads = &app.state.downloads;
   // as if an earlier file's window had passed unanswered
-  let mark = || assert!(away.went_silent("alice", tokio::time::Instant::now()));
+  let mark = || assert!(downloads.mark_silent("alice", tokio::time::Instant::now()));
   let files = ["@@a\\1.flac", "@@a\\2.flac", "@@a\\3.flac", "@@a\\4.flac"];
 
   // a place said to the try's question
@@ -1811,13 +1504,13 @@ async fn a_silent_peer_that_answers_or_offers_is_waited_for_again() {
 /// their next files get their place questions.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_late_answer_or_a_question_never_answered_for_a_close_leaves_no_mark() {
-  use super::attempt::SETTLED_AFTER;
+  use reseek_downloads::testing::SETTLED_AFTER;
 
   let config = format!(
     "[transfers.download]\nslots = 2\n[transfers.download.retry]\ndelay = \"1h\"\n\
      max_delay = \"1h\"\n[soulseek.connection.timeout]\ninactivity = \"60s\"\n{TRUSTED}"
   );
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let peers = Peers::start(&app, &["alice", "bob"]).await;
   let (alices, bobs) = (
     ["@@a\\1.flac", "@@a\\2.flac"],
@@ -1859,8 +1552,8 @@ async fn a_late_answer_or_a_question_never_answered_for_a_close_leaves_no_mark()
 async fn the_downloads_of_a_user_who_does_not_exist_end_failed() {
   let config =
     format!("[transfers.download.retry]\ndelay = \"1s\"\nmax_delay = \"30s\"\n{TRUSTED}");
-  let app = crate::testing::soulseek::app(&config).await;
-  let (logs, _capturing) = crate::testing::captured_logs();
+  let app = reseek::testing::soulseek::app(&config).await;
+  let (logs, _capturing) = reseek::testing::captured_logs();
   let _peers = Peers::start(&app, &["alice"]).await;
   let mut ids = Vec::new();
   for track in ["1", "2"] {
@@ -1901,7 +1594,7 @@ async fn a_file_sent_unasked_takes_a_slot_while_it_moves() {
   let config = format!(
     "[transfers.download]\nslots = 1\n[transfers.download.received]\nfrom = [\"default\"]\n{TRUSTED}"
   );
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let peers = Peers::start(&app, &["alice", "bob"]).await;
   // alice reaches us and offers a file we did not ask for
   let port = app.state.config.current().values.soulseek.listen_port;
@@ -1945,7 +1638,7 @@ async fn a_file_sent_unasked_takes_a_slot_while_it_moves() {
 async fn the_downloads_waiting_for_one_user_ask_their_status_once_a_period() {
   let config =
     format!("[transfers.download.retry]\ndelay = \"2s\"\nmax_delay = \"30s\"\n{TRUSTED}");
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let mut peers = Peers::start(&app, &["bob"]).await;
   reseek_shares::lock(&peers.online).remove("bob");
   let mut ids = Vec::new();
@@ -1984,7 +1677,7 @@ async fn an_offer_is_taken_past_the_slots_and_nothing_new_is_asked_until_one_is_
   use soulseek_proto::peer::TransferResponse;
 
   let config = format!("[transfers.download]\nslots = 1\n{TRUSTED}");
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let peers = Peers::start(&app, &["alice", "bob", "carol"]).await;
   let (alices, bobs, carols) = (
     "@@a\\Album\\1.flac",
@@ -2088,7 +1781,7 @@ async fn a_job_waiting_for_a_login_ends_canceled_once_its_downloads_are_removed(
   let app = app(TRUSTED, &[]).await;
   let (gone, id) = interrupted_in_a_job(&app, "@@a\\Album\\1.flac").await;
   let (kept, _) = interrupted_in_a_job(&app, "@@a\\Other\\1.flac").await;
-  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+  reseek_transfer_records::cleanup::end_unfinished(&app.state.transfers)
     .await
     .unwrap();
   // the daemon is not connected, so both wait for a login
@@ -2113,7 +1806,7 @@ async fn canceling_a_job_waiting_for_a_login_ends_it_canceled_and_no_login_enque
   use api_types::jobs::{JobEnding, JobState};
   let app = app(TRUSTED, &[]).await;
   let (job, _) = interrupted_in_a_job(&app, "@@a\\Album\\1.flac").await;
-  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+  reseek_transfer_records::cleanup::end_unfinished(&app.state.transfers)
     .await
     .unwrap();
   app.state.downloads.resume().await;
@@ -2125,7 +1818,7 @@ async fn canceling_a_job_waiting_for_a_login_ends_it_canceled_and_no_login_enque
     job_now(&app, job).await,
     (JobState::Ended, Some(JobEnding::Canceled))
   );
-  let left = crate::transfers::cleanup::take_resumable(&app.state.transfers)
+  let left = reseek_transfer_records::cleanup::take_resumable(&app.state.transfers)
     .await
     .unwrap();
   assert!(left.is_empty(), "{left:?}");
@@ -2134,11 +1827,11 @@ async fn canceling_a_job_waiting_for_a_login_ends_it_canceled_and_no_login_enque
 #[tokio::test]
 async fn a_job_canceled_after_a_restart_before_any_login_is_not_enqueued_by_the_login() {
   use api_types::jobs::{JobEnding, JobState};
-  let app = crate::testing::soulseek::app(TRUSTED).await;
-  let server = crate::testing::soulseek::Server::silent().await;
+  let app = reseek::testing::soulseek::app(TRUSTED).await;
+  let server = reseek::testing::soulseek::Server::silent().await;
   let (job, _) = interrupted_in_a_job(&app, "@@a\\Album\\1.flac").await;
   // the start ends what the last run left; no login has resumed anything yet
-  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+  reseek_transfer_records::cleanup::end_unfinished(&app.state.transfers)
     .await
     .unwrap();
   let (status, _) = app
@@ -2153,7 +1846,7 @@ async fn a_job_canceled_after_a_restart_before_any_login_is_not_enqueued_by_the_
   server.login(&app).await;
   let downloads = &app.state.downloads;
   eventually("the login's resume never ran", async || {
-    *downloads.resuming.lock().await
+    downloads.resumed().await
   })
   .await;
   assert!(!unfinished(&app, "@@a\\Album\\1.flac").await);
@@ -2207,9 +1900,7 @@ async fn a_purge_stops_and_removes_every_transfer_of_the_user_and_leaves_the_oth
     })
   };
   let gone = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-    while listed("alice").await.unwrap() > 0
-      || reseek_shares::lock(&app.state.downloads.in_flight).contains_key(&running.id)
-    {
+    while listed("alice").await.unwrap() > 0 || app.state.downloads.is_running(running.id) {
       tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
   })
@@ -2262,7 +1953,7 @@ async fn paused_while_running(app: &TestApp) -> Uuid {
 /// listings when `removed`, and not paused.
 async fn ended_canceled(app: &TestApp, id: Uuid, removed: bool) {
   eventually("the download's task never ended", async || {
-    !reseek_shares::lock(&app.state.downloads.in_flight).contains_key(&id)
+    !app.state.downloads.is_running(id)
   })
   .await;
   let ended = read(app, id).await;
@@ -2308,7 +1999,7 @@ async fn a_cancel_with_removal_ends_and_removes_a_download_being_paused() {
 /// so it waits for a login; returns the job and the download.
 async fn waiting_for_a_login(app: &TestApp, username: &str, filename: &str) -> (Uuid, Uuid) {
   let waiting = interrupted_from(app, username, filename).await;
-  crate::transfers::cleanup::end_unfinished(&app.state.transfers)
+  reseek_transfer_records::cleanup::end_unfinished(&app.state.transfers)
     .await
     .unwrap();
   app.state.downloads.resume().await;
@@ -2364,7 +2055,10 @@ async fn a_purge_ends_the_users_waiting_job_canceled_and_leaves_another_users_wa
 
 #[tokio::test]
 async fn the_retention_sweep_ends_a_job_waiting_for_a_login_canceled() {
-  let config = format!("[retention.transfers.download]\nerrored = \"5m\"\n{TRUSTED}");
+  // the cleanup the schedule would run at the start is off, so the run is the one asked for
+  let config = format!(
+    "[retention.transfers.download]\nerrored = \"5m\"\n[schedules]\ncleanup = \"off\"\n{TRUSTED}"
+  );
   let app = app(&config, &[]).await;
   let (job, id) = waiting_for_a_login(&app, "alice", "@@a\\Album\\1.flac").await;
   let row = id.to_string();
@@ -2372,7 +2066,8 @@ async fn the_retention_sweep_ends_a_job_waiting_for_a_login_canceled() {
     .state
     .transfers
     .write(move |conn| {
-      let long_ago = crate::db::timestamp(chrono::Utc::now() - chrono::Duration::minutes(10));
+      let long_ago =
+        reseek_shares::db::timestamp(chrono::Utc::now() - chrono::Duration::minutes(10));
       conn.execute(
         "UPDATE Transfers SET EndedAt = ?2 WHERE Id = ?1",
         rusqlite::params![row, long_ago],
@@ -2380,41 +2075,15 @@ async fn the_retention_sweep_ends_a_job_waiting_for_a_login_canceled() {
     })
     .await
     .unwrap();
-  crate::app::maintenance::cleanup(&app.state, api_types::jobs::JobStarter::you(), false).await;
+  let (status, _) = app
+    .call("POST", "/api/v0/jobs/schedules/cleanup/run", None)
+    .await;
+  assert_eq!(status, 202);
+  eventually("the cleanup never ended the job", async || {
+    job_now(&app, job).await == REMOVED_ALL
+  })
+  .await;
   assert!(read(&app, id).await.removed, "past its retention");
-  assert_eq!(job_now(&app, job).await, REMOVED_ALL);
-}
-
-#[tokio::test]
-async fn a_file_enqueued_again_in_another_job_ends_the_job_it_waited_in_canceled() {
-  let app = app(TRUSTED, &[]).await;
-  let filename = "@@a\\Album\\1.flac";
-  let (waited_in, _) = waiting_for_a_login(&app, "alice", filename).await;
-  // whole here now, so the new job needs nothing of alice, who cannot be reached
-  let downloads = &app.state.downloads;
-  let (incomplete, _) = super::incomplete_path(
-    &downloads.incomplete,
-    "alice",
-    filename,
-    crate::safety::Os::CURRENT,
-  )
-  .unwrap();
-  std::fs::create_dir_all(incomplete.parent().unwrap()).unwrap();
-  std::fs::write(&incomplete, [0; 10]).unwrap();
-  let again = super::Group {
-    username: "alice".into(),
-    files: vec![super::FileRequest {
-      filename: filename.into(),
-      size: 10,
-      position: None,
-    }],
-    destination: None,
-    folder: None,
-    search_id: None,
-  };
-  let results = downloads.enqueue(Uuid::new_v4(), vec![again], false).await;
-  assert_eq!(results[0].as_ref().unwrap().enqueued.len(), 1);
-  assert_eq!(job_now(&app, waited_in).await, REMOVED_ALL);
 }
 
 #[tokio::test]
@@ -2532,13 +2201,13 @@ async fn a_download_is_held_to_the_global_download_limit() {
   use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
   let config = format!("[transfers.download]\nspeed_limit = 1\n{TRUSTED}");
-  let app = crate::testing::soulseek::app(&config).await;
+  let app = reseek::testing::soulseek::app(&config).await;
   let peers = Peers::start(&app, &["alice"]).await;
   let file = "@@a\\Album\\1.flac";
   let size = 1000;
-  let group = super::Group {
+  let group = reseek_downloads::Group {
     username: "alice".into(),
-    files: vec![super::FileRequest {
+    files: vec![reseek_downloads::FileRequest {
       filename: file.into(),
       size,
       position: None,
@@ -2597,8 +2266,8 @@ async fn a_download_is_held_to_the_global_download_limit() {
 async fn the_place_of_a_download_the_client_does_not_run_is_not_asked_of_its_peer() {
   use api_types::transfers::TransferDirection;
 
-  use crate::testing::soulseek::{self, Server};
-  use crate::transfers::fixtures::{Row, insert};
+  use reseek::testing::soulseek::{self, Server};
+  use reseek_transfer_records::fixtures::{Row, insert};
 
   let app = soulseek::app(TRUSTED).await;
   let server = Server::silent().await;
@@ -2621,12 +2290,12 @@ async fn the_place_of_a_download_the_client_does_not_run_is_not_asked_of_its_pee
 
 #[tokio::test]
 async fn a_user_downloaded_from_and_watched_for_uploads_stays_watched_after_them() {
-  let app = crate::testing::soulseek::app(TRUSTED).await;
-  let mut server = crate::testing::soulseek::Server::watching().await;
+  let app = reseek::testing::soulseek::app(TRUSTED).await;
+  let mut server = reseek::testing::soulseek::Server::watching().await;
   server.login(&app).await;
   let (client, users) = (app.state.network.client(), &app.state.users);
   users.watch_for_uploads(client, "alice").await;
-  app.state.downloads.watch_user("alice");
+  app.state.downloads.watch("alice");
   users.uploads_ended(client, "alice").await;
   assert!(users.is_watched("alice"));
   assert!(!server.unwatches("alice").await);

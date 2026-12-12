@@ -16,10 +16,10 @@ use uuid::Uuid;
 use api_types::jobs::JobStarter;
 
 use super::{Downloads, FileRequest, Group, internal};
-use crate::error::ServiceError;
-use crate::services::TransferService;
-use crate::transfers::categories::FAILED;
-use crate::transfers::{ASKED_ORDER, COLUMNS, Record, listing, removal, store, unreadable};
+use reseek_core::error::ServiceError;
+use reseek_transfer_records::TransferService;
+use reseek_transfer_records::categories::FAILED;
+use reseek_transfer_records::{ASKED_ORDER, COLUMNS, Record, listing, removal, store, unreadable};
 
 /// What a refused enqueue call is told when every one allowed at once runs already.
 const BUSY: &str =
@@ -34,7 +34,7 @@ fn client_transfer(transfer: &soulseek_client::transfer::Transfer) -> serde_json
     "filename": transfer.filename.to_string(),
     "token": transfer.token,
     "remoteToken": transfer.remote_token,
-    "state": crate::transfers::state::reported(transfer.state).as_str(),
+    "state": reseek_transfer_records::state::reported(transfer.state).as_str(),
     "size": transfer.size,
     "startOffset": transfer.start_offset,
     "bytesTransferred": transfer.bytes_transferred,
@@ -415,7 +415,7 @@ mod tests {
   use api_types::transfers::TransferOutcome;
 
   use super::*;
-  use crate::transfers::state::State;
+  use reseek_transfer_records::state::State;
 
   #[test]
   fn a_retry_keeps_each_downloads_destination_folder_and_search() {

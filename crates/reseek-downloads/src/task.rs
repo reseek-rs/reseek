@@ -26,12 +26,12 @@ use super::away::Heard;
 use super::destination::incomplete_path;
 use super::starts::{Ask, Grant, Pending, Turn};
 use super::{Downloads, InFlight};
-use crate::files::WriteGuard;
-use crate::safety::Os;
-use crate::transfers::record::USER_OFFLINE;
-use crate::transfers::state::State;
-use crate::transfers::store::Saved;
-use crate::transfers::{Record, removal, store};
+use reseek_config::safety::Os;
+use reseek_files::WriteGuard;
+use reseek_transfer_records::record::USER_OFFLINE;
+use reseek_transfer_records::state::State;
+use reseek_transfer_records::store::Saved;
+use reseek_transfer_records::{Record, removal, store};
 
 /// Why a download whose user the server says does not exist ended.
 const USER_MISSING: &str = "The user doesn't exist";

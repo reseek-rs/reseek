@@ -8,11 +8,15 @@
 //! moment its record is written until its task has written how it ended. Enqueues for one user
 //! run one at a time. Every record written is pushed to the `transfers` topic.
 
+#![warn(missing_docs)]
+
 mod attempt;
 mod away;
 mod complete;
 mod destination;
 mod enqueue;
+#[cfg(test)]
+mod harness;
 mod jobs;
 mod pause;
 mod queue;
@@ -22,6 +26,8 @@ mod resume;
 mod service;
 mod starts;
 mod task;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;
 
@@ -41,26 +47,26 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, error, info, warn};
 use uuid::Uuid;
 
-use super::store::Saved;
-use super::{BLOCKED, Record, STOPPING, removal, store};
-use crate::analysis::Analysis;
-use crate::config::Options;
-use crate::db::{Database, DbError};
-use crate::error::ServiceError;
-use crate::events::EventBus;
-use crate::files::Files;
-use crate::jobs::Jobs;
-use crate::live::Live;
-use crate::network::Network;
-use crate::paths::Paths;
-use crate::relay::Controller;
-use crate::searches::Searches;
-use crate::telemetry::Telemetry;
-pub use crate::transfers::record::{FileRequest, Group};
-use crate::turns::{Turn, Turns};
-use crate::users::Directory;
 pub use destination::{from_folder, incomplete_path};
 pub use enqueue::Enqueued;
+use reseek_analysis::Analysis;
+use reseek_config::Options;
+use reseek_config::paths::Paths;
+use reseek_core::error::ServiceError;
+use reseek_core::events::EventBus;
+use reseek_core::live::Live;
+use reseek_core::turns::{Turn, Turns};
+use reseek_files::Files;
+use reseek_jobs::Jobs;
+use reseek_network::Network;
+use reseek_relay::Controller;
+use reseek_searches::Searches;
+use reseek_shares::db::{Database, DbError};
+use reseek_telemetry::Telemetry;
+pub use reseek_transfer_records::record::{FileRequest, Group};
+use reseek_transfer_records::store::Saved;
+use reseek_transfer_records::{BLOCKED, Record, STOPPING, listing, removal, store, unreadable};
+use reseek_users::Directory;
 
 /// How many enqueue calls of the API run at once.
 const ENQUEUE_CALLS: usize = 2;
@@ -190,7 +196,7 @@ pub struct Downloads {
   /// the places in queue peers sent on their own, written one at a time in the order they came
   places: mpsc::Sender<queue::SentPlace>,
   /// held by a test to keep an arrived file's move from starting
-  #[cfg(test)]
+  #[cfg(any(test, feature = "testing"))]
   move_gate: tokio::sync::Mutex<()>,
 }
 
@@ -252,7 +258,7 @@ impl Downloads {
       resuming: tokio::sync::Mutex::default(),
       asked: Mutex::new(HashMap::new()),
       places,
-      #[cfg(test)]
+      #[cfg(any(test, feature = "testing"))]
       move_gate: tokio::sync::Mutex::new(()),
     });
     let slots = |options: &Options| options.transfers.download.slots.map(|n| n as usize);
@@ -417,7 +423,7 @@ impl Downloads {
 
   /// The download `id` of `username`, removed or not; 404 when there is none.
   async fn record_of(&self, username: &str, id: Uuid) -> Result<Record, ServiceError> {
-    super::listing::record(&self.db, TransferDirection::Download, username, id)
+    listing::record(&self.db, TransferDirection::Download, username, id)
       .await
       .map_err(ServiceError::internal)?
       .ok_or_else(|| not_found(username, id))
@@ -442,11 +448,11 @@ impl Downloads {
     remove: bool,
     reason: Option<&'static str>,
   ) -> Result<bool, ServiceError> {
-    let read = super::listing::record(&self.db, TransferDirection::Download, username, id).await;
+    let read = listing::record(&self.db, TransferDirection::Download, username, id).await;
     let record = match read {
       Ok(Some(record)) => record,
       Ok(None) => return Err(not_found(username, id)),
-      Err(DbError::Sqlite(e)) if remove && super::unreadable(&e) => {
+      Err(DbError::Sqlite(e)) if remove && unreadable(&e) => {
         let direction = TransferDirection::Download;
         let removed = removal::remove_unreadable(&self.db, direction, username, id, &e)
           .await
@@ -464,7 +470,11 @@ impl Downloads {
       Running::Arrived => Ok(remove),
       Running::No => {
         let canceled = self
-          .cancel_unrun(record, remove, reason.unwrap_or(crate::CANCELED))
+          .cancel_unrun(
+            record,
+            remove,
+            reason.unwrap_or(reseek_core::wording::CANCELED),
+          )
           .await?;
         // a resume that started its task after the check above saved its record before the
         // cancel's write, which ended it, so that task is stopped here
@@ -597,7 +607,7 @@ impl Downloads {
       return;
     }
     let direction = TransferDirection::Download;
-    let ids = match super::listing::unfinished(&self.db, direction, username).await {
+    let ids = match listing::unfinished(&self.db, direction, username).await {
       Ok(ids) => ids,
       Err(e) => return warn!(username, error = %e, "downloads from a blocked user not canceled"),
     };
@@ -650,7 +660,7 @@ impl Downloads {
   /// with their transfers. Returns how many it canceled or took out.
   pub async fn purge(&self, username: &str) -> Result<usize, ServiceError> {
     let direction = TransferDirection::Download;
-    let ids = super::listing::unfinished(&self.db, direction, username)
+    let ids = listing::unfinished(&self.db, direction, username)
       .await
       .map_err(internal)?;
     let mut canceled = 0;

@@ -14,7 +14,7 @@ use tokio::time::Instant;
 
 /// The last word on a user.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Heard {
+pub enum Heard {
   /// nothing that keeps their downloads from asking
   Nothing,
   /// they are offline
