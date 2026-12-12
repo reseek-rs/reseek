@@ -171,7 +171,7 @@ fn check_logging(logging: &Logging, report: &mut Report) {
       report.add(
         "logging.targets",
         format!(
-          "Log target '{directive}' must be a module and a level, such as reseek::http=debug."
+          "Log target '{directive}' must be a crate or module and a level, such as reseek::http=debug."
         ),
       );
     }

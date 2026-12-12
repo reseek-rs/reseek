@@ -29,7 +29,7 @@ pub struct Logging {
   /// it to `debug`.
   #[cascade(env = "RESEEK_LOG_LEVEL", cli = "--log-level")]
   pub level: LogLevel,
-  /// Log levels for individual modules, such as `soulseek_client::distributed=trace`.
+  /// Log levels for individual crates or modules, such as `soulseek_client::distributed=trace`.
   #[cascade(env = "RESEEK_LOG_TARGETS", cli = "--log-target")]
   pub targets: Vec<String>,
 }
