@@ -14,9 +14,9 @@ use uuid::Uuid;
 use super::error::ApiError;
 use super::extract::{Json, Path, Query};
 use crate::app::AppState;
+use crate::app::schedules;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
 use crate::error::ServiceError;
-use crate::jobs::schedules;
 
 /// The jobs routes.
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -281,7 +281,7 @@ async fn run_again(
       None
     }
     JobKind::Maintenance => {
-      crate::jobs::maintenance::run_again(&app, id, data).await?;
+      crate::app::maintenance::run_again(&app, id, data).await?;
       None
     }
   };

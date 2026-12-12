@@ -9,9 +9,7 @@
 //! or canceled. Download and analysis jobs carry on after a restart; a scan or maintenance run
 //! a restart cut off ends failed.
 
-pub mod maintenance;
 pub mod scans;
-pub mod schedules;
 pub mod store;
 
 #[cfg(test)]

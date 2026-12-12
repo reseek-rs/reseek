@@ -4,7 +4,9 @@
 
 mod figures;
 mod lifecycle;
+pub(crate) mod maintenance;
 mod restart;
+pub(crate) mod schedules;
 mod service;
 mod signals;
 mod startup;

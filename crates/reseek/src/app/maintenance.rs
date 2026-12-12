@@ -14,10 +14,9 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 use uuid::Uuid;
 
-use super::{Ended, NewJob, NewPart, RunOutcome, schedules};
-use crate::app::AppState;
-use crate::app::tasks;
+use super::{AppState, schedules, tasks};
 use crate::error::ServiceError;
+use crate::jobs::{Ended, NewJob, NewPart, RunOutcome};
 use crate::transfers::prune;
 
 /// What a maintenance job runs, kept with the job so it can be run again: `{"run": "cleanup"}`,
@@ -92,7 +91,7 @@ impl<'a> Run<'a> {
       run,
       starter,
       listed: job,
-      started_at: super::now(),
+      started_at: crate::jobs::now(),
       cancel,
       done: Vec::new(),
     }
@@ -194,7 +193,7 @@ impl<'a> Run<'a> {
         }
       }
       None if removed > 0 || ending != JobEnding::Succeeded => {
-        let now = super::now();
+        let now = crate::jobs::now();
         let job = Job {
           id: Uuid::new_v4(),
           kind: JobKind::Maintenance,

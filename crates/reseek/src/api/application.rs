@@ -248,7 +248,7 @@ async fn vacuum_database(
   _admin: Authorized<Administrator>,
   Path(name): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-  crate::jobs::maintenance::vacuum_one(&app, &name).await?;
+  crate::app::maintenance::vacuum_one(&app, &name).await?;
   Ok(StatusCode::NO_CONTENT)
 }
 
