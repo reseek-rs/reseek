@@ -5,5 +5,5 @@ mod bus;
 pub(crate) mod log;
 mod samples;
 
-pub use bus::EventBus;
+pub use bus::{EventBus, panic_message};
 pub use log::EventLog;

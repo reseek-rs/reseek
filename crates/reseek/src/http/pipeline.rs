@@ -267,7 +267,7 @@ fn loggable(uri: &Uri) -> String {
 /// The answer to a handler that panicked: a 500 whose log line, in the request's span, carries
 /// the panic's message.
 fn panicked(payload: Box<dyn std::any::Any + Send>) -> Response {
-  let message = crate::logging::panic_message(payload.as_ref());
+  let message = crate::events::panic_message(payload.as_ref());
   ApiError::from(ServiceError::internal(format!(
     "a handler panicked: {message}"
   )))
