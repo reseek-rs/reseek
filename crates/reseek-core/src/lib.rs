@@ -16,5 +16,5 @@ pub mod turns;
 pub mod version;
 pub mod wording;
 
-#[cfg(any(test, feature = "testing"))]
+#[cfg(feature = "testing")]
 pub mod testing;

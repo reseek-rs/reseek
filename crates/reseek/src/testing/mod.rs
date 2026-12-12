@@ -1,10 +1,9 @@
 //! An in-memory daemon for handler tests: a configuration in a temporary directory, the whole
 //! request pipeline, and requests sent to it without a socket; a reader for its event stream;
-//! a stand-in OpenID Connect provider; a scripted Soulseek server; and AIFF files.
+//! a stand-in OpenID Connect provider; and a scripted Soulseek server.
 
 #![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
-pub use crate::files::testing as aiff;
 pub mod issuer;
 pub mod ports;
 pub mod routes;
@@ -23,14 +22,12 @@ use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
 use crate::app::AppState;
-use crate::auth::Auth;
-use crate::config::load::{self, ConfigFiles, Sources};
 use crate::http::{Peer, Transport, pipeline};
 use crate::logging::LogBuffer;
-use crate::paths::Defaults;
 use crate::ui::Ui;
-pub use reseek_core::testing::{contract_values, state};
-pub use reseek_peers::testing::png;
+use reseek_auth::Auth;
+use reseek_config::load::{self, ConfigFiles, Sources};
+use reseek_config::paths::Defaults;
 
 /// A daemon serving from a temporary directory.
 pub struct TestApp {
@@ -130,7 +127,7 @@ impl TestApp {
   /// Writes `config` as the daemon's `config.toml` and loads it, which must change `key`, an
   /// option declared to take a restart; the change is then listed as waiting for one.
   pub async fn configure_for_restart(&self, config: &str, key: &str) {
-    let schema = cascade::Schema::of::<crate::config::Options>();
+    let schema = cascade::Schema::of::<reseek_config::Options>();
     assert_eq!(schema.field(key).unwrap().apply, cascade::Apply::Restart);
     std::fs::write(self.dir.path().join("config.toml"), config).unwrap();
     let change = self.state.config.reload().await.unwrap().unwrap();
@@ -391,7 +388,7 @@ pub fn request(method: &str, uri: &str, body: Option<serde_json::Value>) -> Requ
 
 /// What `bucket` grants in a fresh 100 ms: on a paused clock moved past the next refill, so the
 /// limit in force then decides it, and `u32::MAX` for no limit.
-pub async fn grants(bucket: &crate::transfers::bucket::TokenBucket) -> u32 {
+pub async fn grants(bucket: &reseek_transfer_records::bucket::TokenBucket) -> u32 {
   let never = CancellationToken::new();
   granted(bucket.get(u32::MAX, &never))
     .await

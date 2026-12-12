@@ -67,7 +67,7 @@ fn lines_of(body: &serde_json::Value, level: &str) -> Vec<String> {
 }
 
 async fn client() -> reqwest::Client {
-  crate::http::outbound::client(None).await.unwrap()
+  reseek_core::outbound::client(None).await.unwrap()
 }
 
 #[tokio::test]

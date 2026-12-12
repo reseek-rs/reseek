@@ -1,5 +1,7 @@
-//! The engines behind the API, one trait per domain. A handler checks its request, calls its
-//! domain's service and turns the result into a response; the service does the work.
+//! The service of each domain of the API, gathered in [`Services`]. A handler checks its
+//! request, calls its domain's service and turns the result into a response. The service does
+//! the work. Each domain crate defines its own service trait, and the two that join several
+//! crates, [`ApplicationService`] and [`ShareService`], are defined here.
 //!
 //! Every method has a body that answers `503 soulseek_unavailable` with `"<domain> is not
 //! implemented"`, so [`Unavailable`] implements every trait without a line of its own and
@@ -12,16 +14,15 @@ mod shares;
 use std::sync::Arc;
 
 pub use application::ApplicationService;
-pub use reseek_analysis::{AnalysisService, Piece};
-pub use reseek_core::events::EventService;
-pub use reseek_files::{ContentRequest, FileService, FileTarget};
-pub use reseek_messaging::{Joined, MessagingService};
-pub use reseek_network::Connected;
-pub use reseek_relay::{AgentCredential, RelayService};
-pub use reseek_searches::{Canceled, SearchService};
-pub use reseek_telemetry::ReportService;
-pub use reseek_transfer_records::TransferService;
-pub use reseek_users::{BlockImport, BlockingService, Imported, UserService};
+use reseek_analysis::AnalysisService;
+use reseek_core::events::EventService;
+use reseek_files::FileService;
+use reseek_messaging::MessagingService;
+use reseek_relay::RelayService;
+use reseek_searches::SearchService;
+use reseek_telemetry::ReportService;
+use reseek_transfer_records::TransferService;
+use reseek_users::{BlockingService, UserService};
 pub use shares::ShareService;
 
 /// The service of every domain.

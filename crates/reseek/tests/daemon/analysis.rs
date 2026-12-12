@@ -15,11 +15,11 @@ use axum::body::Body;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use choon::fixtures::{Bitrate, music, pink, write_mp3};
-use reseek::services::FileTarget;
 use reseek::testing::{TRUSTED, TestApp, app, request};
-use reseek::transfers::state::State;
-use reseek::transfers::{Record, store as transfers};
+use reseek_files::FileTarget;
 use reseek_shares::testing::{PATIENCE, eventually};
+use reseek_transfer_records::state::State;
+use reseek_transfer_records::{Record, store as transfers};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -690,7 +690,7 @@ fn temporary(relative: &str) -> String {
 
 /// How many uploads the cache holds.
 fn uploads_held(app: &TestApp) -> usize {
-  let dir = reseek::paths::uploads_dir(&app.state.paths.data);
+  let dir = reseek_config::paths::uploads_dir(&app.state.paths.data);
   std::fs::read_dir(dir).map_or(0, Iterator::count)
 }
 
@@ -863,7 +863,7 @@ async fn an_upload_works_like_a_file_and_stays_out_of_every_record() {
 async fn an_aiff_upload_plays_through_the_wav_route() {
   let app = app(TRUSTED, &[]).await;
   let samples: Vec<u8> = (0..24).collect();
-  let file = reseek::testing::aiff::aiff_file(2, 16, &samples);
+  let file = reseek_files::testing::aiff_file(2, 16, &samples);
   let (status, answer) = upload(&app, "a.aiff", Body::from(file)).await;
   assert_eq!(status, 201, "{answer}");
   let wav = uploaded(&answer).replace("/analysis", "/wav");

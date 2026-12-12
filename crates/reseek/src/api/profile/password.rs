@@ -21,7 +21,7 @@ use crate::api::extract::Json;
 use crate::api::options::remote;
 use crate::app::AppState;
 use crate::auth::{Administrator, Authorized};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// The option that holds the password.
 const PASSWORD: &str = "soulseek.password";

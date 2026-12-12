@@ -17,12 +17,13 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
-use crate::api::extract::{Json, NamedUser, Query, essence, read_json};
+use crate::api::extract::{Json, NamedUser, Query, read_json};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
-use crate::error::ServiceError;
-use crate::services::BlockImport;
+use reseek_core::error::ServiceError;
+use reseek_files::essence;
+use reseek_users::BlockImport;
 
 /// The blocking routes.
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -100,7 +101,7 @@ async fn cancel_transfers_of(app: &AppState, block: &Block) {
 /// `expiresAt`, and an `expiresIn` that is no duration; the duration `expiresIn` gives
 /// otherwise.
 fn block_request(request: &BlockRequest) -> Result<Option<Duration>, ServiceError> {
-  if !crate::users::reason_fits(&request.reason) {
+  if !reseek_users::reason_fits(&request.reason) {
     return Err(ServiceError::bad_request(
       "The reason must be at most 500 characters",
     ));

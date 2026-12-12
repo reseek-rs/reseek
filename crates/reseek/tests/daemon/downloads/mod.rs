@@ -1,7 +1,10 @@
-//! The download calls of the API against the in-memory daemon, which is not connected: finding
-//! a download by its peer and id, canceling and removing one no task runs, a bulk cancel, a
-//! finished download's file served from where it was moved, the removals and updates
-//! pushed on the `transfers` topic, and a job told of once its last download ended.
+//! The downloads through the API of the in-memory daemon, alone or logged in to a scripted
+//! server with scripted peers: finding, canceling, pausing and resuming downloads, one at a time
+//! and in bulk, a finished download's file served from where it was moved, the pushes on the
+//! `transfers` topic, download jobs and how they end, those waiting for a login among them, the
+//! order an album's files are asked in, users going offline and coming back, the slots for
+//! asking and silent peers, users who do not exist, files sent unasked, the global download
+//! limit, and the purge or block of a user.
 
 use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto;
@@ -796,11 +799,11 @@ async fn an_albums_files_are_asked_of_their_user_in_the_order_enqueued() {
   let album: Vec<String> = (1..=20)
     .map(|track| format!("@@a\\Album\\{track:02}.flac"))
     .collect();
-  let group = reseek_downloads::Group {
+  let group = reseek_transfer_records::record::Group {
     username: "alice".into(),
     files: album
       .iter()
-      .map(|filename| reseek_downloads::FileRequest {
+      .map(|filename| reseek_transfer_records::record::FileRequest {
         filename: filename.clone(),
         size: 10,
         position: None,
@@ -1111,9 +1114,9 @@ impl Peer {
 
 /// Enqueues `filename` from `username` and returns its download.
 async fn enqueued(app: &TestApp, username: &str, filename: &str) -> Uuid {
-  let group = reseek_downloads::Group {
+  let group = reseek_transfer_records::record::Group {
     username: username.into(),
-    files: vec![reseek_downloads::FileRequest {
+    files: vec![reseek_transfer_records::record::FileRequest {
       filename: filename.into(),
       size: 10,
       position: None,
@@ -2205,9 +2208,9 @@ async fn a_download_is_held_to_the_global_download_limit() {
   let peers = Peers::start(&app, &["alice"]).await;
   let file = "@@a\\Album\\1.flac";
   let size = 1000;
-  let group = reseek_downloads::Group {
+  let group = reseek_transfer_records::record::Group {
     username: "alice".into(),
-    files: vec![reseek_downloads::FileRequest {
+    files: vec![reseek_transfer_records::record::FileRequest {
       filename: file.into(),
       size,
       position: None,

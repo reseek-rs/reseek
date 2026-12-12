@@ -4,7 +4,7 @@ use api_types::shares::{Share, ShareFolders, SharesByHost};
 use api_types::users::Directory;
 use async_trait::async_trait;
 
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 const DOMAIN: &str = "shares";
 

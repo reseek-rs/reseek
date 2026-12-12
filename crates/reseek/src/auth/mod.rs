@@ -18,11 +18,6 @@ pub mod cookies;
 pub mod csrf;
 pub mod proxy;
 
-pub use reseek_auth::{
-  Auth, TOKEN_PREFIX, caller, forwarded, keys, limits, local, networks, oidc, passwords, roles,
-  secret, sessions, store, tokens,
-};
-
 use std::marker::PhantomData;
 
 use api_types::auth::{Principal, Role, Via};
@@ -35,15 +30,14 @@ use tracing::debug;
 
 use crate::api::error::ApiError;
 use crate::app::AppState;
-use crate::error::ServiceError;
 use crate::http::Peer;
-pub use caller::Client;
 pub use chain::{
   Check, Identified, Presented, end_sessions, end_sessions_for_new_password,
   end_sessions_without_role, identify, idle, owner_role, page_session, session_cookie,
   start_session,
 };
-use sessions::StoredSession;
+use reseek_auth::sessions::StoredSession;
+use reseek_core::error::ServiceError;
 
 /// Who a request is.
 #[derive(Clone, Debug)]
@@ -71,6 +65,8 @@ impl Authentication {
 pub struct RequestSession(pub StoredSession);
 
 /// Settles the principal of a request and puts it, with the [`Client`], on the request.
+///
+/// [`Client`]: reseek_auth::caller::Client
 pub async fn authenticate(
   State(app): State<AppState>,
   mut request: Request,

@@ -63,7 +63,7 @@ use reseek_relay::Controller;
 use reseek_searches::Searches;
 use reseek_shares::db::{Database, DbError};
 use reseek_telemetry::Telemetry;
-pub use reseek_transfer_records::record::{FileRequest, Group};
+use reseek_transfer_records::record::{FileRequest, Group};
 use reseek_transfer_records::store::Saved;
 use reseek_transfer_records::{BLOCKED, Record, STOPPING, listing, removal, store, unreadable};
 use reseek_users::Directory;

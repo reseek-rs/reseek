@@ -20,9 +20,8 @@ use super::extract::{Json, Path, Query};
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
-use crate::error::ServiceError;
-use crate::searches;
-use crate::services::Canceled;
+use reseek_core::error::ServiceError;
+use reseek_searches::Canceled;
 
 /// The shortest wait for another response.
 const SHORTEST_TIMEOUT: Duration = Duration::from_secs(1);
@@ -126,11 +125,11 @@ fn timeout(timeout: &SearchTimeout) -> Result<Duration, ServiceError> {
   Ok(duration)
 }
 
-/// Refuses a search with text [`searches::searchable`] refuses, or with a scope that names the
+/// Refuses a search with text [`reseek_searches::searchable`] refuses, or with a scope that names the
 /// wrong number of users or rooms. `Searches::reached` works out whom a rooms or buddies scope
 /// reaches.
 fn search_request(request: &SearchRequest) -> Result<(), ServiceError> {
-  searches::searchable(&request.search_text)?;
+  reseek_searches::searchable(&request.search_text)?;
   let subjects = request.scope.subjects.len();
   match request.scope.scope_type {
     SearchScopeType::User if subjects == 0 => Err(ServiceError::bad_request(

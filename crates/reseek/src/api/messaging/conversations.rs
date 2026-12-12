@@ -22,7 +22,7 @@ use crate::api::extract::{Id, Json, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// The most messages a page holds.
 const PAGE_MAX: u32 = 1000;

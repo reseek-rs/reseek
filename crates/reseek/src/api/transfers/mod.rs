@@ -12,7 +12,7 @@ use utoipa_axum::router::OpenApiRouter;
 
 use super::validate;
 use crate::app::AppState;
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// The most transfers a page of a flat listing holds.
 const PAGE_MAX: u32 = 1000;
