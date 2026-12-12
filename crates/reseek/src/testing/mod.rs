@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
-pub mod aiff;
+pub use crate::files::testing as aiff;
 pub mod issuer;
 pub mod ports;
 pub mod routes;

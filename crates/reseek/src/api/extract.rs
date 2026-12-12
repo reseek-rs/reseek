@@ -20,6 +20,7 @@ use utoipa::ToSchema;
 
 use super::error::ApiError;
 use crate::error::ServiceError;
+pub use crate::files::essence;
 
 /// A JSON body read as `T`, or a JSON response. A body needs `Content-Type: application/json`;
 /// `Option<Json<T>>` takes an empty body or `null` as none.
@@ -75,17 +76,6 @@ async fn json_bytes<S: Send + Sync>(request: Request, state: &S) -> Result<Bytes
       "The request body must be JSON",
     )),
   }
-}
-
-/// A `Content-Type`'s media type without its parameters, in lower case: `text/plain` for
-/// `Text/Plain; charset=utf-8`.
-pub fn essence(content_type: &str) -> String {
-  content_type
-    .split(';')
-    .next()
-    .unwrap_or_default()
-    .trim()
-    .to_ascii_lowercase()
 }
 
 /// Whether a `Content-Type` is JSON: `application/json` or a `+json` type, with any

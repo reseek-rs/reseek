@@ -13,8 +13,8 @@ use uuid::Uuid;
 
 use super::roots::{Refused, locate};
 use super::{Files, blocking, named, served_path, unreadable};
-use crate::error::ServiceError;
-use crate::services::FileTarget;
+use crate::FileTarget;
+use reseek_core::error::ServiceError;
 
 /// A local file found for reading.
 #[derive(Clone, Debug, PartialEq, Eq)]

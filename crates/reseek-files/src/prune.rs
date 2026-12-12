@@ -11,7 +11,7 @@ use tracing::{debug, warn};
 use super::Files;
 use super::placing::is_part;
 use super::writing::Writing;
-use crate::entries;
+use reseek_shares::entries;
 
 /// What one pruning of a directory did.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -51,7 +51,7 @@ impl Files {
     if errors > 0 {
       return Err(format!(
         "{} could not be deleted and {deleted} were",
-        crate::wording::counted(errors, "file", "files")
+        reseek_core::wording::counted(errors, "file", "files")
       ));
     }
     Ok(deleted)

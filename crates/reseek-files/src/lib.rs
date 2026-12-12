@@ -9,6 +9,8 @@
 //! writing is held in [`Writing`] and is neither served, deleted nor pruned until the download
 //! lets go of it.
 
+#![warn(missing_docs)]
+
 mod aiff;
 mod archive;
 mod delete;
@@ -20,6 +22,9 @@ mod placing;
 mod prune;
 mod roots;
 mod serve;
+mod service;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 mod wav;
 mod writing;
 
@@ -29,33 +34,33 @@ use std::sync::Arc;
 use api_types::auth::Principal;
 use api_types::files::{FileRoot, FileToken, FilesystemDirectory, FilesystemFile};
 use async_trait::async_trait;
-use axum::body::Body;
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
 use cascade::Watcher;
 use chrono::Utc;
 use futures_util::stream;
+use http::{HeaderValue, Response, header};
+use reseek_auth::Auth;
+use reseek_config::Options;
+use reseek_config::paths::Paths;
+use reseek_config::safety::{self, Os};
+use reseek_core::body::{self, Streamed};
+use reseek_core::error::ServiceError;
+use reseek_core::sync::Slots;
+use reseek_shares::db::Database;
+use reseek_transfer_records::bucket::TokenBucket;
 use rusqlite::OptionalExtension;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, warn};
 use uuid::Uuid;
 
-use crate::auth::Auth;
-use crate::config::Options;
-use crate::db::Database;
-use crate::error::ServiceError;
-use crate::paths::Paths;
-use crate::safety::{self, Os};
-use crate::services::{ContentRequest, FileService, FileTarget};
-use crate::sync::Slots;
-use crate::transfers::bucket::TokenBucket;
 use delete::Kind;
-pub(crate) use listing::utc;
+pub use listing::utc;
 pub use local::{LocalFile, LocalPath};
 pub use placing::{create_file, move_file};
 use roots::{Refused, locate};
 use serve::Served;
+pub use serve::essence;
+pub use service::{ContentRequest, FileService, FileTarget};
 pub use wav::{wav_bytes, wav_length};
 pub use writing::{WriteGuard, Writing};
 
@@ -128,7 +133,7 @@ impl Files {
       transfers,
       downloads: paths.downloads.clone(),
       incomplete: paths.incomplete.clone(),
-      temporary: crate::paths::uploads_dir(&paths.data),
+      temporary: reseek_config::paths::uploads_dir(&paths.data),
       logs: paths.logs.clone(),
       auth,
       writing: Writing::default(),
@@ -342,7 +347,7 @@ impl FileService for Files {
     &self,
     target: FileTarget,
     request: ContentRequest,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let served = self.located(target, &request).await?;
     serve::respond(served, &request, &self.speed).await
   }
@@ -351,7 +356,7 @@ impl FileService for Files {
     &self,
     target: FileTarget,
     request: ContentRequest,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let served = self.located(target, &request).await?;
     wav::respond(served, &request, &self.speed).await
   }
@@ -362,7 +367,7 @@ impl FileService for Files {
     root: FileRoot,
     path: &str,
     name: Option<String>,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let dir = self.root(root).to_path_buf();
     let relative = path.to_string();
     let (located_name, members) = blocking(move || {
@@ -434,14 +439,14 @@ impl FileService for Files {
       }
       .instrument(tracing::Span::current()),
     );
-    let body = Body::from_stream(stream::unfold(receiver, |mut receiver| async move {
+    let body = body::streamed(stream::unfold(receiver, |mut receiver| async move {
       receiver.recv().await.map(|piece| (piece, receiver))
     }));
     let file_name = format!(
       "{}.zip",
       archive_name(name.as_deref().unwrap_or(&located_name))
     );
-    let mut response = (StatusCode::OK, body).into_response();
+    let mut response = Response::new(body);
     let headers = response.headers_mut();
     headers.insert(
       header::CONTENT_TYPE,
@@ -511,7 +516,11 @@ impl FileService for Files {
     blocking(move || logs::files(&dir)).await
   }
 
-  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response, ServiceError> {
+  async fn log_file(
+    &self,
+    name: &str,
+    request: ContentRequest,
+  ) -> Result<Response<Streamed>, ServiceError> {
     let dir = self.logs.clone();
     let name = name.to_string();
     let asked = name.clone();

@@ -12,7 +12,7 @@ api-types = { path = "../crates/api-types" }
 cascade = { path = "../crates/cascade" }
 choon = { version = "0.1", default-features = false }
 libfuzzer-sys = "0.4"
-reseek = { path = "../crates/reseek", default-features = false }
+reseek-files = { path = "../crates/reseek-files" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml_edit = "0.25"

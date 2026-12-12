@@ -15,10 +15,10 @@ use std::path::{Path, PathBuf};
 
 use tracing::{debug, warn};
 
-use crate::safety::with_suffix;
+use reseek_config::safety::with_suffix;
 
 #[cfg(unix)]
-use crate::config::mode::with_execute_for_each_read;
+use reseek_config::mode::with_execute_for_each_read;
 
 /// How many numbered names a move tries before it gives up.
 const NUMBERED_NAMES: u32 = 10_000;
@@ -306,7 +306,7 @@ mod tests {
   use std::ffi::OsString;
 
   use super::*;
-  use crate::safety::SEGMENT_BYTES;
+  use reseek_config::safety::SEGMENT_BYTES;
 
   fn names(dir: &Path) -> Vec<OsString> {
     let mut names: Vec<OsString> = std::fs::read_dir(dir)

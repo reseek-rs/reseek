@@ -13,6 +13,7 @@ choon.workspace = true
 reseek-auth.workspace = true
 reseek-config.workspace = true
 reseek-core.workspace = true
+reseek-files.workspace = true
 reseek-jobs.workspace = true
 reseek-relay-proto.workspace = true
 reseek-scripts.workspace = true
@@ -30,7 +31,6 @@ base64.workspace = true
 bytes.workspace = true
 bytesize.workspace = true
 chrono.workspace = true
-crc32fast = "1"
 directories.workspace = true
 flate2.workspace = true
 form_urlencoded = "1"
@@ -47,11 +47,11 @@ crab_nat = { version = "0.8", features = ["tracing"] }
 netdev = { version = "0.47", default-features = false, features = ["gateway"] }
 # decodes uploaded profile pictures and encodes them as JPEG, in pure Rust
 image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "gif", "webp"] }
-mime_guess = "2"
+mime_guess.workspace = true
 notify.workspace = true
 openidconnect.workspace = true
 p12-keystore.workspace = true
-percent-encoding = "2"
+percent-encoding.workspace = true
 rand.workspace = true
 # the pool an analysis runs in, which keeps the analyzer's grid scan to one thread a worker
 rayon = "1"
@@ -68,9 +68,6 @@ serde_path_to_error.workspace = true
 serde_plain.workspace = true
 sha2.workspace = true
 subtle.workspace = true
-# reads and decodes the ALAC files served as WAV
-symphonia = { version = "0.6.1", default-features = false, features = ["alac", "isomp4"] }
-symphonia-common = "0.6.1"
 thiserror.workspace = true
 time = "0.3"
 tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
@@ -92,22 +89,23 @@ uuid.workspace = true
 rsa = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 
-# deletes relative to an opened directory, never through a link
-[target.'cfg(unix)'.dependencies]
-rustix = { workspace = true, features = ["fs"] }
-
 [dev-dependencies]
 choon = { workspace = true, features = ["testing"] }
 reseek-auth = { workspace = true, features = ["testing"] }
 reseek-core = { workspace = true, features = ["testing"] }
+reseek-files = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
 reseek-transfer-records = { workspace = true, features = ["testing"] }
 # turns a generated key into the PKCS#1 form the test identity provider signs with
 rsa.workspace = true
 tempfile.workspace = true
 # reads back the archives the files service writes
-zip = { version = "9", default-features = false }
+zip.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+
+# the script tests check that what a script started is gone
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { workspace = true, features = ["process"] }
 
 [features]
 # the in-memory daemon that the `daemon` tests boot; the binaries never turn it on
@@ -115,6 +113,7 @@ testing = [
   "dep:rsa",
   "dep:tempfile",
   "reseek-core/testing",
+  "reseek-files/testing",
   "reseek-scripts/testing",
   "reseek-shares/testing",
   "reseek-transfer-records/testing",
