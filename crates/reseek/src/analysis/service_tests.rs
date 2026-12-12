@@ -708,7 +708,7 @@ fn temporary(relative: &str) -> String {
 
 /// How many uploads the cache holds.
 fn uploads_held(app: &TestApp) -> usize {
-  let dir = crate::analysis::uploads_dir(&app.state.paths.data);
+  let dir = crate::paths::uploads_dir(&app.state.paths.data);
   std::fs::read_dir(dir).map_or(0, Iterator::count)
 }
 

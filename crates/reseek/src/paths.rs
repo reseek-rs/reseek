@@ -213,6 +213,14 @@ impl Paths {
   }
 }
 
+/// The folder under the analysis directory that holds files uploaded for one analysis.
+pub const UPLOADS_FOLDER: &str = "uploads";
+
+/// Where files uploaded for one analysis are held under the data directory `data`.
+pub fn uploads_dir(data: &Path) -> PathBuf {
+  data.join("analysis").join(UPLOADS_FOLDER)
+}
+
 fn create(dir: &Path) -> Result<(), PathError> {
   std::fs::create_dir_all(dir).map_err(|e| not_created(dir, e))
 }
