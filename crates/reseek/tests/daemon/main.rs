@@ -10,4 +10,5 @@ mod relay;
 mod scripts;
 mod searches;
 mod telemetry;
+mod uploads;
 mod users;

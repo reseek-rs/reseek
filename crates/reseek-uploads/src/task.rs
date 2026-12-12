@@ -25,12 +25,12 @@ use uuid::Uuid;
 
 use super::Uploads;
 use super::intake::{Located, Locating};
-use crate::CANCELED;
-use crate::config::NOT_SHARED;
-use crate::relay::Controller;
-use crate::shares::LOCAL_HOST;
-use crate::transfers::state::{self, State};
-use crate::transfers::{PROGRESS_EVERY, Record, removal, store};
+use reseek_config::NOT_SHARED;
+use reseek_core::wording::CANCELED;
+use reseek_relay::Controller;
+use reseek_shares::LOCAL_HOST;
+use reseek_transfer_records::state::{self, State};
+use reseek_transfer_records::{PROGRESS_EVERY, Record, removal, store};
 
 /// Why an upload whose file is gone when its slot comes ended.
 const FILE_GONE: &str = "File could not be found";

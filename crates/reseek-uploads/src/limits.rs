@@ -10,10 +10,10 @@ use api_types::transfers::{UploadLimitUsage, UploadLimitWindow, UploadLimits};
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::{Connection, params};
 
-use crate::config::{Limit, Limits, Options};
-use crate::db::timestamp;
-use crate::transfers::categories::{SUCCESSFUL, UNDELIVERED};
-use crate::transfers::{UPLOADS_COUNTED, cleanup, direction_text};
+use reseek_config::{Limit, Limits, Options};
+use reseek_shares::db::timestamp;
+use reseek_transfer_records::categories::{SUCCESSFUL, UNDELIVERED};
+use reseek_transfer_records::{UPLOADS_COUNTED, cleanup, direction_text};
 
 /// What a request over the queued files limit is told; clients ask again later.
 pub const TOO_MANY_FILES: &str = "Too many files";
@@ -246,8 +246,8 @@ mod tests {
   use api_types::transfers::{TransferOutcome, TransferStates};
 
   use super::*;
-  use crate::config::{DEFAULT_GROUP, LEECHERS_GROUP};
-  use crate::transfers::fixtures::{Row, insert, transfers};
+  use reseek_config::{DEFAULT_GROUP, LEECHERS_GROUP};
+  use reseek_transfer_records::fixtures::{Row, insert, transfers};
 
   fn options(toml: &str) -> Options {
     toml::from_str(toml).unwrap()
@@ -503,8 +503,8 @@ mod tests {
         ),
         errored(Some("connection reset")),
         // ended by stops of the daemon: count nowhere
-        errored(Some(crate::transfers::cleanup::SHUT_DOWN)),
-        errored(Some(super::super::SHUT_DOWN)),
+        errored(Some(reseek_transfer_records::cleanup::SHUT_DOWN)),
+        errored(Some(crate::SHUT_DOWN)),
         // its file gone here: counts nowhere
         row(
           TransferStates::Completed(TransferOutcome::Aborted),
