@@ -14,6 +14,7 @@ reseek-config.workspace = true
 reseek-core.workspace = true
 reseek-jobs.workspace = true
 reseek-relay-proto.workspace = true
+reseek-scripts.workspace = true
 reseek-shares.workspace = true
 reseek-tls.workspace = true
 soulseek-client.workspace = true
@@ -70,7 +71,7 @@ symphonia-common = "0.6.1"
 sysinfo = { version = "0.40", default-features = false, features = ["disk", "network", "system"] }
 thiserror.workspace = true
 time = "0.3"
-tokio = { workspace = true, features = ["process", "rt-multi-thread", "signal"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
 tokio-rustls.workspace = true
 tokio-util = { workspace = true, features = ["io", "rt"] }
 toml.workspace = true
@@ -89,14 +90,9 @@ uuid.workspace = true
 rsa = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 
-# deletes relative to an opened directory, never through a link, and kills a script's process
-# group
+# deletes relative to an opened directory, never through a link
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["fs", "process"] }
-
-# puts each script in a job object, so killing it ends what it started too
-[target.'cfg(windows)'.dependencies]
-win32job = "2"
+rustix = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 choon = { workspace = true, features = ["testing"] }
@@ -115,6 +111,7 @@ testing = [
   "dep:rsa",
   "dep:tempfile",
   "reseek-core/testing",
+  "reseek-scripts/testing",
   "reseek-shares/testing",
   "tokio/test-util",
 ]

@@ -4,6 +4,8 @@
 //! script never holds up an event. Every run is recorded as `ScriptRunCompleted`, which itself
 //! runs no script.
 
+#![warn(missing_docs)]
+
 // on Windows a program splits its argument string itself
 #[cfg(not(windows))]
 mod args;
@@ -29,8 +31,8 @@ use tracing::{Instrument, info, info_span, warn};
 use reseek_shares::lock;
 pub use run::Shell;
 
-use crate::config::{Options, ScriptRun, WILDCARDS};
-use crate::events::EventBus;
+use reseek_config::{Options, ScriptRun, WILDCARDS};
+use reseek_core::events::EventBus;
 use run::{Context, Job};
 
 /// How many runs of one script may wait their turn; past it the oldest waiting is dropped.

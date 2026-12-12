@@ -22,7 +22,7 @@ pub mod relay;
 pub use reseek_config::{paths, safety};
 pub use reseek_core::wording::CANCELED;
 pub use reseek_core::{activity, error, events, live, state, sync, turns, version, wording};
-pub mod scripts;
+pub use reseek_scripts as scripts;
 pub mod searches;
 pub mod services;
 pub mod shares;

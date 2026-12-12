@@ -12,6 +12,7 @@ members = [
   "crates/reseek-core",
   "crates/reseek-jobs",
   "crates/reseek-relay-proto",
+  "crates/reseek-scripts",
   "crates/reseek-shares",
   "crates/reseek-tls",
   "crates/reseek-ui-assets",
@@ -36,6 +37,7 @@ reseek-config = { path = "crates/reseek-config" }
 reseek-core = { path = "crates/reseek-core" }
 reseek-jobs = { path = "crates/reseek-jobs" }
 reseek-relay-proto = { path = "crates/reseek-relay-proto" }
+reseek-scripts = { path = "crates/reseek-scripts" }
 reseek-shares = { path = "crates/reseek-shares" }
 reseek-tls = { path = "crates/reseek-tls" }
 reseek-ui-assets = { path = "crates/reseek-ui-assets" }
@@ -71,6 +73,7 @@ regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rsa = "0.9"
 rusqlite = { version = "0.43", features = ["backup", "bundled", "trace"] }
+rustix = "1"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "logging", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 # a float written and read back is the same float, to its last digit
@@ -97,6 +100,7 @@ utoipa = { version = "6", features = ["chrono", "uuid"] }
 uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
 webpki-roots = "1"
+win32job = "2"
 
 tempfile = "3"
 trybuild = "1"
