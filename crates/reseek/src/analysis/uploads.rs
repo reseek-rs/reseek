@@ -20,25 +20,19 @@ use uuid::Uuid;
 use super::{Analysis, store};
 use crate::api::error::ApiError;
 use crate::http::idle;
+use crate::paths::UPLOADS_FOLDER;
 use crate::safety::{Os, creatable, file_name_safely};
 
-/// The folder under the analysis directory that holds the uploads.
-const FOLDER: &str = "uploads";
 /// The name an upload has until all of it has arrived.
 const PARTIAL: &str = "upload.part";
 /// How many of the newest uploads stay whatever they take, one for each slot of the page.
 const ALWAYS_KEPT: usize = 2;
 
-/// Where uploads are held under the data directory.
-pub fn uploads_dir(data: &Path) -> PathBuf {
-  data.join("analysis").join(FOLDER)
-}
-
 /// The name an upload's pictures are kept under, in its own folder so they go with it. The
 /// upload's path is `<id>/<name>`; `hash` is the name a report's pictures take elsewhere.
 pub(super) fn kept_name(relative: &str, hash: &str) -> String {
   let id = relative.split('/').next().unwrap_or_default();
-  format!("{FOLDER}/{id}/{hash}")
+  format!("{UPLOADS_FOLDER}/{id}/{hash}")
 }
 
 /// One upload the cache holds.

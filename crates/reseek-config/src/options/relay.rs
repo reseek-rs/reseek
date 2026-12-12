@@ -6,7 +6,7 @@ use std::time::Duration;
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
-use crate::config::enums::RelayMode;
+use crate::enums::RelayMode;
 
 /// Relay mode.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
@@ -34,20 +34,20 @@ pub struct Relay {
 pub struct RelayTimeouts {
   /// Time an agent has to report whether a requested file exists and its size.
   #[cascade(env = "RESEEK_RELAY_CONTROLLER_TIMEOUTS_FILE_INFO")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub file_info: Duration,
   /// Time an agent has to confirm it is sending a file a user downloads.
   #[cascade(env = "RESEEK_RELAY_CONTROLLER_TIMEOUTS_FILE_ACK")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub file_ack: Duration,
   /// Time an agent has to start sending a file's data once it has confirmed.
   #[cascade(env = "RESEEK_RELAY_CONTROLLER_TIMEOUTS_FILE_STREAM")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub file_stream: Duration,
   /// Time an agent may take after connecting to send its shares while it scans them. Past it, the
   /// agent is disconnected and reconnects.
   #[cascade(env = "RESEEK_RELAY_CONTROLLER_TIMEOUTS_SYNC_DEFERRAL")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub sync_deferral: Duration,
 }
 
@@ -98,7 +98,7 @@ impl Default for RelayAgent {
     Self {
       instance_name: None,
       secret: None,
-      cidr: crate::config::cidr::ANY.to_string(),
+      cidr: crate::cidr::ANY.to_string(),
     }
   }
 }

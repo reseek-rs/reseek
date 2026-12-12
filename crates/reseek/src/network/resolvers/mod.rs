@@ -33,12 +33,12 @@ pub use search::{IncomingSearches, dropped_by_client, search};
 
 use super::Network;
 use crate::activity::Activity;
-use crate::config::Options;
+use crate::config::{NOT_SHARED, Options};
 use crate::shares::Shares;
 use crate::telemetry::Telemetry;
 use crate::transfers::downloads::{Downloads, NotTaken};
 use crate::transfers::uploads::{ENQUEUE_FAILED, NotQueued, QUEUE_FULL, Uploads};
-pub use crate::transfers::uploads::{Forecast, NOT_SHARED, OVERWHELMED};
+pub use crate::transfers::uploads::{Forecast, OVERWHELMED};
 use crate::users::{Directory as Users, upload_permitted};
 
 /// Requests with a `.` or `..` part, which a peer could send at any rate.

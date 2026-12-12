@@ -2,8 +2,8 @@
 //! paths, besides the configuration library's own ranges, lengths and required values. Each
 //! returns the message for a value that fails, naming the option by `name`.
 
-use crate::config::addresses;
-use crate::config::cidr::{IpRange, parse_list};
+use crate::addresses;
+use crate::cidr::{IpRange, parse_list};
 
 pub(crate) use cascade::checks::{
   at_least, duration_at_least, duration_off_or_at_least, http_url, length, off_or_at_least,

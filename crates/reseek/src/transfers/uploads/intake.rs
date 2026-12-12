@@ -27,14 +27,12 @@ use tracing::{Instrument, debug, info, trace, warn};
 
 use super::enqueue::Enqueued;
 use super::{Uploads, limits};
+use crate::config::NOT_SHARED;
 use crate::shares::{LOCAL_HOST, Resolved};
 use crate::telemetry::millis;
 
 /// What a peer is told when too many requests wait to be decided.
 pub const OVERWHELMED: &str = "Overwhelmed with requests; try again later.";
-
-/// What a peer is told for a file we do not share to them.
-pub const NOT_SHARED: &str = "File not shared.";
 
 /// What a peer is told when the queue takes no new user now. Clients show a reason they do not
 /// know as the request's end and do not ask again on their own.

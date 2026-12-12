@@ -83,7 +83,7 @@ fn toml_value(value: &Value) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::Options;
+  use crate::Options;
 
   #[test]
   fn the_template_is_all_comments_and_lists_each_option_under_its_table() {

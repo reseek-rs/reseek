@@ -3416,6 +3416,7 @@ dependencies = [
  "rcgen",
  "regex",
  "reqwest",
+ "reseek-config",
  "reseek-relay-proto",
  "reseek-shares",
  "reseek-tls",
@@ -3507,6 +3508,32 @@ dependencies = [
  "soulseek-client",
  "tempfile",
  "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "reseek-config"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "argon2",
+ "bytesize",
+ "cascade",
+ "directories",
+ "p12-keystore",
+ "regex",
+ "reseek-relay-proto",
+ "reseek-shares",
+ "rustls",
+ "serde",
+ "serde_json",
+ "soulseek-client",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tracing-subscriber",
+ "url",
  "uuid",
 ]
 

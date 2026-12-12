@@ -6,15 +6,15 @@ use std::fs;
 use std::net::IpAddr;
 use std::path::Path;
 
+use argon2::PasswordHash;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 use super::Report;
 use super::fields::{cidr, cidr_list, http_url, ip_addresses, length, range, required, url_path};
 use super::paths::{directory, not_empty, readable_file};
-use crate::auth::local;
-use crate::config::api_key::PrimaryApiKey;
-use crate::config::{Authentication, Certificate, Web};
+use crate::api_key::PrimaryApiKey;
+use crate::{Authentication, Certificate, Web};
 
 pub(super) fn check(web: &Web, report: &mut Report) {
   let key = "web.https.port";
@@ -125,6 +125,15 @@ fn load_pkcs12(pfx: &Path, password: &str) -> Result<(), String> {
   }
 }
 
+/// Whether `phc` is a password hash this daemon can check passwords against.
+pub fn password_hash(phc: &str) -> Result<(), String> {
+  let parsed = PasswordHash::new(phc).map_err(|e| e.to_string())?;
+  match parsed.algorithm.as_str() {
+    "argon2id" | "argon2i" | "argon2d" => Ok(()),
+    other => Err(format!("{other} is not an argon2 hash")),
+  }
+}
+
 fn check_authentication(auth: &Authentication, report: &mut Report) {
   let prefix = "web.authentication";
   for (field, value) in [("username", &auth.username), ("password", &auth.password)] {
@@ -137,7 +146,7 @@ fn check_authentication(auth: &Authentication, report: &mut Report) {
     report.add(&format!("{prefix}.api_key"), message);
   }
   if let Some(phc) = &auth.password_hash
-    && let Err(e) = local::parses(phc)
+    && let Err(e) = password_hash(phc)
   {
     let key = format!("{prefix}.password_hash");
     report.add(
@@ -149,7 +158,7 @@ fn check_authentication(auth: &Authentication, report: &mut Report) {
     let entry = format!("{prefix}.local.users.{name}");
     match (&user.password_hash, &user.password) {
       (Some(phc), _) => {
-        if let Err(e) = local::parses(phc) {
+        if let Err(e) = password_hash(phc) {
           report.add(
             &entry,
             format!("The field {entry}.password_hash is not an argon2 password hash: {e}"),
@@ -237,7 +246,7 @@ fn secure_or_local(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::{ApiKey, Oidc};
+  use crate::{ApiKey, Oidc};
 
   fn problems(web: &Web) -> Vec<(String, String)> {
     let mut report = Report::default();
@@ -289,12 +298,15 @@ mod tests {
       .authentication
       .local
       .users
-      .insert("nobody".into(), crate::config::LocalUser::default());
+      .insert("nobody".into(), crate::LocalUser::default());
     web.authentication.local.users.insert(
       "hashed".into(),
-      crate::config::LocalUser {
-        password_hash: Some(local::hash("x")),
-        ..crate::config::LocalUser::default()
+      crate::LocalUser {
+        password_hash: Some(
+          "$argon2id$v=19$m=19456,t=2,p=1$kLdrr3uy97NYudM9/FyoWQ$gUIA9n3yH7b4kwnQh6FPHk0VSQ2T1NcV+mY+3R9I/o4"
+            .into(),
+        ),
+        ..crate::LocalUser::default()
       },
     );
     let found = problems(&web);

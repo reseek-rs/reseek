@@ -1413,7 +1413,7 @@
       "kind": {
         "list": "string"
       },
-      "doc": "Log levels for individual modules, such as `soulseek_client::distributed=trace`.",
+      "doc": "Log levels for individual crates or modules, such as `soulseek_client::distributed=trace`.",
       "choices": null,
       "default": [],
       "apply": "live",
