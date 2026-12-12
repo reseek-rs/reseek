@@ -5,9 +5,8 @@
 use std::path::{Component, Path};
 
 use api_types::relay::RelayMessage;
-use axum::body::Body;
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::Response;
+use http::{HeaderValue, Response, StatusCode, header};
+use reseek_core::body::{self, Streamed};
 use reseek_shares::lock;
 use tokio::time::Instant;
 use tokio_util::io::ReaderStream;
@@ -15,9 +14,9 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::{Controller, DownloadToken};
-use crate::error::ServiceError;
-use crate::safety::{Os, is_absolute};
-use crate::services::AgentCredential;
+use crate::AgentCredential;
+use reseek_config::safety::{Os, is_absolute};
+use reseek_core::error::ServiceError;
 use reseek_relay_proto::credential::Purpose;
 use reseek_relay_proto::frames::{self, DOWNLOAD_TOKEN_LIFETIME, millis};
 
@@ -100,7 +99,7 @@ impl Controller {
     token: Uuid,
     caller: AgentCredential,
     filename: String,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let served = self.open_download(token, caller, filename).await;
     let outcome = match &served {
       Ok(_) => "served",
@@ -116,7 +115,7 @@ impl Controller {
     token: Uuid,
     caller: AgentCredential,
     filename: String,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let name = caller.agent.as_str();
     let announced = lock(&self.registry)
       .download_tokens
@@ -149,7 +148,7 @@ impl Controller {
       agent = name,
       filename, length, "finished download sent to an agent"
     );
-    let mut response = Response::new(Body::from_stream(ReaderStream::new(file)));
+    let mut response = Response::new(body::streamed(ReaderStream::new(file)));
     *response.status_mut() = StatusCode::OK;
     let headers = response.headers_mut();
     headers.insert(

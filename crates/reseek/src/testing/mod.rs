@@ -320,23 +320,43 @@ pub async fn sent_jobs(app: &TestApp) -> usize {
     .count()
 }
 
-/// Loads into `shares` as the host of the agent `agent` the index of a daemon sharing the file
-/// `a.flac` in the share `alias`, as the agent's upload would.
-pub async fn load_agent_host(
-  shares: &std::sync::Arc<crate::shares::Shares>,
-  agent: &str,
-  alias: &str,
-) {
+/// The index an agent uploads, with the shares it names.
+pub struct AgentIndex {
+  /// the directory that holds the index
+  pub dir: tempfile::TempDir,
+  /// the shares the index holds
+  pub shares: Vec<api_types::shares::Share>,
+  /// the index's database
+  pub file: std::path::PathBuf,
+}
+
+/// The index of a daemon sharing the file `a.flac` in the share `alias`, as an agent uploads it.
+pub async fn agent_index(alias: &str) -> AgentIndex {
   let dir = tempfile::tempdir().unwrap();
   let share = dir.path().join(alias);
   std::fs::create_dir_all(&share).unwrap();
   std::fs::write(share.join("a.flac"), "agent").unwrap();
   let config = format!("[shares]\ndirectories = [\"{}\"]\n", share.display());
   let holder = app(&config, &[SCAN]).await;
-  let dump = dir.path().join("dump.db");
-  holder.state.shares.dump(&dump).await.unwrap();
+  let file = dir.path().join("dump.db");
+  holder.state.shares.dump(&file).await.unwrap();
+  AgentIndex {
+    dir,
+    shares: holder.state.shares.local_shares(),
+    file,
+  }
+}
+
+/// Loads into `shares` as the host of the agent `agent` the [`agent_index`] of `alias`, as the
+/// agent's upload would.
+pub async fn load_agent_host(
+  shares: &std::sync::Arc<crate::shares::Shares>,
+  agent: &str,
+  alias: &str,
+) {
+  let index = agent_index(alias).await;
   shares
-    .load_host(agent, holder.state.shares.local_shares(), &dump)
+    .load_host(agent, index.shares, &index.file)
     .await
     .unwrap();
 }

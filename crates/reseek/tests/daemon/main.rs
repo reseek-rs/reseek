@@ -5,6 +5,7 @@
 mod analysis;
 mod auth;
 mod network;
+mod relay;
 mod scripts;
 mod searches;
 mod telemetry;
