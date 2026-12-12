@@ -1,49 +1,40 @@
 //! The daemon's side of the Soulseek network: the client built from the options, the watchdog
 //! that keeps it connected, the router forwarding our peer port and whether other users can
-//! connect to us, what the daemon does with each client event, how it answers other users, and
-//! the options it follows while running.
+//! connect to us.
 //!
 //! [`Network`] owns the client. The engines reach the network through [`Network::client`]; the
 //! server connection is started and ended through [`Network::connect`],
 //! [`Network::disconnect`] and [`Network::stop`].
 
-mod changes;
-mod events;
+#![warn(missing_docs)]
+
 mod mapping;
 pub mod options;
 mod reachability;
-pub mod resolvers;
 pub mod watchdog;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use api_types::state::UserStatistics;
 use cascade::{Loaded, Watcher};
 use chrono::Utc;
+use reseek_config::Options;
+use reseek_core::state::StateOwner;
+use reseek_shares::Shares;
 use reseek_shares::lock;
+use reseek_transfer_records::shown::ShownSpeeds;
+use reseek_transfer_records::speed::Global;
 use soulseek_client::config::ConfigBuilder;
+use soulseek_client::handler::Handler;
 use soulseek_client::{Client, Config, Error as ClientError, Events};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, info, info_span, warn};
 
-use crate::activity::Activity;
-use crate::config::Options;
-use crate::services::Connected;
-use crate::shares::Shares;
-use crate::state::StateOwner;
-use crate::telemetry::Telemetry;
-use crate::transfers::shown::ShownSpeeds;
-use crate::transfers::speed::Global;
-use crate::users::Directory;
-pub use changes::follow_changes;
-pub use events::{follow_shared_counts, observe_client, observe_transfers};
 use mapping::{NatPmp, PortMapper, Upnp};
 use reachability::Reachability;
-pub use resolvers::UserSearch;
-use resolvers::{Answers, Edges, IncomingSearches};
 use watchdog::Watchdog;
 
 /// How long our own statistics and privileges are kept before a search response fetches them
@@ -56,7 +47,7 @@ const SHUTTING_DOWN: &str = "Shutting down";
 /// Why the daemon itself ended the server session, kept until the disconnect it asked for is
 /// handled so that what follows the disconnect knows not to reconnect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-enum Intent {
+pub enum Intent {
   /// someone asked to disconnect
   #[error("disconnected by the user")]
   User,
@@ -69,7 +60,7 @@ enum Intent {
 }
 
 /// The username and password to log in with, when both are set and not empty.
-pub fn credentials(soulseek: &crate::config::Soulseek) -> Option<(&str, &str)> {
+pub fn credentials(soulseek: &reseek_config::Soulseek) -> Option<(&str, &str)> {
   let username = soulseek.username.as_deref().filter(|u| !u.is_empty())?;
   let password = soulseek.password.as_deref().filter(|p| !p.is_empty())?;
   Some((username, password))
@@ -81,6 +72,27 @@ pub fn warn_no_credentials() {
     "Not connecting to the Soulseek server; the username or password is not set. Saving both \
      connects."
   );
+}
+
+/// What asking to connect did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Connected {
+  /// the client was not trying to connect and now is
+  Started,
+  /// the client was already trying and starts over at once instead of waiting out its back-off
+  Restarted,
+}
+
+/// A running search of ours that asks users, known to the answers while it lives.
+pub struct UserSearch {
+  searches: Arc<Mutex<HashMap<u32, Vec<String>>>>,
+  token: u32,
+}
+
+impl Drop for UserSearch {
+  fn drop(&mut self) {
+    lock(&self.searches).remove(&self.token);
+  }
 }
 
 /// The client and what keeps it connected.
@@ -99,10 +111,10 @@ pub struct Network {
   intents: Mutex<BTreeMap<u64, Intent>>,
   /// the task following the client's events
   following: Mutex<Option<JoinHandle<()>>>,
+  /// the users each of our running searches of users asks, by token
+  user_searches: Arc<Mutex<HashMap<u32, Vec<String>>>>,
   /// tells that task to end once it has handled every event raised so far
   drained: CancellationToken,
-  /// what other users are answered from
-  edges: Arc<Edges>,
   /// the router forwarding our peer port
   mapper: PortMapper,
   /// whether other users can connect to us
@@ -120,15 +132,13 @@ pub struct Network {
 }
 
 impl Network {
-  /// A disconnected client with the options `config` gives, answering other users through
-  /// `users` and `shares` and counting the answers in `telemetry`, and a watchdog that is off.
-  /// Fails only for options that did not pass validation.
+  /// A disconnected client with the options `config` gives, answering other users with
+  /// `answers`, and a watchdog that is off and connects once `shares` are initialized. Fails
+  /// only for options that did not pass validation.
   pub fn new(
     config: &Watcher<Options>,
-    users: Arc<Directory>,
-    activity: Arc<Activity>,
+    answers: impl Handler,
     shares: Arc<Shares>,
-    telemetry: Arc<Telemetry>,
     state: StateOwner,
     shutdown: CancellationToken,
   ) -> Result<Arc<Self>, String> {
@@ -139,78 +149,66 @@ impl Network {
       .apply(Config::builder())
       .build()
       .map_err(|e| e.to_string())?;
-    let searches = IncomingSearches::new(&startup.values, shutdown.clone());
-    Ok(Arc::new_cyclic(|this| {
-      let edges = Arc::new(Edges::new(
-        users,
-        activity,
-        shares.clone(),
-        config.clone(),
-        telemetry,
-        this.clone(),
-        searches,
-      ));
-      let listen = (client_config.listen_address(), client_config.listen_port());
-      // the configuration was checked above, and the handler changes nothing that is checked
-      let client_config = ConfigBuilder::from(client_config)
-        .handler(Answers::new(edges.clone()))
-        .build()
-        .expect("the client configuration was checked");
-      let client = Client::new(client_config);
-      let events = client.events();
-      let reachability = Arc::new(Reachability::new(
-        state.clone(),
-        client.inbound_connections(),
-      ));
-      let mapper = PortMapper::new(
-        vec![Box::new(Upnp::default()), Box::new(NatPmp::default())],
-        startup.values.soulseek.port_mapping,
-        listen.0,
-        listen.1,
-      );
-      let watchdog = Watchdog::new(
-        client.clone(),
-        config.clone(),
-        state.clone(),
-        shares,
-        shutdown,
-      );
-      Self {
-        client,
-        watchdog,
-        state,
-        excluded: Mutex::new(Arc::from(Vec::new())),
-        statistics: tokio::sync::Mutex::new(None),
-        reconfiguring: tokio::sync::Mutex::new(()),
-        speeds,
-        shown: Arc::default(),
-        applied: Mutex::new(startup.clone()),
-        events: Mutex::new(Some(events)),
-        intents: Mutex::default(),
-        following: Mutex::new(None),
-        drained: CancellationToken::new(),
-        edges,
-        mapper,
-        reachability,
-      }
+    let listen = (client_config.listen_address(), client_config.listen_port());
+    // the configuration was checked above, and the handler changes nothing that is checked
+    let client_config = ConfigBuilder::from(client_config)
+      .handler(answers)
+      .build()
+      .expect("the client configuration was checked");
+    let client = Client::new(client_config);
+    let events = client.events();
+    let reachability = Arc::new(Reachability::new(
+      state.clone(),
+      client.inbound_connections(),
+    ));
+    let mapper = PortMapper::new(
+      vec![Box::new(Upnp::default()), Box::new(NatPmp::default())],
+      startup.values.soulseek.port_mapping,
+      listen.0,
+      listen.1,
+    );
+    let watchdog = Watchdog::new(
+      client.clone(),
+      config.clone(),
+      state.clone(),
+      shares,
+      shutdown,
+    );
+    Ok(Arc::new(Self {
+      client,
+      watchdog,
+      state,
+      excluded: Mutex::new(Arc::from(Vec::new())),
+      statistics: tokio::sync::Mutex::new(None),
+      reconfiguring: tokio::sync::Mutex::new(()),
+      speeds,
+      shown: Arc::default(),
+      applied: Mutex::new(startup.clone()),
+      events: Mutex::new(Some(events)),
+      intents: Mutex::default(),
+      following: Mutex::new(None),
+      user_searches: Arc::default(),
+      drained: CancellationToken::new(),
+      mapper,
+      reachability,
     }))
-  }
-
-  /// Has the upload engine answer peers' upload requests and their questions about the
-  /// upload queue, and the download engine take the files peers send unasked; done once, while
-  /// the daemon is built.
-  pub fn attach_transfers(
-    &self,
-    uploads: Arc<crate::transfers::uploads::Uploads>,
-    downloads: Arc<crate::transfers::downloads::Downloads>,
-  ) {
-    self.edges.attach(uploads, downloads);
   }
 
   /// Knows our search `token` as one asking `users` while the returned guard lives, so our own
   /// search that asked us is answered.
   pub fn user_search(&self, token: u32, users: Vec<String>) -> UserSearch {
-    self.edges.user_search(token, users)
+    lock(&self.user_searches).insert(token, users);
+    UserSearch {
+      searches: self.user_searches.clone(),
+      token,
+    }
+  }
+
+  /// Whether our running search `token` asks `username`.
+  pub fn own_search_asks(&self, token: u32, username: &str) -> bool {
+    lock(&self.user_searches)
+      .get(&token)
+      .is_some_and(|users| users.iter().any(|user| user == username))
   }
 
   /// A response came for our search `token`, which says other users can reach us.
@@ -248,20 +246,19 @@ impl Network {
     lock(&self.excluded).clone()
   }
 
-  /// How many of other users' searches wait for a worker now.
-  pub fn searches_waiting(&self) -> usize {
-    self.edges.searches.waiting()
+  /// The client's events, taken once by the task that follows them; `None` once taken.
+  pub fn take_events(&self) -> Option<Events> {
+    lock(&self.events).take()
   }
 
-  /// Starts following the client's events for `app`; called once, before anything connects.
-  pub fn follow_events(&self, app: &crate::app::AppState) {
-    let Some(events) = lock(&self.events).take() else {
-      return warn!("the client's events are followed already");
-    };
-    let task = tokio::spawn(
-      events::follow(app.clone(), events, self.drained.clone())
-        .instrument(info_span!("client_events")),
-    );
+  /// Canceled once the client is stopped, when the task following its events ends after it has
+  /// handled every event raised so far.
+  pub fn drained(&self) -> CancellationToken {
+    self.drained.clone()
+  }
+
+  /// Keeps `task`, which follows the client's events, so a stop waits for it to end.
+  pub fn keep_follower(&self, task: JoinHandle<()>) {
     *lock(&self.following) = Some(task);
   }
 
@@ -280,10 +277,24 @@ impl Network {
     );
   }
 
+  /// We logged in: the router is asked to forward our peer port, and whether other users can
+  /// connect to us is judged anew.
+  pub fn logged_in(&self) {
+    self.mapper.logged_in(true);
+    self.reachability.logged_in();
+  }
+
+  /// The session ended: the port mapping is no longer wanted, and nothing is known of who can
+  /// connect to us until the next login.
+  pub fn logged_out(&self) {
+    self.mapper.logged_in(false);
+    self.reachability.logged_out();
+  }
+
   /// The listener's options may have changed: the client's own, which a listener that could
   /// not move keeps as they were, are mapped on the router when `mapping` is on, and a new
   /// port starts the judgment of who can reach us over.
-  fn listening_changed(&self, mapping: bool) {
+  pub fn listening_changed(&self, mapping: bool) {
     let config = self.client.config();
     let (ip, port) = (config.listen_address(), config.listen_port());
     self.mapper.options(mapping, ip, port);
@@ -388,7 +399,7 @@ impl Network {
 
   /// Why the daemon asked for the end of `session`, taken so it is told once; the reasons kept
   /// for earlier sessions, whose ends came before, go with it.
-  fn take_intent(&self, session: u64) -> Option<Intent> {
+  pub fn take_intent(&self, session: u64) -> Option<Intent> {
     let mut intents = lock(&self.intents);
     let intent = intents.remove(&session);
     intents.retain(|number, _| *number > session);
@@ -396,76 +407,23 @@ impl Network {
   }
 
   /// Takes the phrases the server asks our search responses to leave out.
-  fn exclude(&self, phrases: Vec<String>) {
+  pub fn exclude(&self, phrases: Vec<String>) {
     *lock(&self.excluded) = phrases.into();
   }
 
   /// The configuration the client's options were last patched from.
-  fn applied(&self) -> Arc<Loaded<Options>> {
+  pub fn applied(&self) -> Arc<Loaded<Options>> {
     lock(&self.applied).clone()
   }
 
   /// Records that the client's options were patched from `options`.
-  fn set_applied(&self, options: Arc<Loaded<Options>>) {
+  pub fn set_applied(&self, options: Arc<Loaded<Options>>) {
     *lock(&self.applied) = options;
   }
 
   /// Clears `State.pendingReconnect`: the session an option change waited for has ended, and
   /// the next one starts with the options in effect.
-  fn forget_reconnect(&self) {
+  pub fn forget_reconnect(&self) {
     self.state.update(|state| state.pending_reconnect = false);
-  }
-}
-
-#[cfg(test)]
-mod tests {
-  use std::future::{Future, poll_fn};
-  use std::task::Poll;
-
-  use soulseek_client::session::State as ClientState;
-
-  /// The connect waits on its name lookup, which runs on the runtime's blocking pool: the test's
-  /// runtime has one blocking thread and the test holds it, so the lookup cannot end on its own
-  #[test]
-  fn a_disconnect_cancels_a_connect_that_has_begun_no_session_yet() {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-      .enable_all()
-      .max_blocking_threads(1)
-      .build()
-      .unwrap();
-    runtime.block_on(async {
-      let app = crate::testing::app(crate::testing::TRUSTED, &[]).await;
-      let client = app.state.network.client();
-      // a port nothing listens on, so a connect the disconnect missed fails on its own
-      let port = crate::testing::ports::free_port();
-      // the blocking thread, held until `release` drops, once it runs nothing else
-      let (release, held) = std::sync::mpsc::channel::<()>();
-      let (running, holding) = tokio::sync::oneshot::channel();
-      let holder = tokio::task::spawn_blocking(move || {
-        running.send(()).unwrap();
-        // nothing is sent: this ends when the sender drops, whether the test passes or panics
-        held.recv().unwrap_err();
-      });
-      holding.await.unwrap();
-      client
-        .reconfigure(|config| config.server("localhost", port))
-        .await
-        .unwrap();
-      let mut connecting = Box::pin(client.connect("me", "secret"));
-      // one poll: the connect has its token and waits on the name lookup, no session begun
-      let first = poll_fn(|cx| Poll::Ready(connecting.as_mut().poll(cx).is_pending())).await;
-      assert!(first, "the connect ended in its first poll");
-      assert_eq!(client.state(), ClientState::Disconnected);
-      app.state.network.disconnect(None).await;
-      // the lookup can end now, so a connect the disconnect missed goes on and fails by itself
-      drop(release);
-      let ended = connecting.await;
-      assert!(
-        matches!(&ended, Err(error) if error.is_canceled()),
-        "{ended:?}"
-      );
-      assert_eq!(client.state(), ClientState::Disconnected);
-      holder.await.unwrap();
-    });
   }
 }

@@ -5,17 +5,9 @@ use api_types::state::VersionInfo;
 use async_trait::async_trait;
 
 use crate::error::ServiceError;
+use crate::network::Connected;
 
 const DOMAIN: &str = "application";
-
-/// What asking to connect did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Connected {
-  /// the client was not trying to connect and now is
-  Started,
-  /// the client was already trying and starts over at once instead of waiting out its back-off
-  Restarted,
-}
 
 /// The connection to the Soulseek server, which the client keeps up on its own once started,
 /// the release check, and the database files.
