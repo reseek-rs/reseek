@@ -212,3 +212,13 @@ option_enum! {
     Mel = "mel",
   }
 }
+
+impl From<SpectrogramScale> for api_types::analysis::SpectrogramScale {
+  fn from(scale: SpectrogramScale) -> Self {
+    match scale {
+      SpectrogramScale::Linear => Self::Linear,
+      SpectrogramScale::Log => Self::Log,
+      SpectrogramScale::Mel => Self::Mel,
+    }
+  }
+}

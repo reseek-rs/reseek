@@ -9,9 +9,7 @@ use api_types::users::BuiltinGroup;
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
-use crate::config::enums::{
-  DestinationExists, GroupColor, QueueStrategy, RequestStyle, RetryPartial,
-};
+use crate::enums::{DestinationExists, GroupColor, QueueStrategy, RequestStyle, RetryPartial};
 
 /// Uploads, downloads and upload groups.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
@@ -193,10 +191,10 @@ pub struct Retry {
   /// Number of attempts per download, including the first. `1` disables retries.
   pub attempts: u32,
   /// Wait before the first retry. Each later wait doubles. Minimum: 1 second.
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub delay: Duration,
   /// Longest wait between retries. Minimum: 30 seconds.
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub max_delay: Duration,
   /// What a retry does with the part already downloaded: `resume` or `overwrite`.
   pub partial: RetryPartial,
@@ -459,7 +457,7 @@ pub struct TransfersUi {
   /// How often the downloads page updates the queue position of the downloads on screen. Minimum:
   /// 30 seconds.
   #[cascade(env = "RESEEK_TRANSFERS_UI_QUEUE_REFRESH")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub queue_refresh: Duration,
 }
 

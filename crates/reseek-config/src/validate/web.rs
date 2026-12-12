@@ -13,8 +13,8 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use super::Report;
 use super::fields::{cidr, cidr_list, http_url, ip_addresses, length, range, required, url_path};
 use super::paths::{directory, not_empty, readable_file};
-use crate::config::api_key::PrimaryApiKey;
-use crate::config::{Authentication, Certificate, Web};
+use crate::api_key::PrimaryApiKey;
+use crate::{Authentication, Certificate, Web};
 
 pub(super) fn check(web: &Web, report: &mut Report) {
   let key = "web.https.port";
@@ -246,7 +246,7 @@ fn secure_or_local(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::{ApiKey, Oidc};
+  use crate::{ApiKey, Oidc};
 
   fn problems(web: &Web) -> Vec<(String, String)> {
     let mut report = Report::default();
@@ -298,15 +298,15 @@ mod tests {
       .authentication
       .local
       .users
-      .insert("nobody".into(), crate::config::LocalUser::default());
+      .insert("nobody".into(), crate::LocalUser::default());
     web.authentication.local.users.insert(
       "hashed".into(),
-      crate::config::LocalUser {
+      crate::LocalUser {
         password_hash: Some(
           "$argon2id$v=19$m=19456,t=2,p=1$kLdrr3uy97NYudM9/FyoWQ$gUIA9n3yH7b4kwnQh6FPHk0VSQ2T1NcV+mY+3R9I/o4"
             .into(),
         ),
-        ..crate::config::LocalUser::default()
+        ..crate::LocalUser::default()
       },
     );
     let found = problems(&web);

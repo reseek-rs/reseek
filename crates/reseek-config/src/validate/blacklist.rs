@@ -9,7 +9,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-use crate::config::cidr::IpRange;
+use crate::cidr::IpRange;
 
 /// A blocklist file format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

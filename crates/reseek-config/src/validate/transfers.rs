@@ -5,12 +5,12 @@ use std::time::Duration;
 
 use super::Report;
 use super::fields::{at_least, cidr, duration_at_least, is_regex, optional_at_least};
-use crate::config::{
+use crate::mode::to_unix_file_mode;
+use crate::safety::{non_traversing, relative_everywhere};
+use crate::{
   BUDDIES_GROUP, BUILTIN_GROUPS, DEFAULT_GROUP, Destination, Groups, LEECHERS_GROUP,
   PRIVILEGED_GROUP, Transfers, is_group_name,
 };
-use crate::config::mode::to_unix_file_mode;
-use crate::safety::{non_traversing, relative_everywhere};
 
 pub(super) fn check(transfers: &Transfers, case_sensitive: bool, report: &mut Report) {
   let upload = &transfers.upload;
@@ -190,7 +190,7 @@ fn check_destination(destination: &Destination, report: &mut Report) {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::UserDefinedGroup;
+  use crate::UserDefinedGroup;
 
   fn problems(transfers: &Transfers) -> Vec<(String, String)> {
     let mut report = Report::default();

@@ -86,7 +86,7 @@ pub struct Options {
     cli = "--shutdown-timeout",
     apply = "restart"
   )]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub shutdown_timeout: Duration,
   /// Operational and development switches.
   #[cascade(apply = "restart")]
@@ -302,7 +302,7 @@ pub struct Script {
   /// Command the script runs.
   pub run: ScriptRun,
   /// Maximum run time before the script is stopped. `0` for no limit.
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub timeout: Duration,
 }
 
@@ -370,7 +370,7 @@ pub struct Chat {
   pub highlight_words: Vec<String>,
   /// Time with the web UI closed before this account is shown as away. `0` turns this off.
   #[cascade(env = "RESEEK_CHAT_AUTO_AWAY")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub auto_away: Duration,
   /// Sent while this account is away, as an automatic reply to each user's first private message.
   #[cascade(env = "RESEEK_CHAT_AUTO_REPLY")]

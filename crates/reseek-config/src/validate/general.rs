@@ -12,8 +12,8 @@ use super::fields::{
 };
 use super::paths::{download_directory, not_empty, readable_file};
 use super::{Context, Report};
-use crate::config::enums::LogLevel;
-use crate::config::{Blacklist, Logging, Options, Retention, TransferRetention};
+use crate::enums::LogLevel;
+use crate::{Blacklist, Logging, Options, Retention, TransferRetention};
 
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);

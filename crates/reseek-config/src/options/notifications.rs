@@ -3,7 +3,7 @@
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
-use crate::config::enums::option_enum;
+use crate::enums::option_enum;
 
 option_enum! {
   /// How a type of notification is announced.

@@ -7,8 +7,8 @@ use reseek_relay_proto::check_instance_name;
 
 use super::Report;
 use super::fields::{length, required};
-use crate::config::cidr::parse_trimmed_list;
-use crate::config::{Options, Relay};
+use crate::cidr::parse_trimmed_list;
+use crate::{Options, Relay};
 
 pub(super) fn check(options: &Options, report: &mut Report) {
   let relay = &options.relay;
@@ -71,7 +71,7 @@ fn check_agents(relay: &Relay, report: &mut Report) {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::RelayAgent;
+  use crate::RelayAgent;
 
   fn problems(options: &Options) -> Vec<(String, String)> {
     let mut report = Report::default();

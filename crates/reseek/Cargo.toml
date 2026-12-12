@@ -10,6 +10,7 @@ license = "AGPL-3.0-only"
 api-types.workspace = true
 cascade.workspace = true
 choon.workspace = true
+reseek-config.workspace = true
 reseek-relay-proto.workspace = true
 reseek-shares.workspace = true
 reseek-tls.workspace = true

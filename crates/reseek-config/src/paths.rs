@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 
 use directories::{ProjectDirs, UserDirs};
 
-use crate::config::Options;
-use crate::db::Location;
+use crate::Options;
 use crate::safety::Os;
+use reseek_shares::db::Location;
 
 /// The four base directories and the downloads folder before the options are read.
 #[derive(Clone, Debug)]

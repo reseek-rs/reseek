@@ -3,7 +3,7 @@
 use api_types::events::EventType;
 
 use super::Report;
-use crate::config::{Integrations, Script, WILDCARDS};
+use crate::{Integrations, Script, WILDCARDS};
 
 const KEY: &str = "integrations.scripts";
 
@@ -73,7 +73,7 @@ fn check_script(name: &str, script: &Script, report: &mut Report) {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::ScriptRun;
+  use crate::ScriptRun;
 
   fn problems(script: Script) -> Vec<String> {
     let mut integrations = Integrations::default();

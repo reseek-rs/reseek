@@ -3,7 +3,7 @@
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
-use crate::config::enums::LogLevel;
+use crate::enums::LogLevel;
 
 /// Log outputs.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
