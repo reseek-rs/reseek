@@ -9,7 +9,6 @@
 mod application;
 mod messaging;
 mod relay;
-mod searches;
 mod shares;
 
 use std::sync::Arc;
@@ -21,10 +20,10 @@ pub use reseek_analysis::{AnalysisService, Piece};
 pub use reseek_core::events::EventService;
 pub use reseek_files::{ContentRequest, FileService, FileTarget};
 pub use reseek_network::Connected;
+pub use reseek_searches::{Canceled, SearchService};
 pub use reseek_telemetry::ReportService;
 pub use reseek_transfer_records::TransferService;
 pub use reseek_users::{BlockImport, BlockingService, Imported, UserService};
-pub use searches::{Canceled, SearchService};
 pub use shares::ShareService;
 
 /// The service of every domain.

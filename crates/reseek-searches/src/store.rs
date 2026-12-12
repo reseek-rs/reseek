@@ -17,7 +17,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use tracing::warn;
 use uuid::Uuid;
 
-use crate::db::{self, Schema, enum_at, enum_text, read_timestamp, timestamp};
+use reseek_shares::db::{self, Schema, enum_at, enum_text, read_timestamp, timestamp};
 
 /// `search.db`: the `searches` table and the wishlist.
 pub static SCHEMA: Schema = db::schema!(
@@ -413,7 +413,7 @@ pub fn decompress(stored: &[u8]) -> std::io::Result<Vec<SearchResponse>> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::db::Database;
+  use reseek_shares::db::Database;
 
   async fn db() -> Database {
     Database::memory(&SCHEMA).await

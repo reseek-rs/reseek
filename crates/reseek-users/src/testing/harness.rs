@@ -1,5 +1,8 @@
-//! A directory of its own for the unit tests: its databases in memory, its configuration in a
-//! temporary directory, and the shares and event bus it is handed.
+//! A directory of its own for the tests that boot no daemon, here and in the crates above: its
+//! databases in memory, its configuration in a temporary directory, and the shares, state and
+//! event stream it is handed, which a test hands on to the engine it builds over the directory.
+
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
 use std::sync::Arc;
 
@@ -12,6 +15,7 @@ use reseek_config::load::{self, ConfigFiles, Sources};
 use reseek_config::paths::Defaults;
 use reseek_core::events::EventBus;
 use reseek_core::live::Live;
+use reseek_core::state::StateOwner;
 use reseek_shares::db::{Database, Location};
 use reseek_shares::{Setup, Shares};
 use rusqlite::Connection;
@@ -34,9 +38,15 @@ pub struct Harness {
   pub events: EventBus,
   /// the shares it tells of what users see
   pub shares: Arc<Shares>,
+  /// the daemon's state it reads
+  pub state: StateOwner,
+  /// where it pushes summaries
+  pub live: Live,
   /// its configuration, read again from `dir` on each reload
   pub config: Watcher<Options>,
-  /// the directory holding `config.toml`
+  /// what stops its tasks, and those of whatever a test builds over it
+  pub shutdown: CancellationToken,
+  /// the directory holding `config.toml` and the shares' directories
   pub dir: tempfile::TempDir,
 }
 
@@ -101,6 +111,8 @@ pub async fn directory(config: &str) -> Harness {
     .unwrap();
   let transfers = reseek_transfer_records::fixtures::transfers().await;
   let events = EventBus::new();
+  let state = reseek_core::testing::state();
+  let live = Live::new(shutdown.clone());
   let parts = Parts {
     transfers: transfers.clone(),
     // the stand-in reads never look at it
@@ -108,12 +120,12 @@ pub async fn directory(config: &str) -> Harness {
     conversation_summary: no_conversation,
     message_figures: no_messages,
     config: config.clone(),
-    state: reseek_core::testing::state(),
-    live: Live::new(shutdown.clone()),
+    state: state.clone(),
+    live: live.clone(),
     events: events.clone(),
     shares: shares.clone(),
   };
-  let directory = Directory::open(&Location::memory(), parts, shutdown)
+  let directory = Directory::open(&Location::memory(), parts, shutdown.clone())
     .await
     .unwrap();
   Harness {
@@ -121,7 +133,10 @@ pub async fn directory(config: &str) -> Harness {
     transfers,
     events,
     shares,
+    state,
+    live,
     config,
+    shutdown,
     dir,
   }
 }
