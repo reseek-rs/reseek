@@ -65,6 +65,8 @@ impl Authentication {
 pub struct RequestSession(pub StoredSession);
 
 /// Settles the principal of a request and puts it, with the [`Client`], on the request.
+///
+/// [`Client`]: reseek_auth::caller::Client
 pub async fn authenticate(
   State(app): State<AppState>,
   mut request: Request,
