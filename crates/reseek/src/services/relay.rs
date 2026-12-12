@@ -2,7 +2,8 @@
 
 use api_types::relay::{RelayAgentState, RelayFileUploadResult};
 use async_trait::async_trait;
-use axum::response::Response;
+use http::Response;
+use reseek_core::body::Streamed;
 use uuid::Uuid;
 
 use crate::error::ServiceError;
@@ -66,7 +67,7 @@ pub trait RelayService: Send + Sync {
     token: Uuid,
     agent: AgentCredential,
     filename: String,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 }

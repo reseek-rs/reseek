@@ -3,7 +3,8 @@
 
 use api_types::relay::{RelayAgentState, RelayFileUploadResult};
 use async_trait::async_trait;
-use axum::response::Response;
+use http::Response;
+use reseek_core::body::Streamed;
 use uuid::Uuid;
 
 use super::{Controller, Form, Relay};
@@ -60,7 +61,7 @@ impl RelayService for Relay {
     token: Uuid,
     agent: AgentCredential,
     filename: String,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     self
       .controller()
       .serve_download(token, agent, filename)

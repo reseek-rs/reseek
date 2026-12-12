@@ -15,6 +15,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
+use reseek_core::body::Streamed;
 use reseek_relay_proto::frames::MAX_FRAME;
 use reseek_shares::traverses;
 use tracing::{debug, info};
@@ -307,7 +308,7 @@ async fn serve_download(
   Path(text): Path<String>,
   Extension(client): Extension<Client>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<axum::http::Response<Streamed>, ApiError> {
   let options = &app.startup.values;
   enabled(options)?;
   stored_credential(&caller.principal, options)?;
