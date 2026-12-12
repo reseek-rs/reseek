@@ -18,7 +18,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
-use crate::state::StateOwner;
+use reseek_core::state::StateOwner;
 
 /// How long we stay logged in before nobody connecting to us says they cannot.
 pub const WAITED: Duration = Duration::from_secs(600);
@@ -174,7 +174,7 @@ mod tests {
 
   #[tokio::test(start_paused = true)]
   async fn ten_minutes_with_nobody_reaching_us_say_no_until_we_log_out() {
-    let state = crate::testing::state();
+    let state = reseek_core::testing::state();
     // a client of its own, which nobody connects to
     let client = soulseek_client::Client::new(soulseek_client::Config::default());
     let counted = client.inbound_connections();

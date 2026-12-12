@@ -17,7 +17,6 @@ mod users;
 
 use std::sync::Arc;
 
-pub use crate::network::Connected;
 pub use analysis::{AnalysisService, Piece};
 pub use application::ApplicationService;
 pub use blocking::{BlockImport, BlockingService, Imported};
@@ -25,6 +24,7 @@ pub use messaging::{Joined, MessagingService};
 pub use relay::{AgentCredential, RelayService};
 pub use reseek_core::events::EventService;
 pub use reseek_files::{ContentRequest, FileService, FileTarget};
+pub use reseek_network::Connected;
 pub use reseek_telemetry::ReportService;
 pub use reseek_transfer_records::TransferService;
 pub use searches::{Canceled, SearchService};

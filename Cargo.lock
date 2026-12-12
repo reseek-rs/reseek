@@ -3392,7 +3392,6 @@ dependencies = [
  "cascade",
  "choon",
  "chrono",
- "crab_nat",
  "directories",
  "flate2",
  "form_urlencoded",
@@ -3403,10 +3402,8 @@ dependencies = [
  "humantime",
  "hyper",
  "hyper-util",
- "igd-next",
  "image",
  "mime_guess",
- "netdev",
  "notify",
  "openidconnect",
  "p12-keystore",
@@ -3421,6 +3418,7 @@ dependencies = [
  "reseek-core",
  "reseek-files",
  "reseek-jobs",
+ "reseek-network",
  "reseek-relay-proto",
  "reseek-scripts",
  "reseek-shares",
@@ -3651,6 +3649,30 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "reseek-network"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "async-trait",
+ "cascade",
+ "chrono",
+ "crab_nat",
+ "igd-next",
+ "netdev",
+ "reseek-config",
+ "reseek-core",
+ "reseek-shares",
+ "reseek-transfer-records",
+ "soulseek-client",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
 ]
 
 [[package]]

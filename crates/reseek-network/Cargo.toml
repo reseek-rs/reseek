@@ -1,0 +1,37 @@
+[package]
+name = "reseek-network"
+description = "reseek's side of the Soulseek network: the client, the watchdog that keeps it connected, port mapping and reachability"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+cascade.workspace = true
+reseek-config.workspace = true
+reseek-core.workspace = true
+reseek-shares.workspace = true
+reseek-transfer-records.workspace = true
+soulseek-client.workspace = true
+
+async-trait.workspace = true
+chrono.workspace = true
+# asks the router to forward the peer port: UPnP, then NAT-PMP or PCP at the default gateway
+igd-next.workspace = true
+crab_nat.workspace = true
+netdev.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+reseek-core = { workspace = true, features = ["testing"] }
+reseek-shares = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+toml.workspace = true
+
+[lints]
+workspace = true

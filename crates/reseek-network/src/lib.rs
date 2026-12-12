@@ -6,6 +6,8 @@
 //! server connection is started and ended through [`Network::connect`],
 //! [`Network::disconnect`] and [`Network::stop`].
 
+#![warn(missing_docs)]
+
 mod mapping;
 pub mod options;
 mod reachability;
@@ -18,20 +20,19 @@ use std::time::{Duration, Instant};
 use api_types::state::UserStatistics;
 use cascade::{Loaded, Watcher};
 use chrono::Utc;
+use reseek_config::Options;
+use reseek_core::state::StateOwner;
+use reseek_shares::Shares;
 use reseek_shares::lock;
+use reseek_transfer_records::shown::ShownSpeeds;
+use reseek_transfer_records::speed::Global;
 use soulseek_client::config::ConfigBuilder;
+use soulseek_client::handler::Handler;
 use soulseek_client::{Client, Config, Error as ClientError, Events};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, info, info_span, warn};
 
-use soulseek_client::handler::Handler;
-
-use crate::config::Options;
-use crate::shares::Shares;
-use crate::state::StateOwner;
-use crate::transfers::shown::ShownSpeeds;
-use crate::transfers::speed::Global;
 use mapping::{NatPmp, PortMapper, Upnp};
 use reachability::Reachability;
 use watchdog::Watchdog;
@@ -59,7 +60,7 @@ pub enum Intent {
 }
 
 /// The username and password to log in with, when both are set and not empty.
-pub fn credentials(soulseek: &crate::config::Soulseek) -> Option<(&str, &str)> {
+pub fn credentials(soulseek: &reseek_config::Soulseek) -> Option<(&str, &str)> {
   let username = soulseek.username.as_deref().filter(|u| !u.is_empty())?;
   let password = soulseek.password.as_deref().filter(|p| !p.is_empty())?;
   Some((username, password))

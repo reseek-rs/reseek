@@ -25,9 +25,9 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, Span, debug, error, info, info_span, warn};
 
-use crate::config::Options;
-use crate::shares::Shares;
-use crate::state::StateOwner;
+use reseek_config::Options;
+use reseek_core::state::StateOwner;
+use reseek_shares::Shares;
 
 /// How often the timer starts a loop while the watchdog is on and no loop runs.
 const BACKSTOP: Duration = Duration::from_millis(100);
@@ -722,7 +722,7 @@ mod tests {
     .await
     .unwrap();
     let client = Client::new(soulseek_client::Config::default());
-    let state = crate::testing::state();
+    let state = reseek_core::testing::state();
     let watchdog = Watchdog::new(client, config, state, shares, CancellationToken::new());
     (watchdog, dir)
   }

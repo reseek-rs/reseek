@@ -10,7 +10,7 @@ use soulseek_client::config::{ConfigBuilder, ConnectionBuilder, KeepAlive, Proxy
 use soulseek_client::transfer::RequestStyle;
 use soulseek_proto::Limits;
 
-use crate::config::{IncomingSearchThrottling, Options, Soulseek, enums};
+use reseek_config::{IncomingSearchThrottling, Options, Soulseek, enums};
 
 /// How long the share query of one of other users' searches may take before the search is
 /// dropped.
