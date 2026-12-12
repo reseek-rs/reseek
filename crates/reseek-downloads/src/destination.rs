@@ -229,7 +229,7 @@ fn download_key(username: &str, filename: &str) -> String {
 
 /// The incomplete file a download of `filename` from `username` is written to: under
 /// `incomplete`, a directory named after the peer, then the remote directories without their
-/// root, then the file's name with ` [key]` from [`download_key`] before its extension, each
+/// root, then the file's name with ` [key]` from `download_key` before its extension, each
 /// made safe. A path too long for `os` loses the remote directories, which is said by the
 /// second value.
 pub fn incomplete_path(

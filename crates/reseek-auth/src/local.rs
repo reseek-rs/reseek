@@ -93,7 +93,7 @@ struct Hashed {
 impl Accounts {
   /// The account `username` with the password `password`, when there is one. Hashing runs on
   /// a blocking thread; [`Busy`] when as many checks as may run at once kept running for
-  /// [`CHECK_WAIT`].
+  /// `CHECK_WAIT`.
   pub async fn check(
     &self,
     authentication: &Authentication,

@@ -34,8 +34,8 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+reseek-config = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
-tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [features]

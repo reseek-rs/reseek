@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use api_types::relay::{LoginFailure, RelayAgentState, RelayMessage};
-use cascade::{Lasts, Overrides, Watcher};
+use cascade::{Lasts, Watcher};
 use futures_util::StreamExt;
 use reseek_shares::testing::{Logging, eventually};
 use reseek_shares::{Shares, lock};
@@ -29,8 +29,7 @@ use crate::testing::{
   DEVICE, Served, Stall, frame, is_ping, log_in, log_in_while, next, read, send_login, text,
 };
 use reseek_config::Options;
-use reseek_config::load::{self, ConfigFiles, Sources};
-use reseek_config::paths::Defaults;
+use reseek_config::testing::{TempConfig, temp_config};
 use reseek_core::events::EventBus;
 use reseek_core::live::Live;
 use reseek_core::state::StateOwner;
@@ -50,18 +49,7 @@ struct Harness {
 
 /// A controller of the configuration `config`, built without the daemon around it.
 async fn harness(config: &str) -> (Harness, Arc<Controller>) {
-  let dir = tempfile::tempdir().unwrap();
-  std::fs::write(dir.path().join("config.toml"), config).unwrap();
-  let defaults = Defaults::new(Some(dir.path()));
-  let sources = Sources {
-    env: Vec::new(),
-    files: ConfigFiles::new(&[], dir.path()).unwrap(),
-    cli: Vec::new(),
-  };
-  let overrides = Overrides::load(dir.path().join("overrides.toml")).unwrap();
-  let config = Watcher::new(load::layers(&sources, &defaults, Some(overrides))).unwrap();
-  let paths = defaults.resolve(&config.current().values).unwrap();
-  paths.create().unwrap();
+  let TempConfig { config, paths, dir } = temp_config(config);
   let shutdown = CancellationToken::new();
   let state = StateOwner::new(&config.current(), &paths, Live::new(shutdown.clone()));
   let setup = reseek_shares::Setup {

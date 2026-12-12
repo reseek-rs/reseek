@@ -60,7 +60,7 @@ impl Facts {
 /// The groups a user is in, and what their uploads get from them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
-  /// every group they are in but default, as [`place`] orders them
+  /// every group they are in but default, as `place` orders them
   pub groups: Vec<UserGroup>,
   /// the server calls them privileged, so they go before everyone without per-user limits
   pub privileged: bool,

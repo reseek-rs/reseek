@@ -28,9 +28,16 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 url.workspace = true
 uuid.workspace = true
 
+# the configuration of the `testing` feature lives in a temporary directory
+tempfile = { workspace = true, optional = true }
+
 [dev-dependencies]
 tempfile.workspace = true
 tokio.workspace = true
+
+[features]
+# a configuration in a temporary directory, for the tests that boot no daemon
+testing = ["dep:tempfile"]
 
 [lints]
 workspace = true

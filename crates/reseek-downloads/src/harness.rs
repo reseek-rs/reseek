@@ -6,24 +6,18 @@ use std::sync::Arc;
 
 use reseek_analysis::Analysis;
 use reseek_auth::Auth;
-use reseek_config::paths::{Defaults, Paths};
+use reseek_config::paths::Paths;
+use reseek_config::testing::temp_config;
 use reseek_files::Files;
 use reseek_jobs::Jobs;
-use reseek_network::Network;
 use reseek_searches::Searches;
 use reseek_shares::db::Database;
 use reseek_telemetry::Telemetry;
 use reseek_transfer_records::{Record, store};
 use reseek_users::testing::harness;
-use soulseek_client::Handler;
 use uuid::Uuid;
 
 use crate::Downloads;
-
-/// Answers no peer: these tests never connect.
-struct NoAnswers;
-
-impl Handler for NoAnswers {}
 
 /// The engine and what it was handed.
 pub struct Harness {
@@ -41,25 +35,24 @@ pub struct Harness {
 
 /// An engine whose `config.toml` holds `config`, whose client is not connected.
 pub async fn downloads(config: &str) -> Harness {
+  let config = temp_config(config);
+  let location = config.paths.databases(&config.config.current().values);
+  // on disk, where a read goes to a reader while the writer is held
+  let transfers = reseek_transfer_records::open(&location).await.unwrap();
   let harness::Harness {
     directory: users,
-    // the engine's own is on disk, where a read goes to a reader while the writer is held
-    transfers: _,
+    transfers,
     events,
     shares,
     state,
     live,
     config,
+    paths,
     shutdown,
     dir,
-  } = harness::directory(config).await;
-  let paths = Defaults::new(Some(dir.path()))
-    .resolve(&config.current().values)
-    .unwrap();
-  paths.create().unwrap();
-  let location = paths.databases(&config.current().values);
-  let transfers = reseek_transfer_records::open(&location).await.unwrap();
-  let network = Network::new(&config, NoAnswers, shares, state.clone(), shutdown.clone()).unwrap();
+  } = harness::directory_with_transfers(config, transfers).await;
+  let network =
+    reseek_network::testing::unconnected(&config, shares, state.clone(), shutdown.clone());
   users.attach_client(network.client().clone());
   let searches = Searches::open(
     &location,

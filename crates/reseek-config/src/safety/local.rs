@@ -76,7 +76,7 @@ pub fn with_suffix(name: &str, suffix: &str) -> String {
   format!("{}{suffix}{extension}", &stem[..end])
 }
 
-/// `path` as relative segments `os` creates unchanged: [`sanitize_path`], then each segment
+/// `path` as relative segments `os` creates unchanged: `sanitize_path`, then each segment
 /// [`creatable`].
 pub fn creatable_path(path: &str, os: Os) -> String {
   // `_` is no separator and no character any system forbids, so it is never refused

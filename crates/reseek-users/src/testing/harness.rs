@@ -11,8 +11,8 @@ use api_types::users::MessageCounts;
 use cascade::Watcher;
 use chrono::{DateTime, Utc};
 use reseek_config::Options;
-use reseek_config::load::{self, ConfigFiles, Sources};
-use reseek_config::paths::Defaults;
+use reseek_config::paths::Paths;
+use reseek_config::testing::{TempConfig, temp_config};
 use reseek_core::events::EventBus;
 use reseek_core::live::Live;
 use reseek_core::state::StateOwner;
@@ -44,9 +44,11 @@ pub struct Harness {
   pub live: Live,
   /// its configuration, read again from `dir` on each reload
   pub config: Watcher<Options>,
+  /// the directories of its configuration, which the shares keep theirs in
+  pub paths: Paths,
   /// what stops its tasks, and those of whatever a test builds over it
   pub shutdown: CancellationToken,
-  /// the directory holding `config.toml` and the shares' directories
+  /// the directory holding `config.toml` and every directory of `paths`
   pub dir: tempfile::TempDir,
 }
 
@@ -74,8 +76,16 @@ fn no_messages(
 /// A directory whose `config.toml` holds `config`, with no Soulseek client attached and no
 /// `messaging.db`: it finds no conversation and no messages with anyone.
 pub async fn directory(config: &str) -> Harness {
+  let transfers = reseek_transfer_records::fixtures::transfers().await;
+  directory_with_transfers(temp_config(config), transfers).await
+}
+
+/// A directory on `config`, with no Soulseek client attached and no `messaging.db`, which reads
+/// its figures from `transfers`: the database of the engine a test builds over it.
+pub async fn directory_with_transfers(config: TempConfig, transfers: Database) -> Harness {
   // the stand-in reads never look at it
-  directory_reading(config, users_db().await, no_conversation, no_messages).await
+  let messaging = users_db().await;
+  open(config, transfers, messaging, no_conversation, no_messages).await
 }
 
 /// A directory whose `config.toml` holds `config`, with no Soulseek client attached, which
@@ -86,30 +96,30 @@ pub async fn directory_reading(
   conversation_summary: ConversationRead,
   message_figures: MessageFiguresRead,
 ) -> Harness {
-  let dir = tempfile::tempdir().unwrap();
-  std::fs::write(dir.path().join("config.toml"), config).unwrap();
-  let sources = Sources {
-    env: Vec::new(),
-    files: ConfigFiles::new(&[], dir.path()).unwrap(),
-    cli: Vec::new(),
-  };
-  let config = Watcher::new(load::layers(
-    &sources,
-    &Defaults::new(Some(dir.path())),
-    None,
-  ))
-  .unwrap();
+  let transfers = reseek_transfer_records::fixtures::transfers().await;
+  open(
+    temp_config(config),
+    transfers,
+    messaging,
+    conversation_summary,
+    message_figures,
+  )
+  .await
+}
+
+async fn open(
+  TempConfig { config, paths, dir }: TempConfig,
+  transfers: Database,
+  messaging: Database,
+  conversation_summary: ConversationRead,
+  message_figures: MessageFiguresRead,
+) -> Harness {
   let shutdown = CancellationToken::new();
-  let path = |name: &str| {
-    let path = dir.path().join(name);
-    std::fs::create_dir_all(&path).unwrap();
-    path
-  };
   // as the daemon opens them when told not to scan at startup
   let setup = Setup {
-    cache: path("cache"),
-    backups: path("backups"),
-    downloads: path("downloads"),
+    cache: paths.cache.clone(),
+    backups: paths.backups.clone(),
+    downloads: paths.downloads.clone(),
     scan_at_startup: false,
     force_scan: false,
     volatile: false,
@@ -122,7 +132,6 @@ pub async fn directory_reading(
   let shares = Shares::open(&config, |o: &Options| &o.shares, setup, shutdown.clone())
     .await
     .unwrap();
-  let transfers = reseek_transfer_records::fixtures::transfers().await;
   let events = EventBus::new();
   let state = reseek_core::testing::state();
   let live = Live::new(shutdown.clone());
@@ -148,6 +157,7 @@ pub async fn directory_reading(
     state,
     live,
     config,
+    paths,
     shutdown,
     dir,
   }

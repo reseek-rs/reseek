@@ -28,6 +28,7 @@ tokio-util.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+reseek-network = { workspace = true, features = ["testing"] }
 reseek-users = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 # the browse caches being written, raced on two threads

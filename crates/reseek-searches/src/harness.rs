@@ -5,18 +5,11 @@ use std::sync::Arc;
 
 use reseek_core::live::Live;
 use reseek_core::state::StateOwner;
-use reseek_network::Network;
 use reseek_shares::db::Location;
 use reseek_users::testing::harness;
 use reseek_users::{Directory, Users};
-use soulseek_client::Handler;
 
 use crate::Searches;
-
-/// Answers no peer: these tests never connect.
-struct NoAnswers;
-
-impl Handler for NoAnswers {}
 
 /// The engine and what it was handed.
 pub struct Harness {
@@ -46,7 +39,7 @@ pub async fn searches() -> Harness {
     dir,
     ..
   } = harness::directory("").await;
-  let network = Network::new(&config, NoAnswers, shares, state.clone(), shutdown).unwrap();
+  let network = reseek_network::testing::unconnected(&config, shares, state.clone(), shutdown);
   users.attach_client(network.client().clone());
   let service = Users::new(
     users.clone(),

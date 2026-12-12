@@ -403,9 +403,11 @@ impl Searches {
 #[cfg(test)]
 mod tests {
   use api_types::search::{SearchScope, SearchScopeType};
+  use reseek_users::UserService;
   use uuid::Uuid;
 
   use super::*;
+  use crate::{Canceled, SearchService, harness};
 
   #[test]
   fn every_client_state_is_shown_by_the_name_the_daemon_keeps() {
@@ -447,9 +449,6 @@ mod tests {
       );
     }
   }
-  use reseek_users::UserService;
-
-  use crate::{Canceled, SearchService, harness};
 
   fn record() -> Search {
     Search {

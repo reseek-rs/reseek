@@ -134,9 +134,10 @@ impl Drop for Waiting<'_> {
   }
 }
 
-/// Whether the filename a multipart part was `sent` with names the file `asked` for. Encoders
-/// disagree on backslashes in a quoted filename: reqwest escapes each as `\\`, browsers send
-/// them as they are, and multer undoes only an escaped quote. Either form is taken.
+/// Whether the filename a part of the form was `sent` with names the file `asked` for. Senders
+/// disagree on backslashes in a quoted filename: the agent's HTTP client escapes each as `\\`,
+/// browsers send them as they are, and a part's filename comes here with only an escaped quote
+/// undone. Either form is taken.
 fn names_the_same(sent: &str, asked: &str) -> bool {
   if sent == asked {
     return true;

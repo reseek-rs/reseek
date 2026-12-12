@@ -125,17 +125,7 @@ pub fn unknown_variables(schema: &Schema, env: &[(OsString, OsString)]) -> Vec<S
 #[cfg(test)]
 mod tests {
   use super::*;
-
-  /// A watcher over `config.toml` in `dir` holding `text`.
-  fn watching(dir: &Path, text: &str) -> cascade::Watcher<Options> {
-    std::fs::write(dir.join("config.toml"), text).unwrap();
-    let sources = Sources {
-      env: Vec::new(),
-      files: ConfigFiles::new(&[], dir).unwrap(),
-      cli: Vec::new(),
-    };
-    cascade::Watcher::new(layers(&sources, &Defaults::new(Some(dir)), None)).unwrap()
-  }
+  use crate::testing::{TempConfig, temp_config};
 
   #[tokio::test]
   async fn search_filters_are_checked_with_the_flag_the_daemon_started_with() {
@@ -146,15 +136,21 @@ mod tests {
         "[flags]\ncase_sensitive_regex = {sensitive}\n[filters.search]\nrequest = ['{filter}']\n"
       )
     };
-    let dir = tempfile::tempdir().unwrap();
-    let watcher = watching(dir.path(), "");
+    let TempConfig {
+      config: watcher,
+      dir,
+      ..
+    } = temp_config("");
     std::fs::write(dir.path().join("config.toml"), reloaded(true)).unwrap();
     // started ignoring case, the filter would not be used
     let refused = watcher.reload().await.unwrap_err().to_string();
     assert!(refused.contains("filters.search.request"), "{refused}");
 
-    let dir = tempfile::tempdir().unwrap();
-    let watcher = watching(dir.path(), "[flags]\ncase_sensitive_regex = true\n");
+    let TempConfig {
+      config: watcher,
+      dir,
+      ..
+    } = temp_config("[flags]\ncase_sensitive_regex = true\n");
     std::fs::write(dir.path().join("config.toml"), reloaded(false)).unwrap();
     watcher.reload().await.unwrap();
     assert_eq!(watcher.current().values.filters.search.request, [filter]);
@@ -162,7 +158,6 @@ mod tests {
 
   #[tokio::test]
   async fn a_group_order_set_at_run_time_takes_in_a_group_the_file_adds() {
-    let dir = tempfile::tempdir().unwrap();
     let file = |order: &str, groups: &[&str]| {
       let groups: String = groups
         .iter()
@@ -170,10 +165,11 @@ mod tests {
         .collect();
       format!("[transfers.groups]\norder = {order}\n{groups}")
     };
-    let watcher = watching(
-      dir.path(),
-      &file(r#"["friends", "buddies", "leechers"]"#, &["friends"]),
-    );
+    let TempConfig {
+      config: watcher,
+      dir,
+      ..
+    } = temp_config(&file(r#"["friends", "buddies", "leechers"]"#, &["friends"]));
     let order = "transfers.groups.order";
     let set = [(
       order.to_string(),
