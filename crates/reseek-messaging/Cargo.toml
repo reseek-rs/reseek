@@ -28,8 +28,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
-reseek-core = { workspace = true, features = ["testing"] }
-reseek-transfer-records = { workspace = true, features = ["testing"] }
+reseek-shares = { workspace = true, features = ["testing"] }
 reseek-users = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }

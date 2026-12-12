@@ -3700,7 +3700,6 @@ dependencies = [
  "reseek-core",
  "reseek-network",
  "reseek-shares",
- "reseek-transfer-records",
  "reseek-users",
  "rusqlite",
  "serde",
