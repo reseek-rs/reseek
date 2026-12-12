@@ -6,7 +6,7 @@
 use tracing::{debug, error, warn};
 
 use super::{Analysis, kept, store};
-use crate::db::DbError;
+use reseek_shares::db::DbError;
 
 impl Analysis {
   /// Removes the reports of downloaded files that are no longer on disk; returns how many went.

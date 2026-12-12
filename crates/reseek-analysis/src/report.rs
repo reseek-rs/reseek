@@ -17,7 +17,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use sha2::{Digest, Sha256};
 
 use super::tiles::{TILE_SECONDS, tile_count};
-use crate::files::{LocalFile, utc};
+use reseek_files::{LocalFile, utc};
 
 /// When a file last changed, as stored and hashed. A time outside the years a UTC time holds
 /// is written as its seconds and nanoseconds from the epoch.

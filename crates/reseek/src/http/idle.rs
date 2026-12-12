@@ -6,11 +6,14 @@
 
 use std::error::Error;
 use std::fmt;
+use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody};
+use futures_util::TryStreamExt;
+use futures_util::stream::BoxStream;
 use hyper::body::{Frame, SizeHint};
 use tokio::time::Sleep;
 
@@ -38,8 +41,22 @@ pub fn bounded(body: Body) -> Body {
   Body::new(Idle { body, timer: None })
 }
 
+/// The bytes of `body`, a request's body made by [`bounded`], for a service that reads it without
+/// the HTTP layer: a client that stopped sending ends it with `io::ErrorKind::TimedOut`, any other
+/// failed read with `io::ErrorKind::Other`.
+pub fn bytes(body: Body) -> BoxStream<'static, io::Result<Bytes>> {
+  Box::pin(body.into_data_stream().map_err(|e| {
+    let kind = if stalled(&e) {
+      io::ErrorKind::TimedOut
+    } else {
+      io::ErrorKind::Other
+    };
+    io::Error::new(kind, e)
+  }))
+}
+
 /// Whether `error`, from reading a request's body, is that its client stopped sending.
-pub fn stalled(error: &(dyn Error + 'static)) -> bool {
+fn stalled(error: &(dyn Error + 'static)) -> bool {
   std::iter::successors(Some(error), |&e| e.source()).any(|e| e.is::<Stalled>())
 }
 

@@ -22,12 +22,11 @@ use tracing::{debug, error, info, warn};
 use uuid::Uuid;
 
 use super::{Analysis, current, store};
-use crate::config::Analysis as AnalysisOptions;
-use crate::error::ServiceError;
-use crate::files::LocalFile;
-use crate::jobs::{Ended, NewJob, NewPart, StoredPart, store as job_store};
-use crate::services::FileTarget;
-use crate::transfers::listing::common_folder;
+use reseek_config::Analysis as AnalysisOptions;
+use reseek_core::error::ServiceError;
+use reseek_files::{FileTarget, LocalFile};
+use reseek_jobs::{Ended, NewJob, NewPart, StoredPart, store as job_store};
+use reseek_transfer_records::listing::common_folder;
 
 /// The most files one batch may name.
 pub(super) const BATCH_LIMIT: usize = 100_000;

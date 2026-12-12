@@ -6,7 +6,6 @@
 //! an engine overrides the methods it does. [`Services::unavailable`] installs it for every
 //! domain; an engine replaces its domain's entry.
 
-mod analysis;
 mod application;
 mod blocking;
 mod messaging;
@@ -17,11 +16,11 @@ mod users;
 
 use std::sync::Arc;
 
-pub use analysis::{AnalysisService, Piece};
 pub use application::ApplicationService;
 pub use blocking::{BlockImport, BlockingService, Imported};
 pub use messaging::{Joined, MessagingService};
 pub use relay::{AgentCredential, RelayService};
+pub use reseek_analysis::{AnalysisService, Piece};
 pub use reseek_core::events::EventService;
 pub use reseek_files::{ContentRequest, FileService, FileTarget};
 pub use reseek_network::Connected;

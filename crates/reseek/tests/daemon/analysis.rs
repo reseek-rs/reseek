@@ -5,7 +5,6 @@
 //! uploaded for one analysis leaving nothing behind. What the analyzer reads in a file is
 //! tested where the analyzer is made: a test here checks what the daemon does with a reading.
 
-use crate::transfers::state::State;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -16,17 +15,14 @@ use axum::body::Body;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use choon::fixtures::{Bitrate, music, pink, write_mp3};
-use reseek_shares::lock;
+use reseek::services::FileTarget;
+use reseek::testing::{TRUSTED, TestApp, app, request};
+use reseek::transfers::state::State;
+use reseek::transfers::{Record, store as transfers};
 use reseek_shares::testing::{PATIENCE, eventually};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
-
-use super::jobs::Running;
-use crate::services::FileTarget;
-use crate::testing::{TRUSTED, TestApp, app, request};
-use crate::transfers::{Record, store as transfers};
 
 /// One analysis at a time, so a test knows which files wait.
 const ONE_WORKER: &str = "[analysis]\nworkers = 1\n";
@@ -110,30 +106,16 @@ const HELD: &str = "held.mp3";
 /// Takes the one worker with a file of no job, so every file queued until `release` waits.
 async fn hold_the_worker(app: &TestApp) -> Uuid {
   music_file(app, HELD);
-  let analysis = &app.state.analysis;
   let target = FileTarget::File {
     root: FileRoot::Downloads,
     path: HELD.to_string(),
   };
-  let part = Uuid::new_v4();
-  let running = Running {
-    part,
-    job: Uuid::new_v4(),
-    file: analysis.files.local_file(&target).await.unwrap(),
-    queued_at: chrono::Utc::now(),
-    started_at: chrono::Utc::now(),
-    cancel: CancellationToken::new(),
-    progress: Arc::default(),
-  };
-  lock(&analysis.running).push(running);
-  part
+  app.state.analysis.hold_worker(&target).await
 }
 
 /// Frees the worker `hold_the_worker` took as `part`.
 fn release(app: &TestApp, part: Uuid) {
-  let analysis = &app.state.analysis;
-  lock(&analysis.running).retain(|running| running.part != part);
-  analysis.wake.notify_one();
+  app.state.analysis.release_worker(part);
 }
 
 /// Counts the `FileAnalysisComplete` events raised.
@@ -708,7 +690,7 @@ fn temporary(relative: &str) -> String {
 
 /// How many uploads the cache holds.
 fn uploads_held(app: &TestApp) -> usize {
-  let dir = crate::paths::uploads_dir(&app.state.paths.data);
+  let dir = reseek::paths::uploads_dir(&app.state.paths.data);
   std::fs::read_dir(dir).map_or(0, Iterator::count)
 }
 
@@ -881,7 +863,7 @@ async fn an_upload_works_like_a_file_and_stays_out_of_every_record() {
 async fn an_aiff_upload_plays_through_the_wav_route() {
   let app = app(TRUSTED, &[]).await;
   let samples: Vec<u8> = (0..24).collect();
-  let file = crate::testing::aiff::aiff_file(2, 16, &samples);
+  let file = reseek::testing::aiff::aiff_file(2, 16, &samples);
   let (status, answer) = upload(&app, "a.aiff", Body::from(file)).await;
   assert_eq!(status, 201, "{answer}");
   let wav = uploaded(&answer).replace("/analysis", "/wav");
