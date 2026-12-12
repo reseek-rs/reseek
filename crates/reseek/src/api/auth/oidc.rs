@@ -21,13 +21,13 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Path, Query};
 use crate::app::AppState;
 use crate::auth::cookies::{self, Scope};
-use crate::auth::oidc::flow::{self, LOGIN_TIME, NotSignedIn, is_local_path};
-use crate::auth::oidc::logout::{NotTaken, check_token, end_session_url};
-use crate::auth::oidc::{Provider, external_base, subject_of};
-use crate::auth::sessions::{self, NewSession, Origin};
 use crate::auth::{
   Administrator, Authorized, Presented, RequestSession, end_sessions, session_cookie, start_session,
 };
+use reseek_auth::oidc::flow::{self, LOGIN_TIME, NotSignedIn, is_local_path};
+use reseek_auth::oidc::logout::{NotTaken, check_token, end_session_url};
+use reseek_auth::oidc::{Provider, external_base, subject_of};
+use reseek_auth::sessions::{self, NewSession, Origin};
 use reseek_core::error::ServiceError;
 
 static CALLBACK_FAILED: LogLimiter = LogLimiter::new();
@@ -1170,7 +1170,7 @@ mod tests {
     );
     drop(issuer);
     tokio::time::pause();
-    tokio::time::advance(crate::auth::oidc::RETRY).await;
+    tokio::time::advance(reseek_auth::oidc::RETRY).await;
     for attempt in ["read again", "while reading again is held back"] {
       let unread = app.send_from(OUTSIDE, token()).await;
       assert_eq!(unread.status, 503, "{attempt}: the keys could not be read");
@@ -1184,7 +1184,7 @@ mod tests {
     start(&app, "/").await;
     // later the provider moved to a key the daemon has not read, and cannot hand it out
     tokio::time::pause();
-    tokio::time::advance(crate::auth::oidc::RETRY).await;
+    tokio::time::advance(reseek_auth::oidc::RETRY).await;
     issuer.rotate_key("k2");
     issuer.refuse_keys(true);
     let (logs, _capturing) = crate::testing::captured_logs();
@@ -1224,7 +1224,7 @@ mod tests {
       "{logged:#?}"
     );
     issuer.refuse_keys(false);
-    tokio::time::advance(crate::auth::oidc::RETRY).await;
+    tokio::time::advance(reseek_auth::oidc::RETRY).await;
     let started = start(&app, "/").await;
     let nonce = started.params["nonce"].clone();
     grant(

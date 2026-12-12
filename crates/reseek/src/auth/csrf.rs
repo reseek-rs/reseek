@@ -6,7 +6,7 @@
 use axum::http::{HeaderMap, Method, header};
 use url::{Origin, Url};
 
-use super::caller::Client;
+use reseek_auth::caller::Client;
 use reseek_config::Options;
 
 /// Whether `method` changes something.

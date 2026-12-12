@@ -27,10 +27,10 @@ use utoipa_axum::routes;
 
 use super::error::ApiError;
 use crate::app::AppState;
-use crate::auth::passwords::Changer;
-use crate::auth::sessions::lifetime;
 use crate::auth::{Administrator, AnyRole, Authorized, RequestSession, require_interactive};
 use crate::db::shifted;
+use reseek_auth::passwords::Changer;
+use reseek_auth::sessions::lifetime;
 use reseek_config::{Options, redact, view};
 use reseek_core::error::ServiceError;
 

@@ -22,12 +22,12 @@ use uuid::Uuid;
 
 use crate::api::error::ApiError;
 use crate::app::AppState;
-use crate::auth::forwarded::Forwarded;
-use crate::auth::keys::PRIMARY;
-use crate::auth::sessions::{self, lifetime};
-use crate::auth::tokens::{self, NewToken, StoredToken};
 use crate::auth::{AnyRole, Authorized, ReadWrite, owner_role, require_interactive};
 use crate::db::{latest, shifted};
+use reseek_auth::forwarded::Forwarded;
+use reseek_auth::keys::PRIMARY;
+use reseek_auth::sessions::{self, lifetime};
+use reseek_auth::tokens::{self, NewToken, StoredToken};
 use reseek_config::cidr::parse_list;
 use reseek_core::error::ServiceError;
 
@@ -595,7 +595,7 @@ mod tests {
 
   #[tokio::test]
   async fn a_header_only_proxy_users_tokens_follow_the_groups_it_forwarded() {
-    use crate::auth::tokens::{self, NewToken};
+    use reseek_auth::tokens::{self, NewToken};
 
     let config = |mapping: &str| {
       format!(

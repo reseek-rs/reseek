@@ -27,7 +27,6 @@ use cascade::{Loaded, Overrides, Schema, Watch, Watcher};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
-use crate::auth::Auth;
 use crate::cli::{self, Command, Invocation};
 use crate::databases::Databases;
 use crate::db::Database;
@@ -37,6 +36,7 @@ use crate::services::Services;
 use crate::shares::Shares;
 use crate::ui::{Assets, Ui};
 use reseek_analysis::Analysis;
+use reseek_auth::Auth;
 use reseek_config::api_key::PrimaryApiKey;
 use reseek_config::load::{self, ConfigFiles, Sources};
 use reseek_config::paths::{Defaults, InstanceLock, Paths};
@@ -816,7 +816,7 @@ mod tests {
 
   /// Every database the daemon and the relay agent open.
   static SCHEMAS: [&Schema; 9] = [
-    &crate::auth::store::SCHEMA,
+    &reseek_auth::store::SCHEMA,
     &reseek_core::events::log::SCHEMA,
     &reseek_messaging::SCHEMA,
     &reseek_transfer_records::SCHEMA,

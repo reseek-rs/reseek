@@ -23,10 +23,10 @@ use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
 use crate::app::AppState;
-use crate::auth::Auth;
 use crate::http::{Peer, Transport, pipeline};
 use crate::logging::LogBuffer;
 use crate::ui::Ui;
+use reseek_auth::Auth;
 use reseek_config::load::{self, ConfigFiles, Sources};
 use reseek_config::paths::Defaults;
 pub use reseek_core::testing::{contract_values, state};

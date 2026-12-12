@@ -19,14 +19,16 @@ use crate::api::error::ApiError;
 use crate::api::extract::Json;
 use crate::app::AppState;
 use crate::auth::cookies::{self, Scope};
-use crate::auth::local::Busy;
-use crate::auth::oidc::external_base;
-use crate::auth::oidc::logout::end_session_url;
-use crate::auth::sessions::{self, NewSession, Origin, StoredSession};
 use crate::auth::{
-  Administrator, AnyRole, Authentication, Authorized, Client, Presented, RequestSession,
-  end_sessions, networks, session_cookie, start_session,
+  Administrator, AnyRole, Authentication, Authorized, Presented, RequestSession, end_sessions,
+  session_cookie, start_session,
 };
+use reseek_auth::caller::Client;
+use reseek_auth::local::Busy;
+use reseek_auth::networks;
+use reseek_auth::oidc::external_base;
+use reseek_auth::oidc::logout::end_session_url;
+use reseek_auth::sessions::{self, NewSession, Origin, StoredSession};
 use reseek_config::Options;
 use reseek_core::error::ServiceError;
 
@@ -743,7 +745,7 @@ mod tests {
 
   #[tokio::test]
   async fn a_session_whose_user_has_no_role_now_may_sign_out_or_in_and_nothing_else() {
-    use crate::auth::sessions;
+    use reseek_auth::sessions;
 
     let viewer = "[web.authentication.local.users.viewer]\npassword = \"look\"\n";
     let app = app(viewer, &[]).await;
@@ -1075,7 +1077,7 @@ mod tests {
   /// the session already.
   #[tokio::test]
   async fn a_logout_dropped_while_the_provider_is_asked_ends_the_session() {
-    use crate::auth::sessions::{self, NewSession, Origin};
+    use reseek_auth::sessions::{self, NewSession, Origin};
 
     // a provider that takes connections and never answers, so discovery waits
     let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

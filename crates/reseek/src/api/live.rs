@@ -616,7 +616,7 @@ mod tests {
     let cookie = crate::testing::set_cookie(&login.headers, "reseek_session").unwrap();
     let id = cookie.split_once('=').unwrap().1.split_once('.').unwrap().0;
     let last_seen = async || {
-      crate::auth::sessions::find(&app.state.auth.db, id)
+      reseek_auth::sessions::find(&app.state.auth.db, id)
         .await
         .unwrap()
         .unwrap()

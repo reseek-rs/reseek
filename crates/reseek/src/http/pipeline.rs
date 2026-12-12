@@ -23,8 +23,9 @@ use cascade::Watcher;
 use super::{Peer, Transport, exposition, idle};
 use crate::api::{self, error::ApiError};
 use crate::app::AppState;
-use crate::auth::{self, Presented, client, networks};
+use crate::auth::{self, Presented, client};
 use crate::ui::Ui;
+use reseek_auth::networks;
 use reseek_config::Options;
 use reseek_core::error::ServiceError;
 

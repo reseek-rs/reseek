@@ -6,7 +6,7 @@ use std::net::IpAddr;
 
 use axum::http::HeaderMap;
 
-use super::forwarded::Forwarded;
+use reseek_auth::forwarded::Forwarded;
 use reseek_config::Proxy;
 use reseek_config::cidr::IpRange;
 

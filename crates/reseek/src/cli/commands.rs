@@ -3,8 +3,8 @@
 use std::io::{BufRead, IsTerminal};
 use std::path::{Path, PathBuf};
 
-use crate::auth::local;
 use crate::crypto;
+use reseek_auth::local;
 use reseek_core::crypto::{base62, random_bytes};
 
 /// The name `--generate-cert` writes when given no path.

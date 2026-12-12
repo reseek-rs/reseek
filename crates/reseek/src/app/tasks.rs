@@ -18,8 +18,8 @@ use cascade::Watcher;
 use tokio_util::sync::CancellationToken;
 
 use super::AppState;
-use crate::auth::{passwords, sessions, tokens};
 use crate::logging::Logging;
+use reseek_auth::{passwords, sessions, tokens};
 use reseek_config::{Options, view};
 use reseek_core::live::Topic;
 
@@ -298,8 +298,8 @@ mod tests {
   use serde_json::json;
 
   use super::SETTLE;
-  use crate::auth::sessions;
   use crate::testing::{Answer, OUTSIDE, TestApp, app, request, set_cookie, with};
+  use reseek_auth::sessions;
   use reseek_shares::testing::eventually;
 
   const VIEWER: &str = "[web.authentication.local.users.viewer]\npassword = \"look\"\n";
@@ -609,7 +609,7 @@ mod tests {
 
   /// The configuration with the built-in account's password as a hash of `password`.
   fn hashed(password: &str) -> String {
-    let hash = crate::auth::local::hash(password);
+    let hash = reseek_auth::local::hash(password);
     format!("[web.authentication]\npassword_hash = \"{hash}\"\n")
   }
 
@@ -648,7 +648,7 @@ mod tests {
 
   #[tokio::test(start_paused = true)]
   async fn a_change_recorded_after_a_wait_ended_waits_for_the_next() {
-    use crate::auth::passwords::Changer;
+    use reseek_auth::passwords::Changer;
 
     let app = app("", &[]).await;
     let setter = admin(&app, "reseek").await;

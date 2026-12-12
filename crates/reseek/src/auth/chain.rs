@@ -18,13 +18,15 @@ use reseek_shares::LogLimiter;
 use tracing::{Instrument, debug, info, warn};
 
 use super::cookies::{self, Scope};
-use super::forwarded::Forwarded;
-use super::passwords::Setter;
-use super::sessions::{self, NewSession, Origin, StoredSession};
-use super::{Client, TOKEN_PREFIX, client, keys, networks, proxy, tokens};
+use super::{client, proxy};
 use crate::app::AppState;
 use crate::db::DbError;
 use crate::http::Peer;
+use reseek_auth::caller::Client;
+use reseek_auth::forwarded::Forwarded;
+use reseek_auth::passwords::Setter;
+use reseek_auth::sessions::{self, NewSession, Origin, StoredSession};
+use reseek_auth::{TOKEN_PREFIX, keys, networks, tokens};
 use reseek_core::error::ServiceError;
 
 /// The path of the event stream, the one route that takes a credential in its query.
