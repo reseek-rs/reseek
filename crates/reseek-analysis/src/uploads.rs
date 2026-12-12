@@ -20,9 +20,9 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::{Analysis, store};
-use crate::error::ServiceError;
-use crate::paths::UPLOADS_FOLDER;
-use crate::safety::{Os, creatable, file_name_safely};
+use reseek_config::paths::UPLOADS_FOLDER;
+use reseek_config::safety::{Os, creatable, file_name_safely};
+use reseek_core::error::ServiceError;
 
 /// The name an upload has until all of it has arrived.
 const PARTIAL: &str = "upload.part";
@@ -241,7 +241,7 @@ impl Analysis {
   }
 
   /// Removes every upload and its report, as nothing can name one after a restart.
-  pub(super) async fn clear_uploads(&self) -> Result<(), crate::db::DbError> {
+  pub(super) async fn clear_uploads(&self) -> Result<(), reseek_shares::db::DbError> {
     let dir = self.uploads.clone();
     if let Err(e) = tokio::task::spawn_blocking(move || remove_folder(&dir)).await {
       warn!(error = %e, "removing the uploads of the last run failed");

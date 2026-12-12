@@ -6,17 +6,19 @@
 //! analyzer reads files under the downloads and incomplete directories and files uploaded for it,
 //! and never changes one.
 
+#![warn(missing_docs)]
+
 mod eviction;
 mod jobs;
 mod kept;
 mod report;
+mod service;
 mod store;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod tiles;
 mod uploads;
 mod worker;
-
-#[cfg(test)]
-mod service_tests;
 
 use std::collections::HashSet;
 use std::io;
@@ -44,18 +46,18 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
-use crate::config::Options;
-use crate::db::{Database, DbError, Location};
-use crate::error::ServiceError;
-use crate::events::EventBus;
-use crate::files::Files;
-use crate::jobs::Jobs;
-use crate::live::Live;
-use crate::paths::uploads_dir;
-use crate::services::{AnalysisService, FileTarget, Piece};
-use crate::sync::Slots;
 use jobs::{Queued, Running};
 use report::modified_text;
+use reseek_config::Options;
+use reseek_config::paths::uploads_dir;
+use reseek_core::error::ServiceError;
+use reseek_core::events::EventBus;
+use reseek_core::live::Live;
+use reseek_core::sync::Slots;
+use reseek_files::{FileTarget, Files};
+use reseek_jobs::Jobs;
+use reseek_shares::db::{Database, DbError, Location};
+pub use service::{AnalysisService, Piece};
 pub use store::SCHEMA;
 
 /// The analysis service: the queue, the reports and judgments in `analysis.db`, and the

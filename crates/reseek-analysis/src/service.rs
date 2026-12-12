@@ -13,8 +13,8 @@ use http::{HeaderMap, Response};
 use reseek_core::body::Streamed;
 use uuid::Uuid;
 
-use super::FileTarget;
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
+use reseek_files::FileTarget;
 
 const DOMAIN: &str = "analysis";
 
