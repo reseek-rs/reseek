@@ -15,7 +15,7 @@ mod reachability;
 pub mod resolvers;
 pub mod watchdog;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -42,7 +42,6 @@ pub use changes::follow_changes;
 pub use events::{follow_shared_counts, observe_client, observe_transfers};
 use mapping::{NatPmp, PortMapper, Upnp};
 use reachability::Reachability;
-pub use resolvers::UserSearch;
 use resolvers::{Answers, Edges, IncomingSearches};
 use watchdog::Watchdog;
 
@@ -83,6 +82,18 @@ pub fn warn_no_credentials() {
   );
 }
 
+/// A running search of ours that asks users, known to the answers while it lives.
+pub struct UserSearch {
+  searches: Arc<Mutex<HashMap<u32, Vec<String>>>>,
+  token: u32,
+}
+
+impl Drop for UserSearch {
+  fn drop(&mut self) {
+    lock(&self.searches).remove(&self.token);
+  }
+}
+
 /// The client and what keeps it connected.
 pub struct Network {
   client: Client,
@@ -99,6 +110,8 @@ pub struct Network {
   intents: Mutex<BTreeMap<u64, Intent>>,
   /// the task following the client's events
   following: Mutex<Option<JoinHandle<()>>>,
+  /// the users each of our running searches of users asks, by token
+  user_searches: Arc<Mutex<HashMap<u32, Vec<String>>>>,
   /// tells that task to end once it has handled every event raised so far
   drained: CancellationToken,
   /// what other users are answered from
@@ -188,6 +201,7 @@ impl Network {
         events: Mutex::new(Some(events)),
         intents: Mutex::default(),
         following: Mutex::new(None),
+        user_searches: Arc::default(),
         drained: CancellationToken::new(),
         edges,
         mapper,
@@ -210,7 +224,18 @@ impl Network {
   /// Knows our search `token` as one asking `users` while the returned guard lives, so our own
   /// search that asked us is answered.
   pub fn user_search(&self, token: u32, users: Vec<String>) -> UserSearch {
-    self.edges.user_search(token, users)
+    lock(&self.user_searches).insert(token, users);
+    UserSearch {
+      searches: self.user_searches.clone(),
+      token,
+    }
+  }
+
+  /// Whether our running search `token` asks `username`.
+  pub fn own_search_asks(&self, token: u32, username: &str) -> bool {
+    lock(&self.user_searches)
+      .get(&token)
+      .is_some_and(|users| users.iter().any(|user| user == username))
   }
 
   /// A response came for our search `token`, which says other users can reach us.

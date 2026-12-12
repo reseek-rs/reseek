@@ -10,15 +10,14 @@ mod browse;
 mod search;
 
 use soulseek_client::soulseek_proto;
-use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 
 use api_types::activity::ActivityKind;
 use api_types::users::blocking::BlockScope;
 use cascade::Watcher;
 use reseek_shares::LogLimiter;
-use reseek_shares::{lock, traverses};
+use reseek_shares::traverses;
 use soulseek_client::Client;
 use soulseek_client::handler::{
   self, BrowseReply, Handler, OfferReply, Peer, SearchReply, UploadReply,
@@ -28,7 +27,6 @@ use soulseek_proto::{RemoteFilename, SearchQuery};
 use tracing::{debug, info, warn};
 
 pub use browse::{browse, directory_contents};
-pub(crate) use search::QUERY_BUDGET;
 pub use search::{IncomingSearches, dropped_by_client, search};
 
 use super::Network;
@@ -69,8 +67,6 @@ pub struct Edges {
   uploads: OnceLock<Arc<Uploads>>,
   /// the download engine, attached with the upload engine
   downloads: OnceLock<Arc<Downloads>>,
-  /// the users each of our running searches of users asks, by token
-  user_searches: Mutex<HashMap<u32, Vec<String>>>,
 }
 
 impl Edges {
@@ -96,7 +92,6 @@ impl Edges {
       rebuilding: browse::Rewrites::default(),
       uploads: OnceLock::new(),
       downloads: OnceLock::new(),
-      user_searches: Mutex::default(),
     }
   }
 
@@ -113,25 +108,12 @@ impl Edges {
   /// ourselves: our own searches come back through the server and the distributed parent, and
   /// only one we sent to users we are among is answered.
   fn own_unasked(&self, username: &str, token: u32) -> bool {
-    let own = self
-      .network
-      .upgrade()
-      .and_then(|network| network.client().username());
-    if own.as_deref() != Some(username) {
+    // the network goes only when the daemon stops
+    let Some(network) = self.network.upgrade() else {
       return false;
-    }
-    !lock(&self.user_searches)
-      .get(&token)
-      .is_some_and(|users| users.iter().any(|user| user == username))
-  }
-
-  /// Knows the search `token` of ours as one asking `users` until the returned guard drops.
-  pub(super) fn user_search(self: &Arc<Self>, token: u32, users: Vec<String>) -> UserSearch {
-    lock(&self.user_searches).insert(token, users);
-    UserSearch {
-      edges: self.clone(),
-      token,
-    }
+    };
+    network.client().username().as_deref() == Some(username)
+      && !network.own_search_asks(token, username)
   }
 
   fn uploads(&self) -> &Uploads {
@@ -139,18 +121,6 @@ impl Edges {
       .uploads
       .get()
       .expect("the upload engine is attached while the daemon is built, before peers reach it")
-  }
-}
-
-/// A running search of ours that asks users, known to the answers while it lives.
-pub struct UserSearch {
-  edges: Arc<Edges>,
-  token: u32,
-}
-
-impl Drop for UserSearch {
-  fn drop(&mut self) {
-    lock(&self.edges.user_searches).remove(&self.token);
   }
 }
 

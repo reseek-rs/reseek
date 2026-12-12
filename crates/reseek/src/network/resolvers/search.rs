@@ -25,13 +25,11 @@ use tracing::{debug, info, trace, warn};
 
 use super::{Edges, blocked, forecast, log_refused};
 use crate::config::Options;
+use crate::network::options::QUERY_BUDGET;
 use crate::shares::View;
 use crate::telemetry::catalog::SearchMetrics;
 use crate::telemetry::millis;
 use crate::telemetry::registry::Gauge;
-
-/// How long the share query of one request may take before the request is dropped.
-pub(crate) const QUERY_BUDGET: Duration = Duration::from_secs(10);
 
 /// Requests dropped for too many waiting, which comes in bursts.
 static CROWDED: LogLimiter = LogLimiter::new();
