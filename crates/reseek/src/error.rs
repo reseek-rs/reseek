@@ -160,6 +160,11 @@ impl ServiceError {
     Self::new(StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE, detail)
   }
 
+  /// The 503 of a call `domain` has no engine for yet.
+  pub fn not_implemented(domain: &str) -> Self {
+    Self::unavailable(Some(format!("{domain} is not implemented")))
+  }
+
   /// Whether this is the answer of a call the missing Soulseek connection refused.
   pub fn is_unavailable(&self) -> bool {
     self.error == UNAVAILABLE

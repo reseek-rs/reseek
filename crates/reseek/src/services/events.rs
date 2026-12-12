@@ -4,7 +4,6 @@ use api_types::Page;
 use api_types::events::{EventRecord, EventType, EventsQuery};
 use async_trait::async_trait;
 
-use super::not_yet;
 use crate::error::ServiceError;
 
 const DOMAIN: &str = "events";
@@ -16,7 +15,7 @@ const DOMAIN: &str = "events";
 pub trait EventService: Send + Sync {
   /// A page of the logged events, with how many match the type and username filters.
   async fn list(&self, query: EventsQuery) -> Result<Page<EventRecord>, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Raises an event of `event_type` with placeholder data, every text in it starting with
@@ -27,6 +26,6 @@ pub trait EventService: Send + Sync {
     event_type: EventType,
     disambiguator: String,
   ) -> Result<EventRecord, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 }

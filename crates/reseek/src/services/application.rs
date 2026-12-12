@@ -4,7 +4,6 @@ use api_types::application::DatabaseFile;
 use api_types::state::VersionInfo;
 use async_trait::async_trait;
 
-use super::not_yet;
 use crate::error::ServiceError;
 
 const DOMAIN: &str = "application";
@@ -27,22 +26,22 @@ pub trait ApplicationService: Send + Sync {
   /// Starts connecting to the server and logging in, and keeps reconnecting after a lost
   /// connection.
   async fn connect(&self) -> Result<Connected, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Disconnects from the server with `reason`, and stops reconnecting until asked to connect
   /// again.
   async fn disconnect(&self, reason: Option<String>) -> Result<(), ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Reads the release feed now and returns the version state it leads to.
   async fn check_version(&self) -> Result<VersionInfo, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// The database files with their sizes on disk; none while the databases are in memory.
   async fn databases(&self) -> Result<Vec<DatabaseFile>, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 }

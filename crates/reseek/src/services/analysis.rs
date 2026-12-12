@@ -12,7 +12,7 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use uuid::Uuid;
 
-use super::{FileTarget, not_yet};
+use super::FileTarget;
 use crate::error::ServiceError;
 
 const DOMAIN: &str = "analysis";
@@ -36,13 +36,13 @@ pub trait AnalysisService: Send + Sync {
   /// Queues an analysis of a file, again with `force` when it has one. One queued or running
   /// for the file already is a conflict.
   async fn run(&self, target: FileTarget, force: bool) -> Result<AnalysisJobCreated, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Takes a file a browser uploads for analysis, named `name`, into the analysis cache; 413 past
   /// the upload limit.
   async fn upload(&self, by: &str, name: &str, body: Body) -> Result<AnalysisUpload, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Queues the files of a batch in their order, each named with its place in the batch. What
@@ -51,7 +51,7 @@ pub trait AnalysisService: Send + Sync {
     &self,
     files: Vec<(u32, FileTarget)>,
   ) -> Result<AnalysisBatchQueued, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// A file's report, with its per-window readings when asked for and its spectrogram layout
@@ -61,7 +61,7 @@ pub trait AnalysisService: Send + Sync {
     target: FileTarget,
     query: AnalysisReportQuery,
   ) -> Result<AudioAnalysis, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// A piece of a file's spectrogram or waveform as the whole response, or 304 when the
@@ -72,7 +72,7 @@ pub trait AnalysisService: Send + Sync {
     piece: Piece,
     headers: &HeaderMap,
   ) -> Result<Response, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Records the user's verdict on a file, which the report shows in place of the reading.
@@ -82,39 +82,39 @@ pub trait AnalysisService: Send + Sync {
     target: FileTarget,
     verdict: SetAnalysisOverride,
   ) -> Result<(), ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Takes the user's verdict on a file away.
   async fn clear_override(&self, target: FileTarget) -> Result<(), ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// The reports, without their windows.
   async fn list(&self, query: AnalysisListQuery) -> Result<Vec<AudioAnalysis>, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// The analyses queued and running, and how many more files wait than are listed.
   async fn jobs(&self) -> Result<AnalysisQueue, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Cancels every waiting and paused file of every analysis job; the files being analyzed go
   /// on.
   async fn clear_jobs(&self) -> Result<(), ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Takes a queued analysis off the queue or stops a running one; 404 when there is no such
   /// job.
   async fn cancel_job(&self, id: Uuid) -> Result<(), ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// The spectrum of one window of a file's report; 404 when there is no such window or it is
   /// no longer kept.
   async fn window(&self, target: FileTarget, index: u32) -> Result<WindowSpectrum, ServiceError> {
-    Err(not_yet(DOMAIN))
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 }
