@@ -11,10 +11,10 @@ use api_types::transfers::{
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use super::downloads::Downloads;
-use super::uploads::Uploads;
 use crate::error::ServiceError;
 use crate::services::TransferService;
+use crate::transfers::downloads::Downloads;
+use crate::transfers::uploads::Uploads;
 
 /// Both engines, behind the transfers calls.
 pub struct Transfers {

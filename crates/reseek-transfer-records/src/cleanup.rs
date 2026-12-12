@@ -9,15 +9,15 @@ use std::collections::BTreeMap;
 
 use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
 use chrono::Utc;
+use reseek_shares::db::{Database, DbError, timestamp};
 use rusqlite::params;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::categories::UNFINISHED;
-use super::downloads::{FileRequest, Group};
+use super::record::{FileRequest, Group};
 use super::state::column;
 use super::{ASKED_ORDER, COLUMNS, Record, direction_text, readable};
-use crate::db::{Database, DbError, timestamp};
 
 /// Why a transfer left unfinished at the last stop ended.
 pub const SHUT_DOWN: &str = "Application shut down";
@@ -208,9 +208,9 @@ pub async fn any_resumable(db: &Database) -> Result<bool, DbError> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::transfers::fixtures::{Row, insert, transfers};
-  use crate::transfers::state::state_at;
-  use crate::transfers::{Record, store};
+  use crate::fixtures::{Row, insert, transfers};
+  use crate::state::state_at;
+  use crate::{Record, store};
 
   /// the state a transfer left unfinished ends in
   const STOPPED: TransferStates = TransferStates::Completed(TransferOutcome::Errored);

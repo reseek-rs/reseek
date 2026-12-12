@@ -6,9 +6,8 @@ use api_types::transfers::{
   Transfer, TransferListQuery, UploadQueueStatus, UploadsQuery, UserResponse,
 };
 use async_trait::async_trait;
+use reseek_core::error::ServiceError;
 use uuid::Uuid;
-
-use crate::error::ServiceError;
 
 const DOMAIN: &str = "transfers";
 

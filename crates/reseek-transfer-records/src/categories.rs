@@ -117,7 +117,7 @@ pub fn condition(category: TransferStateCategory) -> &'static Condition {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::transfers::state::column;
+  use crate::state::column;
   use rusqlite::Connection;
 
   #[test]

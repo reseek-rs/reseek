@@ -1,14 +1,16 @@
 //! Transfer rows written straight into a test database, for the reports and the users
-//! directory that read them.
+//! directory that read them, and a transfer as the client reports it.
+
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
 use api_types::transfers::{TransferDirection, TransferStates};
 use chrono::{DateTime, Utc};
+use reseek_shares::db::{Database, timestamp};
 use rusqlite::params;
 use uuid::Uuid;
 
 use super::direction_text;
 use super::state::column;
-use crate::db::{Database, timestamp};
 
 /// One row of `Transfers`, everything but the user, direction and state defaulted.
 #[derive(Clone, Debug)]
@@ -104,4 +106,32 @@ pub async fn insert(db: &Database, rows: Vec<Row>) {
   })
   .await
   .unwrap();
+}
+
+/// A download of `a.flac` from bob as the client reports it while queued here, for a test of
+/// what takes the client's snapshots; the test sets the fields it looks at.
+pub fn transfer_snapshot() -> soulseek_client::transfer::Transfer {
+  use soulseek_client::transfer::{Direction, State, Transfer};
+  Transfer {
+    direction: Direction::Download,
+    username: "bob".into(),
+    filename: "a.flac".into(),
+    token: 1,
+    remote_token: None,
+    state: State::QueuedLocally,
+    size: 100,
+    start_offset: 0,
+    bytes_transferred: 0,
+    bytes_remaining: 100,
+    percent_complete: 0.0,
+    average_speed: 0.0,
+    current_speed: 0.0,
+    start_time: None,
+    end_time: None,
+    elapsed_time: None,
+    remaining_time: None,
+    address: None,
+    closed_by_peer: None,
+    error: None,
+  }
 }

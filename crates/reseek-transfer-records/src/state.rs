@@ -289,7 +289,7 @@ mod tests {
         16 | 1024,
       ),
     ];
-    let named = crate::testing::contract_values("TransferStates");
+    let named = reseek_core::testing::contract_values("TransferStates");
     for (state, name, stored) in rows {
       assert_eq!(reported(state).as_str(), name, "{state:?}");
       assert_eq!(column(reported(state)), stored, "{state:?}");

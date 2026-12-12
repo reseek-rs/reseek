@@ -29,7 +29,7 @@ use crate::http::{Peer, Transport, pipeline};
 use crate::logging::LogBuffer;
 use crate::paths::Defaults;
 use crate::ui::Ui;
-pub use reseek_core::testing::state;
+pub use reseek_core::testing::{contract_values, state};
 
 /// A daemon serving from a temporary directory.
 pub struct TestApp {
@@ -288,18 +288,6 @@ impl Stream {
   }
 }
 
-/// The names of a schema's values in the committed API contract.
-pub fn contract_values(schema: &str) -> Vec<String> {
-  let contract: serde_json::Value =
-    serde_json::from_str(include_str!("../../../../api/openapi.json")).unwrap();
-  contract["components"]["schemas"][schema]["enum"]
-    .as_array()
-    .unwrap_or_else(|| panic!("{schema} has values in the contract"))
-    .iter()
-    .map(|value| value.as_str().unwrap().to_string())
-    .collect()
-}
-
 /// `request` with the header `name` set to `value`.
 pub fn with(mut request: Request<Body>, name: &'static str, value: &str) -> Request<Body> {
   request.headers_mut().append(name, value.parse().unwrap());
@@ -394,11 +382,20 @@ pub fn request(method: &str, uri: &str, body: Option<serde_json::Value>) -> Requ
 /// What `bucket` grants in a fresh 100 ms: on a paused clock moved past the next refill, so the
 /// limit in force then decides it, and `u32::MAX` for no limit.
 pub async fn grants(bucket: &crate::transfers::bucket::TokenBucket) -> u32 {
+  let never = CancellationToken::new();
+  granted(bucket.get(u32::MAX, &never))
+    .await
+    .expect("nothing cancels it")
+}
+
+/// What `asked`, a bucket's grant not yet polled, comes to in a fresh 100 ms, as [`grants`]
+/// does.
+pub async fn granted<T>(asked: impl Future<Output = T>) -> T {
   tokio::time::pause();
   tokio::time::advance(std::time::Duration::from_millis(100)).await;
-  let granted = bucket.get(u32::MAX, &CancellationToken::new()).await;
+  let granted = asked.await;
   tokio::time::resume();
-  granted.expect("nothing cancels it")
+  granted
 }
 
 /// Waits until the speed of a transfer of `app`'s is kept, which its first progress does.

@@ -1,16 +1,17 @@
 //! A transfer as its row in `Transfers` holds it, and the record the API shows with the figures
 //! derived from it. The engines keep a [`Record`] while they run a transfer, move it from state
-//! to state with [`Record::enter`] and write it whole.
+//! to state with [`Record::enter`] and write it whole. A download is asked for as a
+//! [`FileRequest`] in a [`Group`], which a record gives back to ask for it again.
 
 use api_types::transfers::{Transfer, TransferDirection, TransferOutcome};
 use chrono::{DateTime, Utc};
+use reseek_shares::db::{self, read_timestamp};
 use rusqlite::Row;
 use rusqlite::types::Type;
 use uuid::Uuid;
 
 use super::state::{self, Refused, State};
 use super::{direction_at, text_at};
-use crate::db::{self, read_timestamp};
 
 /// The columns [`Record::read`] reads, in its order, for a `SELECT` of `Transfers`.
 pub const COLUMNS: &str = "Id, JobId, Username, Direction, Filename, Size, State, RequestedAt, \
@@ -302,6 +303,70 @@ impl Record {
   }
 }
 
+/// One file to download.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FileRequest {
+  /// the remote filename exactly as the peer shares it
+  pub filename: String,
+  /// its size in bytes, 0 when not known
+  pub size: u64,
+  /// the place in the local queue a download of it held before a restart, which it keeps;
+  /// none for the end of the queue
+  pub position: Option<f64>,
+}
+
+/// Files from one user to enqueue together, one group of a job, with where they go and what
+/// found them, which each of their downloads keeps.
+#[derive(Debug, PartialEq)]
+pub struct Group {
+  /// the user the files come from
+  pub username: String,
+  /// the files
+  pub files: Vec<FileRequest>,
+  /// the relative directory under the downloads directory the files go to, in place of the one
+  /// the download pattern gives
+  pub destination: Option<String>,
+  /// the remote folder the files were asked for in, whose tree from there down takes the place
+  /// of the download pattern's `${SOURCE_DIRECTORY}`
+  pub folder: Option<String>,
+  /// the search the files were found by
+  pub search_id: Option<Uuid>,
+}
+
+impl FileRequest {
+  /// The file of the download `record`, asked for again at the end of the queue.
+  pub fn of(record: &Record) -> Self {
+    Self {
+      filename: record.filename.clone(),
+      size: record.size,
+      position: None,
+    }
+  }
+}
+
+impl Group {
+  /// A group holding the file of the download `record`, with its user, destination, folder and
+  /// search.
+  pub fn of(record: &Record) -> Self {
+    Self {
+      username: record.username.clone(),
+      files: vec![FileRequest::of(record)],
+      destination: record.destination.clone(),
+      folder: record.folder.clone(),
+      search_id: record.search_id,
+    }
+  }
+
+  /// Whether the file of `record` belongs in this group: it comes from the same user, goes to
+  /// the same destination, was asked for in the same folder and found by the same search.
+  pub fn holds(&self, record: &Record) -> bool {
+    self.username == record.username
+      && self.destination == record.destination
+      && self.folder == record.folder
+      && self.search_id == record.search_id
+  }
+}
+
 /// The record a row of [`COLUMNS`] holds, as the API shows it.
 pub fn transfer(row: &Row) -> rusqlite::Result<Transfer> {
   Record::read(row).map(|record| record.transfer())
@@ -314,8 +379,8 @@ pub(super) fn time_text(time: Option<DateTime<Utc>>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-  use super::super::fixtures::{Row as Fixture, insert, transfers};
   use super::*;
+  use crate::fixtures::{Row as Fixture, insert, transfers};
   use api_types::transfers::{TransferOutcome, TransferStates};
 
   #[test]
