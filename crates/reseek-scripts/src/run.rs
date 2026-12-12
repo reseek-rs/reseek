@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use super::group::{self, Group};
 use super::output::{self, Tail};
-use crate::config::{Script, ScriptRun};
+use reseek_config::{Script, ScriptRun};
 
 /// Past this size the event goes to a file instead of the environment, where Linux takes no
 /// single string over 128 KiB.
@@ -484,7 +484,7 @@ mod tests {
 
   #[test]
   fn the_variables_of_secret_options_are_hidden_and_no_others() {
-    let hidden = secret_variables(&cascade::Schema::of::<crate::config::Options>());
+    let hidden = secret_variables(&cascade::Schema::of::<reseek_config::Options>());
     for name in ["RESEEK_SLSK_PASSWORD", "RESEEK_PASSWORD", "RESEEK_API_KEY"] {
       assert!(hidden.iter().any(|h| h == name), "{name} in {hidden:?}");
     }
