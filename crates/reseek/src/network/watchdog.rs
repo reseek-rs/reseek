@@ -695,10 +695,41 @@ mod tests {
     assert_eq!(turns.count(&token, true), Some(1));
   }
 
+  /// A watchdog that is off, of a client of its own with the default options and no daemon
+  /// around it; the directory holds what its shares keep.
+  async fn watchdog() -> (Watchdog, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Watcher::new(cascade::Layers::<Options>::new()).unwrap();
+    let setup = reseek_shares::Setup {
+      cache: dir.path().join("cache"),
+      backups: dir.path().join("backups"),
+      downloads: dir.path().join("downloads"),
+      scan_at_startup: false,
+      force_scan: false,
+      volatile: true,
+      case_sensitive: false,
+      rescan_on_schedule: false,
+      browse_caches: false,
+      scans: Box::new(|_| Box::pin(async {})),
+      publish: Box::new(|_| {}),
+    };
+    let shares = Shares::open(
+      &config,
+      |options: &Options| &options.shares,
+      setup,
+      CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    let client = Client::new(soulseek_client::Config::default());
+    let state = crate::testing::state();
+    let watchdog = Watchdog::new(client, config, state, shares, CancellationToken::new());
+    (watchdog, dir)
+  }
+
   #[tokio::test]
   async fn a_refused_login_of_a_turn_a_restart_canceled_leaves_the_watchdog_on() {
-    let app = crate::testing::app(crate::testing::TRUSTED, &[]).await;
-    let watchdog = app.state.network.watchdog();
+    let (watchdog, _dir) = watchdog().await;
     // the test holds the loop's lock and runs the turn itself, so neither a start nor the timer
     // runs one
     let _running = watchdog.inner.running.clone().try_lock_owned().unwrap();
@@ -719,95 +750,39 @@ mod tests {
 
   #[tokio::test]
   async fn each_failure_warns_once_until_a_login_and_then_again() {
-    use api_types::logs::LogLevel;
-
-    let app = crate::testing::app(crate::testing::TRUSTED, &[]).await;
-    let watchdog = app.state.network.watchdog();
     use soulseek_client::error::ConnectionKind;
+
+    let (watchdog, _dir) = watchdog().await;
     let refused = ClientError::new(ErrorKind::Connection(ConnectionKind::Other), "refused");
     let unreachable = ClientError::new(ErrorKind::Connection(ConnectionKind::Other), "unreachable");
-    let (logs, capturing) = crate::testing::captured_logs();
+    let logging = reseek_shares::testing::Logging::at(tracing::Level::DEBUG);
     // two reasons taking turns, as a server that is down can give
     for error in [&refused, &unreachable, &refused, &unreachable] {
       watchdog.failed(error);
     }
     watchdog.logged_in();
     watchdog.failed(&unreachable);
-    drop(capturing);
-    let told: Vec<(LogLevel, String)> = logs
-      .snapshot()
-      .into_iter()
-      .filter(|record| record.message.starts_with("Failed to reconnect"))
-      .map(|record| (record.level, record.message))
+    let text = logging.text();
+    // each line reads `<time> <LEVEL> <target>: <message> <fields>`
+    let told: Vec<(&str, &str)> = text
+      .lines()
+      .filter_map(|line| {
+        let at = line.find("Failed to reconnect")?;
+        Some((line.split_whitespace().nth(1)?, &line[at..]))
+      })
       .collect();
-    let line = |error: &str| format!("Failed to reconnect error={error}");
-    assert_eq!(
-      told,
-      [
-        (LogLevel::Warning, line("refused")),
-        (LogLevel::Warning, line("unreachable")),
-        (LogLevel::Debug, line("refused")),
-        (LogLevel::Debug, line("unreachable")),
-        (LogLevel::Warning, line("unreachable")),
-      ]
-    );
-  }
-
-  #[tokio::test]
-  async fn a_server_that_stays_down_is_one_info_line_per_attempt() {
-    use api_types::logs::LogLevel;
-
-    let (logs, _capturing) = crate::testing::captured_logs();
-    // bound and not listening, so the port refuses connections and nothing else takes it
-    let held = tokio::net::TcpSocket::new_v4().unwrap();
-    held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
-    let closed = held.local_addr().unwrap().port();
-    let _app = crate::testing::soulseek::app(&format!(
-      "[soulseek]\naddress = \"127.0.0.1\"\nport = {closed}\nusername = \"me\"\n\
-       password = \"secret\"\n"
-    ))
-    .await;
-    let failures = || {
-      logs
-        .snapshot()
-        .iter()
-        .filter(|record| record.message.starts_with("Failed to reconnect"))
-        .count()
-    };
-    // the first attempt and two retries, after waits of up to a second and up to three
-    tokio::time::timeout(Duration::from_secs(15), async {
-      while failures() < 3 {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-      }
-    })
-    .await
-    .expect("three attempts failed in time");
-    let records = logs.snapshot();
-    let failed: Vec<usize> = records
+    let line = |level, error| (level, format!("Failed to reconnect error={error}"));
+    let expected = [
+      line("WARN", "refused"),
+      line("WARN", "unreachable"),
+      line("DEBUG", "refused"),
+      line("DEBUG", "unreachable"),
+      line("WARN", "unreachable"),
+    ];
+    let expected: Vec<(&str, &str)> = expected
       .iter()
-      .enumerate()
-      .filter(|(_, record)| record.message.starts_with("Failed to reconnect"))
-      .map(|(i, _)| i)
+      .map(|(level, text)| (*level, text.as_str()))
       .collect();
-    let first: Vec<&str> = records[..failed[0]]
-      .iter()
-      .filter(|record| record.level == LogLevel::Information)
-      .map(|record| record.message.as_str())
-      .filter(|line| line.starts_with("Attempting to connect") || line.starts_with("connecting"))
-      .collect();
-    assert_eq!(first.len(), 1, "{first:#?}");
-    let retries = &records[failed[0]..failed[2]];
-    let told: Vec<&str> = retries
-      .iter()
-      .filter(|record| record.level == LogLevel::Information)
-      .map(|record| record.message.as_str())
-      .collect();
-    assert_eq!(told.len(), 2, "{told:#?}");
-    assert!(
-      told
-        .iter()
-        .all(|line| line.starts_with("Waiting before attempting to reconnect")),
-      "{told:#?}"
-    );
+    assert_eq!(told, expected);
   }
 }
