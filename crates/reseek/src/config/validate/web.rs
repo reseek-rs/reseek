@@ -293,7 +293,10 @@ mod tests {
     web.authentication.local.users.insert(
       "hashed".into(),
       crate::config::LocalUser {
-        password_hash: Some(local::hash("x")),
+        password_hash: Some(
+          "$argon2id$v=19$m=19456,t=2,p=1$kLdrr3uy97NYudM9/FyoWQ$gUIA9n3yH7b4kwnQh6FPHk0VSQ2T1NcV+mY+3R9I/o4"
+            .into(),
+        ),
         ..crate::config::LocalUser::default()
       },
     );
