@@ -13,12 +13,14 @@ use reseek::peers::enqueue_download;
 use reseek::relay::testing::{file_info, file_info_request, log_in, next, read, text};
 use reseek::relay::{Controller, Form, Frame, Part, Piece, SocketError};
 use reseek::services::AgentCredential;
-use reseek::testing::{TestApp, agent_index, app, load_agent_host, soulseek};
+use reseek::testing::routes::KEY;
+use reseek::testing::{TestApp, agent_index, app, load_agent_host, request, soulseek, with};
 use reseek::transfers::uploads::NotQueued;
 use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_shares::Shares;
 use soulseek_client::soulseek_proto;
 use tokio::sync::mpsc;
+use uuid::Uuid;
 
 const SECRET: &str = "nas-secret-0123456789";
 
@@ -77,6 +79,33 @@ async fn controller_asking_within(file_info: &str) -> (TestApp, Arc<Controller>)
 /// The file `nas` shares, which its index holds.
 const AGENT_FILE: &str = "Agent\\a.flac";
 
+/// The token the controller hands `nas` on the socket `to_socket` and `from_socket` are the
+/// agent's end of, to upload a share database of `database_bytes` with.
+async fn share_token(
+  to_socket: &mpsc::Sender<Result<Frame, SocketError>>,
+  from_socket: &mut mpsc::Receiver<Frame>,
+  database_bytes: u64,
+) -> Uuid {
+  let begin = RelayMessage::SharesBegin {
+    schema_version: Shares::schema_version(),
+    shares: Vec::new(),
+    file_count: 1,
+    directory_count: 1,
+    database_bytes,
+  };
+  to_socket.send(text(begin)).await.unwrap();
+  loop {
+    if let RelayMessage::SharesToken { token, .. } = read(&next(from_socket).await) {
+      return token;
+    }
+  }
+}
+
+/// The credential `nas` makes to upload its shares with `token`.
+fn shares_credential(token: Uuid) -> String {
+  Key::derive(SECRET, "nas").credential(Purpose::Shares, &token.to_string())
+}
+
 /// Uploads to `controller`, as `nas` on the socket it logged in on, which `to_socket` and
 /// `from_socket` are the agent's end of, an index that holds [`AGENT_FILE`]; the agent is ready
 /// once the upload is loaded.
@@ -87,22 +116,10 @@ async fn agent_ready(
 ) {
   let index = agent_index("Agent").await;
   let database = std::fs::read(&index.file).unwrap();
-  let begin = RelayMessage::SharesBegin {
-    schema_version: Shares::schema_version(),
-    shares: index.shares.clone(),
-    file_count: 1,
-    directory_count: 1,
-    database_bytes: database.len() as u64,
-  };
-  to_socket.send(text(begin)).await.unwrap();
-  let token = loop {
-    if let RelayMessage::SharesToken { token, .. } = read(&next(from_socket).await) {
-      break token;
-    }
-  };
+  let token = share_token(to_socket, from_socket, database.len() as u64).await;
   let caller = AgentCredential {
     agent: "nas".into(),
-    credential: Key::derive(SECRET, "nas").credential(Purpose::Shares, &token.to_string()),
+    credential: shares_credential(token),
     address: [127, 0, 0, 1].into(),
   };
   let part = |name: &str| {
@@ -433,5 +450,43 @@ async fn a_file_sent_unasked_then_asked_for_is_denied_once_the_agent_lost_it() {
       filename: AGENT_FILE.into(),
       reason: "File not shared.".into(),
     })
+  );
+}
+
+/// A share upload sent over HTTP whose form lacks its database, or breaks off, is refused as a
+/// bad request saying what is wrong with it.
+#[tokio::test]
+async fn a_share_upload_with_a_broken_form_is_refused() {
+  let config = format!(
+    "{}[web.authentication.api_keys.robot]\nkey = \"{KEY}\"\nrole = \"administrator\"\n",
+    controller_config("10s")
+  );
+  let app = app(&config, &[]).await;
+  let controller = app.state.relay.controller.clone().unwrap();
+  let (to_socket, mut from_socket, _served) =
+    log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
+  let upload = |token: Uuid, form: &'static str| {
+    let uri = format!("/api/v0/relay/controller/shares/{token}");
+    let mut sent = request("POST", &uri, None);
+    *sent.body_mut() = axum::body::Body::from(form);
+    let sent = with(sent, "content-type", "multipart/form-data; boundary=x");
+    let sent = with(sent, "x-api-key", KEY);
+    let sent = with(sent, "x-relay-agent", "nas");
+    with(sent, "x-relay-credential", &shares_credential(token))
+  };
+
+  let token = share_token(&to_socket, &mut from_socket, 1024).await;
+  let shares_only = "--x\r\nContent-Disposition: form-data; name=\"shares\"\r\n\r\n[]\r\n--x--\r\n";
+  let answer = app.send(upload(token, shares_only)).await;
+  assert_eq!(answer.status, 400);
+  assert_eq!(answer.json()["error"], "The database part is missing");
+
+  let token = share_token(&to_socket, &mut from_socket, 1024).await;
+  let broken_off = "--x\r\nContent-Disposition: form-data; name=\"shares\"\r\n\r\n[]";
+  let answer = app.send(upload(token, broken_off)).await;
+  assert_eq!(answer.status, 400);
+  assert_eq!(
+    answer.json()["error"],
+    "field \"shares\" received with incomplete data"
   );
 }
