@@ -1,7 +1,7 @@
 //! Taking transfers out of the listings. The rows stay for the reports. Every removing
-//! statement goes through [`returned`], which reads each row it took with its job, and its
-//! caller tells of them: the downloads engine pushes each and brings their jobs in step, the
-//! uploads engine and the retention sweep push them with [`push`].
+//! statement reads back each row it took with its job, and its caller tells of them: the
+//! downloads engine pushes each and brings their jobs in step, the uploads engine and the
+//! retention sweep push them with [`push`].
 
 use api_types::live::LiveFrame;
 use api_types::transfers::{TransferDirection, TransferRemoved};
