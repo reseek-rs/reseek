@@ -359,7 +359,7 @@ impl Searches {
         if count == 0 {
           "no new files".to_string()
         } else {
-          crate::jobs::counted(count, "new file", "new files")
+          crate::wording::counted(count, "new file", "new files")
         }
       )),
       job_id: None,

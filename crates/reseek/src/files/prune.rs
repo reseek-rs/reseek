@@ -51,7 +51,7 @@ impl Files {
     if errors > 0 {
       return Err(format!(
         "{} could not be deleted and {deleted} were",
-        crate::jobs::counted(errors, "file", "files")
+        crate::wording::counted(errors, "file", "files")
       ));
     }
     Ok(deleted)

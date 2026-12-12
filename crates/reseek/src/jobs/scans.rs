@@ -106,8 +106,8 @@ fn outcome(ended: &ScanEnded) -> (JobEnding, Option<String>, Option<String>) {
       None,
       Some(format!(
         "{} in {}",
-        super::counted(*files, "file", "files"),
-        super::counted(*directories, "folder", "folders")
+        crate::wording::counted(*files, "file", "files"),
+        crate::wording::counted(*directories, "folder", "folders")
       )),
     ),
     ScanEnded::Canceled => (JobEnding::Canceled, None, None),

@@ -2,9 +2,6 @@
 
 #![warn(missing_docs)]
 
-/// Why an operation the user or the daemon canceled ended, as reseek tells it.
-pub(crate) const CANCELED: &str = "the operation was canceled";
-
 pub mod activity;
 pub mod analysis;
 pub mod api;
@@ -39,6 +36,8 @@ pub mod turns;
 pub mod ui;
 pub mod users;
 pub mod version;
+pub mod wording;
+pub use wording::CANCELED;
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;

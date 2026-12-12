@@ -354,7 +354,7 @@ pub async fn cleanup(app: &AppState, starter: JobStarter, listed: bool) -> RunOu
     .iter()
     .zip(REMOVED)
     .filter_map(|(done, (one, many))| match done.result {
-      Ok(n) if n > 0 => Some(super::counted(n, one, many)),
+      Ok(n) if n > 0 => Some(crate::wording::counted(n, one, many)),
       _ => None,
     })
     .collect();
