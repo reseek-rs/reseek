@@ -103,7 +103,7 @@ const STOPPING: Duration = Duration::from_secs(5);
 pub struct Directory {
   db: Database,
   transfers: Database,
-  /// `messaging.db`, for what our private messages with a user add up to
+  /// `messaging.db`, for our conversation with a user and what our private messages add up to
   messaging: Database,
   /// reads our conversation with a user from `messaging`
   conversation_summary: ConversationRead,
@@ -156,7 +156,7 @@ struct CachedSummary {
 pub struct Parts {
   /// `transfers.db`, for what each user's transfers add up to
   pub transfers: Database,
-  /// `messaging.db`, for what our private messages with a user add up to
+  /// `messaging.db`, for our conversation with a user and what our private messages add up to
   pub messaging: Database,
   /// reads our conversation with a user from `messaging`
   pub conversation_summary: ConversationRead,
