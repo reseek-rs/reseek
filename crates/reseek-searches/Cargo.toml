@@ -1,0 +1,40 @@
+[package]
+name = "reseek-searches"
+description = "The searches reseek starts on the Soulseek network: search.db with every response kept, the search queue and the wishlist"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+cascade.workspace = true
+reseek-config.workspace = true
+reseek-core.workspace = true
+reseek-jobs.workspace = true
+reseek-network.workspace = true
+reseek-shares.workspace = true
+reseek-users.workspace = true
+soulseek-client.workspace = true
+
+async-trait.workspace = true
+chrono.workspace = true
+flate2.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reseek-core = { workspace = true, features = ["testing"] }
+reseek-transfer-records = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+
+[features]
+# the hooks the daemon's tests hold a search slot and watch a search being handed over with
+testing = []
+
+[lints]
+workspace = true

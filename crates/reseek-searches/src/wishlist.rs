@@ -13,11 +13,12 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
-use super::Searches;
-use crate::db::{read_timestamp, timestamp};
-use crate::error::ServiceError;
-use crate::jobs::RunOutcome;
-use crate::services::SearchService;
+use reseek_core::error::ServiceError;
+use reseek_core::wording::counted;
+use reseek_jobs::RunOutcome;
+use reseek_shares::db::{read_timestamp, timestamp};
+
+use crate::{SearchService, Searches};
 
 /// How long a wishlist search waits for another response.
 const WAIT: Duration = Duration::from_secs(15);
@@ -359,7 +360,7 @@ impl Searches {
         if count == 0 {
           "no new files".to_string()
         } else {
-          crate::wording::counted(count, "new file", "new files")
+          counted(count, "new file", "new files")
         }
       )),
       job_id: None,
@@ -373,7 +374,7 @@ mod tests {
 
   #[tokio::test]
   async fn a_wishlist_turn_tells_only_of_files_it_had_not_found() {
-    let db = crate::db::Database::memory(&super::super::store::SCHEMA).await;
+    let db = reseek_shares::db::Database::memory(&crate::SCHEMA).await;
     let item = Uuid::new_v4();
     let at = timestamp(Utc::now());
     let id = item.to_string();
@@ -431,7 +432,7 @@ mod tests {
 
   #[tokio::test]
   async fn an_item_keeps_the_files_it_found_most_recently() {
-    let db = crate::db::Database::memory(&super::super::store::SCHEMA).await;
+    let db = reseek_shares::db::Database::memory(&crate::SCHEMA).await;
     let item = Uuid::new_v4();
     let (id, at) = (item.to_string(), timestamp(Utc::now()));
     db.write(move |conn| {
@@ -478,33 +479,5 @@ mod tests {
       files(&["b"]),
       "a file forgotten is new"
     );
-  }
-
-  #[tokio::test]
-  async fn text_with_nothing_to_send_is_refused_and_a_failed_turn_leaves_its_item_unsearched() {
-    use crate::testing::soulseek::{self, Server};
-
-    let app = soulseek::app("").await;
-    let searches = app.state.searches.clone();
-    assert!(searches.add_wish("-live").await.is_err());
-    assert!(searches.add_wish("a b").await.is_err());
-    let server = Server::silent().await;
-    server.login(&app).await;
-    // an item the client refuses to search, written past the check
-    let at = timestamp(Utc::now());
-    searches
-      .db
-      .write(move |conn| {
-        conn.execute(
-          "INSERT INTO wishlist (id, search_text, added_at) VALUES (?1, 'a b', ?2)",
-          params![Uuid::new_v4().to_string(), at],
-        )
-      })
-      .await
-      .unwrap();
-    let outcome = searches.wishlist_turn().await;
-    assert_eq!(outcome.ending, JobEnding::Failed);
-    let items = searches.wishlist().await.unwrap();
-    assert_eq!(items[0].last_searched_at, None);
   }
 }

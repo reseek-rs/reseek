@@ -820,7 +820,7 @@ mod tests {
     &crate::events::log::SCHEMA,
     &crate::messaging::SCHEMA,
     &crate::transfers::SCHEMA,
-    &crate::searches::store::SCHEMA,
+    &crate::searches::SCHEMA,
     &crate::users::SCHEMA,
     &crate::jobs::SCHEMA,
     &crate::analysis::SCHEMA,

@@ -23,9 +23,11 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, trace, warn};
 
-use super::{Searches, store, suspect};
-use crate::live::{Live, Topic};
-use crate::users::Directory;
+use reseek_core::live::{Live, Topic};
+use reseek_core::wording::CANCELED;
+use reseek_users::Directory;
+
+use crate::{Searches, store, suspect};
 
 /// How often the counts of a running search are written and pushed at most.
 const COUNTS_EVERY: Duration = Duration::from_millis(250);
@@ -49,7 +51,7 @@ impl std::fmt::Display for NotRun {
     match self {
       Self::Client(error) => error.fmt(f),
       Self::LoggedOut(message) => f.write_str(message),
-      Self::Canceled => f.write_str(crate::CANCELED),
+      Self::Canceled => f.write_str(CANCELED),
     }
   }
 }
@@ -436,7 +438,7 @@ mod tests {
         "Completed, Errored",
       ),
     ];
-    let named = crate::testing::contract_values("SearchState");
+    let named = reseek_core::testing::contract_values("SearchState");
     for (client, name) in rows {
       assert_eq!(state(client).as_str(), name, "{client:?}");
       assert!(
@@ -445,8 +447,9 @@ mod tests {
       );
     }
   }
-  use crate::services::{Canceled, SearchService};
-  use crate::testing::{TRUSTED, app};
+  use reseek_users::UserService;
+
+  use crate::{Canceled, SearchService, harness};
 
   fn record() -> Search {
     Search {
@@ -470,8 +473,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_completed_report_changes_nothing_until_the_end_is_written() {
-    let app = app("", &[]).await;
-    let searches = app.state.searches.clone();
+    let harness = harness::searches().await;
+    let searches = harness.searches.clone();
     let record = record();
     let (id, written) = (record.id, record.clone());
     searches
@@ -505,8 +508,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_search_a_disconnect_ended_is_errored() {
-    let app = app("", &[]).await;
-    let searches = app.state.searches.clone();
+    let harness = harness::searches().await;
+    let searches = harness.searches.clone();
     let record = record();
     let (id, written) = (record.id, record.clone());
     searches
@@ -526,8 +529,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_search_running_at_shutdown_ends_canceled() {
-    let app = app("", &[]).await;
-    let searches = app.state.searches.clone();
+    let harness = harness::searches().await;
+    let searches = harness.searches.clone();
     let record = record();
     let (id, written) = (record.id, record.clone());
     searches
@@ -559,8 +562,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_running_search_serves_its_responses_and_a_cancel_after_its_end_changes_nothing() {
-    let app = app(TRUSTED, &[]).await;
-    let searches = app.state.searches.clone();
+    let harness = harness::searches().await;
+    let searches = harness.searches.clone();
     let record = record();
     let (id, written) = (record.id, record.clone());
     searches
@@ -581,7 +584,7 @@ mod tests {
       queue_length: 0,
       locked_files: Vec::new(),
     };
-    running.response_taken(taken, &app.state.live, &app.state.users);
+    running.response_taken(taken, &harness.live, &harness.users);
     let served = searches.responses(id).await.unwrap();
     assert_eq!(served.len(), 1, "nothing is stored while it runs");
 
@@ -650,11 +653,11 @@ mod tests {
 
   #[tokio::test]
   async fn an_end_that_cannot_be_written_is_tried_again_its_responses_served_meanwhile() {
-    let app = app("", &[]).await;
-    let searches = app.state.searches.clone();
+    let harness = harness::searches().await;
+    let searches = harness.searches.clone();
     let running = started(&searches).await;
     let id = running.record().id;
-    running.response_taken(taken("alice"), &app.state.live, &app.state.users);
+    running.response_taken(taken("alice"), &harness.live, &harness.users);
     refuse_writes(&searches, true).await;
     let following = (searches.clone(), running.clone());
     tokio::spawn(async move {
@@ -694,11 +697,11 @@ mod tests {
 
   #[tokio::test]
   async fn a_batch_not_saved_goes_with_the_next_and_a_stop_leaves_them_to_the_next_start() {
-    let app = app("", &[]).await;
-    let searches = app.state.searches.clone();
+    let harness = harness::searches().await;
+    let searches = harness.searches.clone();
     let running = started(&searches).await;
     let id = running.record().id;
-    let (live, users) = (&app.state.live, &app.state.users);
+    let (live, users) = (&harness.live, &harness.users);
     running.response_taken(taken("alice"), live, users);
     searches.write_progress(&running).await;
     refuse_writes(&searches, true).await;
@@ -737,14 +740,13 @@ mod tests {
 
   #[tokio::test]
   async fn a_response_carries_the_country_the_directory_has_for_its_peer() {
-    let app = app(TRUSTED, &[]).await;
-    let notes = crate::testing::request(
-      "PUT",
-      "/api/v0/users/alice/notes",
-      Some(serde_json::json!({ "notes": "has a row" })),
-    );
-    assert_eq!(app.send(notes).await.status, 204);
-    let users = &app.state.users;
+    let harness = harness::searches().await;
+    harness
+      .service
+      .set_notes("alice", "has a row".into())
+      .await
+      .unwrap();
+    let users = &harness.users;
     users
       .countries_seen(vec![
         ("alice".into(), "NL".into()),
@@ -763,7 +765,7 @@ mod tests {
         queue_length: 0,
         locked_files: Vec::new(),
       };
-      running.response_taken(taken, &app.state.live, users);
+      running.response_taken(taken, &harness.live, users);
     }
     let countries: Vec<_> = running
       .responses()

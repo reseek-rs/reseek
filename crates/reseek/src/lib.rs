@@ -24,7 +24,7 @@ pub use reseek_config::{paths, safety};
 pub use reseek_core::wording::CANCELED;
 pub use reseek_core::{activity, error, events, live, state, sync, turns, version, wording};
 pub use reseek_scripts as scripts;
-pub mod searches;
+pub use reseek_searches as searches;
 pub mod services;
 pub mod shares;
 pub use reseek_telemetry as telemetry;

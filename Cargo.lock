@@ -3393,7 +3393,6 @@ dependencies = [
  "choon",
  "chrono",
  "directories",
- "flate2",
  "form_urlencoded",
  "futures-util",
  "hmac 0.13.0",
@@ -3421,6 +3420,7 @@ dependencies = [
  "reseek-network",
  "reseek-relay-proto",
  "reseek-scripts",
+ "reseek-searches",
  "reseek-shares",
  "reseek-telemetry",
  "reseek-tls",
@@ -3739,6 +3739,32 @@ dependencies = [
  "tracing",
  "uuid",
  "win32job",
+]
+
+[[package]]
+name = "reseek-searches"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "async-trait",
+ "cascade",
+ "chrono",
+ "flate2",
+ "reseek-config",
+ "reseek-core",
+ "reseek-jobs",
+ "reseek-network",
+ "reseek-shares",
+ "reseek-transfer-records",
+ "reseek-users",
+ "rusqlite",
+ "serde_json",
+ "soulseek-client",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
