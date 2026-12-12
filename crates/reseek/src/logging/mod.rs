@@ -177,7 +177,7 @@ impl Logging {
   /// before were queued for it.
   pub async fn start_loki(&self) -> Option<loki::Running> {
     let (sink, url) = lock(&self.loki).take()?;
-    match crate::http::outbound::client(None).await {
+    match reseek_core::outbound::client(None).await {
       Ok(client) => {
         tracing::info!(
           url = reseek_config::redact::url(&url),

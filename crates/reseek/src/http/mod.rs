@@ -3,7 +3,6 @@
 pub mod exposition;
 pub(crate) mod idle;
 mod listen;
-pub use reseek_core::outbound;
 pub mod pipeline;
 mod tls;
 
