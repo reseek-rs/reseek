@@ -113,13 +113,15 @@ async fn start(
 }
 
 /// How long the search waits for another response, at least a second.
-fn timeout(timeout: &SearchTimeout) -> Result<Duration, ApiError> {
+fn timeout(timeout: &SearchTimeout) -> Result<Duration, ServiceError> {
   let duration = match timeout {
     SearchTimeout::Milliseconds(millis) => Duration::from_millis(*millis),
     SearchTimeout::Text(text) => validate::duration("searchTimeout", text)?,
   };
   if duration < SHORTEST_TIMEOUT {
-    return Err(ServiceError::bad_request("The value of searchTimeout must be at least 1s").into());
+    return Err(ServiceError::bad_request(
+      "The value of searchTimeout must be at least 1s",
+    ));
   }
   Ok(duration)
 }
@@ -127,16 +129,16 @@ fn timeout(timeout: &SearchTimeout) -> Result<Duration, ApiError> {
 /// Refuses a search with text [`searches::searchable`] refuses, or with a scope that names the
 /// wrong number of users or rooms. `Searches::reached` works out whom a rooms or buddies scope
 /// reaches.
-fn search_request(request: &SearchRequest) -> Result<(), ApiError> {
+fn search_request(request: &SearchRequest) -> Result<(), ServiceError> {
   searches::searchable(&request.search_text)?;
   let subjects = request.scope.subjects.len();
   match request.scope.scope_type {
-    SearchScopeType::User if subjects == 0 => {
-      Err(ServiceError::bad_request("A user search must name at least one user").into())
-    }
-    SearchScopeType::Room if subjects != 1 => {
-      Err(ServiceError::bad_request("A room search must name one room").into())
-    }
+    SearchScopeType::User if subjects == 0 => Err(ServiceError::bad_request(
+      "A user search must name at least one user",
+    )),
+    SearchScopeType::Room if subjects != 1 => Err(ServiceError::bad_request(
+      "A room search must name one room",
+    )),
     _ => Ok(()),
   }
 }

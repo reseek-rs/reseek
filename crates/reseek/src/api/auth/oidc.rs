@@ -169,14 +169,14 @@ async fn callback(
     Ok(callback) => callback,
     Err(e) => {
       attempt.forgive();
-      return Err(e);
+      return Err(e.into());
     }
   };
   let metadata = match provider.metadata().await {
     Ok(metadata) => metadata,
     Err(e) => {
       attempt.forgive();
-      return Err(unavailable(&name, &e));
+      return Err(unavailable(&name, &e).into());
     }
   };
   // from before the provider hands out the tokens until the session is stored, so a back-channel
@@ -187,7 +187,7 @@ async fn callback(
     // the provider's fault, not the client's failed login
     Err(NotSignedIn::Unavailable(why)) => {
       attempt.forgive();
-      return Err(unavailable(&name, &why));
+      return Err(unavailable(&name, &why).into());
     }
     Err(NotSignedIn::Refused(reason)) => {
       failed(reason);
@@ -390,24 +390,26 @@ async fn test(
 
 /// The 503 for a provider whose discovery document, token endpoint or signing keys a login
 /// needs cannot be reached, logged with why.
-fn unavailable(name: &str, error: &str) -> ApiError {
+fn unavailable(name: &str, error: &str) -> ServiceError {
   if let Some(suppressed) = PROVIDER_DOWN.allow() {
     warn!(
       provider = name,
       error, suppressed, "OpenID Connect provider unavailable"
     );
   }
-  ServiceError::service_unavailable("The identity provider is unavailable")
-    .logged()
-    .into()
+  ServiceError::service_unavailable("The identity provider is unavailable").logged()
 }
 
 /// The provider `name`, 404 when none is configured.
-async fn provider(app: &AppState, name: &str) -> Result<Arc<Provider>, ApiError> {
+async fn provider(app: &AppState, name: &str) -> Result<Arc<Provider>, ServiceError> {
   match app.auth.oidc.get(name, &app.config).await {
     Ok(Some(provider)) => Ok(provider),
-    Ok(None) => Err(ServiceError::not_found(format!("No identity provider named {name}")).into()),
-    Err(e) => Err(ServiceError::internal(format!("identity provider {name}: {e}")).into()),
+    Ok(None) => Err(ServiceError::not_found(format!(
+      "No identity provider named {name}"
+    ))),
+    Err(e) => Err(ServiceError::internal(format!(
+      "identity provider {name}: {e}"
+    ))),
   }
 }
 
@@ -416,7 +418,7 @@ fn callback_url(
   app: &AppState,
   presented: &Presented,
   name: &str,
-) -> Result<RedirectUrl, ApiError> {
+) -> Result<RedirectUrl, ServiceError> {
   let base = external_base(
     &app.url_base,
     &app.config.current().values,
@@ -424,7 +426,7 @@ fn callback_url(
   )
   .ok_or_else(|| ServiceError::bad_request("A Host header is required to sign in"))?;
   RedirectUrl::new(format!("{base}/api/v0/auth/oidc/{name}/callback"))
-    .map_err(|e| ServiceError::bad_request(format!("The callback URL is not valid: {e}")).into())
+    .map_err(|e| ServiceError::bad_request(format!("The callback URL is not valid: {e}")))
 }
 
 /// The login page showing `error`, with the login cookie cleared.

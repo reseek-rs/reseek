@@ -257,52 +257,53 @@ async fn enqueue_job(
 /// Refuses a group whose search id is nil, whose username is blank or too long, whose files are
 /// none, repeated, unnamed, too large or step outside their directory, or whose destination is
 /// not a relative path that stays inside the downloads directory.
-fn group_request(request: &EnqueueDownloadGroup) -> Result<(), ApiError> {
+fn group_request(request: &EnqueueDownloadGroup) -> Result<(), ServiceError> {
   if request.search_id == Some(Uuid::nil()) {
-    return Err(
-      ServiceError::bad_request("The SearchId field must not contain an empty GUID/UUID").into(),
-    );
+    return Err(ServiceError::bad_request(
+      "The SearchId field must not contain an empty GUID/UUID",
+    ));
   }
   if request.username.trim().is_empty() {
-    return Err(ServiceError::bad_request("The Username field is required").into());
+    return Err(ServiceError::bad_request("The Username field is required"));
   }
   if request.username.chars().count() > USERNAME_CHARS {
-    return Err(
-      ServiceError::bad_request("The Username field must be between 1 and 500 characters").into(),
-    );
+    return Err(ServiceError::bad_request(
+      "The Username field must be between 1 and 500 characters",
+    ));
   }
   if request.files.is_empty() {
-    return Err(ServiceError::bad_request("The field Files must contain at least one file").into());
+    return Err(ServiceError::bad_request(
+      "The field Files must contain at least one file",
+    ));
   }
   let mut seen = HashSet::new();
   for file in &request.files {
     if file.filename.trim().is_empty() {
-      return Err(ServiceError::bad_request("The Filename field is required").into());
+      return Err(ServiceError::bad_request("The Filename field is required"));
     }
     non_traversing("Filename", &file.filename).map_err(ServiceError::bad_request)?;
     if file.size > i64::MAX as u64 {
-      return Err(
-        ServiceError::bad_request(format!("The field Size must be between 0 and {}", i64::MAX))
-          .into(),
-      );
+      return Err(ServiceError::bad_request(format!(
+        "The field Size must be between 0 and {}",
+        i64::MAX
+      )));
     }
     if !seen.insert(file.filename.as_str()) {
-      return Err(
-        ServiceError::bad_request("Two or more files in the request are repeated").into(),
-      );
+      return Err(ServiceError::bad_request(
+        "Two or more files in the request are repeated",
+      ));
     }
   }
   if let Some(destination) = &request.destination {
     if destination.is_empty() {
-      return Err(
-        ServiceError::bad_request("The Destination field must contain at least one character")
-          .into(),
-      );
+      return Err(ServiceError::bad_request(
+        "The Destination field must contain at least one character",
+      ));
     }
     if destination.trim().is_empty() {
-      return Err(
-        ServiceError::bad_request("The Destination field must not contain only whitespace").into(),
-      );
+      return Err(ServiceError::bad_request(
+        "The Destination field must not contain only whitespace",
+      ));
     }
     relative_everywhere("Destination", destination).map_err(ServiceError::bad_request)?;
     non_traversing("Destination", destination).map_err(ServiceError::bad_request)?;
@@ -310,23 +311,19 @@ fn group_request(request: &EnqueueDownloadGroup) -> Result<(), ApiError> {
   if let Some(folder) = &request.folder {
     // a written destination replaces the pattern the folder's tree goes into
     if request.destination.is_some() {
-      return Err(
-        ServiceError::bad_request("The fields Destination and Folder must not both be given")
-          .into(),
-      );
+      return Err(ServiceError::bad_request(
+        "The fields Destination and Folder must not both be given",
+      ));
     }
     if let Some(outside) = request
       .files
       .iter()
       .find(|file| from_folder(folder, &file.filename).is_none())
     {
-      return Err(
-        ServiceError::bad_request(format!(
-          "The file {} is not under the Folder {folder}",
-          outside.filename
-        ))
-        .into(),
-      );
+      return Err(ServiceError::bad_request(format!(
+        "The file {} is not under the Folder {folder}",
+        outside.filename
+      )));
     }
   }
   Ok(())

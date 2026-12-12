@@ -27,15 +27,14 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// The answer to asking the server for `what` that failed with `error`.
-fn unanswered(what: &str, error: ClientError) -> ApiError {
+fn unanswered(what: &str, error: ClientError) -> ServiceError {
   debug!(what, error = %error, "server did not answer an interests query");
   match error.kind() {
-    ErrorKind::InvalidOperation => ServiceError::unavailable(Some(error.to_string())).into(),
+    ErrorKind::InvalidOperation => ServiceError::unavailable(Some(error.to_string())),
     _ => ServiceError::upstream(
       format!("The server did not send {what}"),
       Some(error.to_string()),
-    )
-    .into(),
+    ),
   }
 }
 
@@ -76,10 +75,10 @@ fn sorted(
 }
 
 /// `interest` as the server keeps interests.
-fn interest_of(text: &str) -> Result<String, ApiError> {
+fn interest_of(text: &str) -> Result<String, ServiceError> {
   let interest = text.trim().to_lowercase();
   if interest.is_empty() {
-    return Err(ServiceError::bad_request("An interest may not be blank").into());
+    return Err(ServiceError::bad_request("An interest may not be blank"));
   }
   Ok(interest)
 }

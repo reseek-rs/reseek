@@ -20,11 +20,11 @@ use crate::error::ServiceError;
 const DAY: u64 = 86_400;
 
 /// Refuses a call that needs the server while we are not logged in.
-fn logged_in(app: &AppState) -> Result<(), ApiError> {
+fn logged_in(app: &AppState) -> Result<(), ServiceError> {
   if !app.network.client().state().is_logged_in() {
-    return Err(
-      ServiceError::unavailable(Some("Not logged in to the Soulseek server".to_string())).into(),
-    );
+    return Err(ServiceError::unavailable(Some(
+      "Not logged in to the Soulseek server".to_string(),
+    )));
   }
   Ok(())
 }

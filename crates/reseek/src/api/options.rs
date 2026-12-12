@@ -423,23 +423,19 @@ async fn validate_file(
 }
 
 /// Refuses the call unless `remote_configuration` is on, logging `blocked` when it is not.
-pub(super) fn remote(current: &Loaded<Options>, blocked: &str) -> Result<(), ApiError> {
+pub(super) fn remote(current: &Loaded<Options>, blocked: &str) -> Result<(), ServiceError> {
   if current.values.remote_configuration {
     return Ok(());
   }
   warn!("{blocked}");
-  Err(
-    ServiceError::forbidden("Remote configuration is disabled")
-      .logged()
-      .into(),
-  )
+  Err(ServiceError::forbidden("Remote configuration is disabled").logged())
 }
 
 /// `set` with the credentials of the URLs it shows hidden put back from the values in effect.
 fn with_urls(
   current: &Loaded<Options>,
   mut set: BTreeMap<String, Value>,
-) -> Result<BTreeMap<String, Value>, ApiError> {
+) -> Result<BTreeMap<String, Value>, ServiceError> {
   redact::restore_urls(&mut set, current.tree()).map_err(|invalid| {
     let e = cascade::Error::Invalid(vec![invalid]);
     warn!(error = %e, "hidden URL credentials not restored");
@@ -491,17 +487,17 @@ fn is_authentication(key: &str) -> bool {
 fn file<'a>(
   current: &'a Loaded<Options>,
   name: Option<&str>,
-) -> Result<&'a cascade::LoadedFile, ApiError> {
+) -> Result<&'a cascade::LoadedFile, ServiceError> {
   match name {
     Some(name) => current
       .files
       .iter()
       .find(|f| f.name == name)
-      .ok_or_else(|| ServiceError::not_found(format!("{name} is not a configuration file")).into()),
+      .ok_or_else(|| ServiceError::not_found(format!("{name} is not a configuration file"))),
     None => current
       .files
       .first()
-      .ok_or_else(|| ServiceError::internal("the configuration has no files").into()),
+      .ok_or_else(|| ServiceError::internal("the configuration has no files")),
   }
 }
 

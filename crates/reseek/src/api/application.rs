@@ -314,21 +314,23 @@ async fn get_log_file(
 
 /// Refuses a log file name that is blank, holds a separator or a character no file name may
 /// hold, or does not end in `.log`.
-fn log_file_name(name: &str) -> Result<(), ApiError> {
+fn log_file_name(name: &str) -> Result<(), ServiceError> {
   if name.trim().is_empty() {
-    return Err(ServiceError::bad_request("Filename is required").into());
+    return Err(ServiceError::bad_request("Filename is required"));
   }
   if name.contains(['/', '\\']) {
-    return Err(ServiceError::bad_request("Filename must not contain a path").into());
+    return Err(ServiceError::bad_request(
+      "Filename must not contain a path",
+    ));
   }
   let invalid = crate::safety::Os::CURRENT.invalid_filename_chars();
   if name.chars().any(|c| invalid.contains(&c)) {
-    return Err(
-      ServiceError::bad_request("Filename contains one or more invalid characters").into(),
-    );
+    return Err(ServiceError::bad_request(
+      "Filename contains one or more invalid characters",
+    ));
   }
   if !name.to_ascii_lowercase().ends_with(".log") {
-    return Err(ServiceError::forbidden("Only .log files may be retrieved").into());
+    return Err(ServiceError::forbidden("Only .log files may be retrieved"));
   }
   Ok(())
 }

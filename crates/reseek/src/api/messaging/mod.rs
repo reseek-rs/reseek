@@ -35,15 +35,15 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// Refuses a message that is empty or longer than `chat.max_message_length` characters.
-fn message(app: &AppState, text: &str) -> Result<(), ApiError> {
+fn message(app: &AppState, text: &str) -> Result<(), ServiceError> {
   if text.is_empty() {
-    return Err(ServiceError::bad_request("The message is empty").into());
+    return Err(ServiceError::bad_request("The message is empty"));
   }
   let max = app.config.current().values.chat.max_message_length;
   if text.chars().count() > max as usize {
-    return Err(
-      ServiceError::bad_request(format!("The message is longer than {max} characters")).into(),
-    );
+    return Err(ServiceError::bad_request(format!(
+      "The message is longer than {max} characters"
+    )));
   }
   Ok(())
 }

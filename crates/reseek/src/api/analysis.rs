@@ -24,6 +24,7 @@ use super::files::root;
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::services::{FileTarget, Piece};
 
 /// The analysis routes.
@@ -49,7 +50,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// The file under a root that a path names.
-fn file(name: &str, path: &str) -> Result<FileTarget, ApiError> {
+fn file(name: &str, path: &str) -> Result<FileTarget, ServiceError> {
   Ok(FileTarget::File {
     root: root(name)?,
     path: validate::files_path(path, false)?,
@@ -78,7 +79,7 @@ async fn run_file(
   Query(query): Query<RunAnalysisQuery>,
 ) -> Result<Response, ApiError> {
   let target = file(&name, &path)?;
-  queued(&app, &caller.principal.subject, target, query.force).await
+  Ok(queued(&app, &caller.principal.subject, target, query.force).await?)
 }
 
 /// Queues a succeeded download's file for analysis, again with `force` when it has a report.
@@ -104,7 +105,7 @@ async fn run_download(
   Query(query): Query<RunAnalysisQuery>,
 ) -> Result<Response, ApiError> {
   let target = FileTarget::Download { username, id };
-  queued(&app, &caller.principal.subject, target, query.force).await
+  Ok(queued(&app, &caller.principal.subject, target, query.force).await?)
 }
 
 async fn queued(
@@ -112,7 +113,7 @@ async fn queued(
   by: &str,
   target: FileTarget,
   force: bool,
-) -> Result<Response, ApiError> {
+) -> Result<Response, ServiceError> {
   let job = app.services.analysis.run(target.clone(), force).await?;
   info!(by, ?target, job = %job.job_id, "analysis queued");
   Ok((StatusCode::ACCEPTED, Json(job)).into_response())

@@ -264,35 +264,33 @@ async fn visible(
   app: &AppState,
   caller: &Authorized<AnyRole>,
   id: Uuid,
-) -> Result<StoredToken, ApiError> {
+) -> Result<StoredToken, ServiceError> {
   tokens::get(&app.auth.db, id)
     .await
     .map_err(ServiceError::internal)?
     .filter(|token| {
       caller.principal.role == Role::Administrator || token.owner == caller.principal.subject
     })
-    .ok_or_else(|| ServiceError::not_found("No such token").into())
+    .ok_or_else(|| ServiceError::not_found("No such token"))
 }
 
-fn check_name(name: &str) -> Result<(), ApiError> {
+fn check_name(name: &str) -> Result<(), ServiceError> {
   let count = name.chars().count();
   if name.trim().is_empty() || count > NAME_CHARS {
-    return Err(
-      ServiceError::bad_request(format!("The name must have 1 to {NAME_CHARS} characters")).into(),
-    );
+    return Err(ServiceError::bad_request(format!(
+      "The name must have 1 to {NAME_CHARS} characters"
+    )));
   }
   Ok(())
 }
 
-fn check_expiry(expires_at: Option<chrono::DateTime<Utc>>) -> Result<(), ApiError> {
+fn check_expiry(expires_at: Option<chrono::DateTime<Utc>>) -> Result<(), ServiceError> {
   match expires_at {
-    Some(at) if at <= Utc::now() => {
-      Err(ServiceError::bad_request("The expiry is in the past").into())
-    }
+    Some(at) if at <= Utc::now() => Err(ServiceError::bad_request("The expiry is in the past")),
     // a later time is not stored in time order, so pruning would take it for an old one
-    Some(at) if at > latest() => {
-      Err(ServiceError::bad_request("The expiry is after the year 9999").into())
-    }
+    Some(at) if at > latest() => Err(ServiceError::bad_request(
+      "The expiry is after the year 9999",
+    )),
     _ => Ok(()),
   }
 }

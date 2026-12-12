@@ -277,11 +277,11 @@ async fn put_profile_picture(
       Ok(_) => {}
       Err(Failed::Unwritten(e)) => {
         discard(&staged).await;
-        return Err(e);
+        return Err(e.into());
       }
       Err(Failed::Overridden(e)) => {
         tokio::fs::rename(&staged, &path).await.map_err(replaced)?;
-        return Err(e);
+        return Err(e.into());
       }
     }
     tokio::fs::rename(&staged, &path).await.map_err(replaced)?;
@@ -293,9 +293,9 @@ async fn put_profile_picture(
       Ok(_) => {}
       Err(Failed::Unwritten(e)) => {
         discard(&path).await;
-        return Err(e);
+        return Err(e.into());
       }
-      Err(Failed::Overridden(e)) => return Err(e),
+      Err(Failed::Overridden(e)) => return Err(e.into()),
     }
   }
   info!(
@@ -346,7 +346,7 @@ fn source_of(current: &Loaded<Options>, key: &str) -> api_types::options::Option
 }
 
 /// Refuses a change of `key` when the environment or the command line sets it.
-fn locked(current: &Loaded<Options>, key: &str) -> Result<(), ApiError> {
+fn locked(current: &Loaded<Options>, key: &str) -> Result<(), ServiceError> {
   match current.sources.get(key).and_then(Source::fixed_by) {
     Some(by) => Err(
       cascade::Error::SetBy {
@@ -381,7 +381,7 @@ fn target(
   by: &Principal,
   key: &str,
   unsetting: bool,
-) -> Result<Target, ApiError> {
+) -> Result<Target, ServiceError> {
   locked(current, key)?;
   let file = current
     .file_for(key)
@@ -405,7 +405,7 @@ fn target(
     );
     let detail = format!("{file} sets {key}, which cannot be changed from here: {reason}");
     let refused = ServiceError::conflict(format!("{file} is read-only"), Some(detail));
-    return Err(refused.logged().into());
+    return Err(refused.logged());
   }
   Ok(Target::Override)
 }
@@ -413,12 +413,12 @@ fn target(
 /// How a write of a profile option failed.
 enum Failed {
   /// nothing was changed
-  Unwritten(ApiError),
+  Unwritten(ServiceError),
   /// the value was written, but a runtime override of the key from before could not be removed
-  Overridden(ApiError),
+  Overridden(ServiceError),
 }
 
-impl From<Failed> for ApiError {
+impl From<Failed> for ServiceError {
   fn from(failed: Failed) -> Self {
     match failed {
       Failed::Unwritten(e) | Failed::Overridden(e) => e,

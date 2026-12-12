@@ -32,13 +32,13 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// The job `id`, 404 when there is none.
-async fn job(app: &AppState, id: Uuid) -> Result<Job, ApiError> {
+async fn job(app: &AppState, id: Uuid) -> Result<Job, ServiceError> {
   app
     .jobs
     .get(id)
     .await
     .map_err(ServiceError::internal)?
-    .ok_or_else(|| ServiceError::not_found(format!("No job {id}")).into())
+    .ok_or_else(|| ServiceError::not_found(format!("No job {id}")))
 }
 
 /// Every job: running and paused ones first, then queued ones, then the ended ones newest

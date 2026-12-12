@@ -21,7 +21,6 @@ use super::cookies::{self, Scope};
 use super::passwords::Setter;
 use super::sessions::{self, NewSession, Origin, StoredSession};
 use super::{Client, TOKEN_PREFIX, client, keys, networks, proxy, tokens};
-use crate::api::error::ApiError;
 use crate::app::AppState;
 use crate::db::DbError;
 use crate::error::ServiceError;
@@ -142,7 +141,7 @@ pub async fn identify(
   app: &AppState,
   presented: &Presented,
   check: Check,
-) -> Result<Identified, ApiError> {
+) -> Result<Identified, ServiceError> {
   let current = app.config.current();
   let options = &current.values;
   let auth = &app.auth;
@@ -199,12 +198,12 @@ pub async fn identify(
       Ok(Err(reason)) => {
         // the credential itself is never logged, only how long it is
         debug!(%ip, length = credential.len(), reason, "API credential refused");
-        Err(ServiceError::unauthorized(reason).logged().into())
+        Err(ServiceError::unauthorized(reason).logged())
       }
       // a check that could not run is not a refused credential
       Err(e) => {
         forgive();
-        Err(ServiceError::internal(e).into())
+        Err(ServiceError::internal(e))
       }
     };
   }
@@ -295,7 +294,7 @@ fn forwarded(
 pub async fn page_session(
   app: &AppState,
   presented: &Presented,
-) -> Result<Vec<HeaderValue>, ApiError> {
+) -> Result<Vec<HeaderValue>, ServiceError> {
   let current = app.config.current();
   let options = &current.values;
   let scope = Scope::new(&app.url_base, presented.client.https);
@@ -358,7 +357,7 @@ async fn cookie_session(
   presented: &Presented,
   options: &crate::config::Options,
   used: bool,
-) -> Result<CookieSession, ApiError> {
+) -> Result<CookieSession, ServiceError> {
   let Some((mut session, role)) = session_of(app, value, presented, options, used).await? else {
     return Ok(CookieSession::Invalid);
   };
@@ -408,7 +407,7 @@ async fn session_of(
   presented: &Presented,
   options: &crate::config::Options,
   used: bool,
-) -> Result<Option<(StoredSession, Option<Role>)>, ApiError> {
+) -> Result<Option<(StoredSession, Option<Role>)>, ServiceError> {
   let Some(id) = sessions::verified_id(&app.auth.secret, value) else {
     debug!(ip = %presented.client.ip, "session cookie with a wrong signature ignored");
     return Ok(None);
@@ -462,7 +461,7 @@ pub async fn start_session(
   presented: &Presented,
   new: NewSession,
   replaced: Option<StoredSession>,
-) -> Result<StoredSession, ApiError> {
+) -> Result<StoredSession, ServiceError> {
   let role = new.role;
   let session = sessions::create(&app.auth.db, new)
     .await
@@ -488,7 +487,7 @@ pub async fn start_session(
 }
 
 /// Ends the active sessions whose users the configuration in effect gives no role.
-pub async fn end_sessions_without_role(app: &AppState) -> Result<(), ApiError> {
+pub async fn end_sessions_without_role(app: &AppState) -> Result<(), ServiceError> {
   let current = app.config.current();
   let authentication = &current.values.web.authentication;
   let ids = sessions::active(&app.auth.db, None, idle(app))
@@ -508,7 +507,7 @@ pub async fn end_sessions_for_new_password(
   account: &str,
   ended: &[Range<DateTime<Utc>>],
   kept: &[Setter],
-) -> Result<(), ApiError> {
+) -> Result<(), ServiceError> {
   let ids = sessions::active(&app.auth.db, Some(account.to_string()), idle(app))
     .await
     .map_err(ServiceError::internal)?
@@ -537,7 +536,7 @@ pub async fn end_sessions(
   ids: Vec<String>,
   by: Option<String>,
   reason: SessionRevokeReason,
-) -> Result<(), ApiError> {
+) -> Result<(), ServiceError> {
   let app = app.clone();
   let ending = async move {
     let ended = sessions::revoke(&app.auth.db, ids)

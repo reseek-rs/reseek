@@ -96,7 +96,7 @@ async fn change_password(
   write(&app, &admin.principal, target, set, Vec::new(), None)
     .await
     .map_err(|e| {
-      let e = ApiError::from(e);
+      let e = ServiceError::from(e);
       // the account has the new password and the next login will try the old one
       error!(
         error = e.message(),

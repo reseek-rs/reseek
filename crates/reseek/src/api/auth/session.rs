@@ -137,7 +137,7 @@ async fn login(
     current = now;
     if let Err(e) = password_login_offered(&current.values, client) {
       attempt.forgive();
-      return Err(e);
+      return Err(e.into());
     }
   };
   let options = &current.values;
@@ -146,7 +146,7 @@ async fn login(
       attempt.forgive();
       account
     }
-    Ok(None) => return Err(failed_login(&app, &username, client)),
+    Ok(None) => return Err(failed_login(&app, &username, client).into()),
     Err(Busy) => {
       // a check that never ran is not a failed one
       attempt.forgive();
@@ -194,7 +194,7 @@ async fn login(
 }
 
 /// Logs and raises a failed password login of `username` from `client`, and the answer to it.
-fn failed_login(app: &AppState, username: &str, client: &Client) -> ApiError {
+fn failed_login(app: &AppState, username: &str, client: &Client) -> ServiceError {
   if let Some(suppressed) = LOGIN_FAILED.allow() {
     warn!(username, ip = %client.ip, suppressed, "login failed");
   }
@@ -204,9 +204,7 @@ fn failed_login(app: &AppState, username: &str, client: &Client) -> ApiError {
     ip: client.ip.to_string(),
     reason: "Invalid username or password".to_string(),
   }));
-  ServiceError::unauthorized("Invalid username or password")
-    .logged()
-    .into()
+  ServiceError::unauthorized("Invalid username or password").logged()
 }
 
 /// Whether there is authentication at all for the caller: false on a trusted network and when
@@ -454,12 +452,14 @@ async fn provider_logout(
 }
 
 /// Refuses password login when it is off or `client`'s address may not use it.
-fn password_login_offered(options: &Options, client: &Client) -> Result<(), ApiError> {
+fn password_login_offered(options: &Options, client: &Client) -> Result<(), ServiceError> {
   if !options.web.authentication.local.enabled {
-    return Err(ServiceError::forbidden("Password login is disabled").into());
+    return Err(ServiceError::forbidden("Password login is disabled"));
   }
   if !offered_to(options, client) {
-    return Err(ServiceError::forbidden("Password login is not offered to this address").into());
+    return Err(ServiceError::forbidden(
+      "Password login is not offered to this address",
+    ));
   }
   Ok(())
 }

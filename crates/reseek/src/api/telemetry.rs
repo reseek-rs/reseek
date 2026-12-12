@@ -56,11 +56,11 @@ fn week_ago() -> DateTime<Utc> {
 }
 
 /// Refuses a window that does not end after it starts.
-fn window(start: Option<DateTime<Utc>>, end: Option<DateTime<Utc>>) -> Result<(), ApiError> {
+fn window(start: Option<DateTime<Utc>>, end: Option<DateTime<Utc>>) -> Result<(), ServiceError> {
   match (start, end) {
-    (Some(start), Some(end)) if start >= end => {
-      Err(ServiceError::bad_request("End time must be later than start time").into())
-    }
+    (Some(start), Some(end)) if start >= end => Err(ServiceError::bad_request(
+      "End time must be later than start time",
+    )),
     _ => Ok(()),
   }
 }

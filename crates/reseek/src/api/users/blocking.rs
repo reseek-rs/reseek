@@ -99,20 +99,21 @@ async fn cancel_transfers_of(app: &AppState, block: &Block) {
 /// Refuses a reason over 500 characters, an empty list of scopes, both `expiresIn` and
 /// `expiresAt`, and an `expiresIn` that is no duration; the duration `expiresIn` gives
 /// otherwise.
-fn block_request(request: &BlockRequest) -> Result<Option<Duration>, ApiError> {
+fn block_request(request: &BlockRequest) -> Result<Option<Duration>, ServiceError> {
   if !crate::users::reason_fits(&request.reason) {
-    return Err(ServiceError::bad_request("The reason must be at most 500 characters").into());
+    return Err(ServiceError::bad_request(
+      "The reason must be at most 500 characters",
+    ));
   }
   if request.scopes.as_ref().is_some_and(Vec::is_empty) {
-    return Err(
-      ServiceError::bad_request(
-        "The scopes must name at least one scope. Omit them for the default scopes.",
-      )
-      .into(),
-    );
+    return Err(ServiceError::bad_request(
+      "The scopes must name at least one scope. Omit them for the default scopes.",
+    ));
   }
   if request.expires_in.is_some() && request.expires_at.is_some() {
-    return Err(ServiceError::bad_request("Specify expiresIn or expiresAt, not both").into());
+    return Err(ServiceError::bad_request(
+      "Specify expiresIn or expiresAt, not both",
+    ));
   }
   request
     .expires_in
@@ -183,7 +184,7 @@ async fn import(
 }
 
 /// The users an import body names, by its content type.
-fn block_import(headers: &HeaderMap, body: &[u8]) -> Result<BlockImport, ApiError> {
+fn block_import(headers: &HeaderMap, body: &[u8]) -> Result<BlockImport, ServiceError> {
   let kind = headers
     .get(header::CONTENT_TYPE)
     .and_then(|value| value.to_str().ok())
@@ -202,9 +203,9 @@ fn block_import(headers: &HeaderMap, body: &[u8]) -> Result<BlockImport, ApiErro
       Ok(BlockImport::Names(names))
     }
     "application/json" => read_json(body).map(BlockImport::Blocks),
-    _ => {
-      Err(ServiceError::unsupported_media("The list must be text/plain or application/json").into())
-    }
+    _ => Err(ServiceError::unsupported_media(
+      "The list must be text/plain or application/json",
+    )),
   }
 }
 

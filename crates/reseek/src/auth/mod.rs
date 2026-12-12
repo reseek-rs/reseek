@@ -104,11 +104,11 @@ pub struct Authentication {
 impl Authentication {
   /// The answer to a request that needs a principal and has none: 403 for a session whose user
   /// has no role right now, which goes on, else 401.
-  pub fn refusal(&self) -> ApiError {
+  pub fn refusal(&self) -> ServiceError {
     if self.withheld {
-      ServiceError::withheld().into()
+      ServiceError::withheld()
     } else {
-      ServiceError::unauthorized("Authentication required").into()
+      ServiceError::unauthorized("Authentication required")
     }
   }
 }
@@ -133,7 +133,7 @@ pub async fn authenticate(
   let presented = Presented::read(&peer, request.uri(), request.headers(), &current.values);
   let identified = match identify(&app, &presented, Check::Request).await {
     Ok(identified) => identified,
-    Err(e) => return e.into_response(),
+    Err(e) => return ApiError::from(e).into_response(),
   };
   let headers = request.headers();
   let client = &presented.client;
@@ -187,16 +187,13 @@ pub fn is_interactive(principal: &Principal) -> bool {
 }
 
 /// Refuses a principal that is a stored credential rather than someone at the UI.
-pub fn require_interactive(principal: &Principal) -> Result<(), ApiError> {
+pub fn require_interactive(principal: &Principal) -> Result<(), ServiceError> {
   if is_interactive(principal) {
     Ok(())
   } else {
-    Err(
-      ServiceError::forbidden(
-        "Requires a login session. An API key or token cannot perform this action.",
-      )
-      .into(),
-    )
+    Err(ServiceError::forbidden(
+      "Requires a login session. An API key or token cannot perform this action.",
+    ))
   }
 }
 
@@ -242,7 +239,7 @@ impl<S: Send + Sync, R: MinimumRole> FromRequestParts<S> for Authorized<R> {
       return Err(ServiceError::internal("a route that needs a role is not authenticated").into());
     };
     let Some(principal) = authentication.principal.clone() else {
-      return Err(authentication.refusal());
+      return Err(authentication.refusal().into());
     };
     if principal.role < R::ROLE {
       return Err(ServiceError::forbidden(format!("Requires the {:?} role", R::ROLE)).into());

@@ -1,8 +1,6 @@
 //! The error the API's handlers answer with: a [`ServiceError`] sent as a response, whose body
 //! is always `{ "error", "detail" }`.
 
-use std::ops::Deref;
-
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -13,15 +11,6 @@ use crate::error::ServiceError;
 /// with `?`.
 #[derive(Debug)]
 pub struct ApiError(ServiceError);
-
-// handlers read what went wrong through the service error, so each accessor exists once
-impl Deref for ApiError {
-  type Target = ServiceError;
-
-  fn deref(&self) -> &ServiceError {
-    &self.0
-  }
-}
 
 impl<E: Into<ServiceError>> From<E> for ApiError {
   fn from(error: E) -> Self {
