@@ -6,6 +6,7 @@
 //! too, since the server does not push those.
 
 use soulseek_client::soulseek_proto;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,10 +17,11 @@ use api_types::users::{
   UserSummary, UserTransfers, UserTransfersQuery,
 };
 use async_trait::async_trait;
-use axum::response::Response;
 use base64::Engine;
 use cascade::Watcher;
-use soulseek_client::{Error as ClientError, ErrorKind};
+use http::Response;
+use reseek_core::body::Streamed;
+use soulseek_client::{Client, Error as ClientError, ErrorKind};
 use tracing::debug;
 
 use super::browse::Browses;
@@ -28,8 +30,6 @@ use super::{Directory, StatusUnread, Touch};
 use crate::config::Options;
 use crate::error::ServiceError;
 use crate::live::Live;
-use crate::messaging::Messaging;
-use crate::network::Network;
 use crate::services::UserService;
 
 /// How long a user has to send the contents of one folder.
@@ -37,11 +37,16 @@ const FOLDER_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long refreshing a profile waits for the network at most.
 const REFRESH_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Deletes our conversation with a user removed with a purge.
+pub type Purge = Box<
+  dyn Fn(String) -> Pin<Box<dyn Future<Output = Result<(), ServiceError>> + Send>> + Send + Sync,
+>;
+
 /// The users service.
 pub struct Users {
   directory: Arc<Directory>,
-  network: Arc<Network>,
-  messaging: Arc<Messaging>,
+  client: Client,
+  purge: Purge,
   config: Watcher<Options>,
   browses: Arc<Browses>,
 }
@@ -109,20 +114,20 @@ fn listing(response: soulseek_proto::peer::BrowseResponse) -> BrowseResponse {
 }
 
 impl Users {
-  /// The service over `directory`, asking the network through `network`, closing the
-  /// conversations of users forgotten through `messaging`, and pushing browse progress to
+  /// The service over `directory`, asking the network through `client`, deleting through
+  /// `purge` our conversation with a user removed with a purge, and pushing browse progress to
   /// `live`.
   pub fn new(
     directory: Arc<Directory>,
-    network: Arc<Network>,
-    messaging: Arc<Messaging>,
+    client: Client,
+    purge: Purge,
     config: Watcher<Options>,
     live: Live,
   ) -> Self {
     Self {
       directory,
-      network,
-      messaging,
+      client,
+      purge,
       config,
       browses: Arc::new(Browses::new(live)),
     }
@@ -148,7 +153,7 @@ impl Users {
     username: &str,
     creates: bool,
   ) -> Result<(UserInfo, bool), ClientError> {
-    let fetched = self.network.client().users().info(username).await?;
+    let fetched = self.client.users().info(username).await?;
     let shown = info(&fetched);
     let said = PeerInfo {
       description: fetched.description.clone(),
@@ -176,14 +181,14 @@ impl Users {
       .await
       .map_err(ServiceError::internal)?;
     let stored = row.is_some();
-    if !stored && !self.directory.exists(self.network.client(), username).await {
+    if !stored && !self.directory.exists(&self.client, username).await {
       return Err(ServiceError::not_found(format!(
         "User {username} does not exist"
       )));
     }
     // stored times keep microseconds, so the start of the refresh is compared at that grain
     let asked_at = chrono::SubsecRound::trunc_subsecs(chrono::Utc::now(), 6);
-    let client = self.network.client();
+    let client = &self.client;
     let (status, statistics, info) = tokio::join!(
       tokio::time::timeout(
         REFRESH_TIMEOUT,
@@ -234,8 +239,7 @@ impl UserService for Users {
   async fn endpoint(&self, username: &str) -> Result<UserEndpoint, ServiceError> {
     self.reachable(username)?;
     let endpoint = self
-      .network
-      .client()
+      .client
       .users()
       .address(username)
       .await
@@ -258,8 +262,7 @@ impl UserService for Users {
       .browse
       .response_timeout;
     let result = self
-      .network
-      .client()
+      .client
       .users()
       .browse(username)
       .timeout(timeout)
@@ -289,8 +292,7 @@ impl UserService for Users {
   ) -> Result<Vec<SharedDirectory>, ServiceError> {
     self.reachable(username)?;
     let directories = self
-      .network
-      .client()
+      .client
       .users()
       .folder(username, directory)
       .timeout(FOLDER_TIMEOUT)
@@ -318,7 +320,7 @@ impl UserService for Users {
     self.reachable(username)?;
     let status = self
       .directory
-      .status_of(self.network.client(), username)
+      .status_of(&self.client, username)
       .await
       .map_err(|e| status_unread(username, e))?;
     self.directory.refetch_statistics(username);
@@ -329,7 +331,7 @@ impl UserService for Users {
     self.reachable(username)?;
     self
       .directory
-      .statistics_of(self.network.client(), username)
+      .statistics_of(&self.client, username)
       .await
       .map_err(|e| unanswered(username, e))
   }
@@ -337,8 +339,7 @@ impl UserService for Users {
   async fn interests(&self, username: &str) -> Result<Interests, ServiceError> {
     self.reachable(username)?;
     let interests = self
-      .network
-      .client()
+      .client
       .interests()
       .of(username)
       .await
@@ -352,7 +353,7 @@ impl UserService for Users {
   async fn watch(&self, username: &str) -> Result<(), ServiceError> {
     self
       .directory
-      .watch_again(self.network.client(), username)
+      .watch_again(&self.client, username)
       .await
       .map_err(|e| unanswered(username, e))?;
     // a watch asked for by hand is a reason to know the user, which its answer alone is not
@@ -361,7 +362,7 @@ impl UserService for Users {
   }
 
   async fn unwatch(&self, username: &str) -> Result<(), ServiceError> {
-    let client = self.network.client();
+    let client = &self.client;
     let uploading = client
       .transfers()
       .uploads()
@@ -404,7 +405,7 @@ impl UserService for Users {
     }
   }
 
-  async fn picture(&self, username: &str) -> Result<Response, ServiceError> {
+  async fn picture(&self, username: &str) -> Result<Response<Streamed>, ServiceError> {
     self.directory.picture(username).await
   }
 
@@ -451,7 +452,7 @@ impl UserService for Users {
   async fn remove(&self, username: &str, purge: bool) -> Result<(), ServiceError> {
     self.directory.remove(username, purge).await?;
     if purge {
-      self.messaging.purge(username).await?;
+      (self.purge)(username.to_string()).await?;
     }
     Ok(())
   }

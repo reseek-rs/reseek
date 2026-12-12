@@ -247,6 +247,8 @@ impl AppState {
       crate::users::Parts {
         transfers: transfers.clone(),
         messaging: messaging_db.clone(),
+        conversation_summary: crate::messaging::conversation_summary,
+        message_figures: crate::messaging::message_figures,
         config: config.clone(),
         state: state.clone(),
         live: live.clone(),
@@ -342,10 +344,15 @@ impl AppState {
     services.reports = telemetry.clone();
     services.searches = searches.clone();
     services.messaging = messaging.clone();
+    let purging = messaging.clone();
     services.users = Arc::new(Users::new(
       users.clone(),
-      network.clone(),
-      messaging.clone(),
+      network.client().clone(),
+      Box::new(move |username| {
+        // the deletion outlives the call, so it holds a handle of its own
+        let messaging = purging.clone();
+        Box::pin(async move { messaging.purge(&username).await })
+      }),
       config.clone(),
       live.clone(),
     ));

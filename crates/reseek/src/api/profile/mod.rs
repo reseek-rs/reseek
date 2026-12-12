@@ -190,7 +190,7 @@ async fn get_profile_picture(
     .await
     .ok_or_else(|| ServiceError::not_found("No profile picture is set"))?;
   // the profile names it by a URL that changes with it, so a copy kept a day is never stale
-  Ok(picture_response(picture, "private, max-age=86400"))
+  Ok(picture_response(picture, "private, max-age=86400").map(Body::new))
 }
 
 /// Sets the picture other users are sent: a JPEG, PNG, GIF, WebP or BMP image of at most 1 MiB,
