@@ -21,7 +21,7 @@ use reseek_shares::{Setup, Shares};
 use rusqlite::Connection;
 use tokio_util::sync::CancellationToken;
 
-use crate::{Directory, Parts};
+use crate::{ConversationRead, Directory, MessageFiguresRead, Parts};
 
 /// An empty `users.db` in memory.
 pub async fn users_db() -> Database {
@@ -71,8 +71,21 @@ fn no_messages(
   Ok((MessageCounts::default(), None))
 }
 
-/// A directory whose `config.toml` holds `config`, with no Soulseek client attached.
+/// A directory whose `config.toml` holds `config`, with no Soulseek client attached and no
+/// `messaging.db`: it finds no conversation and no messages with anyone.
 pub async fn directory(config: &str) -> Harness {
+  // the stand-in reads never look at it
+  directory_reading(config, users_db().await, no_conversation, no_messages).await
+}
+
+/// A directory whose `config.toml` holds `config`, with no Soulseek client attached, which
+/// reads `messaging` with the two reads of the engine a test builds over it.
+pub async fn directory_reading(
+  config: &str,
+  messaging: Database,
+  conversation_summary: ConversationRead,
+  message_figures: MessageFiguresRead,
+) -> Harness {
   let dir = tempfile::tempdir().unwrap();
   std::fs::write(dir.path().join("config.toml"), config).unwrap();
   let sources = Sources {
@@ -115,10 +128,9 @@ pub async fn directory(config: &str) -> Harness {
   let live = Live::new(shutdown.clone());
   let parts = Parts {
     transfers: transfers.clone(),
-    // the stand-in reads never look at it
-    messaging: users_db().await,
-    conversation_summary: no_conversation,
-    message_figures: no_messages,
+    messaging,
+    conversation_summary,
+    message_figures,
     config: config.clone(),
     state: state.clone(),
     live: live.clone(),

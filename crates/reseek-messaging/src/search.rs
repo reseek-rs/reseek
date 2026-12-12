@@ -7,13 +7,13 @@ use api_types::messaging::{
 };
 use std::sync::{Arc, Mutex};
 
+use reseek_core::error::ServiceError;
+use reseek_shares::db::{enum_at, enum_text, read_timestamp};
 use reseek_shares::lock;
 use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
 
 use super::Messaging;
-use crate::db::{enum_at, enum_text, read_timestamp};
-use crate::error::ServiceError;
 
 /// Where a snippet's match starts and ends before it is escaped.
 const OPEN: char = '\u{1}';
@@ -187,8 +187,8 @@ impl Messaging {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::messaging::conversations::store::{self, Inbound};
-  use crate::messaging::rooms::history::{self, Arrived};
+  use crate::conversations::store::{self, Inbound};
+  use crate::rooms::history::{self, Arrived};
 
   fn query(q: &str, kind: MessageSearchKind) -> MessageSearchQuery {
     MessageSearchQuery {
@@ -215,7 +215,7 @@ mod tests {
 
   #[tokio::test]
   async fn private_and_room_messages_are_found_with_their_match_marked() {
-    let db = crate::db::Database::memory(&crate::messaging::SCHEMA).await;
+    let db = reseek_shares::db::Database::memory(&crate::SCHEMA).await;
     db.write(|conn| {
       store::receive(
         conn,
@@ -291,15 +291,5 @@ mod tests {
       [true, false, false],
       "a column the indexes have, an unclosed phrase, a column they lack"
     );
-  }
-
-  #[tokio::test]
-  async fn a_query_sqlite_cannot_read_is_the_callers_mistake() {
-    let app = crate::testing::app(crate::testing::TRUSTED, &[]).await;
-    let get =
-      |q: &str| crate::testing::request("GET", &format!("/api/v0/messages/search?q={q}"), None);
-    let bad = app.send(get("%22open")).await;
-    assert_eq!(bad.status, 400, "{:?}", bad.body);
-    assert_eq!(app.send(get("floyd")).await.status, 200);
   }
 }

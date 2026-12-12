@@ -7,16 +7,15 @@
 //! domain; an engine replaces its domain's entry.
 
 mod application;
-mod messaging;
 mod shares;
 
 use std::sync::Arc;
 
 pub use application::ApplicationService;
-pub use messaging::{Joined, MessagingService};
 pub use reseek_analysis::{AnalysisService, Piece};
 pub use reseek_core::events::EventService;
 pub use reseek_files::{ContentRequest, FileService, FileTarget};
+pub use reseek_messaging::{Joined, MessagingService};
 pub use reseek_network::Connected;
 pub use reseek_relay::{AgentCredential, RelayService};
 pub use reseek_searches::{Canceled, SearchService};

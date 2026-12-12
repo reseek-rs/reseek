@@ -7,11 +7,11 @@
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
+use reseek_config::MessageRetention;
+use reseek_shares::db::{DbError, shifted, timestamp};
 use rusqlite::{Connection, params};
 
 use super::Messaging;
-use crate::config::MessageRetention;
-use crate::db::{DbError, shifted, timestamp};
 
 /// `now` less `age`, `None` for an age of `0`, which keeps everything.
 fn cutoff(now: DateTime<Utc>, age: Duration) -> Option<String> {
@@ -142,11 +142,11 @@ impl Messaging {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::messaging::conversations::store::{self, Inbound};
-  use crate::messaging::rooms::history::{self, Arrived};
+  use crate::conversations::store::{self, Inbound};
+  use crate::rooms::history::{self, Arrived};
 
-  async fn db() -> crate::db::Database {
-    crate::db::Database::memory(&crate::messaging::SCHEMA).await
+  async fn db() -> reseek_shares::db::Database {
+    reseek_shares::db::Database::memory(&crate::SCHEMA).await
   }
 
   fn days(n: u64) -> Duration {
