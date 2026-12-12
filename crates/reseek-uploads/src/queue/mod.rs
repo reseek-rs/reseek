@@ -28,8 +28,8 @@ use uuid::Uuid;
 
 pub use position::Forecast;
 
-use crate::config::enums::QueueStrategy;
-use crate::config::{DEFAULT_GROUP, GroupUpload, Groups, Options, PRIVILEGED_GROUP};
+use reseek_config::enums::QueueStrategy;
+use reseek_config::{DEFAULT_GROUP, GroupUpload, Groups, Options, PRIVILEGED_GROUP};
 
 /// Looks up the group a user is in, without waiting.
 pub type GroupOf = Box<dyn Fn(&str) -> String + Send + Sync>;

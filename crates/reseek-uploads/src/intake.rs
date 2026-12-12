@@ -27,9 +27,9 @@ use tracing::{Instrument, debug, info, trace, warn};
 
 use super::enqueue::Enqueued;
 use super::{Uploads, limits};
-use crate::config::NOT_SHARED;
-use crate::shares::{LOCAL_HOST, Resolved};
-use crate::telemetry::millis;
+use reseek_config::NOT_SHARED;
+use reseek_shares::{LOCAL_HOST, Resolved};
+use reseek_telemetry::millis;
 
 /// What a peer is told when too many requests wait to be decided.
 pub const OVERWHELMED: &str = "Overwhelmed with requests; try again later.";
@@ -777,6 +777,33 @@ impl Uploads {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[tokio::test]
+  async fn an_ipv6_prefix_holds_no_more_than_one_addresses_share_of_the_queue() {
+    let harness = crate::harness::uploads("").await;
+    let uploads = &harness.uploads;
+    let ip = |address: &str| address.parse::<IpAddr>().unwrap();
+    // names one host made up, each from an address of its own in one /64
+    for n in 0..QUEUED_PER_ADDRESS {
+      let username = format!("made-up{n}");
+      uploads
+        .queue
+        .enqueue(uuid::Uuid::new_v4(), &username, "file");
+      uploads.queued_from(&username, ip(&format!("2001:db8:0:7::{n:x}")));
+    }
+    assert!(uploads.queue_full("another", ip("2001:db8:0:7:ffff::1")));
+    assert!(!uploads.queue_full("another", ip("2001:db8:0:8::1")));
+    // the IPv4 peers of a dual-stack listener each count as their own address
+    for n in 0..QUEUED_PER_ADDRESS {
+      let username = format!("mapped{n}");
+      uploads
+        .queue
+        .enqueue(uuid::Uuid::new_v4(), &username, "file");
+      uploads.queued_from(&username, ip("::ffff:198.51.100.7"));
+    }
+    assert!(uploads.queue_full("another", ip("198.51.100.7")));
+    assert!(!uploads.queue_full("another", ip("::ffff:198.51.100.8")));
+  }
 
   #[tokio::test]
   async fn a_user_waits_for_their_own_turn_before_one_of_the_ten() {

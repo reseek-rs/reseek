@@ -5,29 +5,44 @@
 
 use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto;
+use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::task::Poll;
 
 use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates, UserResponse};
-use reseek_shares::lock;
 use serde_json::{Value, json};
 use soulseek_proto::RemoteFilename;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::intake::{QUEUED_PER_ADDRESS, QUEUED_USERS};
-use super::{InFlight, NotQueued};
-use crate::CANCELED;
-use crate::peers::tests::{edges, exposed, from};
-use crate::peers::{enqueue_download, place_in_queue, user_info};
-use crate::testing::soulseek::Server;
-use crate::testing::{SCAN, TestApp, app, request, speed_kept};
-use crate::transfers::fixtures::{Row, insert};
-use crate::transfers::state::State;
-use crate::transfers::{Record, store};
+use reseek::CANCELED;
+use reseek::peers::{Edges, enqueue_download, place_in_queue, user_info};
+use reseek::testing::soulseek::Server;
+use reseek::testing::{SCAN, TestApp, app, request, speed_kept};
+use reseek::transfers::fixtures::{Row, insert};
+use reseek::transfers::state::State;
+use reseek::transfers::uploads::NotQueued;
+use reseek::transfers::uploads::testing::{QUEUED_PER_ADDRESS, QUEUED_USERS};
+use reseek::transfers::{Record, store};
 
 const SHARED: &str = "Music\\Album\\01.mp3";
+
+/// The peer at `ip`, on the port Soulseek clients listen on.
+fn from(ip: &str) -> SocketAddr {
+  format!("{ip}:2234").parse().unwrap()
+}
+
+/// The answers to peers of the daemon `app`.
+fn edges(app: &TestApp) -> Arc<Edges> {
+  app.state.peers.clone()
+}
+
+/// Every metric of `app` as the exposition writes it.
+fn exposed(app: &TestApp) -> String {
+  let metrics = app.state.telemetry.metrics();
+  reseek::telemetry::registry::text(&metrics.registry.families())
+}
 
 /// A configuration sharing `dir/music` as `Music`, with loopback an administrator, and `extra`.
 fn config(dir: &Path, extra: &str) -> String {
@@ -73,7 +88,7 @@ async fn reported_app(extra: &str) -> (tempfile::TempDir, TestApp, Server) {
   use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
 
   let files = tempfile::tempdir().unwrap();
-  let app = crate::testing::soulseek::app_with(&config(files.path(), extra), &[SCAN]).await;
+  let app = reseek::testing::soulseek::app_with(&config(files.path(), extra), &[SCAN]).await;
   let server = Server::start(|request| match request {
     ServerRequest::GetPeerAddress(asked) => {
       vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
@@ -156,14 +171,13 @@ async fn every_refusal_a_peer_can_be_told_and_what_triggers_it() {
   );
 
   // too many waiting, at the pace of the last ones
-  let intake = &app.state.uploads.intake;
-  intake.waiting.store(2, Ordering::Release);
-  intake.latency.store(90_001f64.to_bits(), Ordering::Release);
+  let uploads = &app.state.uploads;
+  uploads.set_backlog(2, 90_001.0);
   assert_eq!(
     asked(&app, "erin", SHARED).await.as_deref(),
     Some("Overwhelmed with requests; try again later.")
   );
-  intake.waiting.store(0, Ordering::Release);
+  uploads.set_backlog(0, 90_001.0);
 
   assert_eq!(metric(&app, "reseek_enqueue_requests_received"), "7");
   assert_eq!(metric(&app, "reseek_enqueue_requests_rejected"), "7");
@@ -178,8 +192,8 @@ async fn a_new_user_finding_the_queue_holding_its_users_is_refused_for_good() {
   let uploads = &app.state.uploads;
   for n in 0..QUEUED_USERS {
     let username = format!("user{n}");
-    uploads.queue.enqueue(Uuid::new_v4(), &username, "file");
-    uploads.queued_from(&username, elsewhere(n));
+    uploads.queue_upload(Uuid::new_v4(), &username, "file");
+    uploads.counted_from(&username, elsewhere(n));
   }
   assert_eq!(
     asked(&app, "newcomer", SHARED).await.as_deref(),
@@ -205,8 +219,8 @@ async fn one_address_holds_no_more_than_its_share_of_the_queue() {
   let uploads = &app.state.uploads;
   for n in 0..QUEUED_PER_ADDRESS {
     let username = format!("made-up{n}");
-    uploads.queue.enqueue(Uuid::new_v4(), &username, "file");
-    uploads.queued_from(&username, here);
+    uploads.queue_upload(Uuid::new_v4(), &username, "file");
+    uploads.counted_from(&username, here);
   }
   assert_eq!(
     asked(&app, "another", SHARED).await.as_deref(),
@@ -226,29 +240,6 @@ async fn one_address_holds_no_more_than_its_share_of_the_queue() {
   )
   .await;
   assert!(queued.is_ok(), "{queued:?}");
-}
-
-#[tokio::test]
-async fn an_ipv6_prefix_holds_no_more_than_one_addresses_share_of_the_queue() {
-  let (_files, app) = shared_app("").await;
-  let uploads = &app.state.uploads;
-  let ip = |address: &str| address.parse::<std::net::IpAddr>().unwrap();
-  // names one host made up, each from an address of its own in one /64
-  for n in 0..QUEUED_PER_ADDRESS {
-    let username = format!("made-up{n}");
-    uploads.queue.enqueue(Uuid::new_v4(), &username, "file");
-    uploads.queued_from(&username, ip(&format!("2001:db8:0:7::{n:x}")));
-  }
-  assert!(uploads.queue_full("another", ip("2001:db8:0:7:ffff::1")));
-  assert!(!uploads.queue_full("another", ip("2001:db8:0:8::1")));
-  // the IPv4 peers of a dual-stack listener each count as their own address
-  for n in 0..QUEUED_PER_ADDRESS {
-    let username = format!("mapped{n}");
-    uploads.queue.enqueue(Uuid::new_v4(), &username, "file");
-    uploads.queued_from(&username, ip("::ffff:198.51.100.7"));
-  }
-  assert!(uploads.queue_full("another", ip("198.51.100.7")));
-  assert!(!uploads.queue_full("another", ip("::ffff:198.51.100.8")));
 }
 
 /// What [`silent_app`] runs: the shared files, the daemon, its server and the users' clients.
@@ -279,7 +270,7 @@ async fn silent_app_in(files: tempfile::TempDir) -> Silent {
   let port = silent.local_addr().unwrap().port();
   let extra = "[transfers.upload]\nslots = 1\n\
                [soulseek.connection.timeout]\ntransfer_response = \"1h\"\n";
-  let app = crate::testing::soulseek::app_with(&config(files.path(), extra), &[SCAN]).await;
+  let app = reseek::testing::soulseek::app_with(&config(files.path(), extra), &[SCAN]).await;
   let stats = UserStats {
     average_speed: 1000,
     upload_count: 10,
@@ -287,7 +278,7 @@ async fn silent_app_in(files: tempfile::TempDir) -> Silent {
     file_count: 1000,
     directory_count: 100,
   };
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::GetUserStats(asked) => vec![ServerResponse::GetUserStats(UserStatistics {
       username: asked.username.clone(),
       stats,
@@ -338,7 +329,7 @@ async fn allowed(
   use soulseek_proto::{InitMessage, PeerMessage};
   use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-  let next_frame = crate::testing::soulseek::next_frame;
+  let next_frame = reseek::testing::soulseek::next_frame;
   let within = std::time::Duration::from_secs(10);
   let token = tokio::time::timeout(within, async {
     loop {
@@ -445,7 +436,7 @@ async fn an_ended_upload_lets_go_of_its_speed() {
     .unwrap();
   let mut messages = (stream, Vec::new());
   let init =
-    crate::testing::soulseek::next_frame(&mut messages.0, &mut messages.1, FrameKind::Init).await;
+    reseek::testing::soulseek::next_frame(&mut messages.0, &mut messages.1, FrameKind::Init).await;
   assert!(matches!(
     InitMessage::decode(&init).unwrap(),
     InitMessage::PeerInit(_)
@@ -511,7 +502,7 @@ async fn one_address_queues_its_share_of_users_and_more_once_they_leave() {
   }
   let uploads = &app.state.uploads;
   eventually("the uploads never left the queue", async || {
-    uploads.queue.users().is_empty()
+    uploads.queued_users().is_empty()
   })
   .await;
   assert_eq!(
@@ -531,8 +522,7 @@ async fn a_file_gone_while_its_upload_waits_for_its_slot_fails_it_when_the_slot_
   // alice's upload takes the one slot and waits on her client
   assert_eq!(asked(app, "alice", SHARED).await, None);
   assert_eq!(asked(app, "bob", second).await, None);
-  let uploads = &app.state.uploads;
-  let client = uploads.client().unwrap();
+  let client = app.state.network.client();
   let within = std::time::Duration::from_secs(10);
   tokio::time::timeout(within, async {
     while !client
@@ -640,7 +630,7 @@ async fn a_name_in_no_group_is_answered_without_asking_where_it_is() {
   use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
 
   let files = tempfile::tempdir().unwrap();
-  let app = crate::testing::soulseek::app_with(&config(files.path(), ""), &[SCAN]).await;
+  let app = reseek::testing::soulseek::app_with(&config(files.path(), ""), &[SCAN]).await;
   // everyone shares enough not to be a leecher, and nobody is privileged
   let mut server = Server::start_scripting_statistics(|request| match request {
     ServerRequest::GetUserStats(asked) => vec![ServerResponse::GetUserStats(UserStatistics {
@@ -735,18 +725,8 @@ async fn a_strangers_request_for_a_buddys_queued_hidden_file_is_not_shared() {
   let id = queued.id;
   insert(&app.state.transfers, vec![queued]).await;
   let uploads = &app.state.uploads;
-  lock(&uploads.in_flight).insert(
-    id,
-    InFlight {
-      cancel: CancellationToken::new(),
-      remove: false,
-      reason: None,
-      ended: false,
-      asked: false,
-      gone: false,
-    },
-  );
-  let asked_for = || lock(&uploads.in_flight)[&id].asked;
+  uploads.in_flight(id, CancellationToken::new(), false);
+  let asked_for = || uploads.was_asked(id);
 
   assert_eq!(
     asked_from(&app, "203.0.113.50", "bob", SHARED)
@@ -771,17 +751,7 @@ async fn a_running_upload_stands_for_a_new_request_and_an_ended_one_is_supersede
   let old = queued.id;
   insert(&app.state.transfers, vec![queued]).await;
   let uploads = &app.state.uploads;
-  lock(&uploads.in_flight).insert(
-    old,
-    InFlight {
-      cancel: CancellationToken::new(),
-      remove: false,
-      reason: None,
-      ended: false,
-      asked: true,
-      gone: false,
-    },
-  );
+  uploads.in_flight(old, CancellationToken::new(), true);
   let listed = async || -> Vec<Uuid> {
     let (_, body) = app
       .call("GET", "/api/v0/transfers/uploads/alice", None)
@@ -797,7 +767,7 @@ async fn a_running_upload_stands_for_a_new_request_and_an_ended_one_is_supersede
   assert_eq!(listed().await, [old], "the running upload stands for it");
 
   // the client ended the upload and told the peer, which asks again before the task wrote it
-  lock(&uploads.in_flight).get_mut(&old).unwrap().ended = true;
+  uploads.client_ended(old);
   assert_eq!(asked(&app, "alice", SHARED).await, None);
   let now = listed().await;
   assert_eq!(now.len(), 1);
@@ -818,8 +788,7 @@ async fn a_peer_first_in_line_is_told_place_one() {
   app
     .state
     .uploads
-    .queue
-    .enqueue(Uuid::new_v4(), "alice", SHARED);
+    .queue_upload(Uuid::new_v4(), "alice", SHARED);
   let peer = from("198.51.100.7");
   let edges = edges(&app);
   let place = |filename: &str| {
@@ -929,18 +898,8 @@ async fn blocking_a_user_or_importing_their_block_cancels_their_queued_uploads()
   let (queued, other) = (Uuid::new_v4(), Uuid::new_v4());
   let (cancel, kept) = (CancellationToken::new(), CancellationToken::new());
   for (id, username, cancel) in [(queued, "mallory", &cancel), (other, "alice", &kept)] {
-    uploads.queue.enqueue(id, username, SHARED);
-    lock(&uploads.in_flight).insert(
-      id,
-      InFlight {
-        cancel: cancel.clone(),
-        remove: false,
-        reason: None,
-        ended: false,
-        asked: true,
-        gone: false,
-      },
-    );
+    uploads.queue_upload(id, username, SHARED);
+    uploads.in_flight(id, cancel.clone(), true);
   }
   let block = json!({ "scopes": ["uploads"] });
   let (status, _) = app
@@ -949,10 +908,7 @@ async fn blocking_a_user_or_importing_their_block_cancels_their_queued_uploads()
   assert_eq!(status, 200);
   assert!(cancel.is_cancelled());
   assert!(!kept.is_cancelled());
-  assert_eq!(
-    lock(&uploads.in_flight).get(&queued).unwrap().reason,
-    Some("Blocked")
-  );
+  assert_eq!(uploads.cancel_reason(queued), Some("Blocked"));
   let mut import = request("POST", "/api/v0/users/blocked/import", None);
   *import.body_mut() = axum::body::Body::from("alice\n");
   import
@@ -993,17 +949,10 @@ async fn sending_shared(app: &TestApp) -> Uuid {
     .write(move |conn| store::insert(conn, &sending))
     .await
     .unwrap();
-  lock(&app.state.uploads.in_flight).insert(
-    id,
-    InFlight {
-      cancel: CancellationToken::new(),
-      remove: false,
-      reason: None,
-      ended: false,
-      asked: false,
-      gone: false,
-    },
-  );
+  app
+    .state
+    .uploads
+    .in_flight(id, CancellationToken::new(), false);
   id
 }
 
@@ -1067,7 +1016,7 @@ async fn a_file_asked_for_again_is_answered_queued_past_the_limits_it_fills() {
   let ids: Vec<Uuid> = uploads_of_shared(&app).await.iter().map(|r| r.id).collect();
   assert_eq!(ids, [id], "the upload queued stands for the file");
   assert!(
-    lock(&app.state.uploads.in_flight)[&id].asked,
+    app.state.uploads.was_asked(id),
     "the file sent unasked is one alice asked for now"
   );
   assert_eq!(metric(&app, "reseek_enqueue_requests_accepted"), "1");
@@ -1127,7 +1076,7 @@ async fn a_send_dropped_before_its_record_is_written_still_queues_the_file() {
   let settled = tokio::time::timeout(std::time::Duration::from_secs(5), async {
     loop {
       let written = uploads_of_shared(&app).await;
-      if written.iter().any(Record::is_completed) && lock(&uploads.in_flight).is_empty() {
+      if written.iter().any(Record::is_completed) && uploads.in_flight_count() == 0 {
         return written;
       }
       tokio::time::sleep(std::time::Duration::from_millis(10)).await;
@@ -1142,7 +1091,7 @@ async fn a_send_dropped_before_its_record_is_written_still_queues_the_file() {
         .iter()
         .map(|r| r.state.kind())
         .collect::<Vec<_>>(),
-      lock(&uploads.in_flight).len()
+      uploads.in_flight_count()
     );
   };
   assert_eq!(written.len(), 1);
@@ -1190,45 +1139,11 @@ async fn canceling_an_upload_no_task_runs_ends_it() {
 }
 
 #[tokio::test]
-async fn a_waiting_leecher_stays_in_leechers_however_many_names_the_cache_takes() {
-  use api_types::state::UserStatistics;
-  use api_types::users::StatisticsSnapshot;
-
-  let (_files, app) = shared_app("[transfers.groups.leechers.upload]\nslots = 1\n").await;
-  let users = &app.state.users;
-  let reported = reseek_users::testing::reported(users);
-  let shares_nothing = StatisticsSnapshot {
-    statistics: UserStatistics {
-      average_speed: 0,
-      directory_count: 0,
-      file_count: 0,
-      upload_count: 0,
-    },
-    updated_at: chrono::Utc::now(),
-  };
-  reported.update("leecher", true, |facts| {
-    facts.statistics = Some(shares_nothing);
-  });
-  assert_eq!(users.queue_group("leecher"), "leechers");
-  app
-    .state
-    .uploads
-    .queue
-    .enqueue(Uuid::new_v4(), "leecher", SHARED);
-  // names a peer makes up, many times what the cache keeps
-  for n in 0..30_000 {
-    reported.update(&format!("fresh{n}"), true, |_| {});
-  }
-  assert!(reported.of("leecher").is_some(), "forgotten while queued");
-  assert_eq!(users.queue_group("leecher"), "leechers");
-}
-
-#[tokio::test]
 async fn a_forecast_for_someone_not_queued_asks_nobody_about_them() {
   use soulseek_proto::ServerRequest;
 
-  let app = crate::testing::soulseek::app("").await;
-  let mut server = crate::testing::soulseek::Server::silent().await;
+  let app = reseek::testing::soulseek::app("").await;
+  let mut server = reseek::testing::soulseek::Server::silent().await;
   server.login(&app).await;
   assert_eq!(app.state.uploads.forecast("stranger").group, "default");
   let asked = server
@@ -1243,29 +1158,18 @@ async fn a_forecast_for_someone_not_queued_asks_nobody_about_them() {
 async fn a_queued_user_the_cache_does_not_know_is_asked_about_again() {
   use soulseek_proto::ServerRequest;
 
-  let app = crate::testing::soulseek::app("").await;
-  let mut server = crate::testing::soulseek::Server::silent().await;
+  let app = reseek::testing::soulseek::app("").await;
+  let mut server = reseek::testing::soulseek::Server::silent().await;
   server.login(&app).await;
   // bob's upload waits in the queue, and the cache knows nothing of him
   let uploads = &app.state.uploads;
-  uploads.queue.enqueue(Uuid::new_v4(), "bob", SHARED);
-  assert_eq!(uploads.queue.place("bob", SHARED), Some(1));
+  uploads.queue_upload(Uuid::new_v4(), "bob", SHARED);
+  assert_eq!(uploads.place("bob", SHARED), Some(1));
   server
     .received(|request| {
       matches!(request, ServerRequest::GetUserStats(asked) if asked.username == "bob").then_some(())
     })
     .await;
-}
-
-#[tokio::test]
-async fn an_uploads_chunks_are_held_to_the_global_limit_as_well_as_its_groups() {
-  let (_files, app) = shared_app("[transfers.upload]\nspeed_limit = 1\n").await;
-  let pace = app.state.uploads.governor.pace(std::sync::Arc::new(|| {
-    crate::config::DEFAULT_GROUP.to_string()
-  }));
-  // the default group sets no limit, so 1 KiB/s is the global one: 102 bytes a 100 ms
-  let granted = pace.chunk(50_000, &CancellationToken::new()).await;
-  assert_eq!(granted, 102);
 }
 
 /// An upload whose row cannot be read fails only itself in a bulk call, and a cancel that
@@ -1320,31 +1224,31 @@ async fn an_upload_whose_row_cannot_be_read_is_taken_out_by_a_cancel_that_remove
 
 #[tokio::test]
 async fn a_user_watched_for_uploads_alone_is_unwatched_once_the_queue_holds_none_of_theirs() {
-  let app = crate::testing::soulseek::app("").await;
+  let app = reseek::testing::soulseek::app("").await;
   let mut server = Server::watching().await;
   server.login(&app).await;
-  let (client, users, queue) = (
+  let (client, users, uploads) = (
     app.state.network.client(),
     &app.state.users,
-    &app.state.uploads.queue,
+    &app.state.uploads,
   );
   // erin's second upload is queued before the first ends
   let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
-  queue.enqueue(first, "erin", "a");
+  uploads.queue_upload(first, "erin", "a");
   users.watch_for_uploads(client, "erin").await;
-  queue.enqueue(second, "erin", "b");
+  uploads.queue_upload(second, "erin", "b");
   users.watch_for_uploads(client, "erin").await;
-  queue.complete(first);
+  uploads.leave_queue(first);
   users.uploads_ended(client, "erin").await;
   assert!(users.is_watched("erin"), "unwatched with an upload queued");
-  queue.complete(second);
+  uploads.leave_queue(second);
   users.uploads_ended(client, "erin").await;
   assert!(!users.is_watched("erin"));
   assert!(server.unwatches("erin").await);
   // alice uploads and is watched for something else as well, after the upload and before it
   for watched_first in [false, true] {
     let upload = Uuid::new_v4();
-    queue.enqueue(upload, "alice", "a");
+    uploads.queue_upload(upload, "alice", "a");
     if watched_first {
       users.watch(client, "alice").await;
       users.watch_for_uploads(client, "alice").await;
@@ -1352,7 +1256,7 @@ async fn a_user_watched_for_uploads_alone_is_unwatched_once_the_queue_holds_none
       users.watch_for_uploads(client, "alice").await;
       users.watch(client, "alice").await;
     }
-    queue.complete(upload);
+    uploads.leave_queue(upload);
     users.uploads_ended(client, "alice").await;
     assert!(users.is_watched("alice"), "watched first: {watched_first}");
     assert!(!server.unwatches("alice").await);

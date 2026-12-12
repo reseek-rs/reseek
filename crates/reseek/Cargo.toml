@@ -25,6 +25,7 @@ reseek-shares.workspace = true
 reseek-telemetry.workspace = true
 reseek-tls.workspace = true
 reseek-transfer-records.workspace = true
+reseek-uploads.workspace = true
 reseek-users.workspace = true
 soulseek-client.workspace = true
 
@@ -98,6 +99,7 @@ reseek-relay = { workspace = true, features = ["testing"] }
 reseek-searches = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
 reseek-transfer-records = { workspace = true, features = ["testing"] }
+reseek-uploads = { workspace = true, features = ["testing"] }
 reseek-users = { workspace = true, features = ["testing"] }
 # turns a generated key into the PKCS#1 form the test identity provider signs with
 rsa.workspace = true
@@ -124,6 +126,7 @@ testing = [
   "reseek-searches/testing",
   "reseek-shares/testing",
   "reseek-transfer-records/testing",
+  "reseek-uploads/testing",
   "reseek-users/testing",
   "tokio/test-util",
 ]
