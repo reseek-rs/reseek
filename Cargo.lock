@@ -3424,6 +3424,7 @@ dependencies = [
  "reseek-relay-proto",
  "reseek-scripts",
  "reseek-shares",
+ "reseek-telemetry",
  "reseek-tls",
  "reseek-transfer-records",
  "rpassword",
@@ -3441,7 +3442,6 @@ dependencies = [
  "subtle",
  "symphonia",
  "symphonia-common",
- "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
  "time",
@@ -3679,6 +3679,27 @@ dependencies = [
  "url",
  "uuid",
  "walkdir",
+]
+
+[[package]]
+name = "reseek-telemetry"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "async-trait",
+ "chrono",
+ "reseek-core",
+ "reseek-shares",
+ "reseek-transfer-records",
+ "rusqlite",
+ "serde_json",
+ "soulseek-client",
+ "sysinfo",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

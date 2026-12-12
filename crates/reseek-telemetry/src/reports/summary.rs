@@ -7,13 +7,13 @@ use api_types::reports::{
   UserReport, UserTransferStatistics,
 };
 use api_types::transfers::{TransferDirection, TransferOutcome};
+use reseek_shares::db::DbError;
+use reseek_transfer_records::categories::{COMPLETED, SUCCESSFUL};
+use reseek_transfer_records::direction_at;
 use rusqlite::{Connection, params_from_iter};
 
 use super::failures::pareto_rows;
 use super::{Filter, Reports, SUMMARY, Window, outcome_at, summary_at};
-use crate::db::DbError;
-use crate::transfers::categories::{COMPLETED, SUCCESSFUL};
-use crate::transfers::direction_at;
 
 /// How many error messages a user report lists.
 const USER_EXCEPTIONS: u32 = 25;

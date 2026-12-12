@@ -350,7 +350,7 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::telemetry::registry::text;
+  use crate::registry::text;
 
   /// The names dashboards are built on, besides the transfer families.
   const FIXED: [&str; 36] = [

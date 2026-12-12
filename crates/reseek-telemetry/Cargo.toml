@@ -1,0 +1,31 @@
+[package]
+name = "reseek-telemetry"
+description = "The metrics reseek's engines update, read as Prometheus text or JSON, and the reports over the transfer history"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+reseek-core.workspace = true
+reseek-shares.workspace = true
+reseek-transfer-records.workspace = true
+soulseek-client.workspace = true
+
+async-trait.workspace = true
+chrono.workspace = true
+rusqlite.workspace = true
+sysinfo.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reseek-transfer-records = { workspace = true, features = ["testing"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true
