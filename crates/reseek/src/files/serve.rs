@@ -50,6 +50,17 @@ const RASTER: &[&str] = &[
   "image/webp",
 ];
 
+/// A `Content-Type`'s media type without its parameters, in lower case: `text/plain` for
+/// `Text/Plain; charset=utf-8`.
+pub fn essence(content_type: &str) -> String {
+  content_type
+    .split(';')
+    .next()
+    .unwrap_or_default()
+    .trim()
+    .to_ascii_lowercase()
+}
+
 /// Whether a file of type `essence` may be shown on this site rather than saved: sound, a raster
 /// picture or plain text. Anything else, markup above all, could carry script that runs as this
 /// site.
@@ -200,7 +211,7 @@ fn range_applies(headers: &HeaderMap, etag: &str) -> bool {
 /// The `Content-Disposition` for a file named `name`: the asked disposition for a type that may
 /// be shown, attachment for any other, with the name made safe and percent-encoded.
 fn disposition(request: &ContentRequest, own_name: &str, content_type: &str) -> String {
-  let essence = crate::api::extract::essence(content_type);
+  let essence = essence(content_type);
   let kind = if shown_inline(&essence) {
     request.disposition
   } else {

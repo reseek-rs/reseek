@@ -54,6 +54,7 @@ pub(crate) use listing::utc;
 pub use local::{LocalFile, LocalPath};
 pub use placing::{create_file, move_file};
 use roots::{Refused, locate};
+pub use serve::essence;
 use serve::Served;
 pub use wav::{wav_bytes, wav_length};
 pub use writing::{WriteGuard, Writing};
