@@ -4,9 +4,9 @@
 use api_types::messaging::ExportFormat;
 use api_types::messaging::conversations::{MessageDirection, PrivateMessage};
 use api_types::messaging::rooms::RoomMessage;
-use axum::http::{HeaderValue, header};
-use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, SecondsFormat, Utc};
+use http::{HeaderValue, Response, header};
+use reseek_core::body::{self, Streamed};
 use serde::Serialize;
 
 use crate::error::ServiceError;
@@ -42,7 +42,7 @@ fn file_safe(name: &str) -> String {
 }
 
 /// The response that saves `body` as `<kind>-<name>-<date>.<extension>`.
-fn attachment(kind: &str, name: &str, format: ExportFormat, body: Vec<u8>) -> Response {
+fn attachment(kind: &str, name: &str, format: ExportFormat, body: Vec<u8>) -> Response<Streamed> {
   let (extension, content_type) = match format {
     ExportFormat::Json => ("json", "application/json"),
     ExportFormat::Text => ("txt", "text/plain; charset=utf-8"),
@@ -52,7 +52,7 @@ fn attachment(kind: &str, name: &str, format: ExportFormat, body: Vec<u8>) -> Re
     file_safe(name),
     Utc::now().format("%Y-%m-%d")
   );
-  let mut response = body.into_response();
+  let mut response = Response::new(body::whole(body));
   let headers = response.headers_mut();
   headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
   let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{file}\""))
@@ -71,7 +71,7 @@ pub fn conversation(
   us: &str,
   messages: &[PrivateMessage],
   format: ExportFormat,
-) -> Result<Response, ServiceError> {
+) -> Result<Response<Streamed>, ServiceError> {
   let body = match format {
     ExportFormat::Json => json(&messages)?,
     ExportFormat::Text => messages
@@ -94,7 +94,7 @@ pub fn room(
   room: &str,
   messages: &[RoomMessage],
   format: ExportFormat,
-) -> Result<Response, ServiceError> {
+) -> Result<Response<Streamed>, ServiceError> {
   let body = match format {
     ExportFormat::Json => json(&messages)?,
     ExportFormat::Text => messages

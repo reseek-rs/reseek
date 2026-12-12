@@ -8,8 +8,9 @@ use api_types::messaging::conversations::{
 use api_types::messaging::{ExportQuery, MessageText, NotifySetting};
 use api_types::users::UsernameQuery;
 use axum::extract::State;
+use axum::http::Response;
 use axum::http::StatusCode;
-use axum::response::Response;
+use reseek_core::body::Streamed;
 use soulseek_client::soulseek_proto;
 use tracing::{debug, info};
 use utoipa_axum::router::OpenApiRouter;
@@ -232,7 +233,7 @@ async fn export(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
   Query(query): Query<ExportQuery>,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   app
     .services
     .messaging

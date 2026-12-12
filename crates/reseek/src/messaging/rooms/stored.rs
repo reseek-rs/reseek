@@ -4,8 +4,9 @@
 
 use api_types::messaging::ExportFormat;
 use api_types::messaging::rooms::{RoomHistory, RoomHistoryList, RoomMessagesQuery};
-use axum::response::Response;
 use chrono::Utc;
+use http::Response;
+use reseek_core::body::Streamed;
 use tracing::debug;
 
 use super::{history, internal};
@@ -125,7 +126,7 @@ impl Messaging {
     &self,
     room: &str,
     format: ExportFormat,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let name = room.to_string();
     let messages = self
       .db

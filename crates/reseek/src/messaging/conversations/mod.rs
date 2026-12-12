@@ -13,8 +13,9 @@ use api_types::messaging::conversations::{
 };
 use api_types::messaging::{ExportFormat, NotifyLevel, ServerMessage};
 use api_types::users::blocking::BlockScope;
-use axum::response::Response;
 use chrono::{DateTime, Utc};
+use http::Response;
+use reseek_core::body::Streamed;
 use reseek_shares::lock;
 use soulseek_client::{Error as ClientError, ErrorKind};
 use tracing::{Instrument, debug, info, trace, warn};
@@ -438,7 +439,7 @@ impl Messaging {
   /// what can be acknowledged is, and the server delivers the rest again at the next login.
   pub async fn purge(&self, username: &str) -> Result<(), ServiceError> {
     if let Err(e) = self.acknowledge_all(username).await {
-      if e.status() == axum::http::StatusCode::NOT_FOUND {
+      if e.status() == http::StatusCode::NOT_FOUND {
         return Ok(());
       }
       debug!(username, error = ?e, "messages of a forgotten user not acknowledged");
@@ -467,7 +468,7 @@ impl Messaging {
     &self,
     username: &str,
     format: ExportFormat,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     self.existing(username).await?;
     let name = username.to_string();
     let messages = self

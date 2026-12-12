@@ -6,8 +6,9 @@ use api_types::messaging::rooms::{
   RoomHistory, RoomHistoryList, RoomHistoryListQuery, RoomMessage, RoomMessagesQuery, RoomNameQuery,
 };
 use axum::extract::State;
+use axum::http::Response;
 use axum::http::StatusCode;
-use axum::response::Response;
+use reseek_core::body::Streamed;
 use tracing::info;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -115,7 +116,7 @@ async fn export(
   _caller: Authorized<AnyRole>,
   NamedRoom(room): NamedRoom,
   Query(query): Query<ExportQuery>,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   app
     .services
     .messaging
