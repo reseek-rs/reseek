@@ -14,10 +14,9 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 use uuid::Uuid;
 
-use super::{Ended, NewJob, NewPart, RunOutcome, schedules};
-use crate::api::error::ApiError;
-use crate::app::AppState;
-use crate::app::tasks;
+use super::{AppState, schedules, tasks};
+use crate::error::ServiceError;
+use crate::jobs::{Ended, NewJob, NewPart, RunOutcome};
 use crate::transfers::prune;
 
 /// What a maintenance job runs, kept with the job so it can be run again: `{"run": "cleanup"}`,
@@ -92,7 +91,7 @@ impl<'a> Run<'a> {
       run,
       starter,
       listed: job,
-      started_at: super::now(),
+      started_at: crate::jobs::now(),
       cancel,
       done: Vec::new(),
     }
@@ -194,7 +193,7 @@ impl<'a> Run<'a> {
         }
       }
       None if removed > 0 || ending != JobEnding::Succeeded => {
-        let now = super::now();
+        let now = crate::jobs::now();
         let job = Job {
           id: Uuid::new_v4(),
           kind: JobKind::Maintenance,
@@ -354,7 +353,7 @@ pub async fn cleanup(app: &AppState, starter: JobStarter, listed: bool) -> RunOu
     .iter()
     .zip(REMOVED)
     .filter_map(|(done, (one, many))| match done.result {
-      Ok(n) if n > 0 => Some(super::counted(n, one, many)),
+      Ok(n) if n > 0 => Some(crate::wording::counted(n, one, many)),
       _ => None,
     })
     .collect();
@@ -398,9 +397,9 @@ pub async fn vacuum(app: &AppState, starter: JobStarter, listed: bool) -> RunOut
 
 /// Vacuums the database `name` as a job of its own started by the user, answering once it
 /// ended: 404 for a name no file has, 500 when the vacuum failed.
-pub async fn vacuum_one(app: &AppState, name: &str) -> Result<(), ApiError> {
+pub async fn vacuum_one(app: &AppState, name: &str) -> Result<(), ServiceError> {
   if !is_database(app, name) {
-    return Err(ApiError::not_found(format!("No database named {name}")));
+    return Err(ServiceError::not_found(format!("No database named {name}")));
   }
   let mut run = Run::start(
     app,
@@ -445,8 +444,9 @@ pub async fn run_again(
   app: &AppState,
   id: Uuid,
   data: Option<serde_json::Value>,
-) -> Result<(), ApiError> {
-  let refused = |detail: String| ApiError::conflict("This job cannot be run again", Some(detail));
+) -> Result<(), ServiceError> {
+  let refused =
+    |detail: String| ServiceError::conflict("This job cannot be run again", Some(detail));
   let data =
     data.ok_or_else(|| refused("It was made by an older version of reseek".to_string()))?;
   let run: MaintenanceRun = serde_json::from_value(data).map_err(|e| {

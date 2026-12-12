@@ -17,6 +17,7 @@ use crate::api::extract::{Json, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 
 /// The most users a page of the directory holds.
 const PAGE_MAX: u32 = 500;
@@ -55,7 +56,7 @@ async fn list(
   Query(query): Query<UserListQuery>,
 ) -> Result<Json<UserList>, ApiError> {
   validate::limit("limit", query.limit, PAGE_MAX)?;
-  app.services.users.list(query).await.map(Json)
+  Ok(Json(app.services.users.list(query).await?))
 }
 
 /// What we keep about a user, without asking the network; `known` is false for a user we have
@@ -74,7 +75,7 @@ async fn summary(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Result<Json<UserSummary>, ApiError> {
-  app.services.users.summary(&username).await.map(Json)
+  Ok(Json(app.services.users.summary(&username).await?))
 }
 
 /// A user's profile; `refresh` asks the network first.
@@ -98,6 +99,7 @@ async fn profile(
     .profile(&username, query.refresh)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// A user's picture as they last sent it.
@@ -118,7 +120,7 @@ async fn picture(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Result<Response, ApiError> {
-  app.services.users.picture(&username).await
+  Ok(app.services.users.picture(&username).await?)
 }
 
 /// Replaces our notes on a user, up to 64 KiB.
@@ -161,7 +163,7 @@ async fn set_groups(
   Json(body): Json<UserGroups>,
 ) -> Result<StatusCode, ApiError> {
   if body.groups.len() > GROUPS {
-    return Err(ApiError::bad_request("A user can be in at most 64 groups"));
+    return Err(ServiceError::bad_request("A user can be in at most 64 groups").into());
   }
   app
     .services
@@ -276,6 +278,7 @@ async fn transfers(
     .transfers(&username, query)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Forgets a user and their block; `purge` also cancels their transfers that have not finished,

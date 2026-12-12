@@ -15,7 +15,7 @@ use async_trait::async_trait;
 use axum::response::Response;
 
 use super::Messaging;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::services::{Joined, MessagingService};
 
 #[async_trait]
@@ -23,7 +23,7 @@ impl MessagingService for Messaging {
   async fn conversations(
     &self,
     query: ConversationListQuery,
-  ) -> Result<Vec<Conversation>, ApiError> {
+  ) -> Result<Vec<Conversation>, ServiceError> {
     Messaging::conversations(self, query).await
   }
 
@@ -31,7 +31,7 @@ impl MessagingService for Messaging {
     &self,
     username: &str,
     include_messages: bool,
-  ) -> Result<Conversation, ApiError> {
+  ) -> Result<Conversation, ServiceError> {
     Messaging::conversation(self, username, include_messages).await
   }
 
@@ -39,23 +39,23 @@ impl MessagingService for Messaging {
     &self,
     username: &str,
     query: ConversationMessagesQuery,
-  ) -> Result<Vec<PrivateMessage>, ApiError> {
+  ) -> Result<Vec<PrivateMessage>, ServiceError> {
     Messaging::conversation_messages(self, username, query).await
   }
 
-  async fn send_private(&self, username: &str, message: String) -> Result<(), ApiError> {
+  async fn send_private(&self, username: &str, message: String) -> Result<(), ServiceError> {
     Messaging::send_private(self, username, message).await
   }
 
-  async fn acknowledge_all(&self, username: &str) -> Result<(), ApiError> {
+  async fn acknowledge_all(&self, username: &str) -> Result<(), ServiceError> {
     Messaging::acknowledge_all(self, username).await
   }
 
-  async fn acknowledge(&self, username: &str, id: u32) -> Result<(), ApiError> {
+  async fn acknowledge(&self, username: &str, id: u32) -> Result<(), ServiceError> {
     Messaging::acknowledge(self, username, id).await
   }
 
-  async fn close(&self, username: &str, purge: bool) -> Result<(), ApiError> {
+  async fn close(&self, username: &str, purge: bool) -> Result<(), ServiceError> {
     Messaging::close(self, username, purge).await
   }
 
@@ -63,7 +63,7 @@ impl MessagingService for Messaging {
     &self,
     username: &str,
     format: ExportFormat,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     Messaging::export_conversation(self, username, format).await
   }
 
@@ -71,31 +71,31 @@ impl MessagingService for Messaging {
     &self,
     username: &str,
     notify: NotifyLevel,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     Messaging::set_conversation_notify(self, username, notify).await
   }
 
-  async fn set_draft(&self, username: &str, draft: String) -> Result<(), ApiError> {
+  async fn set_draft(&self, username: &str, draft: String) -> Result<(), ServiceError> {
     Messaging::set_draft(self, username, draft).await
   }
 
-  async fn pins(&self) -> Result<ChatPins, ApiError> {
+  async fn pins(&self) -> Result<ChatPins, ServiceError> {
     Messaging::pins(self).await
   }
 
-  async fn set_pins(&self, pins: Vec<ChatPin>) -> Result<ChatPins, ApiError> {
+  async fn set_pins(&self, pins: Vec<ChatPin>) -> Result<ChatPins, ServiceError> {
     Messaging::set_pins(self, pins).await
   }
 
-  async fn joined_rooms(&self) -> Result<Vec<JoinedRoom>, ApiError> {
+  async fn joined_rooms(&self) -> Result<Vec<JoinedRoom>, ServiceError> {
     Messaging::joined_rooms(self).await
   }
 
-  async fn room(&self, room: &str) -> Result<Room, ApiError> {
+  async fn room(&self, room: &str) -> Result<Room, ServiceError> {
     Messaging::room(self, room).await
   }
 
-  async fn room_users(&self, room: &str) -> Result<Vec<RoomUser>, ApiError> {
+  async fn room_users(&self, room: &str) -> Result<Vec<RoomUser>, ServiceError> {
     Messaging::room_users(self, room)
   }
 
@@ -103,67 +103,67 @@ impl MessagingService for Messaging {
     &self,
     room: &str,
     query: RoomMessagesQuery,
-  ) -> Result<RoomHistory, ApiError> {
+  ) -> Result<RoomHistory, ServiceError> {
     Messaging::room_messages(self, room, query).await
   }
 
-  async fn join(&self, request: JoinRoom) -> Result<Joined, ApiError> {
+  async fn join(&self, request: JoinRoom) -> Result<Joined, ServiceError> {
     Messaging::join(self, request).await
   }
 
-  async fn leave(&self, room: &str) -> Result<(), ApiError> {
+  async fn leave(&self, room: &str) -> Result<(), ServiceError> {
     Messaging::leave(self, room).await
   }
 
-  async fn send_room(&self, room: &str, message: String) -> Result<(), ApiError> {
+  async fn send_room(&self, room: &str, message: String) -> Result<(), ServiceError> {
     Messaging::send_room(self, room, message).await
   }
 
-  async fn set_ticker(&self, room: &str, ticker: String) -> Result<(), ApiError> {
+  async fn set_ticker(&self, room: &str, ticker: String) -> Result<(), ServiceError> {
     Messaging::set_ticker(self, room, ticker).await
   }
 
-  async fn tickers(&self, room: &str) -> Result<Vec<RoomTicker>, ApiError> {
+  async fn tickers(&self, room: &str) -> Result<Vec<RoomTicker>, ServiceError> {
     Messaging::tickers(self, room)
   }
 
-  async fn add_member(&self, room: &str, username: &str) -> Result<(), ApiError> {
+  async fn add_member(&self, room: &str, username: &str) -> Result<(), ServiceError> {
     Messaging::add_member(self, room, username).await
   }
 
-  async fn remove_member(&self, room: &str, username: &str) -> Result<(), ApiError> {
+  async fn remove_member(&self, room: &str, username: &str) -> Result<(), ServiceError> {
     Messaging::remove_member(self, room, username).await
   }
 
-  async fn add_operator(&self, room: &str, username: &str) -> Result<(), ApiError> {
+  async fn add_operator(&self, room: &str, username: &str) -> Result<(), ServiceError> {
     Messaging::add_operator(self, room, username).await
   }
 
-  async fn remove_operator(&self, room: &str, username: &str) -> Result<(), ApiError> {
+  async fn remove_operator(&self, room: &str, username: &str) -> Result<(), ServiceError> {
     Messaging::remove_operator(self, room, username).await
   }
 
-  async fn drop_membership(&self, room: &str) -> Result<(), ApiError> {
+  async fn drop_membership(&self, room: &str) -> Result<(), ServiceError> {
     Messaging::drop_membership(self, room).await
   }
 
-  async fn drop_ownership(&self, room: &str) -> Result<(), ApiError> {
+  async fn drop_ownership(&self, room: &str) -> Result<(), ServiceError> {
     Messaging::drop_ownership(self, room).await
   }
 
-  async fn available_rooms(&self) -> Result<Vec<RoomInfo>, ApiError> {
+  async fn available_rooms(&self) -> Result<Vec<RoomInfo>, ServiceError> {
     Messaging::available_rooms(self).await
   }
 
-  async fn mark_read(&self, room: &str, local_id: i64) -> Result<(), ApiError> {
+  async fn mark_read(&self, room: &str, local_id: i64) -> Result<(), ServiceError> {
     Messaging::mark_read(self, room, local_id).await
   }
 
-  async fn set_room_notify(&self, room: &str, notify: NotifyLevel) -> Result<(), ApiError> {
+  async fn set_room_notify(&self, room: &str, notify: NotifyLevel) -> Result<(), ServiceError> {
     Messaging::set_room_notify(self, room, notify).await
   }
 
-  async fn room_history(&self, room: Option<String>) -> Result<RoomHistoryList, ApiError> {
+  async fn room_history(&self, room: Option<String>) -> Result<RoomHistoryList, ServiceError> {
     Messaging::room_history(self, room).await
   }
 
@@ -171,23 +171,23 @@ impl MessagingService for Messaging {
     &self,
     room: &str,
     query: RoomMessagesQuery,
-  ) -> Result<RoomHistory, ApiError> {
+  ) -> Result<RoomHistory, ServiceError> {
     Messaging::stored_messages(self, room, query).await
   }
 
-  async fn delete_history(&self, room: &str) -> Result<(), ApiError> {
+  async fn delete_history(&self, room: &str) -> Result<(), ServiceError> {
     Messaging::delete_history(self, room).await
   }
 
-  async fn export_room(&self, room: &str, format: ExportFormat) -> Result<Response, ApiError> {
+  async fn export_room(&self, room: &str, format: ExportFormat) -> Result<Response, ServiceError> {
     Messaging::export_room(self, room, format).await
   }
 
-  async fn search(&self, query: MessageSearchQuery) -> Result<MessageSearchResults, ApiError> {
+  async fn search(&self, query: MessageSearchQuery) -> Result<MessageSearchResults, ServiceError> {
     Messaging::search(self, query).await
   }
 
-  async fn set_status(&self, status: OwnStatus, by: &str) -> Result<(), ApiError> {
+  async fn set_status(&self, status: OwnStatus, by: &str) -> Result<(), ServiceError> {
     Messaging::set_status(self, status, by).await
   }
 }

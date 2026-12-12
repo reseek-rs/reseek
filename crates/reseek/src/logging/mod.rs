@@ -25,16 +25,6 @@ use crate::config::enums::{DiagnosticLevel, LogLevel};
 pub use reseek_shares::log_format::PROCESS_SPAN;
 use reseek_shares::log_format::{Clock, Line};
 
-/// The message a caught panic carries, which is a text unless it was raised with some other
-/// value.
-pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
-  payload
-    .downcast_ref::<&str>()
-    .copied()
-    .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
-    .unwrap_or("a panic without a message")
-}
-
 /// How many lines may wait for the log file writer before new ones are dropped.
 const FILE_QUEUE: usize = 128_000;
 

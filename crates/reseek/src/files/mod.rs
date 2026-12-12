@@ -41,10 +41,10 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, warn};
 use uuid::Uuid;
 
-use crate::api::error::ApiError;
 use crate::auth::Auth;
 use crate::config::Options;
 use crate::db::Database;
+use crate::error::ServiceError;
 use crate::paths::Paths;
 use crate::safety::{self, Os};
 use crate::services::{ContentRequest, FileService, FileTarget};
@@ -153,7 +153,7 @@ impl Files {
   /// The path under the downloads directory of the file the succeeded download `id` was moved
   /// to, `/`-separated; `username`, when given, must be the download's peer. 404 when there is
   /// no such download, it has no file, or its file is no longer under the downloads directory.
-  async fn download_file(&self, username: Option<&str>, id: Uuid) -> Result<String, ApiError> {
+  async fn download_file(&self, username: Option<&str>, id: Uuid) -> Result<String, ServiceError> {
     let found = self
       .transfers
       .read(move |conn| {
@@ -171,8 +171,8 @@ impl Files {
           .optional()
       })
       .await
-      .map_err(ApiError::internal)?;
-    let missing = || ApiError::not_found(format!("No file for the download {id}"));
+      .map_err(ServiceError::internal)?;
+    let missing = || ServiceError::not_found(format!("No file for the download {id}"));
     let Some((peer, local)) = found else {
       return Err(missing());
     };
@@ -196,11 +196,11 @@ impl Files {
     &self,
     target: FileTarget,
     request: &ContentRequest,
-  ) -> Result<Served, ApiError> {
+  ) -> Result<Served, ServiceError> {
     let link = match (&request.principal, request.link.as_deref()) {
       (Some(_), _) => None,
       (None, Some(token)) => Some(token),
-      (None, None) => return Err(ApiError::unauthorized("Authentication required")),
+      (None, None) => return Err(ServiceError::unauthorized("Authentication required")),
     };
     let (root, path) = match target {
       FileTarget::File { root, path } => (root, path),
@@ -214,7 +214,7 @@ impl Files {
       match link::check(&self.auth.secret, token, &claimed, Utc::now()) {
         Ok(subject) => debug!(subject, "file served by its link token"),
         Err(reason) => {
-          return Err(ApiError::unauthorized(format!(
+          return Err(ServiceError::unauthorized(format!(
             "The link token is not valid: {reason}"
           )));
         }
@@ -225,7 +225,7 @@ impl Files {
     let resolved = blocking(move || served_path(&dir, &relative)).await?;
     let lexical = self.root(root).join(&path);
     if root == FileRoot::Incomplete && self.writing.holds(&[&lexical, &resolved]) {
-      return Err(ApiError::conflict(
+      return Err(ServiceError::conflict(
         "The file is being written by a download",
         Some("Files in the incomplete directory are served once their download ends".to_string()),
       ));
@@ -233,7 +233,7 @@ impl Files {
     Served::at(&resolved)
       .await
       .map_err(|e| unreadable("file", &path, &lexical, e))?
-      .ok_or_else(|| ApiError::not_found(format!("{} is not a file", named(&path))))
+      .ok_or_else(|| ServiceError::not_found(format!("{} is not a file", named(&path))))
   }
 
   fn root(&self, root: FileRoot) -> &Path {
@@ -247,11 +247,11 @@ impl Files {
 
 /// Runs blocking filesystem work off the runtime.
 async fn blocking<T: Send + 'static>(
-  work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
-) -> Result<T, ApiError> {
+  work: impl FnOnce() -> Result<T, ServiceError> + Send + 'static,
+) -> Result<T, ServiceError> {
   tokio::task::spawn_blocking(work)
     .await
-    .map_err(|e| ApiError::internal(format!("a file task did not finish: {e}")))?
+    .map_err(|e| ServiceError::internal(format!("a file task did not finish: {e}")))?
 }
 
 /// How a message names the path `relative` under its root: from the root, as `'/Album/01.flac'`,
@@ -263,16 +263,16 @@ fn named(relative: &str) -> String {
 /// The answer to `error` met reading `path`, `relative` under its root, which a message calls
 /// `what`: 404 when it is not there, 403 when the system refuses it, else a 500 with the error
 /// and the whole path logged.
-fn unreadable(what: &str, relative: &str, path: &Path, error: std::io::Error) -> ApiError {
+fn unreadable(what: &str, relative: &str, path: &Path, error: std::io::Error) -> ServiceError {
   if roots::missing(&error) {
-    ApiError::not_found(format!("The {what} {} does not exist", named(relative)))
+    ServiceError::not_found(format!("The {what} {} does not exist", named(relative)))
   } else if error.kind() == std::io::ErrorKind::PermissionDenied {
-    ApiError::forbidden(format!(
+    ServiceError::forbidden(format!(
       "Access to {what} {} was denied: {error}",
       named(relative)
     ))
   } else {
-    ApiError::internal(format!(
+    ServiceError::internal(format!(
       "Could not read the {what} '{}': {error}",
       path.display()
     ))
@@ -280,16 +280,16 @@ fn unreadable(what: &str, relative: &str, path: &Path, error: std::io::Error) ->
 }
 
 /// Finds the file `relative` under `root` to serve.
-fn served_path(root: &Path, relative: &str) -> Result<PathBuf, ApiError> {
+fn served_path(root: &Path, relative: &str) -> Result<PathBuf, ServiceError> {
   let shown = root.join(relative);
-  let missing = || ApiError::not_found(format!("The file {} does not exist", named(relative)));
+  let missing = || ServiceError::not_found(format!("The file {} does not exist", named(relative)));
   match locate(root, relative) {
     Ok(located) if located.exists => Ok(located.resolved),
     Ok(_) | Err(Refused::RootMissing) => Err(missing()),
     Err(Refused::Outside) => {
       warn!(path = %shown.display(), "serving a file outside the application's directories refused");
       Err(
-        ApiError::forbidden("Only files in application-controlled directories can be served")
+        ServiceError::forbidden("Only files in application-controlled directories can be served")
           .logged(),
       )
     }
@@ -320,19 +320,19 @@ impl FileService for Files {
     root: FileRoot,
     path: &str,
     recursive: bool,
-  ) -> Result<FilesystemDirectory, ApiError> {
+  ) -> Result<FilesystemDirectory, ServiceError> {
     let dir = self.root(root).to_path_buf();
     let path = path.to_string();
     blocking(move || listing::list(&dir, &path, recursive)).await
   }
 
-  async fn delete_directory(&self, root: FileRoot, path: &str) -> Result<(), ApiError> {
+  async fn delete_directory(&self, root: FileRoot, path: &str) -> Result<(), ServiceError> {
     let dir = self.root(root).to_path_buf();
     let (path, writing) = (path.to_string(), self.writing.clone());
     blocking(move || delete::delete(&dir, &path, Kind::Directory, &writing)).await
   }
 
-  async fn delete_file(&self, root: FileRoot, path: &str) -> Result<(), ApiError> {
+  async fn delete_file(&self, root: FileRoot, path: &str) -> Result<(), ServiceError> {
     let dir = self.root(root).to_path_buf();
     let (path, writing) = (path.to_string(), self.writing.clone());
     blocking(move || delete::delete(&dir, &path, Kind::File, &writing)).await
@@ -342,12 +342,16 @@ impl FileService for Files {
     &self,
     target: FileTarget,
     request: ContentRequest,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     let served = self.located(target, &request).await?;
     serve::respond(served, &request, &self.speed).await
   }
 
-  async fn wav(&self, target: FileTarget, request: ContentRequest) -> Result<Response, ApiError> {
+  async fn wav(
+    &self,
+    target: FileTarget,
+    request: ContentRequest,
+  ) -> Result<Response, ServiceError> {
     let served = self.located(target, &request).await?;
     wav::respond(served, &request, &self.speed).await
   }
@@ -358,20 +362,21 @@ impl FileService for Files {
     root: FileRoot,
     path: &str,
     name: Option<String>,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     let dir = self.root(root).to_path_buf();
     let relative = path.to_string();
     let (located_name, members) = blocking(move || {
       let shown = dir.join(&relative);
       let missing =
-        || ApiError::not_found(format!("The directory {} does not exist", named(&relative)));
+        || ServiceError::not_found(format!("The directory {} does not exist", named(&relative)));
       let located = match locate(&dir, &relative) {
         Ok(located) if located.exists && located.resolved.is_dir() => located,
         Ok(_) | Err(Refused::RootMissing) => return Err(missing()),
         Err(Refused::Outside) => {
           warn!(path = %shown.display(), "archiving outside the application's directories refused");
           return Err(
-            ApiError::forbidden("Only application-controlled directories can be archived").logged(),
+            ServiceError::forbidden("Only application-controlled directories can be archived")
+              .logged(),
           );
         }
         Err(Refused::Denied(e)) | Err(Refused::Io(e)) => {
@@ -411,14 +416,14 @@ impl FileService for Files {
       .archive_max_bytes
       .as_u64();
     if total > limit {
-      return Err(ApiError::too_large(format!(
+      return Err(ServiceError::too_large(format!(
         "The folder holds {total} bytes, more than web.files.archive_max_bytes ({limit})"
       )));
     }
     let slot = self
       .archives
       .take(&principal.subject)
-      .ok_or_else(|| ApiError::too_many("An archive is already being sent"))?;
+      .ok_or_else(|| ServiceError::too_many("An archive is already being sent"))?;
     debug!(files = members.len(), bytes = total, "sending an archive");
     let (sender, receiver) = mpsc::channel(ARCHIVE_BACKLOG);
     let speed = self.speed.clone();
@@ -463,7 +468,7 @@ impl FileService for Files {
     &self,
     principal: &Principal,
     id: Uuid,
-  ) -> Result<FileToken, ApiError> {
+  ) -> Result<FileToken, ServiceError> {
     let relative = self.download_file(None, id).await?;
     self
       .link_token(principal, FileRoot::Downloads, &relative)
@@ -475,13 +480,13 @@ impl FileService for Files {
     principal: &Principal,
     root: FileRoot,
     relative: &str,
-  ) -> Result<FileToken, ApiError> {
+  ) -> Result<FileToken, ServiceError> {
     let relative = relative.to_string();
     let dir = self.root(root).to_path_buf();
     let checked = relative.clone();
     let is_file = blocking(move || served_path(&dir, &checked).map(|path| path.is_file())).await?;
     if !is_file {
-      return Err(ApiError::not_found(format!(
+      return Err(ServiceError::not_found(format!(
         "{} is not a file",
         named(&relative)
       )));
@@ -501,18 +506,18 @@ impl FileService for Files {
     Ok(FileToken { token, expires_at })
   }
 
-  async fn log_files(&self) -> Result<Vec<FilesystemFile>, ApiError> {
+  async fn log_files(&self) -> Result<Vec<FilesystemFile>, ServiceError> {
     let dir = self.logs.clone();
     blocking(move || logs::files(&dir)).await
   }
 
-  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response, ApiError> {
+  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response, ServiceError> {
     let dir = self.logs.clone();
     let name = name.to_string();
     let asked = name.clone();
     let resolved = blocking(move || {
       let combined = safety::combine_safely(&dir.to_string_lossy(), &[&asked], Os::CURRENT)
-        .map_err(ApiError::bad_request)?;
+        .map_err(ServiceError::bad_request)?;
       debug!(path = combined, "log file asked for");
       served_path(&dir, &asked)
     })
@@ -520,7 +525,7 @@ impl FileService for Files {
     let mut served = Served::at(&resolved)
       .await
       .map_err(|e| unreadable("log file", &name, &resolved, e))?
-      .ok_or_else(|| ApiError::not_found("The log file is not a regular file"))?;
+      .ok_or_else(|| ServiceError::not_found("The log file is not a regular file"))?;
     served.content_type = Some("text/plain; charset=utf-8");
     serve::respond(served, &request, &self.speed).await
   }

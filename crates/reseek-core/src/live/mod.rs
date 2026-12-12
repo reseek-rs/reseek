@@ -6,7 +6,6 @@
 //! Frames are published with [`Live::publish`]. A stream registers with [`Live::open`], which
 //! also decides whether a stream that reconnects can be given what it missed.
 
-mod snapshots;
 mod stream;
 pub mod topics;
 
@@ -15,13 +14,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use api_types::live::LiveFrame;
-use axum::body::Bytes;
+use bytes::Bytes;
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, trace};
 
-pub use snapshots::frames as snapshot;
 use stream::Queue;
 pub use stream::{Revalidate, body};
 pub use topics::Topic;

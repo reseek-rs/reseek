@@ -10,8 +10,7 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use uuid::Uuid;
 
-use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 const DOMAIN: &str = "files";
 
@@ -65,18 +64,18 @@ pub trait FileService: Send + Sync {
     root: FileRoot,
     path: &str,
     recursive: bool,
-  ) -> Result<FilesystemDirectory, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<FilesystemDirectory, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Deletes a directory under a root and everything in it, never the root itself.
-  async fn delete_directory(&self, root: FileRoot, path: &str) -> Result<(), ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn delete_directory(&self, root: FileRoot, path: &str) -> Result<(), ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Deletes a file under a root.
-  async fn delete_file(&self, root: FileRoot, path: &str) -> Result<(), ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn delete_file(&self, root: FileRoot, path: &str) -> Result<(), ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// A file's bytes as the whole response, ranges and caching headers honored. A request
@@ -85,15 +84,19 @@ pub trait FileService: Send + Sync {
     &self,
     target: FileTarget,
     request: ContentRequest,
-  ) -> Result<Response, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<Response, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// A file the browser cannot play as a WAV made as it is read, ranges and caching headers
   /// honored, let in as [`Self::content`] is. Only AIFF and ALAC are served; anything else, and
   /// AIFF that is compressed, is refused.
-  async fn wav(&self, target: FileTarget, request: ContentRequest) -> Result<Response, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn wav(
+    &self,
+    target: FileTarget,
+    request: ContentRequest,
+  ) -> Result<Response, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// A directory under a root as a zip archive streamed as the whole response, named `name`
@@ -104,8 +107,8 @@ pub trait FileService: Send + Sync {
     root: FileRoot,
     path: &str,
     name: Option<String>,
-  ) -> Result<Response, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<Response, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// A short-lived token that lets a link load one file under a root for `principal`.
@@ -114,8 +117,8 @@ pub trait FileService: Send + Sync {
     principal: &Principal,
     root: FileRoot,
     path: &str,
-  ) -> Result<FileToken, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<FileToken, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// A short-lived token that lets a link load the file of the download `id` for `principal`.
@@ -123,18 +126,18 @@ pub trait FileService: Send + Sync {
     &self,
     principal: &Principal,
     id: Uuid,
-  ) -> Result<FileToken, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<FileToken, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// The log files; 404 when the log directory does not exist.
-  async fn log_files(&self) -> Result<Vec<FilesystemFile>, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn log_files(&self) -> Result<Vec<FilesystemFile>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// One log file's text as the whole response, ranges honored. `name` is a bare `.log`
   /// file name.
-  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 }

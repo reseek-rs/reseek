@@ -2,7 +2,7 @@
 
 pub(crate) mod idle;
 mod listen;
-pub mod outbound;
+pub use reseek_core::outbound;
 pub mod pipeline;
 mod tls;
 

@@ -14,6 +14,7 @@ use super::extract::{Json, Path, Query};
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized};
+use crate::error::ServiceError;
 
 /// The events routes.
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -78,8 +79,8 @@ async fn raise(
 
 /// The event type `name` names in any case, refused when it is unknown. The event log refuses
 /// a type it makes no sample of.
-fn raisable(name: &str) -> Result<EventType, ApiError> {
-  name.parse().map_err(ApiError::bad_request)
+fn raisable(name: &str) -> Result<EventType, ServiceError> {
+  name.parse().map_err(ServiceError::bad_request)
 }
 
 #[cfg(test)]

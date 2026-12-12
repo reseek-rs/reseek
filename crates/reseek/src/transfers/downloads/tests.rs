@@ -2377,7 +2377,7 @@ async fn the_retention_sweep_ends_a_job_waiting_for_a_login_canceled() {
     })
     .await
     .unwrap();
-  crate::jobs::maintenance::cleanup(&app.state, api_types::jobs::JobStarter::you(), false).await;
+  crate::app::maintenance::cleanup(&app.state, api_types::jobs::JobStarter::you(), false).await;
   assert!(read(&app, id).await.removed, "past its retention");
   assert_eq!(job_now(&app, job).await, REMOVED_ALL);
 }

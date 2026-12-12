@@ -9,21 +9,21 @@ use base64::Engine;
 use base64::alphabet;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 
-use super::error::ApiError;
+use crate::error::ServiceError;
 use crate::safety::{self, Os};
 
 /// The longest username a request takes.
 pub const USERNAME_CHARS: usize = 500;
 
 /// Refuses a page size outside 1 to `max`.
-pub fn limit(name: &str, value: u32, max: u32) -> Result<(), ApiError> {
+pub fn limit(name: &str, value: u32, max: u32) -> Result<(), ServiceError> {
   if value == 0 {
-    return Err(ApiError::bad_request(format!(
+    return Err(ServiceError::bad_request(format!(
       "The value of {name} must be greater than zero"
     )));
   }
   if value > max {
-    return Err(ApiError::bad_request(format!(
+    return Err(ServiceError::bad_request(format!(
       "The value of {name} must be at most {max}"
     )));
   }
@@ -31,14 +31,14 @@ pub fn limit(name: &str, value: u32, max: u32) -> Result<(), ApiError> {
 }
 
 /// Refuses a page size of zero.
-pub fn positive(name: &str, value: u32) -> Result<(), ApiError> {
+pub fn positive(name: &str, value: u32) -> Result<(), ServiceError> {
   limit(name, value, u32::MAX)
 }
 
 /// Refuses a free text of more than `max` bytes.
-pub fn text_size(name: &str, text: &str, max: usize) -> Result<(), ApiError> {
+pub fn text_size(name: &str, text: &str, max: usize) -> Result<(), ServiceError> {
   if text.len() > max {
-    return Err(ApiError::bad_request(format!(
+    return Err(ServiceError::bad_request(format!(
       "The value of {name} must be at most {max} bytes"
     )));
   }
@@ -46,9 +46,9 @@ pub fn text_size(name: &str, text: &str, max: usize) -> Result<(), ApiError> {
 }
 
 /// A duration written as `"15s"`, `"2h 30m"` or `"7d"`.
-pub fn duration(name: &str, text: &str) -> Result<Duration, ApiError> {
+pub fn duration(name: &str, text: &str) -> Result<Duration, ServiceError> {
   humantime::parse_duration(text.trim()).map_err(|e| {
-    ApiError::invalid(
+    ServiceError::invalid(
       format!("The value of {name} is not a duration"),
       e.to_string(),
     )
@@ -57,15 +57,15 @@ pub fn duration(name: &str, text: &str) -> Result<Duration, ApiError> {
 
 /// Refuses a room name the server would not take: empty, longer than 24 characters, anything
 /// but printable ASCII, a space at either end or two in a row.
-pub fn room_name(name: &str) -> Result<(), ApiError> {
+pub fn room_name(name: &str) -> Result<(), ServiceError> {
   soulseek_proto::validate_room_name(name)
-    .map_err(|reason| ApiError::bad_request(format!("Invalid room name: {reason}")))
+    .map_err(|reason| ServiceError::bad_request(format!("Invalid room name: {reason}")))
 }
 
 /// The path a files route names in base64 of its UTF-8 text, standard or URL-safe, padded or
 /// not, as [`relative_path`] reads it; older clients send a deletion's path with leading
 /// separators.
-pub fn files_path(encoded: &str, deleting: bool) -> Result<String, ApiError> {
+pub fn files_path(encoded: &str, deleting: bool) -> Result<String, ServiceError> {
   let config = GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent);
   let engine = if encoded.contains(['+', '/']) {
     GeneralPurpose::new(&alphabet::STANDARD, config)
@@ -74,10 +74,10 @@ pub fn files_path(encoded: &str, deleting: bool) -> Result<String, ApiError> {
   };
   let bytes = engine
     .decode(encoded)
-    .map_err(|e| ApiError::invalid("The path is not valid base64", e.to_string()))?;
+    .map_err(|e| ServiceError::invalid("The path is not valid base64", e.to_string()))?;
   // a name sent as it is can happen to read as base64, so the refusal says what is expected
   let text = String::from_utf8(bytes).map_err(|_| {
-    ApiError::invalid(
+    ServiceError::invalid(
       "The path does not decode to UTF-8 text",
       "a files route takes the path as base64 of its UTF-8 text",
     )
@@ -88,9 +88,11 @@ pub fn files_path(encoded: &str, deleting: bool) -> Result<String, ApiError> {
 /// A path under a root as a `/`-separated relative path: `\` counts as a separator, and a
 /// deletion drops leading separators. An absolute path, a `.` or `..` segment and a NUL are
 /// refused.
-pub fn relative_path(text: &str, deleting: bool) -> Result<String, ApiError> {
+pub fn relative_path(text: &str, deleting: bool) -> Result<String, ServiceError> {
   if text.contains('\0') {
-    return Err(ApiError::bad_request("The path contains a NUL character"));
+    return Err(ServiceError::bad_request(
+      "The path contains a NUL character",
+    ));
   }
   let mut path = text.replace('\\', "/");
   if deleting {
@@ -103,12 +105,12 @@ pub fn relative_path(text: &str, deleting: bool) -> Result<String, ApiError> {
       .split('/')
       .any(|segment| safety::drive_relative(segment, Os::CURRENT))
   {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "Only relative paths may be specified",
     ));
   }
   if reseek_shares::traverses(&path) {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "Paths containing traversal segments are not allowed",
     ));
   }

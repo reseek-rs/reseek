@@ -44,9 +44,9 @@ use uuid::Uuid;
 use super::store::Saved;
 use super::{BLOCKED, Record, STOPPING, removal, store};
 use crate::analysis::Analysis;
-use crate::api::error::ApiError;
 use crate::config::Options;
 use crate::db::{Database, DbError};
+use crate::error::ServiceError;
 use crate::events::EventBus;
 use crate::files::Files;
 use crate::jobs::Jobs;
@@ -415,10 +415,10 @@ impl Downloads {
   }
 
   /// The download `id` of `username`, removed or not; 404 when there is none.
-  async fn record_of(&self, username: &str, id: Uuid) -> Result<Record, ApiError> {
+  async fn record_of(&self, username: &str, id: Uuid) -> Result<Record, ServiceError> {
     super::listing::record(&self.db, TransferDirection::Download, username, id)
       .await
-      .map_err(ApiError::internal)?
+      .map_err(ServiceError::internal)?
       .ok_or_else(|| not_found(username, id))
   }
 
@@ -429,7 +429,7 @@ impl Downloads {
   /// meanwhile, or its file arrived and is being moved, and `remove` is not set; with `remove`
   /// such a download is only taken out of the listings, and the answer is true. 404 when there
   /// is no such download.
-  pub async fn cancel(&self, username: &str, id: Uuid, remove: bool) -> Result<bool, ApiError> {
+  pub async fn cancel(&self, username: &str, id: Uuid, remove: bool) -> Result<bool, ServiceError> {
     self.end_canceled(username, id, remove, None).await
   }
 
@@ -440,7 +440,7 @@ impl Downloads {
     id: Uuid,
     remove: bool,
     reason: Option<&'static str>,
-  ) -> Result<bool, ApiError> {
+  ) -> Result<bool, ServiceError> {
     let read = super::listing::record(&self.db, TransferDirection::Download, username, id).await;
     let record = match read {
       Ok(Some(record)) => record,
@@ -484,7 +484,7 @@ impl Downloads {
     mut record: Record,
     remove: bool,
     reason: &'static str,
-  ) -> Result<bool, ApiError> {
+  ) -> Result<bool, ServiceError> {
     let id = record.id;
     let canceled = TransferStates::Completed(TransferOutcome::Cancelled);
     let unfinished = record
@@ -520,7 +520,7 @@ impl Downloads {
         Ok((ended, removed, finished))
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     if ended {
       info!(%id, username = record.username, "download without a running task ended as canceled");
       self.push(&record);
@@ -621,8 +621,8 @@ impl Downloads {
   pub async fn forget_user(
     &self,
     username: &str,
-    forget: impl Future<Output = Result<(), ApiError>> + Send + 'static,
-  ) -> Result<(), ApiError> {
+    forget: impl Future<Output = Result<(), ServiceError>> + Send + 'static,
+  ) -> Result<(), ServiceError> {
     let name = username.to_string();
     let ran = self.tasks.spawn(
       async move {
@@ -633,21 +633,21 @@ impl Downloads {
             None => debug!(username = name, error = e.message(), "user not forgotten"),
           }
         }
-        forgotten.map_err(ApiError::logged)
+        forgotten.map_err(ServiceError::logged)
       }
       .in_current_span(),
     );
     match ran.await {
       Ok(forgotten) => forgotten,
       Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
-      Err(e) => Err(ApiError::internal(e)),
+      Err(e) => Err(ServiceError::internal(e)),
     }
   }
 
   /// Cancels every unfinished download from `username`, each leaving the listings once it has
   /// ended as a cancel with removal does, then takes out the finished ones; for a user forgotten
   /// with their transfers. Returns how many it canceled or took out.
-  pub async fn purge(&self, username: &str) -> Result<usize, ApiError> {
+  pub async fn purge(&self, username: &str) -> Result<usize, ServiceError> {
     let direction = TransferDirection::Download;
     let ids = super::listing::unfinished(&self.db, direction, username)
       .await
@@ -713,11 +713,11 @@ impl Downloads {
 }
 
 /// A database failure as the API answers it.
-fn internal(error: DbError) -> ApiError {
-  ApiError::internal(error)
+fn internal(error: DbError) -> ServiceError {
+  ServiceError::internal(error)
 }
 
 /// The answer for a download `id` of `username` there is none of.
-fn not_found(username: &str, id: Uuid) -> ApiError {
-  ApiError::not_found(format!("No download {id} from {username}"))
+fn not_found(username: &str, id: Uuid) -> ServiceError {
+  ServiceError::not_found(format!("No download {id} from {username}"))
 }

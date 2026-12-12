@@ -11,7 +11,7 @@ use tracing::{debug, warn};
 use super::roots::{Refused, locate};
 use super::writing::Writing;
 use super::{named, unreadable};
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 /// What a deletion removes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,17 +37,18 @@ pub(super) fn delete(
   relative: &str,
   kind: Kind,
   writing: &Writing,
-) -> Result<(), ApiError> {
+) -> Result<(), ServiceError> {
   let shown = root.join(relative);
   let noun = kind.noun();
-  let missing = || ApiError::not_found(format!("The {noun} {} does not exist", named(relative)));
+  let missing =
+    || ServiceError::not_found(format!("The {noun} {} does not exist", named(relative)));
   let outside = || {
     warn!(path = %shown.display(), kind = noun, "deletion outside the application's directories refused");
     let message = match kind {
       Kind::File => "Only files in application-controlled directories can be deleted",
       Kind::Directory => "Only application-controlled directories can be deleted",
     };
-    ApiError::forbidden(message).logged()
+    ServiceError::forbidden(message).logged()
   };
   let located = match locate(root, relative) {
     Ok(located) => located,
@@ -60,12 +61,14 @@ pub(super) fn delete(
   let Some((name, parents)) = segments.split_last() else {
     warn!(path = %shown.display(), "deletion of a directory root refused");
     return Err(
-      ApiError::forbidden("Deletion of application-controlled directory roots is not supported")
-        .logged(),
+      ServiceError::forbidden(
+        "Deletion of application-controlled directory roots is not supported",
+      )
+      .logged(),
     );
   };
   if writing.holds(&[&located.path, &located.resolved]) {
-    return Err(ApiError::conflict(
+    return Err(ServiceError::conflict(
       format!("{} is being written by a download", named(relative)),
       None,
     ));
@@ -76,21 +79,21 @@ pub(super) fn delete(
     Err(Failure::Missing) => Err(missing()),
     Err(Failure::Link) => {
       warn!(path = %shown.display(), "deletion through a link refused");
-      Err(ApiError::forbidden("Paths that lead through a link cannot be deleted").logged())
+      Err(ServiceError::forbidden("Paths that lead through a link cannot be deleted").logged())
     }
     Err(Failure::Io(e)) if e.kind() == io::ErrorKind::PermissionDenied => {
       warn!(path = %shown.display(), error = %e, "deletion denied by the system");
       Err(denied(relative, noun, &e).logged())
     }
-    Err(Failure::Io(e)) => Err(ApiError::internal(format!(
+    Err(Failure::Io(e)) => Err(ServiceError::internal(format!(
       "{noun} {} not deleted: {e}",
       shown.display()
     ))),
   }
 }
 
-fn denied(relative: &str, noun: &str, error: &io::Error) -> ApiError {
-  ApiError::forbidden(format!(
+fn denied(relative: &str, noun: &str, error: &io::Error) -> ServiceError {
+  ServiceError::forbidden(format!(
     "Deletion of the {noun} {} was denied: {error}",
     named(relative)
   ))

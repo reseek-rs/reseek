@@ -363,7 +363,7 @@ async fn stalled_share_upload(
   controller: &Arc<Controller>,
   home: IpAddr,
   token: Uuid,
-) -> JoinHandle<Result<(), crate::api::error::ApiError>> {
+) -> JoinHandle<Result<(), crate::error::ServiceError>> {
   let caller = AgentCredential {
     agent: "nas".into(),
     credential: Key::derive(SECRET, "nas").credential(Purpose::Shares, &token.to_string()),

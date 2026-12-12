@@ -10,9 +10,9 @@ mod uploads;
 use api_types::transfers::TransferListQuery;
 use utoipa_axum::router::OpenApiRouter;
 
-use super::error::ApiError;
 use super::validate;
 use crate::app::AppState;
+use crate::error::ServiceError;
 
 /// The most transfers a page of a flat listing holds.
 const PAGE_MAX: u32 = 1000;
@@ -25,6 +25,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// Refuses a flat listing's page size outside 1 to 1000.
-fn list_query(query: &TransferListQuery) -> Result<(), ApiError> {
+fn list_query(query: &TransferListQuery) -> Result<(), ServiceError> {
   validate::limit("limit", query.limit, PAGE_MAX)
 }

@@ -11,8 +11,8 @@ use tracing::debug;
 use uuid::Uuid;
 
 use super::{Controller, Relay};
-use crate::api::error::ApiError;
 use crate::auth::Client;
+use crate::error::ServiceError;
 use crate::live::Revalidate;
 use crate::services::{AgentCredential, RelayService};
 use reseek_relay_proto::frames::MAX_FRAME;
@@ -28,15 +28,15 @@ impl Relay {
 
 #[async_trait]
 impl RelayService for Relay {
-  async fn agents(&self) -> Result<Vec<RelayAgentState>, ApiError> {
+  async fn agents(&self) -> Result<Vec<RelayAgentState>, ServiceError> {
     Ok(self.controller().agents())
   }
 
-  async fn kick(&self, name: &str) -> Result<(), ApiError> {
+  async fn kick(&self, name: &str) -> Result<(), ServiceError> {
     if self.controller().kick(name) {
       Ok(())
     } else {
-      Err(ApiError::not_found(format!(
+      Err(ServiceError::not_found(format!(
         "Agent {name} is not connected"
       )))
     }
@@ -47,7 +47,7 @@ impl RelayService for Relay {
     token: Uuid,
     agent: AgentCredential,
     form: Multipart,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     self.controller().receive_shares(token, agent, form).await
   }
 
@@ -56,7 +56,7 @@ impl RelayService for Relay {
     token: Uuid,
     agent: AgentCredential,
     form: Multipart,
-  ) -> Result<RelayFileUploadResult, ApiError> {
+  ) -> Result<RelayFileUploadResult, ServiceError> {
     self.controller().receive_file(token, agent, form).await
   }
 
@@ -65,14 +65,14 @@ impl RelayService for Relay {
     token: Uuid,
     agent: AgentCredential,
     filename: String,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     self
       .controller()
       .serve_download(token, agent, filename)
       .await
   }
 
-  async fn socket(&self, request: Request, recheck: Revalidate) -> Result<Response, ApiError> {
+  async fn socket(&self, request: Request, recheck: Revalidate) -> Result<Response, ServiceError> {
     let (mut parts, _) = request.into_parts();
     let offered = parts
       .headers
@@ -82,7 +82,7 @@ impl RelayService for Relay {
       .flat_map(|value| value.split(','))
       .any(|protocol| protocol.trim() == RELAY_SUBPROTOCOL);
     if !offered {
-      return Err(ApiError::upgrade_required(format!(
+      return Err(ServiceError::upgrade_required(format!(
         "The relay socket requires the {RELAY_SUBPROTOCOL} protocol"
       )));
     }
@@ -95,7 +95,7 @@ impl RelayService for Relay {
       .await
       .map_err(|e| {
         debug!(error = %e, "relay socket upgrade refused");
-        ApiError::upgrade_required(e.body_text())
+        ServiceError::upgrade_required(e.body_text())
       })?;
     let controller = self.controller().clone();
     Ok(

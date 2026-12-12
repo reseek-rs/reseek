@@ -22,8 +22,8 @@ use tracing::{debug, error, info, warn};
 use uuid::Uuid;
 
 use super::{Analysis, current, store};
-use crate::api::error::ApiError;
 use crate::config::Analysis as AnalysisOptions;
+use crate::error::ServiceError;
 use crate::files::LocalFile;
 use crate::jobs::{Ended, NewJob, NewPart, StoredPart, store as job_store};
 use crate::services::FileTarget;
@@ -198,7 +198,7 @@ impl Analysis {
   }
 
   /// Whether `path` is waiting or running in any analysis job.
-  async fn holds(&self, path: &std::path::Path) -> Result<bool, ApiError> {
+  async fn holds(&self, path: &std::path::Path) -> Result<bool, ServiceError> {
     if lock(&self.running).iter().any(|r| r.file.path == path) {
       return Ok(true);
     }
@@ -216,15 +216,15 @@ impl Analysis {
         )
       })
       .await
-      .map_err(ApiError::internal)
+      .map_err(ServiceError::internal)
   }
 
   /// Whether the report of `file` is current.
-  pub(super) async fn is_current(&self, file: &LocalFile) -> Result<bool, ApiError> {
+  pub(super) async fn is_current(&self, file: &LocalFile) -> Result<bool, ServiceError> {
     let path = file.path.to_string_lossy().into_owned();
     let stored = store::find(&self.db, &path)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     // a stale report is no reading of the file, so it is analyzed again
     Ok(
       stored
@@ -239,7 +239,7 @@ impl Analysis {
     &self,
     target: &FileTarget,
     force: bool,
-  ) -> Result<Queued, ApiError> {
+  ) -> Result<Queued, ServiceError> {
     let file = self.files.local_file(target).await?;
     if !force && self.is_current(&file).await? {
       return Ok(Queued::Current);
@@ -280,7 +280,7 @@ impl Analysis {
         let skip = taken.contains(&file.path)
           || self.is_current(&file).await?
           || self.holds(&file.path).await?;
-        Ok::<_, ApiError>((file, skip))
+        Ok::<_, ServiceError>((file, skip))
       };
       match checked.await {
         Ok((_, true)) => result.current += 1,
@@ -370,14 +370,14 @@ impl Analysis {
 
   /// Adds `part` to the analysis job that follows the download job `download_job`, made when
   /// there is none yet.
-  async fn follow(&self, download_job: Uuid, part: Target) -> Result<(), ApiError> {
+  async fn follow(&self, download_job: Uuid, part: Target) -> Result<(), ServiceError> {
     // one follower is made at a time, so two files of a job do not make two
     let _making = self.making.lock().await;
     let followers = self
       .jobs
       .unended(JobKind::Analysis)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let Some(follower) = followers
       .into_iter()
       .find(|job| job.follows == Some(download_job))
@@ -408,7 +408,7 @@ impl Analysis {
       .database()
       .write(move |conn| job_store::add_parts(conn, job, &[new]))
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let queued = part.listed(ids[0], follower.created_at);
     self.settle(job).await;
     self.live.publish(LiveFrame::FilesAnalysisQueued(queued));
@@ -436,7 +436,7 @@ impl Analysis {
     force: bool,
     starter: JobStarter,
     follows: Option<Uuid>,
-  ) -> Result<Uuid, ApiError> {
+  ) -> Result<Uuid, ServiceError> {
     let name = job_name(&targets);
     self
       .start_named(name, targets, force, starter, follows)
@@ -450,7 +450,7 @@ impl Analysis {
     force: bool,
     starter: JobStarter,
     follows: Option<Uuid>,
-  ) -> Result<Uuid, ApiError> {
+  ) -> Result<Uuid, ServiceError> {
     let first = targets.first().cloned();
     let parts: Vec<NewPart> = targets.iter().map(Target::part).collect();
     let new = NewJob {
@@ -466,7 +466,7 @@ impl Analysis {
       .jobs
       .create_with_parts(new, parts)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     debug!(job = %job.id, files = job.counts.total, "analysis queued");
     // a client that sees nothing waiting or running stops reading the queue until this says
     if let (Some(first), Some(id)) = (first, ids.first()) {
@@ -480,7 +480,7 @@ impl Analysis {
 
   /// The queue: the files being analyzed, then the first of those waiting, and how many more
   /// wait.
-  pub(super) async fn queue(&self) -> Result<AnalysisQueue, ApiError> {
+  pub(super) async fn queue(&self) -> Result<AnalysisQueue, ServiceError> {
     let mut jobs: Vec<AnalysisJob> = lock(&self.running).iter().map(Running::listed).collect();
     let (taken, (waiting, total)) = self
       .jobs
@@ -513,7 +513,7 @@ impl Analysis {
         Ok((taken, (listed, total)))
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let started: Vec<Uuid> = jobs.iter().map(|j| j.id).collect();
     jobs.extend(
       taken
@@ -542,7 +542,7 @@ impl Analysis {
 
   /// Cancels the waiting or running file `part`, or every file of the analysis job `part`
   /// names; 404 when it is neither.
-  pub(super) async fn cancel_part(&self, part: Uuid) -> Result<(), ApiError> {
+  pub(super) async fn cancel_part(&self, part: Uuid) -> Result<(), ServiceError> {
     if let Ok(Some(job)) = self.jobs.get(part).await
       && job.kind == JobKind::Analysis
       && job.state != JobState::Ended
@@ -571,20 +571,20 @@ impl Analysis {
         Ok(Some(stored.job))
       })
       .await
-      .map_err(ApiError::internal)?;
-    let job = ended.ok_or_else(|| ApiError::not_found(format!("No analysis job {part}")))?;
+      .map_err(ServiceError::internal)?;
+    let job = ended.ok_or_else(|| ServiceError::not_found(format!("No analysis job {part}")))?;
     debug!(%part, "queued analysis taken off the queue");
     self.settle(job).await;
     Ok(())
   }
 
   /// Cancels every waiting and paused file of every analysis job; the running ones go on.
-  pub(super) async fn cancel_waiting(&self) -> Result<(), ApiError> {
+  pub(super) async fn cancel_waiting(&self) -> Result<(), ServiceError> {
     let jobs = self
       .jobs
       .unended(JobKind::Analysis)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     for job in jobs {
       let id = job.id;
       self
@@ -595,14 +595,14 @@ impl Analysis {
           job_store::set_parts(conn, id, JobPartState::Paused, JobPartState::Canceled)
         })
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(ServiceError::internal)?;
       self.settle(id).await;
     }
     Ok(())
   }
 
   /// Cancels the analysis job `job`: its waiting files and the one running.
-  pub async fn cancel_job_files(&self, job: Uuid) -> Result<(), ApiError> {
+  pub async fn cancel_job_files(&self, job: Uuid) -> Result<(), ServiceError> {
     self
       .jobs
       .database()
@@ -611,7 +611,7 @@ impl Analysis {
         job_store::set_parts(conn, job, JobPartState::Paused, JobPartState::Canceled)
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     for running in lock(&self.running).iter().filter(|r| r.job == job) {
       running.cancel.cancel();
     }
@@ -621,7 +621,7 @@ impl Analysis {
   }
 
   /// Pauses the analysis job `job`: the file it is on is finished and the rest held.
-  pub async fn pause_job(&self, job: Uuid) -> Result<(), ApiError> {
+  pub async fn pause_job(&self, job: Uuid) -> Result<(), ServiceError> {
     self
       .jobs
       .database()
@@ -629,14 +629,14 @@ impl Analysis {
         job_store::set_parts(conn, job, JobPartState::Waiting, JobPartState::Paused)
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     self.settle(job).await;
     info!(%job, "analysis job paused");
     Ok(())
   }
 
   /// Resumes the paused analysis job `job`.
-  pub async fn resume_job(&self, job: Uuid) -> Result<(), ApiError> {
+  pub async fn resume_job(&self, job: Uuid) -> Result<(), ServiceError> {
     self
       .jobs
       .database()
@@ -644,7 +644,7 @@ impl Analysis {
         job_store::set_parts(conn, job, JobPartState::Paused, JobPartState::Waiting)
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     self.settle(job).await;
     info!(%job, "analysis job resumed");
     self.wake.notify_one();
@@ -653,20 +653,20 @@ impl Analysis {
 
   /// Analyzes the files of the ended analysis job `job` that failed or were canceled again, as
   /// a new job started by the user; returns its id. 409 when there are none.
-  pub async fn run_again(&self, job: Uuid) -> Result<Uuid, ApiError> {
+  pub async fn run_again(&self, job: Uuid) -> Result<Uuid, ServiceError> {
     let parts = self
       .jobs
       .database()
       .read(move |conn| job_store::parts(conn, job))
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let targets: Vec<Target> = parts
       .into_iter()
       .filter(|p| matches!(p.part.state, JobPartState::Failed | JobPartState::Canceled))
       .filter_map(|p| self.target_of(&p))
       .collect();
     if targets.is_empty() {
-      return Err(ApiError::conflict("No file of the job failed", None));
+      return Err(ServiceError::conflict("No file of the job failed", None));
     }
     self.start_job(targets, true, JobStarter::you(), None).await
   }

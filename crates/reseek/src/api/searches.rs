@@ -20,6 +20,7 @@ use super::extract::{Json, Path, Query};
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::searches;
 use crate::services::Canceled;
 
@@ -46,7 +47,7 @@ async fn wishlist(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<WishlistItem>>, ApiError> {
-  app.searches.wishlist().await.map(Json)
+  Ok(Json(app.searches.wishlist().await?))
 }
 
 /// Adds a search to the wishlist; one with the same text, ignoring case, is answered as it is.
@@ -62,7 +63,7 @@ async fn add_wish(
   _caller: Authorized<ReadWrite>,
   Json(body): Json<AddWishlistItem>,
 ) -> Result<Json<WishlistItem>, ApiError> {
-  app.searches.add_wish(&body.search_text).await.map(Json)
+  Ok(Json(app.searches.add_wish(&body.search_text).await?))
 }
 
 /// Takes a search off the wishlist.
@@ -112,13 +113,13 @@ async fn start(
 }
 
 /// How long the search waits for another response, at least a second.
-fn timeout(timeout: &SearchTimeout) -> Result<Duration, ApiError> {
+fn timeout(timeout: &SearchTimeout) -> Result<Duration, ServiceError> {
   let duration = match timeout {
     SearchTimeout::Milliseconds(millis) => Duration::from_millis(*millis),
     SearchTimeout::Text(text) => validate::duration("searchTimeout", text)?,
   };
   if duration < SHORTEST_TIMEOUT {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "The value of searchTimeout must be at least 1s",
     ));
   }
@@ -128,16 +129,16 @@ fn timeout(timeout: &SearchTimeout) -> Result<Duration, ApiError> {
 /// Refuses a search with text [`searches::searchable`] refuses, or with a scope that names the
 /// wrong number of users or rooms. `Searches::reached` works out whom a rooms or buddies scope
 /// reaches.
-fn search_request(request: &SearchRequest) -> Result<(), ApiError> {
+fn search_request(request: &SearchRequest) -> Result<(), ServiceError> {
   searches::searchable(&request.search_text)?;
   let subjects = request.scope.subjects.len();
   match request.scope.scope_type {
-    SearchScopeType::User if subjects == 0 => Err(ApiError::bad_request(
+    SearchScopeType::User if subjects == 0 => Err(ServiceError::bad_request(
       "A user search must name at least one user",
     )),
-    SearchScopeType::Room if subjects != 1 => {
-      Err(ApiError::bad_request("A room search must name one room"))
-    }
+    SearchScopeType::Room if subjects != 1 => Err(ServiceError::bad_request(
+      "A room search must name one room",
+    )),
     _ => Ok(()),
   }
 }
@@ -159,7 +160,7 @@ async fn list(
   if let Some(limit) = query.limit {
     validate::positive("limit", limit)?;
   }
-  app.services.searches.list(query).await.map(Json)
+  Ok(Json(app.services.searches.list(query).await?))
 }
 
 /// One search; `includeResponses` adds its responses.
@@ -184,6 +185,7 @@ async fn get(
     .get(id, query.include_responses)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// One search's responses: those taken so far while it runs.
@@ -201,7 +203,7 @@ async fn responses(
   _caller: Authorized<AnyRole>,
   Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<SearchResponse>>, ApiError> {
-  app.services.searches.responses(id).await.map(Json)
+  Ok(Json(app.services.searches.responses(id).await?))
 }
 
 /// Stops a running search. Answered 304 when it had completed already.

@@ -10,8 +10,7 @@ use api_types::reports::{
 use api_types::telemetry::PrometheusMetric;
 use async_trait::async_trait;
 
-use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::telemetry::reports::Width;
 
 const DOMAIN: &str = "reports";
@@ -23,23 +22,23 @@ const DOMAIN: &str = "reports";
 #[allow(unused_variables)]
 pub trait ReportService: Send + Sync {
   /// Every metric family, by name.
-  async fn metrics(&self) -> Result<BTreeMap<String, PrometheusMetric>, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn metrics(&self) -> Result<BTreeMap<String, PrometheusMetric>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// The metrics in the Prometheus text format.
-  async fn metrics_text(&self) -> Result<String, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn metrics_text(&self) -> Result<String, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// The metric families a dashboard shows, by name.
-  async fn kpis(&self) -> Result<BTreeMap<String, PrometheusMetric>, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn kpis(&self) -> Result<BTreeMap<String, PrometheusMetric>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Completed transfers by direction and outcome.
-  async fn summary(&self, query: SummaryQuery) -> Result<SummaryReport, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn summary(&self, query: SummaryQuery) -> Result<SummaryReport, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Completed transfers by time bucket, direction and outcome, keyed by each bucket's start.
@@ -47,35 +46,41 @@ pub trait ReportService: Send + Sync {
     &self,
     query: HistogramQuery,
     width: Width,
-  ) -> Result<BTreeMap<String, DirectionSummaries>, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<BTreeMap<String, DirectionSummaries>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Users ranked by their successful transfers.
-  async fn leaderboard(&self, query: LeaderboardQuery) -> Result<Vec<LeaderboardEntry>, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn leaderboard(
+    &self,
+    query: LeaderboardQuery,
+  ) -> Result<Vec<LeaderboardEntry>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Transfers that failed, with why.
   async fn exceptions(
     &self,
     query: ExceptionsQuery,
-  ) -> Result<Vec<TransferExceptionDetail>, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<Vec<TransferExceptionDetail>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Failed transfers counted by why, most frequent first.
-  async fn pareto(&self, query: ParetoQuery) -> Result<Vec<ExceptionCount>, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn pareto(&self, query: ParetoQuery) -> Result<Vec<ExceptionCount>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// The directories other users downloaded most from us.
-  async fn directories(&self, query: DirectoriesQuery) -> Result<Vec<DirectoryCount>, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn directories(
+    &self,
+    query: DirectoriesQuery,
+  ) -> Result<Vec<DirectoryCount>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// One user's transfers by direction: outcomes, totals and failures.
-  async fn user(&self, username: &str, query: UserReportQuery) -> Result<UserReport, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn user(&self, username: &str, query: UserReportQuery) -> Result<UserReport, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 }

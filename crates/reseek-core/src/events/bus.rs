@@ -186,12 +186,22 @@ async fn deliver<F, Fut>(
         error!(
           subscriber = name,
           kind = kind.name(),
-          panic = crate::logging::panic_message(panic.as_ref()),
+          panic = panic_message(panic.as_ref()),
           "Subscriber panicked"
         );
       }
     }
   }
+}
+
+/// The message a caught panic carries, which is a text unless it was raised with some other
+/// value.
+pub fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+  payload
+    .downcast_ref::<&str>()
+    .copied()
+    .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+    .unwrap_or("a panic without a message")
 }
 
 #[cfg(test)]

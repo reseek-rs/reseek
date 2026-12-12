@@ -13,8 +13,8 @@ use tracing::{debug, warn};
 
 use super::roots::{Refused, locate};
 use super::{named, unreadable};
-use crate::api::error::ApiError;
 use crate::entries;
+use crate::error::ServiceError;
 
 /// One entry of a directory, read without following it.
 pub(super) enum Entry {
@@ -29,16 +29,17 @@ pub(super) fn list(
   root: &Path,
   relative: &str,
   recursive: bool,
-) -> Result<FilesystemDirectory, ApiError> {
+) -> Result<FilesystemDirectory, ServiceError> {
   let shown = root.join(relative);
-  let missing = || ApiError::not_found(format!("The directory {} does not exist", named(relative)));
+  let missing =
+    || ServiceError::not_found(format!("The directory {} does not exist", named(relative)));
   let located = match locate(root, relative) {
     Ok(located) => located,
     Err(Refused::RootMissing) => return Err(missing()),
     Err(Refused::Outside) => {
       warn!(path = %shown.display(), "listing outside the application's directories refused");
       return Err(
-        ApiError::forbidden("Only application-controlled directories can be listed").logged(),
+        ServiceError::forbidden("Only application-controlled directories can be listed").logged(),
       );
     }
     Err(Refused::Denied(e) | Refused::Io(e)) => {

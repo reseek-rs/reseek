@@ -12,8 +12,8 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
 
 use super::Messaging;
-use crate::api::error::ApiError;
 use crate::db::{enum_at, enum_text, read_timestamp};
+use crate::error::ServiceError;
 
 /// Where a snippet's match starts and ends before it is escaped.
 const OPEN: char = '\u{1}';
@@ -169,7 +169,7 @@ impl Messaging {
   pub(super) async fn search(
     &self,
     query: MessageSearchQuery,
-  ) -> Result<MessageSearchResults, ApiError> {
+  ) -> Result<MessageSearchResults, ServiceError> {
     let probe = self.probe.clone();
     let found = self
       .db
@@ -178,8 +178,9 @@ impl Messaging {
         Err(refused) => Ok(Err(refused)),
       })
       .await
-      .map_err(ApiError::internal)?;
-    found.map_err(|e| ApiError::bad_request(format!("The value of q is not a valid search: {e}")))
+      .map_err(ServiceError::internal)?;
+    found
+      .map_err(|e| ServiceError::bad_request(format!("The value of q is not a valid search: {e}")))
   }
 }
 

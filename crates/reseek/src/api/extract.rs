@@ -19,6 +19,7 @@ use serde_path_to_error::Segment;
 use utoipa::ToSchema;
 
 use super::error::ApiError;
+use crate::error::ServiceError;
 
 /// A JSON body read as `T`, or a JSON response. A body needs `Content-Type: application/json`;
 /// `Option<Json<T>>` takes an empty body or `null` as none.
@@ -29,7 +30,7 @@ impl<S: Send + Sync, T: DeserializeOwned + ToSchema> FromRequest<S> for Json<T> 
 
   async fn from_request(request: Request, state: &S) -> Result<Self, ApiError> {
     let bytes = json_bytes(request, state).await?;
-    read_json(&bytes).map(Json)
+    Ok(Json(read_json(&bytes)?))
   }
 }
 
@@ -41,7 +42,7 @@ impl<S: Send + Sync, T: DeserializeOwned + ToSchema> OptionalFromRequest<S> for 
     if bytes.iter().all(u8::is_ascii_whitespace) {
       return Ok(None);
     }
-    read_documented::<Option<T>, T>(&bytes).map(|value| value.map(Json))
+    Ok(read_documented::<Option<T>, T>(&bytes)?.map(Json))
   }
 }
 
@@ -53,7 +54,7 @@ impl<T: Serialize> IntoResponse for Json<T> {
 
 /// The body of a request that says it is JSON; a body that says it is something else is
 /// answered 415, and one past the size limit 413.
-async fn json_bytes<S: Send + Sync>(request: Request, state: &S) -> Result<Bytes, ApiError> {
+async fn json_bytes<S: Send + Sync>(request: Request, state: &S) -> Result<Bytes, ServiceError> {
   let declared = request
     .headers()
     .get(header::CONTENT_TYPE)
@@ -62,15 +63,17 @@ async fn json_bytes<S: Send + Sync>(request: Request, state: &S) -> Result<Bytes
   let bytes = Bytes::from_request(request, state)
     .await
     .map_err(|e: BytesRejection| match e.status() {
-      StatusCode::PAYLOAD_TOO_LARGE => ApiError::too_large("The request body is too large"),
-      _ => ApiError::invalid("Could not read the request body", e.body_text()),
+      StatusCode::PAYLOAD_TOO_LARGE => ServiceError::too_large("The request body is too large"),
+      _ => ServiceError::invalid("Could not read the request body", e.body_text()),
     })?;
   if bytes.is_empty() {
     return Ok(bytes);
   }
   match declared {
     Some(kind) if is_json(&kind) => Ok(bytes),
-    _ => Err(ApiError::unsupported_media("The request body must be JSON")),
+    _ => Err(ServiceError::unsupported_media(
+      "The request body must be JSON",
+    )),
   }
 }
 
@@ -97,12 +100,12 @@ fn is_json(content_type: &str) -> bool {
 /// refused too.
 pub(in crate::api) fn read_json<T: DeserializeOwned + ToSchema>(
   bytes: &[u8],
-) -> Result<T, ApiError> {
+) -> Result<T, ServiceError> {
   read_documented::<T, T>(bytes)
 }
 
 /// [`read_json`] for a `T` whose fields are those `D` documents.
-fn read_documented<T: DeserializeOwned, D: ToSchema>(bytes: &[u8]) -> Result<T, ApiError> {
+fn read_documented<T: DeserializeOwned, D: ToSchema>(bytes: &[u8]) -> Result<T, ServiceError> {
   let reader = &mut serde_json::Deserializer::from_slice(bytes);
   let value = serde_path_to_error::deserialize(&mut *reader).map_err(|e| {
     let logged = logged_path(e.path(), &field_names::<D>());
@@ -115,7 +118,7 @@ fn read_documented<T: DeserializeOwned, D: ToSchema>(bytes: &[u8]) -> Result<T, 
 /// The refusal of a body whose fault is at `at`, which the log shows as `logged`. The log names
 /// the fault's kind, not serde's text, which can quote a password, and names the place only for
 /// a value that does not fit: a body that is not JSON can fail inside a key the client made up.
-fn refused_body(at: &str, logged: &str, error: &serde_json::Error) -> ApiError {
+fn refused_body(at: &str, logged: &str, error: &serde_json::Error) -> ServiceError {
   let wrong = match error.classify() {
     Category::Syntax => "is not JSON",
     Category::Data => "does not fit what the route takes",
@@ -126,7 +129,7 @@ fn refused_body(at: &str, logged: &str, error: &serde_json::Error) -> ApiError {
     Category::Data if logged != "." => logged,
     _ => "the body",
   };
-  ApiError::invalid("Invalid request body", described(at, error))
+  ServiceError::invalid("Invalid request body", described(at, error))
     .logged_with(format!("{subject} {wrong}"))
 }
 
@@ -200,11 +203,11 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequestParts<S> for Query<T> {
   type Rejection = ApiError;
 
   async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, ApiError> {
-    read_query(parts.uri.query().unwrap_or_default()).map(Query)
+    Ok(Query(read_query(parts.uri.query().unwrap_or_default())?))
   }
 }
 
-fn read_query<T: DeserializeOwned>(query: &str) -> Result<T, ApiError> {
+fn read_query<T: DeserializeOwned>(query: &str) -> Result<T, ServiceError> {
   // serde_html_form reads an empty value as `Some("")`, or as an error for any type but a
   // number or bool, so empty parameters are dropped before it sees them
   let given = query
@@ -222,7 +225,7 @@ fn read_query<T: DeserializeOwned>(query: &str) -> Result<T, ApiError> {
     // the parameter is one the route takes, as any other is ignored
     let at = e.path().to_string();
     let subject = if at == "." { "the query" } else { &at };
-    ApiError::invalid("Invalid query", described(&at, e.inner()))
+    ServiceError::invalid("Invalid query", described(&at, e.inner()))
       .logged_with(format!("{subject} does not fit what the route takes"))
   })
 }
@@ -246,7 +249,7 @@ impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequestParts<S> for Path<T>
     axum::extract::Path::<T>::from_request_parts(parts, state)
       .await
       .map(|axum::extract::Path(value)| Path(value))
-      .map_err(|e| ApiError::invalid("Invalid path", e.body_text()))
+      .map_err(|e| ServiceError::invalid("Invalid path", e.body_text()).into())
   }
 }
 
@@ -275,7 +278,7 @@ impl<S: Send + Sync> FromRequestParts<S> for NamedUser {
   type Rejection = ApiError;
 
   async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
-    named(parts, state, "username").await.map(NamedUser)
+    Ok(NamedUser(named(parts, state, "username").await?))
   }
 }
 
@@ -286,7 +289,7 @@ impl<S: Send + Sync> FromRequestParts<S> for NamedRoom {
   type Rejection = ApiError;
 
   async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
-    named(parts, state, "roomName").await.map(NamedRoom)
+    Ok(NamedRoom(named(parts, state, "roomName").await?))
   }
 }
 
@@ -296,7 +299,7 @@ async fn named<S: Send + Sync>(
   parts: &mut Parts,
   state: &S,
   key: &str,
-) -> Result<String, ApiError> {
+) -> Result<String, ServiceError> {
   let query = parts.uri.query().unwrap_or_default();
   let from_query = form_urlencoded::parse(query.as_bytes())
     .find(|(name, _)| name == key)
@@ -305,14 +308,14 @@ async fn named<S: Send + Sync>(
     Some(value) => value,
     None => RawPathParams::from_request_parts(parts, state)
       .await
-      .map_err(|e| ApiError::invalid("Invalid path", e.body_text()))?
+      .map_err(|e| ServiceError::invalid("Invalid path", e.body_text()))?
       .iter()
       .find(|(name, _)| *name == key)
       .map(|(_, value)| value.to_string())
-      .ok_or_else(|| ApiError::internal(format!("a route takes {key} it has not got")))?,
+      .ok_or_else(|| ServiceError::internal(format!("a route takes {key} it has not got")))?,
   };
   if value.is_empty() {
-    return Err(ApiError::bad_request(format!(
+    return Err(ServiceError::bad_request(format!(
       "A value for {key} is required"
     )));
   }
@@ -354,9 +357,9 @@ mod tests {
   }
 
   /// What refusing with `error` logs.
-  fn logged(error: ApiError) -> String {
+  fn logged(error: ServiceError) -> String {
     let (logs, _capturing) = crate::testing::captured_logs();
-    drop(error.into_response());
+    drop(ApiError::from(error).into_response());
     let lines: Vec<String> = logs.snapshot().into_iter().map(|l| l.message).collect();
     lines.join("\n")
   }

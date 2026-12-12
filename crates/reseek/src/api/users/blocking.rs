@@ -21,6 +21,7 @@ use crate::api::extract::{Json, NamedUser, Query, essence, read_json};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::services::BlockImport;
 
 /// The blocking routes.
@@ -52,6 +53,7 @@ async fn blocked(
     .blocked(query.include_config)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Blocks a user, or replaces their block: from what (`scopes`), why, and until when, given as
@@ -97,19 +99,19 @@ async fn cancel_transfers_of(app: &AppState, block: &Block) {
 /// Refuses a reason over 500 characters, an empty list of scopes, both `expiresIn` and
 /// `expiresAt`, and an `expiresIn` that is no duration; the duration `expiresIn` gives
 /// otherwise.
-fn block_request(request: &BlockRequest) -> Result<Option<Duration>, ApiError> {
+fn block_request(request: &BlockRequest) -> Result<Option<Duration>, ServiceError> {
   if !crate::users::reason_fits(&request.reason) {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "The reason must be at most 500 characters",
     ));
   }
   if request.scopes.as_ref().is_some_and(Vec::is_empty) {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "The scopes must name at least one scope. Omit them for the default scopes.",
     ));
   }
   if request.expires_in.is_some() && request.expires_at.is_some() {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "Specify expiresIn or expiresAt, not both",
     ));
   }
@@ -182,7 +184,7 @@ async fn import(
 }
 
 /// The users an import body names, by its content type.
-fn block_import(headers: &HeaderMap, body: &[u8]) -> Result<BlockImport, ApiError> {
+fn block_import(headers: &HeaderMap, body: &[u8]) -> Result<BlockImport, ServiceError> {
   let kind = headers
     .get(header::CONTENT_TYPE)
     .and_then(|value| value.to_str().ok())
@@ -191,7 +193,7 @@ fn block_import(headers: &HeaderMap, body: &[u8]) -> Result<BlockImport, ApiErro
   match kind.as_str() {
     "text/plain" => {
       let text = std::str::from_utf8(body)
-        .map_err(|_| ApiError::bad_request("The list is not valid UTF-8"))?;
+        .map_err(|_| ServiceError::bad_request("The list is not valid UTF-8"))?;
       let names = text
         .lines()
         .map(str::trim)
@@ -201,7 +203,7 @@ fn block_import(headers: &HeaderMap, body: &[u8]) -> Result<BlockImport, ApiErro
       Ok(BlockImport::Names(names))
     }
     "application/json" => read_json(body).map(BlockImport::Blocks),
-    _ => Err(ApiError::unsupported_media(
+    _ => Err(ServiceError::unsupported_media(
       "The list must be text/plain or application/json",
     )),
   }

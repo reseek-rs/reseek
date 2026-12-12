@@ -10,10 +10,10 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info};
 
 use super::bucket::TokenBucket;
-use crate::api::error::ApiError;
 use crate::app::AppState;
 use crate::config::Options;
 use crate::db::{Database, DbError};
+use crate::error::ServiceError;
 
 /// The global upload and download speed limits: one bucket per direction, which every transfer
 /// going that way asks after its own limits.
@@ -130,7 +130,7 @@ pub async fn stored(db: &Database) -> Result<bool, DbError> {
 /// Puts the alternative speed limits in force, or the normal ones, `by` naming who asked: the
 /// global limits first, then kept, shown in the state and applied to the uploads' buckets. A
 /// database that refuses leaves the pair in force as it was.
-pub async fn switch(app: &AppState, alternative: bool, by: &str) -> Result<(), ApiError> {
+pub async fn switch(app: &AppState, alternative: bool, by: &str) -> Result<(), ServiceError> {
   let network = &app.network;
   let _reconfiguring = network.reconfiguring().lock().await;
   let was = app.state.current().alternative_speed_limits;
@@ -142,7 +142,7 @@ pub async fn switch(app: &AppState, alternative: bool, by: &str) -> Result<(), A
     .await;
   if let Err(e) = kept {
     network.speeds().set(&options.values, was);
-    return Err(ApiError::internal(e));
+    return Err(ServiceError::internal(e));
   }
   app
     .state
