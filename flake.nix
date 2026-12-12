@@ -118,6 +118,8 @@
               cargo-nextest
               # `just licenses` reads the crates' licenses with it
               cargo-about
+              # `just lint` keeps the HTTP framework to the crates deny.toml names
+              cargo-deny
               bacon
               watchexec
               just

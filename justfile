@@ -138,11 +138,12 @@ test: web-install
     @[ -n "$({{ just_executable() }} --justfile {{ justfile() }} soulfind-bin)" ] || echo "soulfind not found at SOULFIND_BIN or on PATH: the soulfind suites were skipped"
     pnpm --dir web test
 
-[doc("formatting, clippy, the UI's linters and types, the workflows, and the generated files up to date")]
+[doc("formatting, clippy, the crates allowed the HTTP framework, the UI's linters and types, the workflows, and the generated files up to date")]
 lint: web-install
     cargo fmt --all --check
     cargo fmt --manifest-path fuzz/Cargo.toml --all --check
     cargo clippy {{ tested }} --all-targets -- -D warnings
+    cargo deny check bans
     pnpm --dir web lint
     pnpm --dir web check
     pnpm --dir web api-check
