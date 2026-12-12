@@ -5,13 +5,17 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::Poll;
 use std::time::Duration;
 
 use api_types::relay::RelayMessage;
+use axum::body::{Body, Bytes};
+use axum::http::Request;
 use cascade::Lasts;
 use reseek::peers::enqueue_download;
 use reseek::relay::testing::{file_info, file_info_request, log_in, next, read, text};
-use reseek::relay::{Controller, Form, Frame, Part, Piece, SocketError};
+use reseek::relay::{Controller, Form, Frame, Part, Piece, RelayStream, SocketError};
 use reseek::services::AgentCredential;
 use reseek::testing::routes::KEY;
 use reseek::testing::{TestApp, agent_index, app, load_agent_host, request, soulseek, with};
@@ -20,6 +24,7 @@ use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_shares::Shares;
 use soulseek_client::soulseek_proto;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 const SECRET: &str = "nas-secret-0123456789";
@@ -453,27 +458,67 @@ async fn a_file_sent_unasked_then_asked_for_is_denied_once_the_agent_lost_it() {
   );
 }
 
-/// A share upload sent over HTTP whose form lacks its database, or breaks off, is refused as a
-/// bad request saying what is wrong with it.
-#[tokio::test]
-async fn a_share_upload_with_a_broken_form_is_refused() {
+/// A daemon whose controller has `nas` configured, its routes open to the API key [`KEY`].
+async fn keyed_controller() -> (TestApp, Arc<Controller>) {
   let config = format!(
     "{}[web.authentication.api_keys.robot]\nkey = \"{KEY}\"\nrole = \"administrator\"\n",
     controller_config("10s")
   );
   let app = app(&config, &[]).await;
   let controller = app.state.relay.controller.clone().unwrap();
+  (app, controller)
+}
+
+/// The call `nas` makes to the upload route `route` with `token`, sending `body` as a form.
+fn agent_upload(route: &str, token: Uuid, purpose: Purpose, body: Body) -> Request<Body> {
+  let uri = format!("/api/v0/relay/controller/{route}/{token}");
+  let mut sent = request("POST", &uri, None);
+  *sent.body_mut() = body;
+  let sent = with(sent, "content-type", "multipart/form-data; boundary=x");
+  let sent = with(sent, "x-api-key", KEY);
+  let sent = with(sent, "x-relay-agent", "nas");
+  let credential = Key::derive(SECRET, "nas").credential(purpose, &token.to_string());
+  with(sent, "x-relay-credential", &credential)
+}
+
+/// A body that never arrives, and whether anything asked it for its bytes.
+fn untouched() -> (Body, Arc<AtomicBool>) {
+  let asked = Arc::new(AtomicBool::new(false));
+  let asking = asked.clone();
+  let never = futures_util::stream::poll_fn(move |_| {
+    asking.store(true, Ordering::Relaxed);
+    Poll::<Option<Result<Bytes, std::io::Error>>>::Pending
+  });
+  (Body::from_stream(never), asked)
+}
+
+/// The token of the file request `controller` sends `nas` for `a.flac` as the upload `transfer`,
+/// with the request waiting for the file on a task of its own.
+async fn file_token(
+  controller: &Arc<Controller>,
+  from_socket: &mut mpsc::Receiver<Frame>,
+  transfer: Uuid,
+) -> (Uuid, JoinHandle<std::io::Result<RelayStream>>) {
+  let opening = tokio::spawn({
+    let controller = controller.clone();
+    async move { controller.open_stream("nas", "a.flac", 0, transfer).await }
+  });
+  loop {
+    if let RelayMessage::FileRequest { token, .. } = read(&next(from_socket).await) {
+      return (token, opening);
+    }
+  }
+}
+
+/// A share upload sent over HTTP whose form lacks its database, or breaks off, is refused as a
+/// bad request saying what is wrong with it.
+#[tokio::test]
+async fn a_share_upload_with_a_broken_form_is_refused() {
+  let (app, controller) = keyed_controller().await;
   let (to_socket, mut from_socket, _served) =
     log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
-  let upload = |token: Uuid, form: &'static str| {
-    let uri = format!("/api/v0/relay/controller/shares/{token}");
-    let mut sent = request("POST", &uri, None);
-    *sent.body_mut() = axum::body::Body::from(form);
-    let sent = with(sent, "content-type", "multipart/form-data; boundary=x");
-    let sent = with(sent, "x-api-key", KEY);
-    let sent = with(sent, "x-relay-agent", "nas");
-    with(sent, "x-relay-credential", &shares_credential(token))
-  };
+  let upload =
+    |token, form: &'static str| agent_upload("shares", token, Purpose::Shares, form.into());
 
   let token = share_token(&to_socket, &mut from_socket, 1024).await;
   let shares_only = "--x\r\nContent-Disposition: form-data; name=\"shares\"\r\n\r\n[]\r\n--x--\r\n";
@@ -489,4 +534,47 @@ async fn a_share_upload_with_a_broken_form_is_refused() {
     answer.json()["error"],
     "field \"shares\" received with incomplete data"
   );
+}
+
+/// A share upload with a token handed out on a socket that is gone is refused before anything
+/// of its body is read.
+#[tokio::test]
+async fn a_share_upload_on_a_gone_socket_is_refused_unread() {
+  let (app, controller) = keyed_controller().await;
+  let (to_socket, mut from_socket, _served) =
+    log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
+  let token = share_token(&to_socket, &mut from_socket, 1024).await;
+  assert!(controller.kick("nas"));
+  let (body, asked) = untouched();
+  let answer = tokio::time::timeout(
+    Duration::from_secs(10),
+    app.send(agent_upload("shares", token, Purpose::Shares, body)),
+  )
+  .await
+  .expect("the call is answered without its body");
+  assert_eq!(answer.status, 401);
+  tokio::task::yield_now().await;
+  assert!(!asked.load(Ordering::Relaxed));
+}
+
+/// A file upload with a token handed out on a socket that is gone is refused before anything of
+/// its body is read.
+#[tokio::test]
+async fn a_file_upload_on_a_gone_socket_is_refused_unread() {
+  let (app, controller) = keyed_controller().await;
+  let (to_socket, mut from_socket, _served) =
+    log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
+  agent_ready(&controller, &to_socket, &mut from_socket).await;
+  let (token, _opening) = file_token(&controller, &mut from_socket, Uuid::new_v4()).await;
+  assert!(controller.kick("nas"));
+  let (body, asked) = untouched();
+  let answer = tokio::time::timeout(
+    Duration::from_secs(10),
+    app.send(agent_upload("files", token, Purpose::File, body)),
+  )
+  .await
+  .expect("the call is answered without its body");
+  assert_eq!(answer.status, 401);
+  tokio::task::yield_now().await;
+  assert!(!asked.load(Ordering::Relaxed));
 }
