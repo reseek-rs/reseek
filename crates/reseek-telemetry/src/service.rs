@@ -1,4 +1,4 @@
-//! Telemetry: the metrics registry and the reports over the transfer history.
+//! The service the API asks for the metrics and the reports over the transfer history.
 
 use std::collections::BTreeMap;
 
@@ -9,9 +9,9 @@ use api_types::reports::{
 };
 use api_types::telemetry::PrometheusMetric;
 use async_trait::async_trait;
+use reseek_core::error::ServiceError;
 
-use crate::error::ServiceError;
-use crate::telemetry::reports::Width;
+use crate::reports::Width;
 
 const DOMAIN: &str = "reports";
 

@@ -127,7 +127,7 @@ async fn metrics(
   let text = app.services.reports.metrics_text().await?;
   Ok(
     (
-      [(header::CONTENT_TYPE, crate::telemetry::exposition::TEXT)],
+      [(header::CONTENT_TYPE, crate::http::exposition::TEXT)],
       text,
     )
       .into_response(),

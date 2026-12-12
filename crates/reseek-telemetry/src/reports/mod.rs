@@ -15,12 +15,11 @@ pub use histogram::{HistogramError, Width};
 use api_types::reports::TransferSummary;
 use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
 use chrono::{DateTime, Utc};
+use reseek_shares::db::{self, Database};
+use reseek_transfer_records::categories::Condition;
+use reseek_transfer_records::direction_text;
+use reseek_transfer_records::state::state_at;
 use rusqlite::types::Value;
-
-use crate::db::{self, Database};
-use crate::transfers::categories::Condition;
-use crate::transfers::direction_text;
-use crate::transfers::state::state_at;
 
 /// The first release; no transfer can have ended before it.
 pub const GENESIS: &str = "2020-12-30T06:22:00Z";
@@ -163,7 +162,7 @@ pub(super) mod tests {
   use chrono::{DateTime, TimeZone, Utc};
 
   use super::*;
-  use crate::transfers::fixtures::Row;
+  use reseek_transfer_records::fixtures::Row;
 
   /// Every time the databases store.
   pub fn all() -> Window {

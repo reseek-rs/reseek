@@ -4,14 +4,14 @@
 
 use api_types::reports::{ExceptionCount, ExceptionsQuery, ParetoQuery, TransferExceptionDetail};
 use api_types::transfers::SortOrder;
+use reseek_shares::db::{self, DbError};
+use reseek_transfer_records::categories::FAILED;
+use reseek_transfer_records::state::state_at;
+use reseek_transfer_records::{direction_at, text_at};
 use rusqlite::types::{Type, Value};
 use rusqlite::{Connection, params_from_iter};
 
 use super::{Filter, Reports, Window};
-use crate::db::{self, DbError};
-use crate::transfers::categories::FAILED;
-use crate::transfers::state::state_at;
-use crate::transfers::{direction_at, text_at};
 
 impl Reports {
   /// The failed transfers of one direction, by when they ended.
@@ -134,10 +134,10 @@ fn detail(row: &rusqlite::Row) -> rusqlite::Result<TransferExceptionDetail> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::telemetry::reports::tests::{all, at, row};
-  use crate::transfers::fixtures::{insert, transfers};
+  use crate::reports::tests::{all, at, row};
   use api_types::transfers::TransferDirection::Download;
   use api_types::transfers::{TransferOutcome, TransferStates};
+  use reseek_transfer_records::fixtures::{insert, transfers};
 
   #[tokio::test]
   async fn failures_are_found_by_their_message() {

@@ -17,6 +17,7 @@ reseek-jobs.workspace = true
 reseek-relay-proto.workspace = true
 reseek-scripts.workspace = true
 reseek-shares.workspace = true
+reseek-telemetry.workspace = true
 reseek-tls.workspace = true
 reseek-transfer-records.workspace = true
 soulseek-client.workspace = true
@@ -70,7 +71,6 @@ subtle.workspace = true
 # reads and decodes the ALAC files served as WAV
 symphonia = { version = "0.6.1", default-features = false, features = ["alac", "isomp4"] }
 symphonia-common = "0.6.1"
-sysinfo = { version = "0.40", default-features = false, features = ["disk", "network", "system"] }
 thiserror.workspace = true
 time = "0.3"
 tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }

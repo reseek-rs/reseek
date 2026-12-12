@@ -7,13 +7,13 @@ use api_types::reports::{
   DirectoriesQuery, DirectoryCount, LeaderboardEntry, LeaderboardQuery, LeaderboardSort,
 };
 use api_types::transfers::{SortOrder, TransferDirection};
+use reseek_shares::db::DbError;
+use reseek_transfer_records::categories::SUCCESSFUL;
+use reseek_transfer_records::text_at;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
 
 use super::{Filter, Reports, SUMMARY, Window, summary_at};
-use crate::db::DbError;
-use crate::transfers::categories::SUCCESSFUL;
-use crate::transfers::text_at;
 
 impl Reports {
   /// Users ranked by their successful transfers in one direction, ties broken by username
