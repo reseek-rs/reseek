@@ -19,7 +19,6 @@ use api_types::relay::{
   LoginFailure, RELAY_PROTOCOL, RelayAgentState, RelayEnvelope, RelayMessage,
 };
 use axum::extract::FromRequest;
-use axum::extract::ws::{CloseFrame, Message};
 use cascade::Lasts;
 use futures_util::{Sink, Stream, StreamExt};
 use reseek_shares::lock;
@@ -29,7 +28,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
-use super::{Controller, Registration};
+use super::{CloseFrame, Controller, Frame, Registration, SocketError};
 use crate::services::AgentCredential;
 use crate::shares::Shares;
 use crate::testing::app;
@@ -43,8 +42,8 @@ const DEVICE: Uuid = Uuid::from_u128(0x1a2b3c4d_0000_4000_8000_000000000001);
 
 /// A socket whose frames the test sends and reads.
 struct Fake {
-  frames: mpsc::Receiver<Result<Message, axum::Error>>,
-  sent: mpsc::Sender<Message>,
+  frames: mpsc::Receiver<Result<Frame, SocketError>>,
+  sent: mpsc::Sender<Frame>,
   stall: Arc<Stall>,
 }
 
@@ -58,17 +57,17 @@ struct Stall {
 }
 
 impl Stream for Fake {
-  type Item = Result<Message, axum::Error>;
+  type Item = Result<Frame, SocketError>;
 
   fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
     self.frames.poll_recv(cx)
   }
 }
 
-impl Sink<Message> for Fake {
-  type Error = axum::Error;
+impl Sink<Frame> for Fake {
+  type Error = SocketError;
 
-  fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), axum::Error>> {
+  fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), SocketError>> {
     if self.stall.on.load(Ordering::Relaxed) {
       self.stall.waited.store(true, Ordering::Relaxed);
       return Poll::Pending;
@@ -76,33 +75,36 @@ impl Sink<Message> for Fake {
     Poll::Ready(Ok(()))
   }
 
-  fn start_send(self: Pin<&mut Self>, item: Message) -> Result<(), axum::Error> {
-    self.sent.try_send(item).map_err(axum::Error::new)
+  fn start_send(self: Pin<&mut Self>, item: Frame) -> Result<(), SocketError> {
+    self
+      .sent
+      .try_send(item)
+      .map_err(|e| SocketError(Box::new(e)))
   }
 
-  fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), axum::Error>> {
+  fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), SocketError>> {
     Poll::Ready(Ok(()))
   }
 
-  fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), axum::Error>> {
+  fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), SocketError>> {
     Poll::Ready(Ok(()))
   }
 }
 
 /// The next frame the socket writes, waited for.
-async fn frame(from: &mut mpsc::Receiver<Message>) -> Message {
+async fn frame(from: &mut mpsc::Receiver<Frame>) -> Frame {
   tokio::time::timeout(PATIENCE, from.recv())
     .await
     .expect("the socket writes a frame")
     .expect("the socket is open")
 }
 
-fn is_ping(message: &Message) -> bool {
-  matches!(message, Message::Text(_)) && read(message) == RelayMessage::Ping {}
+fn is_ping(message: &Frame) -> bool {
+  matches!(message, Frame::Text(_)) && read(message) == RelayMessage::Ping {}
 }
 
 /// The next frame the socket writes other than its pings, waited for.
-async fn next(from: &mut mpsc::Receiver<Message>) -> Message {
+async fn next(from: &mut mpsc::Receiver<Frame>) -> Frame {
   loop {
     let message = frame(from).await;
     if !is_ping(&message) {
@@ -112,10 +114,10 @@ async fn next(from: &mut mpsc::Receiver<Message>) -> Message {
 }
 
 /// Waits for the socket's next ping, which it sends only while it is open.
-async fn pinged(from: &mut mpsc::Receiver<Message>) {
+async fn pinged(from: &mut mpsc::Receiver<Frame>) {
   loop {
     let message = frame(from).await;
-    assert!(!matches!(message, Message::Close(_)), "{message:?}");
+    assert!(!matches!(message, Frame::Close(_)), "{message:?}");
     if is_ping(&message) {
       return;
     }
@@ -124,33 +126,28 @@ async fn pinged(from: &mut mpsc::Receiver<Message>) {
 
 /// Sends the socket a ping and waits for its pong, by which it has handled what was sent before
 /// and is still open.
-async fn handled(
-  to: &mpsc::Sender<Result<Message, axum::Error>>,
-  from: &mut mpsc::Receiver<Message>,
-) {
+async fn handled(to: &mpsc::Sender<Result<Frame, SocketError>>, from: &mut mpsc::Receiver<Frame>) {
   to.send(text(RelayMessage::Ping {})).await.unwrap();
   loop {
     let message = next(from).await;
-    assert!(!matches!(message, Message::Close(_)), "{message:?}");
+    assert!(!matches!(message, Frame::Close(_)), "{message:?}");
     if read(&message) == (RelayMessage::Pong {}) {
       return;
     }
   }
 }
 
-fn text(message: RelayMessage) -> Result<Message, axum::Error> {
+fn text(message: RelayMessage) -> Result<Frame, SocketError> {
   let envelope = RelayEnvelope {
     v: RELAY_PROTOCOL,
     id: None,
     message,
   };
-  Ok(Message::Text(
-    serde_json::to_string(&envelope).unwrap().into(),
-  ))
+  Ok(Frame::Text(serde_json::to_string(&envelope).unwrap()))
 }
 
-fn read(message: &Message) -> RelayMessage {
-  let Message::Text(text) = message else {
+fn read(message: &Frame) -> RelayMessage {
+  let Frame::Text(text) = message else {
     panic!("not a text frame: {message:?}");
   };
   frames::decode(text.as_str()).unwrap().message
@@ -158,8 +155,8 @@ fn read(message: &Message) -> RelayMessage {
 
 /// The frames sent to a socket, what it wrote, and the task serving it.
 type Served = (
-  mpsc::Sender<Result<Message, axum::Error>>,
-  mpsc::Receiver<Message>,
+  mpsc::Sender<Result<Frame, SocketError>>,
+  mpsc::Receiver<Frame>,
   JoinHandle<()>,
 );
 
@@ -243,16 +240,16 @@ async fn send_login(
 }
 
 /// The close frame the socket writes, waited for past any other frame.
-async fn close_frame(from: &mut mpsc::Receiver<Message>) -> Option<CloseFrame> {
+async fn close_frame(from: &mut mpsc::Receiver<Frame>) -> Option<CloseFrame> {
   loop {
-    if let Message::Close(frame) = next(from).await {
+    if let Frame::Close(frame) = next(from).await {
       return frame;
     }
   }
 }
 
 /// The code of the close frame the socket writes, waited for.
-async fn closed(from: &mut mpsc::Receiver<Message>) -> Option<u16> {
+async fn closed(from: &mut mpsc::Receiver<Frame>) -> Option<u16> {
   close_frame(from).await.map(|frame| frame.code)
 }
 
@@ -351,7 +348,7 @@ async fn controller() -> (crate::testing::TestApp, Arc<Controller>) {
 /// A share upload token `controller` hands `nas` on the socket numbered `socket`.
 fn share_token(controller: &Controller, socket: u64) -> Uuid {
   let begun = controller.begin_shares("nas", socket, Shares::schema_version(), 1024);
-  match read(&Message::Text(begun.into())) {
+  match read(&Frame::Text(begun)) {
     RelayMessage::SharesToken { token, .. } => token,
     refused => panic!("no share token: {refused:?}"),
   }
@@ -876,9 +873,9 @@ async fn agent_ready(controller: &Controller) {
 }
 
 /// The id of the next file info request the socket sends, waited for.
-async fn file_info_request(from: &mut mpsc::Receiver<Message>) -> Uuid {
+async fn file_info_request(from: &mut mpsc::Receiver<Frame>) -> Uuid {
   loop {
-    let Message::Text(text) = next(from).await else {
+    let Frame::Text(text) = next(from).await else {
       continue;
     };
     let envelope = frames::decode(text.as_str()).unwrap();
@@ -889,9 +886,9 @@ async fn file_info_request(from: &mut mpsc::Receiver<Message>) -> Uuid {
 }
 
 /// The agent's answer `id` to a file info request.
-fn file_info(id: Uuid, exists: bool, length: u64) -> Result<Message, axum::Error> {
+fn file_info(id: Uuid, exists: bool, length: u64) -> Result<Frame, SocketError> {
   let answer = frames::encode(Some(id), RelayMessage::FileInfo { exists, length });
-  Ok(Message::Text(answer.into()))
+  Ok(Frame::Text(answer))
 }
 
 /// What a peer asking `app` for [`AGENT_FILE`] is told.

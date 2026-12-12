@@ -69,14 +69,4 @@ pub trait RelayService: Send + Sync {
   ) -> Result<Response, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
-
-  /// The agent socket, from the request that asks for it, as the whole response; `recheck`
-  /// says whether the credential the request presented still lets the agent in.
-  async fn socket(
-    &self,
-    request: axum::extract::Request,
-    recheck: crate::live::Revalidate,
-  ) -> Result<Response, ServiceError> {
-    Err(ServiceError::not_implemented(DOMAIN))
-  }
 }

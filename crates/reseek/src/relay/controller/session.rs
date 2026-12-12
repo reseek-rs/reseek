@@ -14,15 +14,15 @@ use std::sync::{Arc, OnceLock};
 use api_types::relay::{
   LoginFailure, RELAY_PROTOCOL, RelayAgentState, RelayErrorCode, RelayMessage, RelayTimeouts,
 };
-use axum::extract::ws::{CloseFrame, Message};
 use chrono::Utc;
-use futures_util::{Sink, SinkExt, Stream, StreamExt};
+use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, info, info_span, trace, warn};
 
 use super::login::{self, Challenge};
+use super::socket::{AgentSocket, CloseFrame, Frame};
 use super::{Controller, OUTBOUND, Registration};
 use crate::crypto::{base62, random_bytes};
 use crate::live::Revalidate;
@@ -44,18 +44,6 @@ enum Phase {
     at: Instant,
     sync_by: Option<Instant>,
   },
-}
-
-/// The socket an agent is served on: its frames in, frames out.
-pub(crate) trait AgentSocket:
-  Stream<Item = Result<Message, axum::Error>> + Sink<Message, Error = axum::Error> + Unpin + Send
-{
-}
-
-impl<T> AgentSocket for T where
-  T:
-    Stream<Item = Result<Message, axum::Error>> + Sink<Message, Error = axum::Error> + Unpin + Send
-{
 }
 
 /// How often the credential a socket was opened with is checked again.
@@ -84,7 +72,7 @@ const LOST: Ended = Ended {
 impl Controller {
   /// Serves the agent socket `socket`, opened from `address` with a credential `recheck` checks
   /// again, until it closes.
-  pub(crate) async fn serve_socket(
+  pub async fn serve_socket(
     self: Arc<Self>,
     socket: impl AgentSocket,
     address: IpAddr,
@@ -164,10 +152,7 @@ impl Session {
       token,
       issued: opened,
     }));
-    if let Err(ended) = self
-      .write(&mut socket, Message::Text(challenge.into()))
-      .await
-    {
+    if let Err(ended) = self.write(&mut socket, Frame::Text(challenge)).await {
       return ended;
     }
     let mut heard = opened;
@@ -185,13 +170,13 @@ impl Session {
           return closing(&mut socket, close::TIMEOUT, late).await;
         }
         Some(text) = queued.recv() => {
-          if let Err(ended) = self.write(&mut socket, Message::Text(text.into())).await {
+          if let Err(ended) = self.write(&mut socket, Frame::Text(text)).await {
             return ended;
           }
         }
         _ = ping.tick() => {
           let ping = frames::encode(None, RelayMessage::Ping {});
-          if let Err(ended) = self.write(&mut socket, Message::Text(ping.into())).await {
+          if let Err(ended) = self.write(&mut socket, Frame::Text(ping)).await {
             return ended;
           }
         }
@@ -212,23 +197,23 @@ impl Session {
           };
           heard = Instant::now();
           match frame {
-            Message::Text(text) if text.len() > MAX_FRAME => {
+            Frame::Text(text) if text.len() > MAX_FRAME => {
               warn!(bytes = text.len(), "agent sent a frame larger than allowed");
               return closing(&mut socket, close::TOO_BIG, "frame too big").await;
             }
-            Message::Text(text) => {
-              if let Some(ended) = self.handle(&mut socket, text.as_str()).await {
+            Frame::Text(text) => {
+              if let Some(ended) = self.handle(&mut socket, &text).await {
                 return ended;
               }
             }
-            Message::Close(frame) => {
+            Frame::Close(frame) => {
               return Ended {
                 code: frame.map(|frame| frame.code),
                 reason: "agent_closed",
               };
             }
-            Message::Ping(_) | Message::Pong(_) => {}
-            Message::Binary(_) => debug!("binary frame from an agent ignored"),
+            Frame::Ping(_) | Frame::Pong(_) => {}
+            Frame::Binary(_) => debug!("binary frame from an agent ignored"),
           }
         }
       }
@@ -247,7 +232,7 @@ impl Session {
 
   /// Writes `message` to the socket; how the socket ended when the write failed, took longer
   /// than [`SILENCE`], or `left` was canceled while it waited.
-  async fn write(&self, socket: &mut impl AgentSocket, message: Message) -> Result<(), Ended> {
+  async fn write(&self, socket: &mut impl AgentSocket, message: Frame) -> Result<(), Ended> {
     tokio::select! {
       // a write the socket takes at once ends before a close is looked at
       biased;
@@ -437,7 +422,7 @@ impl Session {
     if let Err(reason) = registered {
       log_refusal(&name, &login, reason, cidr, &ours);
       let refusal = frames::encode(None, RelayMessage::LoginFailed { reason });
-      if let Err(ended) = self.write(socket, Message::Text(refusal.into())).await {
+      if let Err(ended) = self.write(socket, Frame::Text(refusal)).await {
         return Some(ended);
       }
       return Some(closing(socket, close::UNAUTHORIZED, "unauthorized").await);
@@ -462,7 +447,7 @@ impl Session {
         },
       },
     );
-    if let Err(ended) = self.write(socket, Message::Text(accepted.into())).await {
+    if let Err(ended) = self.write(socket, Frame::Text(accepted)).await {
       return Some(ended);
     }
     info!(agent = name, "Agent connection authenticated");
@@ -534,7 +519,7 @@ async fn closing(socket: &mut impl AgentSocket, code: u16, reason: &'static str)
     code,
     reason: reason.into(),
   };
-  match timeout(CLOSE_WITHIN, socket.send(Message::Close(Some(frame)))).await {
+  match timeout(CLOSE_WITHIN, socket.send(Frame::Close(Some(frame)))).await {
     Ok(Ok(())) => {}
     Ok(Err(e)) => debug!(error = %e, "close frame not written to the agent's socket"),
     Err(_) => debug!("close frame not written: the agent's socket is not taking frames"),

@@ -12,6 +12,7 @@ mod info;
 mod login;
 mod session;
 mod shares;
+mod socket;
 #[cfg(test)]
 mod tests;
 
@@ -49,6 +50,7 @@ use files::StreamWait;
 use info::FileInfoWait;
 use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_relay_proto::frames::{REDIAL_AT_MOST, close};
+pub use socket::{AgentSocket, CloseFrame, Frame, SocketError};
 
 /// How many frames wait to be written to one agent's socket.
 const OUTBOUND: usize = 64;

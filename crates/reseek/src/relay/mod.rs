@@ -14,7 +14,7 @@ use std::sync::Arc;
 use cascade::Watcher;
 use tokio_util::sync::CancellationToken;
 
-pub use controller::{Controller, RelayStream};
+pub use controller::{AgentSocket, CloseFrame, Controller, Frame, RelayStream, SocketError};
 
 use crate::config::Options;
 use crate::events::EventBus;
