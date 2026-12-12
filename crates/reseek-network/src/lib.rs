@@ -254,12 +254,15 @@ impl Network {
   }
 
   /// Canceled once the client is stopped, when the task following its events ends after it has
-  /// handled every event raised so far.
+  /// handled every event raised so far. A child of the network's own, so a caller can wait on it
+  /// but cannot cancel it.
   pub fn drained(&self) -> CancellationToken {
-    self.drained.clone()
+    self.drained.child_token()
   }
 
-  /// Keeps `task`, which follows the client's events, so a stop waits for it to end.
+  /// Keeps `task`, which follows the client's events, so a stop waits for it to end. Called
+  /// once: [`Network::take_events`] hands the events out once, so there is no second follower
+  /// to replace the first.
   pub fn keep_follower(&self, task: JoinHandle<()>) {
     *lock(&self.following) = Some(task);
   }
