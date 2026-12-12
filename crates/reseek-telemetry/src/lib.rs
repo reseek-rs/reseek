@@ -245,7 +245,32 @@ impl ReportService for Telemetry {
 
 #[cfg(test)]
 mod tests {
+  use std::time::SystemTime;
+
+  use reseek_transfer_records::fixtures::transfer_snapshot;
+  use reseek_transfer_records::shown::ShownSpeeds;
+  use soulseek_client::transfer::State;
+
   use super::*;
+
+  #[tokio::test]
+  async fn the_speed_of_a_transfer_under_way_is_the_speed_it_shows() {
+    let telemetry = Telemetry::new(
+      reseek_transfer_records::fixtures::transfers().await,
+      CancellationToken::new(),
+    );
+    let shown = ShownSpeeds::default();
+    let mut transfer = transfer_snapshot();
+    transfer.state = State::InProgress;
+    (transfer.size, transfer.start_offset) = (10_000, 0);
+    transfer.bytes_transferred = 3000;
+    transfer.start_time = Some(SystemTime::now() - Duration::from_secs(2));
+    transfer.average_speed = 777.0;
+    let speed = shown.progressed(&transfer);
+    let family = telemetry.metrics().transfers();
+    family.uploads.pace(std::slice::from_ref(&transfer), &shown);
+    assert_eq!(family.uploads.figures().in_progress.total_speed, speed);
+  }
 
   #[tokio::test]
   async fn the_metrics_hold_the_catalog_and_the_process() {
