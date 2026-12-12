@@ -27,8 +27,8 @@ use crate::auth::{
   Administrator, AnyRole, Authentication, Authorized, Client, Presented, RequestSession,
   end_sessions, networks, session_cookie, start_session,
 };
-use crate::config::Options;
 use crate::error::ServiceError;
+use reseek_config::Options;
 
 static LOGIN_FAILED: LogLimiter = LogLimiter::new();
 static HEADLESS_LOGIN: LogLimiter = LogLimiter::new();

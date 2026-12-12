@@ -27,10 +27,10 @@ use super::error::ApiError;
 use super::extract::{Json, Path};
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, Client, Presented, ReadWrite};
-use crate::config::Options;
 use crate::error::ServiceError;
-use crate::relay::{AgentSocket, CloseFrame, Form, FormError, Frame, Part, Piece, SocketError};
 use crate::services::AgentCredential;
+use reseek_config::Options;
+use reseek_relay::{AgentSocket, CloseFrame, Form, FormError, Frame, Part, Piece, SocketError};
 
 /// The relay routes.
 pub fn routes() -> OpenApiRouter<AppState> {

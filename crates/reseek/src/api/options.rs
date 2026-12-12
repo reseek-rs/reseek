@@ -30,9 +30,9 @@ use crate::app::AppState;
 use crate::auth::passwords::Changer;
 use crate::auth::sessions::lifetime;
 use crate::auth::{Administrator, AnyRole, Authorized, RequestSession, require_interactive};
-use crate::config::{Options, redact, view};
 use crate::db::shifted;
 use crate::error::ServiceError;
+use reseek_config::{Options, redact, view};
 
 /// The keys an API key or token may not change.
 const AUTHENTICATION: &str = "web.authentication";
@@ -1178,7 +1178,7 @@ mod tests {
       .clone();
     cancel.cancel();
     let viewer = &current.values.web.authentication.local.users["viewer"];
-    assert_eq!(viewer.role, crate::config::enums::Role::ReadOnly);
+    assert_eq!(viewer.role, reseek_config::enums::Role::ReadOnly);
     assert!(
       current
         .overrides

@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, Method, header};
 use url::{Origin, Url};
 
 use super::caller::Client;
-use crate::config::Options;
+use reseek_config::Options;
 
 /// Whether `method` changes something.
 pub fn changes_state(method: &Method) -> bool {

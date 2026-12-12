@@ -20,10 +20,10 @@ use tokio::time::MissedTickBehavior;
 use tracing::{Instrument, debug, info_span, warn};
 
 use super::{AppState, maintenance};
-use crate::config::Options;
 use crate::error::ServiceError;
-use crate::jobs::RunOutcome;
-use crate::jobs::store::LastRun;
+use reseek_config::Options;
+use reseek_jobs::RunOutcome;
+use reseek_jobs::store::LastRun;
 
 /// How long the scheduler waits at most before it looks at the schedules again.
 const LOOK_AGAIN: Duration = Duration::from_secs(60);

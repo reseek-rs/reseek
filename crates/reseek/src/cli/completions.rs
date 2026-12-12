@@ -178,7 +178,7 @@ mod tests {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
-    let schema = Schema::of::<crate::config::Options>();
+    let schema = Schema::of::<reseek_config::Options>();
     for (shell, program, check) in [
       (Shell::Bash, "bash", "-n"),
       (Shell::Zsh, "zsh", "-n"),

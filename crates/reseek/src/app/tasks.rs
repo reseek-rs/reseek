@@ -19,9 +19,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::AppState;
 use crate::auth::{passwords, sessions, tokens};
-use crate::config::{Options, view};
 use crate::live::Topic;
 use crate::logging::Logging;
+use reseek_config::{Options, view};
 
 /// How long ended sessions and tokens are kept for the audit view.
 const KEPT: chrono::Duration = chrono::Duration::days(30);

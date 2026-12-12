@@ -10,7 +10,7 @@ use tokio_rustls::TlsAcceptor;
 use tracing::info;
 
 use super::{Peer, Transport, tls};
-use crate::config::Web;
+use reseek_config::Web;
 
 /// Every bound listener, not yet accepting.
 pub struct Listeners {
@@ -148,7 +148,7 @@ impl Accept {
 
 /// The addresses of a configured list, as `config::addresses::list` reads it.
 fn addresses(list: Option<&str>) -> Result<Vec<IpAddr>, String> {
-  crate::config::addresses::list(list).map_err(|item| format!("`{item}` is not an IP address"))
+  reseek_config::addresses::list(list).map_err(|item| format!("`{item}` is not an IP address"))
 }
 
 /// The URL `listener` is reached at, with the port it is bound to, which the system picked

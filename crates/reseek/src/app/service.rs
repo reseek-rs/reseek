@@ -10,10 +10,10 @@ use tracing::{info, warn};
 
 use crate::databases::Databases;
 use crate::error::ServiceError;
-use crate::network::Network;
 use crate::services::{ApplicationService, Connected};
 use crate::state::StateOwner;
 use crate::version::Releases;
+use reseek_network::Network;
 
 /// The application service over the network, the release feed and the databases.
 pub struct Application {

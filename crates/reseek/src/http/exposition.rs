@@ -13,7 +13,7 @@ use tracing::{debug, info};
 
 use crate::api::error::ApiError;
 use crate::app::AppState;
-use crate::config::MetricsAuthentication;
+use reseek_config::MetricsAuthentication;
 
 /// The type the Prometheus text format is served as.
 pub const TEXT: &str = "text/plain; version=0.0.4; charset=utf-8";

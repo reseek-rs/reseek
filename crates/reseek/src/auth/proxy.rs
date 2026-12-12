@@ -7,8 +7,8 @@ use std::net::IpAddr;
 use axum::http::HeaderMap;
 
 use super::forwarded::Forwarded;
-use crate::config::Proxy;
-use crate::config::cidr::IpRange;
+use reseek_config::Proxy;
+use reseek_config::cidr::IpRange;
 
 /// The identity in `headers`, when forwarded identities are on, `peer` (the connection's own
 /// address, before any forwarding) is one of `proxies`, and a username is given.
@@ -49,8 +49,8 @@ pub fn forwarded(
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::enums::DefaultRole;
   use api_types::auth::Role;
+  use reseek_config::enums::DefaultRole;
 
   #[test]
   fn forwarded_identities_count_only_from_trusted_proxies() {

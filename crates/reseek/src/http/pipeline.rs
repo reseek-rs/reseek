@@ -24,9 +24,9 @@ use super::{Peer, Transport, exposition, idle};
 use crate::api::{self, error::ApiError};
 use crate::app::AppState;
 use crate::auth::{self, Presented, client, networks};
-use crate::config::Options;
 use crate::error::ServiceError;
 use crate::ui::Ui;
+use reseek_config::Options;
 
 /// HSTS for 30 days.
 const HSTS: &str = "max-age=2592000";

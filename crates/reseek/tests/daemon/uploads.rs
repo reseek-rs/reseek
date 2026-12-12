@@ -15,7 +15,6 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use reseek::CANCELED;
-use reseek::peers::{enqueue_download, place_in_queue, user_info};
 use reseek::testing::soulseek::Server;
 use reseek::testing::{SCAN, TestApp, app, request, speed_kept};
 use reseek::transfers::fixtures::{Row, insert};
@@ -23,6 +22,7 @@ use reseek::transfers::state::State;
 use reseek::transfers::uploads::NotQueued;
 use reseek::transfers::uploads::testing::{QUEUED_PER_ADDRESS, QUEUED_USERS};
 use reseek::transfers::{Record, store};
+use reseek_peers::{enqueue_download, place_in_queue, user_info};
 
 use crate::support::{edges, exposed, from};
 

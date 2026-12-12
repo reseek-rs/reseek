@@ -25,8 +25,8 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, trace, warn};
 
 use super::AppState;
-use crate::network::Intent;
 use crate::transfers::state::reported;
+use reseek_network::Intent;
 
 static LAGGED: LogLimiter = LogLimiter::new();
 
@@ -340,7 +340,7 @@ async fn handle(app: &AppState, event: Event, session: &mut Session) {
       );
     }
     Event::SearchReply(search::ReplyEvent::Dropped(dropped)) => {
-      crate::peers::dropped_by_client(&app.peers, &dropped);
+      reseek_peers::dropped_by_client(&app.peers, &dropped);
     }
     // the transfer, search, room, user and distributed engines follow these themselves, and the
     // rest change nothing the daemon keeps
@@ -453,7 +453,7 @@ async fn user_status(app: &AppState, status: &soulseek_proto::server::UserStatus
   if !received.watched {
     return;
   }
-  let touch = crate::users::Touch::Status {
+  let touch = reseek_users::Touch::Status {
     presence,
     is_privileged: status.is_privileged,
   };

@@ -5,11 +5,11 @@
 use cascade::Schema;
 use tracing::{error, info, warn};
 
-use crate::config::load::ConfigFiles;
-use crate::config::{Options, template};
 use crate::logging::Logging;
-use crate::paths::Paths;
 use crate::version;
+use reseek_config::load::ConfigFiles;
+use reseek_config::paths::Paths;
+use reseek_config::{Options, template};
 
 /// The lines every start logs: the version, the system, this process, and where things are.
 pub(super) fn log_startup(
@@ -88,7 +88,7 @@ pub(super) fn check_default_login(options: &Options) -> Result<(), String> {
   let default_login = !auth.disabled
     && auth.local.enabled
     && auth.password_hash.is_none()
-    && auth.password == crate::config::Authentication::default().password;
+    && auth.password == reseek_config::Authentication::default().password;
   if !default_login {
     return Ok(());
   }
@@ -112,14 +112,14 @@ pub(super) fn check_default_login(options: &Options) -> Result<(), String> {
 
 /// How other machines reach the web server, if they do: an HTTP or HTTPS listener bound to an
 /// address that is not this machine's loopback, or a reverse proxy that forwards their requests
-fn reached_from_elsewhere(web: &crate::config::Web) -> Option<String> {
+fn reached_from_elsewhere(web: &reseek_config::Web) -> Option<String> {
   let https = (!web.https.disabled).then_some(("HTTPS", &web.https.ip_address));
   let reachable = [Some(("HTTP", &web.ip_address)), https]
     .into_iter()
     .flatten()
     .find_map(|(listener, list)| {
       // the addresses were checked with the rest of the configuration
-      let addresses = crate::config::addresses::list(list.as_deref()).unwrap_or_default();
+      let addresses = reseek_config::addresses::list(list.as_deref()).unwrap_or_default();
       let ip = addresses
         .into_iter()
         .find(|ip| !ip.to_canonical().is_loopback())?;
@@ -140,12 +140,12 @@ fn reached_from_elsewhere(web: &crate::config::Web) -> Option<String> {
 
 /// The warnings an enabled metrics endpoint calls for: no authentication, or the default
 /// credentials.
-fn warn_about_metrics(metrics: &crate::config::Metrics) {
+fn warn_about_metrics(metrics: &reseek_config::Metrics) {
   if !metrics.enabled {
     return;
   }
   let credentials = &metrics.authentication;
-  let defaults = crate::config::MetricsAuthentication::default();
+  let defaults = reseek_config::MetricsAuthentication::default();
   if credentials.disabled {
     warn!("Authentication for the metrics endpoint is DISABLED");
   } else if credentials.username == defaults.username && credentials.password == defaults.password {
@@ -186,7 +186,7 @@ pub(super) fn config_error(error: &cascade::Error) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::Metrics;
+  use reseek_config::Metrics;
   use reseek_shares::testing::logged;
 
   #[test]

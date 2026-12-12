@@ -16,8 +16,8 @@ use uuid::Uuid;
 
 use super::{AppState, schedules, tasks};
 use crate::error::ServiceError;
-use crate::jobs::{Ended, NewJob, NewPart, RunOutcome};
 use crate::transfers::prune;
+use reseek_jobs::{Ended, NewJob, NewPart, RunOutcome};
 
 /// What a maintenance job runs, kept with the job so it can be run again: `{"run": "cleanup"}`,
 /// `{"run": "vacuum"}` for every database, `{"run": "vacuum", "database": name}` for one.
@@ -91,7 +91,7 @@ impl<'a> Run<'a> {
       run,
       starter,
       listed: job,
-      started_at: crate::jobs::now(),
+      started_at: reseek_jobs::now(),
       cancel,
       done: Vec::new(),
     }
@@ -193,7 +193,7 @@ impl<'a> Run<'a> {
         }
       }
       None if removed > 0 || ending != JobEnding::Succeeded => {
-        let now = crate::jobs::now();
+        let now = reseek_jobs::now();
         let job = Job {
           id: Uuid::new_v4(),
           kind: JobKind::Maintenance,

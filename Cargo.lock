@@ -3570,6 +3570,7 @@ dependencies = [
  "reqwest",
  "reseek",
  "reseek-agent",
+ "reseek-config",
  "reseek-relay-proto",
  "reseek-shares",
  "reseek-ui-assets",

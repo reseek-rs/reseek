@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
-pub use crate::files::testing as aiff;
+pub use reseek_files::testing as aiff;
 pub mod issuer;
 pub mod ports;
 pub mod routes;
@@ -24,11 +24,11 @@ use tower::ServiceExt;
 
 use crate::app::AppState;
 use crate::auth::Auth;
-use crate::config::load::{self, ConfigFiles, Sources};
 use crate::http::{Peer, Transport, pipeline};
 use crate::logging::LogBuffer;
-use crate::paths::Defaults;
 use crate::ui::Ui;
+use reseek_config::load::{self, ConfigFiles, Sources};
+use reseek_config::paths::Defaults;
 pub use reseek_core::testing::{contract_values, state};
 pub use reseek_peers::testing::png;
 
@@ -130,7 +130,7 @@ impl TestApp {
   /// Writes `config` as the daemon's `config.toml` and loads it, which must change `key`, an
   /// option declared to take a restart; the change is then listed as waiting for one.
   pub async fn configure_for_restart(&self, config: &str, key: &str) {
-    let schema = cascade::Schema::of::<crate::config::Options>();
+    let schema = cascade::Schema::of::<reseek_config::Options>();
     assert_eq!(schema.field(key).unwrap().apply, cascade::Apply::Restart);
     std::fs::write(self.dir.path().join("config.toml"), config).unwrap();
     let change = self.state.config.reload().await.unwrap().unwrap();

@@ -27,9 +27,9 @@ use crate::auth::keys::PRIMARY;
 use crate::auth::sessions::{self, lifetime};
 use crate::auth::tokens::{self, NewToken, StoredToken};
 use crate::auth::{AnyRole, Authorized, ReadWrite, owner_role, require_interactive};
-use crate::config::cidr::parse_list;
 use crate::db::{latest, shifted};
 use crate::error::ServiceError;
+use reseek_config::cidr::parse_list;
 
 /// The most characters a token's name has.
 const NAME_CHARS: usize = 64;

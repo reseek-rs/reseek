@@ -25,8 +25,8 @@ use crate::api::validate::USERNAME_CHARS;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
 use crate::error::ServiceError;
-use crate::safety::{non_traversing, relative_everywhere};
 use crate::transfers::downloads::from_folder;
+use reseek_config::safety::{non_traversing, relative_everywhere};
 
 /// The downloads routes.
 pub fn routes() -> OpenApiRouter<AppState> {

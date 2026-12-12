@@ -6,8 +6,8 @@ use api_types::messaging::conversations::ConversationListQuery;
 use tracing::warn;
 
 use crate::app::AppState;
-use crate::config::view;
 use crate::live::Topic;
+use reseek_config::view;
 
 /// The snapshot frames of `topic`, in the order they are sent.
 pub async fn frames(topic: Topic, app: &AppState) -> Vec<LiveFrame> {

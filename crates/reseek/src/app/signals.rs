@@ -5,7 +5,7 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, error, info, warn};
 
-use crate::config::Options;
+use reseek_config::Options;
 
 /// Shuts down on the first SIGINT or SIGTERM and exits at once on a second; reloads the
 /// configuration on SIGHUP once `started` is sent, which a SIGHUP before then waits for.

@@ -323,7 +323,7 @@ fn log_file_name(name: &str) -> Result<(), ServiceError> {
       "Filename must not contain a path",
     ));
   }
-  let invalid = crate::safety::Os::CURRENT.invalid_filename_chars();
+  let invalid = reseek_config::safety::Os::CURRENT.invalid_filename_chars();
   if name.chars().any(|c| invalid.contains(&c)) {
     return Err(ServiceError::bad_request(
       "Filename contains one or more invalid characters",

@@ -10,10 +10,10 @@ pub use reseek_shares::{
 
 use std::sync::Arc;
 
-use crate::config::Options;
-use crate::jobs::Jobs;
-use crate::paths::Paths;
 use crate::state::StateOwner;
+use reseek_config::Options;
+use reseek_config::paths::Paths;
+use reseek_jobs::Jobs;
 
 /// How the daemon opens its share engine with the options it started with: the index in the
 /// cache directory, the share state mirrored into `State.shares`, each scan kept as a job in
@@ -35,7 +35,7 @@ pub fn setup(
     case_sensitive: options.flags.case_sensitive_regex,
     rescan_on_schedule: false,
     browse_caches: true,
-    scans: crate::jobs::scans::hook(jobs.clone()),
+    scans: reseek_jobs::scans::hook(jobs.clone()),
     publish: Box::new(move |shares| state.update(|current| current.shares = shares)),
   }
 }

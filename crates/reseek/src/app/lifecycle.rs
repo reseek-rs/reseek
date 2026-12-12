@@ -21,7 +21,6 @@ use std::time::Duration;
 
 use super::schedules::{self, upkeep};
 use super::{AppState, client_events, client_options, figures};
-use crate::network;
 use crate::transfers::cleanup;
 
 /// How often the health of incoming searches and the process's memory are copied into the state
@@ -173,8 +172,8 @@ async fn run(app: AppState) {
   if flags.no_connect {
     warn!("Not connecting to the Soulseek server until asked to; 'no-connect' option is enabled");
     app.network.watchdog().hold();
-  } else if network::credentials(soulseek).is_none() {
-    network::warn_no_credentials();
+  } else if reseek_network::credentials(soulseek).is_none() {
+    reseek_network::warn_no_credentials();
   } else {
     app.network.watchdog().start();
   }

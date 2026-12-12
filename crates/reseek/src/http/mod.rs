@@ -61,7 +61,7 @@ impl Peer {
   /// connection over the unix socket comes from `127.0.0.1`.
   pub fn ip(&self) -> IpAddr {
     self.remote.map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |addr| {
-      crate::config::cidr::unmapped(addr.ip())
+      reseek_config::cidr::unmapped(addr.ip())
     })
   }
 }

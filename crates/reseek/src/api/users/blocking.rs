@@ -100,7 +100,7 @@ async fn cancel_transfers_of(app: &AppState, block: &Block) {
 /// `expiresAt`, and an `expiresIn` that is no duration; the duration `expiresIn` gives
 /// otherwise.
 fn block_request(request: &BlockRequest) -> Result<Option<Duration>, ServiceError> {
-  if !crate::users::reason_fits(&request.reason) {
+  if !reseek_users::reason_fits(&request.reason) {
     return Err(ServiceError::bad_request(
       "The reason must be at most 500 characters",
     ));

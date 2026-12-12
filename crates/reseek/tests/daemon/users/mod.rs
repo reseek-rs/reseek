@@ -17,7 +17,7 @@ use chrono::Utc;
 use reseek::services::BlockingService;
 use reseek::testing::{app, request};
 use reseek::transfers::fixtures::{Row, insert};
-use reseek::users::Touch;
+use reseek_users::Touch;
 use reseek_users::testing;
 use serde_json::{Value, json};
 
@@ -210,7 +210,7 @@ async fn a_group_made_at_run_time_outlasts_a_config_file_change() {
   assert_eq!(defined["mates"].upload.slots, Some(3));
   assert_eq!(
     defined["mates"].color,
-    reseek::config::enums::GroupColor::Pink
+    reseek_config::enums::GroupColor::Pink
   );
   assert_eq!(
     defined["vip"].upload.slots,

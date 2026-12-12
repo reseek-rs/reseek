@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use api_types::jobs::JobEnding;
 use chrono::Utc;
-use reseek::searches::testing::ENDING;
 use reseek::testing::soulseek::{self, Server};
 use reseek::testing::{TRUSTED, app, request};
+use reseek_searches::testing::ENDING;
 use reseek_shares::db::timestamp;
 use rusqlite::params;
 use serde_json::json;

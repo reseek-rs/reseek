@@ -20,8 +20,8 @@ use tracing_subscriber::{EnvFilter, Registry, reload};
 pub use buffer::{BufferLayer, CAPACITY, LogBuffer};
 pub use file::DailyFile;
 
-use crate::config::Options;
-use crate::config::enums::{DiagnosticLevel, LogLevel};
+use reseek_config::Options;
+use reseek_config::enums::{DiagnosticLevel, LogLevel};
 pub use reseek_shares::log_format::PROCESS_SPAN;
 use reseek_shares::log_format::{Clock, Line};
 
@@ -180,7 +180,7 @@ impl Logging {
     match crate::http::outbound::client(None).await {
       Ok(client) => {
         tracing::info!(
-          url = crate::config::redact::url(&url),
+          url = reseek_config::redact::url(&url),
           "forwarding logs to Grafana Loki"
         );
         Some(sink.start(client))

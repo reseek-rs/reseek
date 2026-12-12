@@ -6,8 +6,8 @@ use std::net::IpAddr;
 use axum::http::{HeaderMap, Uri, header};
 
 use super::caller::Client;
-use crate::config::cidr::{IpRange, unmapped};
 use crate::http::{Peer, Transport};
+use reseek_config::cidr::{IpRange, unmapped};
 
 /// The client of a request that came from `peer`.
 ///

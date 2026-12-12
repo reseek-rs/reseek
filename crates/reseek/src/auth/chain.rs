@@ -59,7 +59,7 @@ impl Presented {
     peer: &Peer,
     uri: &Uri,
     headers: &HeaderMap,
-    options: &crate::config::Options,
+    options: &reseek_config::Options,
   ) -> Self {
     let proxies = networks::ranges(&options.web.trusted_proxies);
     let client = client::resolve(peer, uri, headers, &proxies);
@@ -246,7 +246,7 @@ pub async fn identify(
 pub async fn owner_role(
   app: &AppState,
   owner: &str,
-  options: &crate::config::Options,
+  options: &reseek_config::Options,
 ) -> Result<Option<Role>, DbError> {
   let role = match sessions::last_sign_in(&app.auth.db, owner).await? {
     Some(sign_in) => sign_in.role(owner, &options.web.authentication),
@@ -263,7 +263,7 @@ pub async fn owner_role(
 /// role, with what the proxy said about the user.
 fn forwarded(
   presented: &Presented,
-  options: &crate::config::Options,
+  options: &reseek_config::Options,
 ) -> Option<(Principal, Forwarded)> {
   let proxy = &options.web.authentication.proxy;
   let proxies = networks::ranges(&options.web.trusted_proxies);
@@ -356,7 +356,7 @@ async fn cookie_session(
   app: &AppState,
   value: &str,
   presented: &Presented,
-  options: &crate::config::Options,
+  options: &reseek_config::Options,
   used: bool,
 ) -> Result<CookieSession, ServiceError> {
   let Some((mut session, role)) = session_of(app, value, presented, options, used).await? else {
@@ -406,7 +406,7 @@ async fn session_of(
   app: &AppState,
   value: &str,
   presented: &Presented,
-  options: &crate::config::Options,
+  options: &reseek_config::Options,
   used: bool,
 ) -> Result<Option<(StoredSession, Option<Role>)>, ServiceError> {
   let Some(id) = sessions::verified_id(&app.auth.secret, value) else {

@@ -5,7 +5,7 @@ use api_types::state::VersionInfo;
 use async_trait::async_trait;
 
 use crate::error::ServiceError;
-use crate::network::Connected;
+use reseek_network::Connected;
 
 const DOMAIN: &str = "application";
 
