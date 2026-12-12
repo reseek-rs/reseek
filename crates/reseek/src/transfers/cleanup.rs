@@ -14,7 +14,7 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::categories::UNFINISHED;
-use super::downloads::{FileRequest, Group};
+use super::record::{FileRequest, Group};
 use super::state::column;
 use super::{ASKED_ORDER, COLUMNS, Record, direction_text, readable};
 use crate::db::{Database, DbError, timestamp};

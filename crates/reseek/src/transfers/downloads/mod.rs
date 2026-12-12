@@ -56,10 +56,11 @@ use crate::paths::Paths;
 use crate::relay::Controller;
 use crate::searches::Searches;
 use crate::telemetry::Telemetry;
+pub use crate::transfers::record::{FileRequest, Group};
 use crate::turns::{Turn, Turns};
 use crate::users::Directory;
 pub use destination::{from_folder, incomplete_path};
-pub use enqueue::{Enqueued, FileRequest, Group};
+pub use enqueue::Enqueued;
 
 /// How many enqueue calls of the API run at once.
 const ENQUEUE_CALLS: usize = 2;
