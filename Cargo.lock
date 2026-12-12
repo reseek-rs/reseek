@@ -3755,7 +3755,6 @@ dependencies = [
  "reseek-jobs",
  "reseek-network",
  "reseek-shares",
- "reseek-transfer-records",
  "reseek-users",
  "rusqlite",
  "serde_json",

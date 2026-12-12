@@ -23,6 +23,7 @@ regex.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tempfile = { workspace = true, optional = true }
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
@@ -35,8 +36,14 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 
 [features]
-# the hooks and the row of an earlier run that the daemon's tests reach
-testing = []
+# the hooks and the row of an earlier run that the daemon's tests reach, and the directory that
+# tests here and in the crates above run on without the daemon
+testing = [
+  "dep:tempfile",
+  "reseek-core/testing",
+  "reseek-shares/testing",
+  "reseek-transfer-records/testing",
+]
 
 [lints]
 workspace = true

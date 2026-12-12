@@ -279,9 +279,9 @@ pub fn write(
 
 #[cfg(test)]
 mod tests {
-  use super::super::harness::users_db;
   use super::super::store::get;
   use super::*;
+  use crate::testing::harness::users_db;
 
   #[tokio::test(start_paused = true)]
   async fn touches_within_a_second_fold_into_one_write() {

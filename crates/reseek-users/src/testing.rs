@@ -1,6 +1,9 @@
 //! What the daemon's tests reach in the directory that its calls and the HTTP API do not show:
 //! a row as an earlier run left it, and hooks into the cache of what the server said, the touch
-//! writer and the summaries being built.
+//! writer and the summaries being built. [`harness`] is the directory that tests run on without
+//! the daemon.
+
+pub mod harness;
 
 use std::collections::{BTreeMap, HashMap};
 

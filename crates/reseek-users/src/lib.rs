@@ -18,8 +18,6 @@ mod browse;
 mod buddies;
 mod group_cache;
 mod groups;
-#[cfg(test)]
-mod harness;
 mod identity;
 mod info;
 mod interests;

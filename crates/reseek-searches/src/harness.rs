@@ -1,23 +1,15 @@
-//! An engine of its own for the unit tests: `search.db` and the directory's databases in memory,
-//! a client that never connects, and the configuration in a temporary directory.
+//! An engine of its own for the unit tests: `search.db` in memory over the directory the users
+//! crate gives tests, and a client that never connects.
 
 use std::sync::Arc;
 
-use api_types::messaging::conversations::ConversationSummary;
-use api_types::users::MessageCounts;
-use cascade::Watcher;
-use chrono::{DateTime, Utc};
-use reseek_config::load::{self, ConfigFiles, Sources};
-use reseek_config::paths::Defaults;
 use reseek_core::live::Live;
 use reseek_core::state::StateOwner;
 use reseek_network::Network;
-use reseek_shares::db::{Database, Location};
-use reseek_shares::{Setup, Shares};
-use reseek_users::{Directory, Parts, Users};
-use rusqlite::Connection;
+use reseek_shares::db::Location;
+use reseek_users::testing::harness;
+use reseek_users::{Directory, Users};
 use soulseek_client::Handler;
-use tokio_util::sync::CancellationToken;
 
 use crate::Searches;
 
@@ -25,19 +17,6 @@ use crate::Searches;
 struct NoAnswers;
 
 impl Handler for NoAnswers {}
-
-/// No conversation with anyone: these tests keep no `messaging.db`.
-fn no_conversation(_: &Connection, _: &str) -> rusqlite::Result<Option<ConversationSummary>> {
-  Ok(None)
-}
-
-/// No messages with anyone.
-fn no_messages(
-  _: &Connection,
-  _: &str,
-) -> rusqlite::Result<(MessageCounts, Option<DateTime<Utc>>)> {
-  Ok((MessageCounts::default(), None))
-}
 
 /// The engine and what it was handed.
 pub struct Harness {
@@ -57,64 +36,16 @@ pub struct Harness {
 
 /// An engine on the default configuration, whose client is not connected.
 pub async fn searches() -> Harness {
-  let dir = tempfile::tempdir().unwrap();
-  std::fs::write(dir.path().join("config.toml"), "").unwrap();
-  let sources = Sources {
-    env: Vec::new(),
-    files: ConfigFiles::new(&[], dir.path()).unwrap(),
-    cli: Vec::new(),
-  };
-  let config = Watcher::new(load::layers(
-    &sources,
-    &Defaults::new(Some(dir.path())),
-    None,
-  ))
-  .unwrap();
-  let shutdown = CancellationToken::new();
-  let path = |name: &str| {
-    let path = dir.path().join(name);
-    std::fs::create_dir_all(&path).unwrap();
-    path
-  };
-  // as the daemon opens them when told not to scan at startup
-  let setup = Setup {
-    cache: path("cache"),
-    backups: path("backups"),
-    downloads: path("downloads"),
-    scan_at_startup: false,
-    force_scan: false,
-    volatile: false,
-    case_sensitive: false,
-    rescan_on_schedule: false,
-    browse_caches: true,
-    scans: Box::new(|_| Box::pin(async {})),
-    publish: Box::new(|_| {}),
-  };
-  let shares = Shares::open(
-    &config,
-    |o: &reseek_config::Options| &o.shares,
-    setup,
-    shutdown.clone(),
-  )
-  .await
-  .unwrap();
-  let state = reseek_core::testing::state();
-  let live = Live::new(shutdown.clone());
-  let parts = Parts {
-    transfers: reseek_transfer_records::fixtures::transfers().await,
-    // the stand-in reads never look at it
-    messaging: Database::memory(&reseek_users::SCHEMA).await,
-    conversation_summary: no_conversation,
-    message_figures: no_messages,
-    config: config.clone(),
-    state: state.clone(),
-    live: live.clone(),
-    events: reseek_core::events::EventBus::new(),
-    shares: shares.clone(),
-  };
-  let users = Directory::open(&Location::memory(), parts, shutdown.clone())
-    .await
-    .unwrap();
+  let harness::Harness {
+    directory: users,
+    shares,
+    state,
+    live,
+    config,
+    shutdown,
+    dir,
+    ..
+  } = harness::directory("").await;
   let network = Network::new(&config, NoAnswers, shares, state.clone(), shutdown).unwrap();
   users.attach_client(network.client().clone());
   let service = Users::new(
