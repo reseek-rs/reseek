@@ -106,8 +106,8 @@ fn outcome(ended: &ScanEnded) -> (JobEnding, Option<String>, Option<String>) {
       None,
       Some(format!(
         "{} in {}",
-        crate::wording::counted(*files, "file", "files"),
-        crate::wording::counted(*directories, "folder", "folders")
+        reseek_core::wording::counted(*files, "file", "files"),
+        reseek_core::wording::counted(*directories, "folder", "folders")
       )),
     ),
     ScanEnded::Canceled => (JobEnding::Canceled, None, None),
@@ -174,7 +174,7 @@ async fn finished(jobs: &Jobs, scan: Running, ended: ScanEnded) {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::db::Location;
+  use reseek_shares::db::Location;
 
   #[tokio::test]
   async fn a_scheduled_scan_counts_as_the_last_one_from_its_start() {

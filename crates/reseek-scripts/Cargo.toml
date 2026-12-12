@@ -1,0 +1,40 @@
+[package]
+name = "reseek-scripts"
+description = "The user's scripts of reseek, run on the events the daemon raises"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+cascade.workspace = true
+reseek-config.workspace = true
+reseek-core.workspace = true
+reseek-shares.workspace = true
+
+humantime.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["process"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+uuid.workspace = true
+
+# kills a script's process group
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["process"] }
+
+# puts each script in a job object, so killing it ends what it started too
+[target.'cfg(windows)'.dependencies]
+win32job.workspace = true
+
+[dev-dependencies]
+chrono.workspace = true
+tempfile.workspace = true
+
+[features]
+# what the daemon's tests ask of the scripts beyond their public calls
+testing = []
+
+[lints]
+workspace = true

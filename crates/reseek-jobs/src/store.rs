@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use uuid::Uuid;
 
-use crate::db::{self, Schema, enum_at, enum_text, read_timestamp, timestamp};
+use reseek_shares::db::{self, Schema, enum_at, enum_text, read_timestamp, timestamp};
 
 /// `jobs.db`: jobs, their parts and the schedules' last runs.
 pub static SCHEMA: Schema = db::schema!("jobs", ["0001_initial", "0002_schedule_ended_at"]);

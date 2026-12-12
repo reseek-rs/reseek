@@ -3419,7 +3419,9 @@ dependencies = [
  "reqwest",
  "reseek-config",
  "reseek-core",
+ "reseek-jobs",
  "reseek-relay-proto",
+ "reseek-scripts",
  "reseek-shares",
  "reseek-tls",
  "rpassword",
@@ -3455,7 +3457,6 @@ dependencies = [
  "utoipa-axum",
  "utoipa-swagger-ui",
  "uuid",
- "win32job",
  "zip",
 ]
 
@@ -3568,6 +3569,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "reseek-jobs"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "chrono",
+ "reseek-core",
+ "reseek-shares",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "reseek-relay-proto"
 version = "0.1.0"
 dependencies = [
@@ -3577,6 +3595,27 @@ dependencies = [
  "sha2 0.11.3",
  "subtle",
  "uuid",
+]
+
+[[package]]
+name = "reseek-scripts"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "cascade",
+ "chrono",
+ "humantime",
+ "reseek-config",
+ "reseek-core",
+ "reseek-shares",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+ "win32job",
 ]
 
 [[package]]
