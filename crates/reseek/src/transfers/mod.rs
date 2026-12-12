@@ -1,7 +1,6 @@
 //! Transfers: the database every download and upload is recorded in, reading a record back as
 //! the API shows it, and what both directions share: writing records, the listings, removal and
-//! retention. The engines are [`downloads`] and [`uploads`]; [`service::Transfers`] answers
-//! the API with both.
+//! retention. The engines are [`downloads`] and [`uploads`].
 
 pub mod bucket;
 pub mod categories;
@@ -13,7 +12,6 @@ pub mod listing;
 pub mod prune;
 pub mod record;
 pub mod removal;
-pub mod service;
 pub mod shown;
 pub mod speed;
 pub mod state;
