@@ -25,8 +25,8 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, trace, warn};
 
 use super::AppState;
-use crate::transfers::state::reported;
 use reseek_network::Intent;
+use reseek_transfer_records::state::reported;
 
 static LAGGED: LogLimiter = LogLimiter::new();
 
@@ -1060,7 +1060,7 @@ mod tests {
   async fn a_download_changing_state_leaves_the_queued_gauge_counting_the_downloads_waiting_here() {
     use api_types::transfers::{TransferDirection, TransferStates};
 
-    use crate::transfers::fixtures::{Row, insert};
+    use reseek_transfer_records::fixtures::{Row, insert};
 
     let app = crate::testing::app(crate::testing::TRUSTED, &[]).await;
     let waiting = || {

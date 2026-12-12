@@ -15,9 +15,9 @@ use tracing::{debug, warn};
 use uuid::Uuid;
 
 use super::{AppState, schedules, tasks};
-use crate::transfers::prune;
 use reseek_core::error::ServiceError;
 use reseek_jobs::{Ended, NewJob, NewPart, RunOutcome};
+use reseek_transfer_records::prune;
 
 /// What a maintenance job runs, kept with the job so it can be run again: `{"run": "cleanup"}`,
 /// `{"run": "vacuum"}` for every database, `{"run": "vacuum", "database": name}` for one.
@@ -483,15 +483,15 @@ impl MaintenanceRun {
 
 #[cfg(test)]
 mod tests {
-  use crate::transfers::state::State;
   use api_types::jobs::{JobPartState, JobStarterKind};
   use api_types::transfers::TransferOutcome;
+  use reseek_transfer_records::state::State;
 
   use reseek_shares::lock;
 
   use super::*;
   use crate::testing::{TRUSTED, app};
-  use crate::transfers::{Record, store};
+  use reseek_transfer_records::{Record, store};
 
   #[tokio::test]
   async fn a_scheduled_cleanup_is_listed_only_when_it_removed_something_and_run_now_always_is() {

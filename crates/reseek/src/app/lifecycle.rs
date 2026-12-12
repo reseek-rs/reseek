@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use super::schedules::{self, upkeep};
 use super::{AppState, client_events, client_options, figures};
-use crate::transfers::cleanup;
+use reseek_transfer_records::cleanup;
 
 /// How often the health of incoming searches and the process's memory are copied into the state
 const HEALTH_EVERY: Duration = Duration::from_secs(30);

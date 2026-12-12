@@ -35,8 +35,6 @@ use crate::http::{self, pipeline};
 use crate::logging::{self, LogBuffer, Logging, Sinks};
 use crate::services::Services;
 use crate::shares::Shares;
-use crate::transfers::downloads::Downloads;
-use crate::transfers::uploads::Uploads;
 use crate::ui::{Assets, Ui};
 use reseek_analysis::Analysis;
 use reseek_config::api_key::PrimaryApiKey;
@@ -48,6 +46,7 @@ use reseek_core::events::{EventBus, EventLog};
 use reseek_core::live::Live;
 use reseek_core::state::StateOwner;
 use reseek_core::version::{self, RELEASE_FEED, Releases};
+use reseek_downloads::Downloads;
 use reseek_files::Files;
 use reseek_jobs::Jobs;
 use reseek_messaging::Messaging;
@@ -57,6 +56,7 @@ use reseek_relay::Relay;
 use reseek_scripts::Scripts;
 use reseek_searches::Searches;
 use reseek_telemetry::Telemetry;
+use reseek_uploads::Uploads;
 use reseek_users::{Directory, Users};
 use service::Application;
 use signals::spawn_signals;
@@ -206,10 +206,10 @@ impl AppState {
     let jobs = Jobs::open(&location, live.clone(), events.clone(), state.clone())
       .await
       .map_err(|e| StartError::Open(format!("jobs.db: {e}")))?;
-    let transfers = crate::transfers::open(&location)
+    let transfers = reseek_transfer_records::open(&location)
       .await
       .map_err(|e| StartError::Open(format!("transfers.db: {e}")))?;
-    let alternative = crate::transfers::speed::stored(&transfers)
+    let alternative = reseek_transfer_records::speed::stored(&transfers)
       .await
       .map_err(|e| StartError::Open(format!("transfers.db: {e}")))?;
     state.update(|state| state.alternative_speed_limits = alternative);
@@ -819,7 +819,7 @@ mod tests {
     &crate::auth::store::SCHEMA,
     &reseek_core::events::log::SCHEMA,
     &reseek_messaging::SCHEMA,
-    &crate::transfers::SCHEMA,
+    &reseek_transfer_records::SCHEMA,
     &reseek_searches::SCHEMA,
     &reseek_users::SCHEMA,
     &reseek_jobs::SCHEMA,

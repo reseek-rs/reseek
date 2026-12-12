@@ -10,15 +10,15 @@ use reseek::logging::LogBuffer;
 use reseek::testing::{
   SCAN, TRUSTED, TestApp, app, captured_logs, load_agent_host, request, sent_jobs,
 };
-use reseek::transfers::downloads::NotTaken;
-use reseek::transfers::uploads::NotQueued;
 use reseek_config::NOT_SHARED;
+use reseek_downloads::NotTaken;
 use reseek_peers::testing::{hold_rewrite, matched, rewriting_views};
 use reseek_peers::{
   Answers, browse, directory_contents, enqueue_download, place_in_queue, receive_offer, search,
   user_info,
 };
 use reseek_shares::View;
+use reseek_uploads::NotQueued;
 use serde_json::json;
 use soulseek_client::Handler;
 use soulseek_client::handler::{BrowseReply, Peer};

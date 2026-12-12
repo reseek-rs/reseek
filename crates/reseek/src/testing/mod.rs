@@ -391,7 +391,7 @@ pub fn request(method: &str, uri: &str, body: Option<serde_json::Value>) -> Requ
 
 /// What `bucket` grants in a fresh 100 ms: on a paused clock moved past the next refill, so the
 /// limit in force then decides it, and `u32::MAX` for no limit.
-pub async fn grants(bucket: &crate::transfers::bucket::TokenBucket) -> u32 {
+pub async fn grants(bucket: &reseek_transfer_records::bucket::TokenBucket) -> u32 {
   let never = CancellationToken::new();
   granted(bucket.get(u32::MAX, &never))
     .await

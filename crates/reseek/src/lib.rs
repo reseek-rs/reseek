@@ -13,7 +13,6 @@ pub mod http;
 pub mod logging;
 pub mod services;
 pub mod shares;
-pub mod transfers;
 pub mod ui;
 
 #[cfg(any(test, feature = "testing"))]

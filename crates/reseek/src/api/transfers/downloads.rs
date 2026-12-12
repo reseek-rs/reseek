@@ -24,9 +24,9 @@ use crate::api::extract::{Id, Json, NamedUser, Query};
 use crate::api::validate::USERNAME_CHARS;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
-use crate::transfers::downloads::from_folder;
 use reseek_config::safety::{non_traversing, relative_everywhere};
 use reseek_core::error::ServiceError;
+use reseek_downloads::from_folder;
 
 /// The downloads routes.
 pub fn routes() -> OpenApiRouter<AppState> {

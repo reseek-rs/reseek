@@ -4,8 +4,8 @@
 use tracing::info;
 
 use super::AppState;
-use crate::transfers::speed;
 use reseek_core::error::ServiceError;
+use reseek_transfer_records::speed;
 
 /// Puts the alternative speed limits in force, or the normal ones, `by` naming who asked: the
 /// global limits first, then kept, shown in the state and applied to the uploads' buckets. A

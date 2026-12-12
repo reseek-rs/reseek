@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use api_client::Client;
 use api_types::transfers::{Transfer, TransferOutcome, TransferStates};
-use reseek::transfers::downloads::incomplete_path;
 use reseek_config::safety::Os;
+use reseek_downloads::incomplete_path;
 use serde_json::json;
 use soulseek_proto::PeerMessage;
 use soulseek_proto::peer::{

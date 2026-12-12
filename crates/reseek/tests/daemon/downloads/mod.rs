@@ -796,11 +796,11 @@ async fn an_albums_files_are_asked_of_their_user_in_the_order_enqueued() {
   let album: Vec<String> = (1..=20)
     .map(|track| format!("@@a\\Album\\{track:02}.flac"))
     .collect();
-  let group = reseek_downloads::Group {
+  let group = reseek_transfer_records::record::Group {
     username: "alice".into(),
     files: album
       .iter()
-      .map(|filename| reseek_downloads::FileRequest {
+      .map(|filename| reseek_transfer_records::record::FileRequest {
         filename: filename.clone(),
         size: 10,
         position: None,
@@ -1111,9 +1111,9 @@ impl Peer {
 
 /// Enqueues `filename` from `username` and returns its download.
 async fn enqueued(app: &TestApp, username: &str, filename: &str) -> Uuid {
-  let group = reseek_downloads::Group {
+  let group = reseek_transfer_records::record::Group {
     username: username.into(),
-    files: vec![reseek_downloads::FileRequest {
+    files: vec![reseek_transfer_records::record::FileRequest {
       filename: filename.into(),
       size: 10,
       position: None,
@@ -2205,9 +2205,9 @@ async fn a_download_is_held_to_the_global_download_limit() {
   let peers = Peers::start(&app, &["alice"]).await;
   let file = "@@a\\Album\\1.flac";
   let size = 1000;
-  let group = reseek_downloads::Group {
+  let group = reseek_transfer_records::record::Group {
     username: "alice".into(),
-    files: vec![reseek_downloads::FileRequest {
+    files: vec![reseek_transfer_records::record::FileRequest {
       filename: file.into(),
       size,
       position: None,

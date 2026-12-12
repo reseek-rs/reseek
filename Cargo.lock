@@ -3571,6 +3571,7 @@ dependencies = [
  "reseek",
  "reseek-agent",
  "reseek-config",
+ "reseek-downloads",
  "reseek-relay-proto",
  "reseek-shares",
  "reseek-ui-assets",

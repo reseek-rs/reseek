@@ -36,6 +36,7 @@ p12-keystore.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 reqwest.workspace = true
 reseek-config.workspace = true
+reseek-downloads.workspace = true
 reseek-shares = { workspace = true, features = ["testing"] }
 serde_json.workspace = true
 soulseek-client.workspace = true
