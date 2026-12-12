@@ -249,7 +249,7 @@ async fn answer(
   let Matches { files, confined_to } =
     matches(edges, options, username, token, query, started).await?;
   // the network goes only when the daemon stops
-  let network = edges.network.upgrade()?;
+  let network = edges.network()?;
   let client = network.client();
   if client.username().is_none() {
     trace!(username, token, "logged out before answering a search");
@@ -264,7 +264,7 @@ async fn answer(
     warn!(error = %e, suppressed, "own statistics not refreshed; the last ones are sent");
   }
   let forecast = forecast(edges, username);
-  let upload_speed = network.state.current().user.statistics.average_speed;
+  let upload_speed = edges.state.current().user.statistics.average_speed;
   trace!(
     username,
     token,
@@ -333,7 +333,7 @@ async fn matches(
   metrics.filter_latency.observe(filtering);
   metrics.filter_latency_current.update(filtering);
   // the network goes only when the daemon stops
-  let network = edges.network.upgrade()?;
+  let network = edges.network()?;
   let excluded = network.excluded_phrases();
   let limit = options.throttling.search.incoming.response_file_limit as usize;
   let open = network
@@ -418,7 +418,7 @@ mod tests {
   use serde_json::json;
 
   use super::*;
-  use crate::network::resolvers::tests::{edges, exposed};
+  use crate::peers::tests::{edges, exposed};
   use crate::testing::{SCAN, TestApp, app, request};
 
   /// A daemon sharing one album from `dir`, with the request filters `filters`, one worker

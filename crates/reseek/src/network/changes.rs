@@ -56,9 +56,9 @@ async fn apply(
   let network = &app.network;
   let mut values = current.values.clone();
   if applied.filters.search.request != values.filters.search.request {
-    network
-      .edges
-      .searches
+    app
+      .peers
+      .searches()
       .refilter(&values.filters.search.request);
   }
   let mut reconnect_required = false;

@@ -331,7 +331,7 @@ async fn handle(app: &AppState, event: Event, session: &mut Session) {
       );
     }
     Event::SearchReply(search::ReplyEvent::Dropped(dropped)) => {
-      super::resolvers::dropped_by_client(&app.network.edges, &dropped);
+      crate::peers::dropped_by_client(&app.peers, &dropped);
     }
     // the transfer, search, room, user and distributed engines follow these themselves, and the
     // rest change nothing the daemon keeps

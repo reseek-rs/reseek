@@ -42,6 +42,7 @@ use crate::live::Live;
 use crate::logging::{self, LogBuffer, Logging, Sinks};
 use crate::messaging::Messaging;
 use crate::network::Network;
+use crate::peers::{Answers, Edges, IncomingSearches};
 use crate::paths::{Defaults, InstanceLock, Paths};
 use crate::relay::Relay;
 use crate::scripts::{self, Scripts};
@@ -134,6 +135,8 @@ pub struct AppState {
   pub relay: Arc<Relay>,
   /// the Soulseek client and what keeps it connected
   pub network: Arc<Network>,
+  /// what other users are answered from
+  pub peers: Arc<Edges>,
   /// the searches we start
   pub searches: Arc<Searches>,
   /// private conversations and the rooms we are in
@@ -264,12 +267,19 @@ impl AppState {
     let relay = Relay::new(
       &config, &shares, &events, &state, &telemetry, &paths, &shutdown,
     );
-    let network = Network::new(
-      &config,
+    let peers = Arc::new(Edges::new(
       users.clone(),
       activity.clone(),
       shares.clone(),
+      config.clone(),
       telemetry.clone(),
+      state.clone(),
+      IncomingSearches::new(&startup.values, shutdown.clone()),
+    ));
+    let network = Network::new(
+      &config,
+      Answers::new(peers.clone()),
+      shares.clone(),
       state.clone(),
       shutdown.clone(),
     )
@@ -330,7 +340,7 @@ impl AppState {
       relay.controller.clone(),
       shutdown.clone(),
     );
-    network.attach_transfers(uploads.clone(), downloads.clone());
+    peers.attach(&network, uploads.clone(), downloads.clone());
     uploads.switch_speed_limits(alternative);
     let mut services = Services::unavailable();
     services.transfers = Arc::new(Transfers {
@@ -398,6 +408,7 @@ impl AppState {
       shares,
       relay,
       network,
+      peers,
       searches,
       messaging,
       downloads,

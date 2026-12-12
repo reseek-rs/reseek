@@ -29,10 +29,11 @@ use tracing::{debug, info, warn};
 pub use browse::{browse, directory_contents};
 pub use search::{IncomingSearches, dropped_by_client, search};
 
-use super::Network;
 use crate::activity::Activity;
 use crate::config::{NOT_SHARED, Options};
+use crate::network::Network;
 use crate::shares::Shares;
+use crate::state::StateOwner;
 use crate::telemetry::Telemetry;
 use crate::transfers::downloads::{Downloads, NotTaken};
 use crate::transfers::uploads::{ENQUEUE_FAILED, NotQueued, QUEUE_FULL, Uploads};
@@ -56,10 +57,13 @@ pub struct Edges {
   config: Watcher<Options>,
   /// the metrics the answers are counted in
   telemetry: Arc<Telemetry>,
-  /// the network the answers go out on, for the requester's address and our own figures
-  network: Weak<Network>,
+  /// the state document, for our own figures
+  state: StateOwner,
+  /// the network the answers go out on, for the requester's address and our own figures,
+  /// attached once while the daemon is built; it holds the client, which holds the answers
+  network: OnceLock<Weak<Network>>,
   /// the workers, the waiting count and the request filters of other users' searches
-  pub(super) searches: IncomingSearches,
+  searches: IncomingSearches,
   /// the browse caches being written on a browse, one lock per view, so browses of a view
   /// that find its cache missing or behind write it once and other views' browses never wait
   rebuilding: browse::Rewrites,
@@ -70,15 +74,16 @@ pub struct Edges {
 }
 
 impl Edges {
-  /// The answers from `users`, `shares` and `config`, counted in `telemetry` and sent through
-  /// `network`, with `searches` working out the searches.
-  pub(super) fn new(
+  /// The answers from `users`, `shares` and `config`, counted in `telemetry`, with our own
+  /// figures from `state` and `searches` working out the searches. They go out on the network
+  /// attached later.
+  pub fn new(
     users: Arc<Users>,
     activity: Arc<Activity>,
     shares: Arc<Shares>,
     config: Watcher<Options>,
     telemetry: Arc<Telemetry>,
-    network: Weak<Network>,
+    state: StateOwner,
     searches: IncomingSearches,
   ) -> Self {
     Self {
@@ -87,7 +92,8 @@ impl Edges {
       shares,
       config,
       telemetry,
-      network,
+      state,
+      network: OnceLock::new(),
       searches,
       rebuilding: browse::Rewrites::default(),
       uploads: OnceLock::new(),
@@ -95,13 +101,30 @@ impl Edges {
     }
   }
 
-  /// Answers upload requests, places in the queue and the queue figures with `uploads`, and
-  /// files sent unasked with `downloads`, from now on; done once, while the daemon is built.
-  pub(super) fn attach(&self, uploads: Arc<Uploads>, downloads: Arc<Downloads>) {
+  /// Sends the answers out on `network`, and answers upload requests, places in the queue and
+  /// the queue figures with `uploads`, and files sent unasked with `downloads`, from now on;
+  /// done once, while the daemon is built, before anything connects.
+  pub fn attach(&self, network: &Arc<Network>, uploads: Arc<Uploads>, downloads: Arc<Downloads>) {
     assert!(
-      self.uploads.set(uploads).is_ok() && self.downloads.set(downloads).is_ok(),
-      "the transfer engines are attached once"
+      self.network.set(Arc::downgrade(network)).is_ok()
+        && self.uploads.set(uploads).is_ok()
+        && self.downloads.set(downloads).is_ok(),
+      "the network and the transfer engines are attached once"
     );
+  }
+
+  /// The workers, the waiting count and the request filters of other users' searches.
+  pub fn searches(&self) -> &IncomingSearches {
+    &self.searches
+  }
+
+  /// The network the answers go out on, `None` once the daemon stops.
+  fn network(&self) -> Option<Arc<Network>> {
+    self
+      .network
+      .get()
+      .expect("the network is attached while the daemon is built, before peers reach it")
+      .upgrade()
   }
 
   /// Whether a search in `username`'s name is one in our own name that we did not send to
@@ -109,7 +132,7 @@ impl Edges {
   /// only one we sent to users we are among is answered.
   fn own_unasked(&self, username: &str, token: u32) -> bool {
     // the network goes only when the daemon stops
-    let Some(network) = self.network.upgrade() else {
+    let Some(network) = self.network() else {
       return false;
     };
     network.client().username().as_deref() == Some(username)
@@ -132,7 +155,8 @@ impl Edges {
 pub struct Answers(Arc<Edges>);
 
 impl Answers {
-  pub(super) fn new(edges: Arc<Edges>) -> Self {
+  /// The answers made from `edges`.
+  pub fn new(edges: Arc<Edges>) -> Self {
     Self(edges)
   }
 }
@@ -354,7 +378,7 @@ pub async fn user_info(edges: &Edges, username: &str, endpoint: SocketAddr) -> U
 async fn profile(edges: &Edges, username: &str, from: IpAddr) -> UserInfo {
   let options = edges.config.current();
   let local = crate::profile::local_info(&options.values).await;
-  let forecast = match edges.network.upgrade() {
+  let forecast = match edges.network() {
     Some(network) => {
       let users = &edges.users;
       let placement = users
@@ -422,7 +446,7 @@ pub(crate) mod tests {
 
   /// The answers of the daemon `app`.
   pub(crate) fn edges(app: &TestApp) -> Arc<Edges> {
-    app.state.network.edges.clone()
+    app.state.peers.clone()
   }
 
   /// Every metric of `app` as the exposition writes it.

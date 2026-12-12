@@ -1,7 +1,7 @@
 //! The daemon's side of the Soulseek network: the client built from the options, the watchdog
 //! that keeps it connected, the router forwarding our peer port and whether other users can
-//! connect to us, what the daemon does with each client event, how it answers other users, and
-//! the options it follows while running.
+//! connect to us, what the daemon does with each client event, and the options it follows while
+//! running.
 //!
 //! [`Network`] owns the client. The engines reach the network through [`Network::client`]; the
 //! server connection is started and ended through [`Network::connect`],
@@ -12,7 +12,6 @@ mod events;
 mod mapping;
 pub mod options;
 mod reachability;
-pub mod resolvers;
 pub mod watchdog;
 
 use std::collections::{BTreeMap, HashMap};
@@ -29,20 +28,18 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, info, info_span, warn};
 
-use crate::activity::Activity;
+use soulseek_client::handler::Handler;
+
 use crate::config::Options;
 use crate::services::Connected;
 use crate::shares::Shares;
 use crate::state::StateOwner;
-use crate::telemetry::Telemetry;
 use crate::transfers::shown::ShownSpeeds;
 use crate::transfers::speed::Global;
-use crate::users::Directory;
 pub use changes::follow_changes;
 pub use events::{follow_shared_counts, observe_client, observe_transfers};
 use mapping::{NatPmp, PortMapper, Upnp};
 use reachability::Reachability;
-use resolvers::{Answers, Edges, IncomingSearches};
 use watchdog::Watchdog;
 
 /// How long our own statistics and privileges are kept before a search response fetches them
@@ -114,8 +111,6 @@ pub struct Network {
   user_searches: Arc<Mutex<HashMap<u32, Vec<String>>>>,
   /// tells that task to end once it has handled every event raised so far
   drained: CancellationToken,
-  /// what other users are answered from
-  edges: Arc<Edges>,
   /// the router forwarding our peer port
   mapper: PortMapper,
   /// whether other users can connect to us
@@ -133,15 +128,13 @@ pub struct Network {
 }
 
 impl Network {
-  /// A disconnected client with the options `config` gives, answering other users through
-  /// `users` and `shares` and counting the answers in `telemetry`, and a watchdog that is off.
-  /// Fails only for options that did not pass validation.
+  /// A disconnected client with the options `config` gives, answering other users with
+  /// `answers`, and a watchdog that is off and connects once `shares` are initialized. Fails
+  /// only for options that did not pass validation.
   pub fn new(
     config: &Watcher<Options>,
-    users: Arc<Directory>,
-    activity: Arc<Activity>,
+    answers: impl Handler,
     shares: Arc<Shares>,
-    telemetry: Arc<Telemetry>,
     state: StateOwner,
     shutdown: CancellationToken,
   ) -> Result<Arc<Self>, String> {
@@ -152,73 +145,49 @@ impl Network {
       .apply(Config::builder())
       .build()
       .map_err(|e| e.to_string())?;
-    let searches = IncomingSearches::new(&startup.values, shutdown.clone());
-    Ok(Arc::new_cyclic(|this| {
-      let edges = Arc::new(Edges::new(
-        users,
-        activity,
-        shares.clone(),
-        config.clone(),
-        telemetry,
-        this.clone(),
-        searches,
-      ));
-      let listen = (client_config.listen_address(), client_config.listen_port());
-      // the configuration was checked above, and the handler changes nothing that is checked
-      let client_config = ConfigBuilder::from(client_config)
-        .handler(Answers::new(edges.clone()))
-        .build()
-        .expect("the client configuration was checked");
-      let client = Client::new(client_config);
-      let events = client.events();
-      let reachability = Arc::new(Reachability::new(
-        state.clone(),
-        client.inbound_connections(),
-      ));
-      let mapper = PortMapper::new(
-        vec![Box::new(Upnp::default()), Box::new(NatPmp::default())],
-        startup.values.soulseek.port_mapping,
-        listen.0,
-        listen.1,
-      );
-      let watchdog = Watchdog::new(
-        client.clone(),
-        config.clone(),
-        state.clone(),
-        shares,
-        shutdown,
-      );
-      Self {
-        client,
-        watchdog,
-        state,
-        excluded: Mutex::new(Arc::from(Vec::new())),
-        statistics: tokio::sync::Mutex::new(None),
-        reconfiguring: tokio::sync::Mutex::new(()),
-        speeds,
-        shown: Arc::default(),
-        applied: Mutex::new(startup.clone()),
-        events: Mutex::new(Some(events)),
-        intents: Mutex::default(),
-        following: Mutex::new(None),
-        user_searches: Arc::default(),
-        drained: CancellationToken::new(),
-        edges,
-        mapper,
-        reachability,
-      }
+    let listen = (client_config.listen_address(), client_config.listen_port());
+    // the configuration was checked above, and the handler changes nothing that is checked
+    let client_config = ConfigBuilder::from(client_config)
+      .handler(answers)
+      .build()
+      .expect("the client configuration was checked");
+    let client = Client::new(client_config);
+    let events = client.events();
+    let reachability = Arc::new(Reachability::new(
+      state.clone(),
+      client.inbound_connections(),
+    ));
+    let mapper = PortMapper::new(
+      vec![Box::new(Upnp::default()), Box::new(NatPmp::default())],
+      startup.values.soulseek.port_mapping,
+      listen.0,
+      listen.1,
+    );
+    let watchdog = Watchdog::new(
+      client.clone(),
+      config.clone(),
+      state.clone(),
+      shares,
+      shutdown,
+    );
+    Ok(Arc::new(Self {
+      client,
+      watchdog,
+      state,
+      excluded: Mutex::new(Arc::from(Vec::new())),
+      statistics: tokio::sync::Mutex::new(None),
+      reconfiguring: tokio::sync::Mutex::new(()),
+      speeds,
+      shown: Arc::default(),
+      applied: Mutex::new(startup.clone()),
+      events: Mutex::new(Some(events)),
+      intents: Mutex::default(),
+      following: Mutex::new(None),
+      user_searches: Arc::default(),
+      drained: CancellationToken::new(),
+      mapper,
+      reachability,
     }))
-  }
-
-  /// Has the upload engine answer peers' upload requests and their questions about the
-  /// upload queue, and the download engine take the files peers send unasked; done once, while
-  /// the daemon is built.
-  pub fn attach_transfers(
-    &self,
-    uploads: Arc<crate::transfers::uploads::Uploads>,
-    downloads: Arc<crate::transfers::downloads::Downloads>,
-  ) {
-    self.edges.attach(uploads, downloads);
   }
 
   /// Knows our search `token` as one asking `users` while the returned guard lives, so our own
@@ -271,11 +240,6 @@ impl Network {
   /// The phrases the server asks our search responses to leave out.
   pub fn excluded_phrases(&self) -> Arc<[String]> {
     lock(&self.excluded).clone()
-  }
-
-  /// How many of other users' searches wait for a worker now.
-  pub fn searches_waiting(&self) -> usize {
-    self.edges.searches.waiting()
   }
 
   /// Starts following the client's events for `app`; called once, before anything connects.
@@ -421,7 +385,7 @@ impl Network {
   }
 
   /// Takes the phrases the server asks our search responses to leave out.
-  fn exclude(&self, phrases: Vec<String>) {
+  pub fn exclude(&self, phrases: Vec<String>) {
     *lock(&self.excluded) = phrases.into();
   }
 

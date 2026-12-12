@@ -17,6 +17,7 @@ pub use reseek_jobs as jobs;
 pub mod logging;
 pub mod messaging;
 pub mod network;
+pub mod peers;
 pub mod profile;
 pub mod relay;
 pub use reseek_config::{paths, safety};
