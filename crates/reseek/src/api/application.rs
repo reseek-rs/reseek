@@ -22,8 +22,8 @@ use super::extract::{Json, Path, Query};
 use super::files::content_request;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite, require_interactive};
-use crate::error::ServiceError;
-use crate::services::Connected;
+use reseek_core::error::ServiceError;
+use reseek_network::Connected;
 
 /// The application routes in the API document.
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -323,7 +323,7 @@ fn log_file_name(name: &str) -> Result<(), ServiceError> {
       "Filename must not contain a path",
     ));
   }
-  let invalid = crate::safety::Os::CURRENT.invalid_filename_chars();
+  let invalid = reseek_config::safety::Os::CURRENT.invalid_filename_chars();
   if name.chars().any(|c| invalid.contains(&c)) {
     return Err(ServiceError::bad_request(
       "Filename contains one or more invalid characters",

@@ -13,9 +13,9 @@ use tokio::sync::broadcast::error::RecvError;
 use tracing::{debug, info, warn};
 
 use super::AppState;
-use crate::config::Options;
-use crate::network::options;
-use crate::network::watchdog::Watchdog;
+use reseek_config::Options;
+use reseek_network::options;
+use reseek_network::watchdog::Watchdog;
 
 /// Applies every change of the options to the client until the daemon stops. Each change is
 /// compared with the options last applied, so a change that could not be applied, or one that
@@ -179,7 +179,7 @@ fn credentials(watchdog: &Watchdog, previous: &Options, current: &Options) -> Cr
   if was.username == now.username && was.password == now.password {
     return Credentials::Kept;
   }
-  match crate::network::credentials(now) {
+  match reseek_network::credentials(now) {
     None => Credentials::Kept,
     Some((username, password)) if watchdog.logged_in_as(username, password) => {
       Credentials::InSession

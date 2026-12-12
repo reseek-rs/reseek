@@ -1,6 +1,7 @@
 //! A directory of its own for the tests that boot no daemon, here and in the crates above: its
-//! databases in memory, its configuration in a temporary directory, and the shares, state and
-//! event stream it is handed, which a test hands on to the engine it builds over the directory.
+//! databases in memory unless a test brings its own, its configuration in a temporary directory,
+//! and the shares, state and event stream it is handed, which a test hands on to the engine it
+//! builds over the directory.
 
 #![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 

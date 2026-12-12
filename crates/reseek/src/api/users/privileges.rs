@@ -14,7 +14,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, NamedUser};
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// Seconds in one day of privileges.
 const DAY: u64 = 86_400;

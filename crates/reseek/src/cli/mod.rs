@@ -510,7 +510,7 @@ fn record(
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::Options;
+  use reseek_config::Options;
 
   fn run(args: &[&str]) -> Result<Command, UsageError> {
     let schema = Schema::of::<Options>();

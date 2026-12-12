@@ -27,37 +27,37 @@ use cascade::{Loaded, Overrides, Schema, Watch, Watcher};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
-use crate::activity::Activity;
-use crate::analysis::Analysis;
-use crate::auth::Auth;
 use crate::cli::{self, Command, Invocation};
-use crate::config::api_key::PrimaryApiKey;
-use crate::config::load::{self, ConfigFiles, Sources};
-use crate::config::{Options, redact};
 use crate::databases::Databases;
 use crate::db::Database;
-use crate::events::{EventBus, EventLog};
-use crate::files::Files;
 use crate::http::{self, pipeline};
-use crate::jobs::Jobs;
-use crate::live::Live;
 use crate::logging::{self, LogBuffer, Logging, Sinks};
-use crate::messaging::Messaging;
-use crate::network::Network;
-use crate::paths::{Defaults, InstanceLock, Paths};
-use crate::peers::{Answers, Edges, IncomingSearches};
-use crate::relay::Relay;
-use crate::scripts::{self, Scripts};
-use crate::searches::Searches;
 use crate::services::Services;
 use crate::shares::Shares;
-use crate::state::StateOwner;
-use crate::telemetry::Telemetry;
-use crate::transfers::downloads::Downloads;
-use crate::transfers::uploads::Uploads;
 use crate::ui::{Assets, Ui};
-use crate::users::{Directory, Users};
-use crate::version::{self, RELEASE_FEED, Releases};
+use reseek_analysis::Analysis;
+use reseek_auth::Auth;
+use reseek_config::api_key::PrimaryApiKey;
+use reseek_config::load::{self, ConfigFiles, Sources};
+use reseek_config::paths::{Defaults, InstanceLock, Paths};
+use reseek_config::{Options, redact};
+use reseek_core::activity::Activity;
+use reseek_core::events::{EventBus, EventLog};
+use reseek_core::live::Live;
+use reseek_core::state::StateOwner;
+use reseek_core::version::{self, RELEASE_FEED, Releases};
+use reseek_downloads::Downloads;
+use reseek_files::Files;
+use reseek_jobs::Jobs;
+use reseek_messaging::Messaging;
+use reseek_network::Network;
+use reseek_peers::{Answers, Edges, IncomingSearches};
+use reseek_relay::Relay;
+use reseek_scripts::Scripts;
+use reseek_searches::Searches;
+use reseek_telemetry::Telemetry;
+use reseek_uploads::Uploads;
+use reseek_users::{Directory, Users};
 use service::Application;
 use signals::spawn_signals;
 use startup::{check_default_login, config_error, log_startup, warn_about, write_template};
@@ -199,17 +199,17 @@ impl AppState {
       config.clone(),
       &events,
       paths.scripts.clone(),
-      scripts::shell(std::env::var_os("SHELL")),
+      reseek_scripts::shell(std::env::var_os("SHELL")),
       shutdown.clone(),
     );
     let location = paths.databases(&startup.values);
     let jobs = Jobs::open(&location, live.clone(), events.clone(), state.clone())
       .await
       .map_err(|e| StartError::Open(format!("jobs.db: {e}")))?;
-    let transfers = crate::transfers::open(&location)
+    let transfers = reseek_transfer_records::open(&location)
       .await
       .map_err(|e| StartError::Open(format!("transfers.db: {e}")))?;
-    let alternative = crate::transfers::speed::stored(&transfers)
+    let alternative = reseek_transfer_records::speed::stored(&transfers)
       .await
       .map_err(|e| StartError::Open(format!("transfers.db: {e}")))?;
     state.update(|state| state.alternative_speed_limits = alternative);
@@ -236,7 +236,7 @@ impl AppState {
     let event_log = EventLog::open(&location, &events)
       .await
       .map_err(|e| StartError::Open(format!("events.db: {e}")))?;
-    let messaging_db = crate::messaging::open(&location)
+    let messaging_db = reseek_messaging::open(&location)
       .await
       .map_err(|e| StartError::Open(format!("messaging.db: {e}")))?;
     let shares = Shares::open(
@@ -249,11 +249,11 @@ impl AppState {
     .map_err(|e| StartError::Open(format!("shares.local.db: {e}")))?;
     let users = Directory::open(
       &location,
-      crate::users::Parts {
+      reseek_users::Parts {
         transfers: transfers.clone(),
         messaging: messaging_db.clone(),
-        conversation_summary: crate::messaging::conversation_summary,
-        message_figures: crate::messaging::message_figures,
+        conversation_summary: reseek_messaging::conversation_summary,
+        message_figures: reseek_messaging::message_figures,
         config: config.clone(),
         state: state.clone(),
         live: live.clone(),
@@ -816,14 +816,14 @@ mod tests {
 
   /// Every database the daemon and the relay agent open.
   static SCHEMAS: [&Schema; 9] = [
-    &crate::auth::store::SCHEMA,
-    &crate::events::log::SCHEMA,
-    &crate::messaging::SCHEMA,
-    &crate::transfers::SCHEMA,
-    &crate::searches::SCHEMA,
-    &crate::users::SCHEMA,
-    &crate::jobs::SCHEMA,
-    &crate::analysis::SCHEMA,
+    &reseek_auth::store::SCHEMA,
+    &reseek_core::events::log::SCHEMA,
+    &reseek_messaging::SCHEMA,
+    &reseek_transfer_records::SCHEMA,
+    &reseek_searches::SCHEMA,
+    &reseek_users::SCHEMA,
+    &reseek_jobs::SCHEMA,
+    &reseek_analysis::SCHEMA,
     &reseek_shares::SCHEMA,
   ];
 

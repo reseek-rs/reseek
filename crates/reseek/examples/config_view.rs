@@ -5,9 +5,9 @@
 use std::path::Path;
 
 use cascade::Watcher;
-use reseek::config::load::{self, ConfigFiles, Sources};
-use reseek::config::view;
-use reseek::paths::Defaults;
+use reseek_config::load::{self, ConfigFiles, Sources};
+use reseek_config::paths::Defaults;
+use reseek_config::view;
 
 /// The directory the files are said to be in, so the output is the same on every machine.
 const SHOWN_DIR: &str = "/var/lib/reseek";

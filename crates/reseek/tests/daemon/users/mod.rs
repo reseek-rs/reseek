@@ -14,10 +14,10 @@ use api_types::transfers::{TransferOutcome, TransferStates};
 use api_types::users::blocking::BlockScope;
 use api_types::users::{BuddyChange, UserPresence};
 use chrono::Utc;
-use reseek::services::BlockingService;
 use reseek::testing::{app, request};
-use reseek::transfers::fixtures::{Row, insert};
-use reseek::users::Touch;
+use reseek_transfer_records::fixtures::{Row, insert};
+use reseek_users::BlockingService;
+use reseek_users::Touch;
 use reseek_users::testing;
 use serde_json::{Value, json};
 
@@ -210,7 +210,7 @@ async fn a_group_made_at_run_time_outlasts_a_config_file_change() {
   assert_eq!(defined["mates"].upload.slots, Some(3));
   assert_eq!(
     defined["mates"].color,
-    reseek::config::enums::GroupColor::Pink
+    reseek_config::enums::GroupColor::Pink
   );
   assert_eq!(
     defined["vip"].upload.slots,
@@ -1419,7 +1419,7 @@ async fn a_forgotten_user_made_a_buddy_again_is_known_again_with_their_presence(
 
 #[tokio::test]
 async fn a_forgotten_user_a_download_is_asked_of_is_known_again() {
-  use reseek::transfers::downloads::{FileRequest, Group};
+  use reseek_transfer_records::record::{FileRequest, Group};
 
   // alice's client takes our connection and says nothing
   let peer = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

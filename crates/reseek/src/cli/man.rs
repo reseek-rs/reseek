@@ -6,7 +6,7 @@ use cascade::Schema;
 use super::help::{flags, variables};
 use super::{COMPLETIONS, HASH_PASSWORD, MAN, Shell};
 use crate::app::{EXIT_CONFIG, EXIT_FATAL, EXIT_FILESYSTEM, EXIT_LOCKED, EXIT_RESTART, EXIT_USAGE};
-use crate::version;
+use reseek_core::version;
 
 /// The exit codes and what each means.
 const EXITS: [(u8, &str); 7] = [

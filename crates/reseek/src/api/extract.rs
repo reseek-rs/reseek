@@ -19,8 +19,8 @@ use serde_path_to_error::Segment;
 use utoipa::ToSchema;
 
 use super::error::ApiError;
-use crate::error::ServiceError;
-pub use crate::files::essence;
+use reseek_core::error::ServiceError;
+use reseek_files::essence;
 
 /// A JSON body read as `T`, or a JSON response. A body needs `Content-Type: application/json`;
 /// `Option<Json<T>>` takes an empty body or `null` as none.

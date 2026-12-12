@@ -14,7 +14,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, Path};
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// The recommendation routes.
 pub fn routes() -> OpenApiRouter<AppState> {

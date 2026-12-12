@@ -7,7 +7,7 @@ use api_types::application::DatabaseFile;
 use tracing::{debug, warn};
 
 use crate::db::Database;
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// Every database the daemon opened.
 pub struct Databases {

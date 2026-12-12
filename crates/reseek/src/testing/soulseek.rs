@@ -20,7 +20,6 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
 use super::TestApp;
-pub use reseek_transfer_records::fixtures::transfer_snapshot;
 
 /// The name [`Server::login`] logs in as.
 pub const US: &str = "me";

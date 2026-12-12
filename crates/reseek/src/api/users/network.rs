@@ -16,7 +16,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, NamedUser};
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// The network user routes.
 pub fn routes() -> OpenApiRouter<AppState> {

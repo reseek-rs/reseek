@@ -9,8 +9,8 @@ use async_trait::async_trait;
 
 use super::{FolderError, LOCAL_HOST, Shares};
 use crate::db::DbError;
-use crate::error::ServiceError;
 use crate::services::ShareService;
+use reseek_core::error::ServiceError;
 
 fn failed(error: DbError) -> ServiceError {
   ServiceError::internal(format!("the share index could not be read: {error}"))

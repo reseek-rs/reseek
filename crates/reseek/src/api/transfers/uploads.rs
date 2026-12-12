@@ -20,7 +20,7 @@ use crate::api::extract::{Id, Json, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// The uploads routes.
 pub fn routes() -> OpenApiRouter<AppState> {

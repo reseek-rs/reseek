@@ -15,7 +15,7 @@ use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use tracing::{info, warn};
 
-use crate::config::Options;
+use reseek_config::Options;
 
 /// The page served when the program was built without a UI build.
 const NOT_BUILT: &str = "<!doctype html><title>reseek</title><p>UI not built, run `just \

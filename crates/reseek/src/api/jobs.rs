@@ -16,7 +16,7 @@ use super::extract::{Json, Path, Query};
 use crate::app::AppState;
 use crate::app::schedules;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// The jobs routes.
 pub fn routes() -> OpenApiRouter<AppState> {

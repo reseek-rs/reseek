@@ -9,8 +9,8 @@ use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use tracing::info;
 
-use crate::config::Https;
 use crate::crypto;
+use reseek_config::Https;
 
 /// The TLS configuration of the HTTPS listeners, offering HTTP/2 and HTTP/1.1.
 pub fn server_config(https: &Https, addresses: &[IpAddr]) -> Result<ServerConfig, String> {
