@@ -26,8 +26,8 @@ use super::extract::{Id, Json, NamedUser, Path, Query};
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authentication, Authorized, ReadWrite};
-use crate::services::{ContentRequest, FileTarget};
 use reseek_core::error::ServiceError;
+use reseek_files::{ContentRequest, FileTarget};
 
 /// The files routes.
 pub fn routes() -> OpenApiRouter<AppState> {

@@ -21,8 +21,8 @@ use crate::api::extract::{Json, NamedRoom, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
-use crate::services::Joined;
 use reseek_core::error::ServiceError;
+use reseek_messaging::Joined;
 
 /// The most messages a page of a room's history holds.
 pub(super) const PAGE_MAX: u32 = 500;

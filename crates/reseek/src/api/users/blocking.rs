@@ -21,8 +21,8 @@ use crate::api::extract::{Json, NamedUser, Query, essence, read_json};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
-use crate::services::BlockImport;
 use reseek_core::error::ServiceError;
+use reseek_users::BlockImport;
 
 /// The blocking routes.
 pub fn routes() -> OpenApiRouter<AppState> {

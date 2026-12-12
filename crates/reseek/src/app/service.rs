@@ -9,10 +9,11 @@ use async_trait::async_trait;
 use tracing::{info, warn};
 
 use crate::databases::Databases;
-use crate::services::{ApplicationService, Connected};
+use crate::services::ApplicationService;
 use reseek_core::error::ServiceError;
 use reseek_core::state::StateOwner;
 use reseek_core::version::Releases;
+use reseek_network::Connected;
 use reseek_network::Network;
 
 /// The application service over the network, the release feed and the databases.

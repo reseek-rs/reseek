@@ -22,8 +22,8 @@ use super::extract::{Json, Path, Query};
 use super::files::content_request;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite, require_interactive};
-use crate::services::Connected;
 use reseek_core::error::ServiceError;
+use reseek_network::Connected;
 
 /// The application routes in the API document.
 pub fn routes() -> OpenApiRouter<AppState> {

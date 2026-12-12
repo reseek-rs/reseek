@@ -26,8 +26,9 @@ use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
 use crate::http::idle;
-use crate::services::{FileTarget, Piece};
+use reseek_analysis::Piece;
 use reseek_core::error::ServiceError;
+use reseek_files::FileTarget;
 
 /// The analysis routes.
 pub fn routes() -> OpenApiRouter<AppState> {
