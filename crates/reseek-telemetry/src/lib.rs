@@ -1,5 +1,5 @@
-//! Telemetry: the metrics the daemon keeps and reads from the system, served as Prometheus
-//! text or JSON, and the reports over the transfer history.
+//! Telemetry: the metrics the daemon keeps and reads from the system, written out as Prometheus
+//! text or JSON for the daemon to serve, and the reports over the transfer history.
 
 #![warn(missing_docs)]
 
