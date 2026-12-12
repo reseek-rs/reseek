@@ -6,7 +6,7 @@
 use axum::http::{HeaderMap, Method, header};
 use url::{Origin, Url};
 
-use super::client::Client;
+use super::caller::Client;
 use crate::config::Options;
 
 /// Whether `method` changes something.

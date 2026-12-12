@@ -3,7 +3,7 @@
 
 use api_types::auth::{Principal, Role, Via};
 
-use super::client::Client;
+use super::caller::Client;
 use crate::config::Options;
 use crate::config::cidr::{ANY, IpRange, parse_list};
 

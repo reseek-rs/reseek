@@ -13,6 +13,7 @@
 //! takes an [`Authorized`] to require a role.
 
 mod account;
+pub mod caller;
 mod chain;
 pub mod client;
 pub mod cookies;
@@ -45,12 +46,12 @@ use crate::app::AppState;
 use crate::error::ServiceError;
 use crate::http::Peer;
 pub use account::{Auth, TOKEN_PREFIX};
+pub use caller::Client;
 pub use chain::{
   Check, Identified, Presented, end_sessions, end_sessions_for_new_password,
   end_sessions_without_role, identify, idle, owner_role, page_session, session_cookie,
   start_session,
 };
-pub use client::Client;
 use sessions::StoredSession;
 
 /// Who a request is.

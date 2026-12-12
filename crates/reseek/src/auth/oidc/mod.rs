@@ -31,7 +31,7 @@ use tokio::time::Instant;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
 use crate::app::AppState;
-use crate::auth::Client;
+use crate::auth::caller::Client;
 use crate::config::{Oidc, Options};
 use crate::http::outbound::error_chain;
 
