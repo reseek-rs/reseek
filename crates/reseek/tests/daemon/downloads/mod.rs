@@ -1,7 +1,10 @@
-//! The download calls of the API against the in-memory daemon, which is not connected: finding
-//! a download by its peer and id, canceling and removing one no task runs, a bulk cancel, a
-//! finished download's file served from where it was moved, the removals and updates
-//! pushed on the `transfers` topic, and a job told of once its last download ended.
+//! The downloads through the API of the in-memory daemon, alone or logged in to a scripted
+//! server with scripted peers: finding, canceling, pausing and resuming downloads, one at a time
+//! and in bulk, a finished download's file served from where it was moved, the pushes on the
+//! `transfers` topic, download jobs and how they end, those waiting for a login among them, the
+//! order an album's files are asked in, users going offline and coming back, the slots for
+//! asking and silent peers, users who do not exist, files sent unasked, the global download
+//! limit, and the purge or block of a user.
 
 use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto;
