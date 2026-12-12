@@ -12,6 +12,7 @@
 //! The principal, or its absence, is put on the request as an [`Authentication`]; a handler
 //! takes an [`Authorized`] to require a role.
 
+mod account;
 mod chain;
 pub mod client;
 pub mod cookies;
@@ -41,56 +42,16 @@ use tracing::debug;
 
 use crate::api::error::ApiError;
 use crate::app::AppState;
-use crate::db::{Database, DbError, Location};
 use crate::error::ServiceError;
 use crate::http::Peer;
+pub use account::{Auth, TOKEN_PREFIX};
 pub use chain::{
   Check, Identified, Presented, end_sessions, end_sessions_for_new_password,
   end_sessions_without_role, identify, idle, owner_role, page_session, session_cookie,
   start_session,
 };
 pub use client::Client;
-use limits::Limits;
-use local::Accounts;
-use secret::Secret;
 use sessions::StoredSession;
-
-/// The prefix of an API token.
-pub const TOKEN_PREFIX: &str = "slsk_";
-
-/// What the daemon keeps to tell who a request is: the authentication database, the key its
-/// cookies are made with, the failure limits and the local accounts.
-pub struct Auth {
-  /// `auth.db`
-  pub db: Database,
-  /// the key session cookies and sealed state are made with
-  pub secret: Secret,
-  /// failed attempts by address
-  pub limits: Limits,
-  /// the local accounts with their password hashes
-  pub accounts: Accounts,
-  /// the OpenID Connect providers in use
-  pub oidc: oidc::Providers,
-  /// the turn for the configuration changes browser sessions make, so the one that sets a
-  /// password is recorded before the options are taken to stand
-  pub setters: passwords::Setters,
-}
-
-impl Auth {
-  /// Opens `auth.db` in `location` and loads the cookie key from it.
-  pub async fn open(location: &Location) -> Result<Self, DbError> {
-    let db = Database::open(&store::SCHEMA, location).await?;
-    let secret = Secret::load(&db).await?;
-    Ok(Self {
-      db,
-      secret,
-      limits: Limits::default(),
-      accounts: Accounts::default(),
-      oidc: oidc::Providers::default(),
-      setters: passwords::Setters::default(),
-    })
-  }
-}
 
 /// Who a request is.
 #[derive(Clone, Debug)]
