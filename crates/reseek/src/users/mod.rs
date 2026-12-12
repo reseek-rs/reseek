@@ -41,12 +41,13 @@ use std::time::{Duration, Instant};
 
 use api_types::events::{Event, UnblockReason, UserUnblocked};
 use api_types::live::LiveFrame;
+use api_types::messaging::conversations::ConversationSummary;
 use api_types::users::blocking::{Block, BlockScope};
-use api_types::users::{KnownUser, UserEndpoint, UserRemoved, UserSummary};
+use api_types::users::{KnownUser, MessageCounts, UserEndpoint, UserRemoved, UserSummary};
 use cascade::{Loaded, Watcher};
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use reseek_shares::lock;
-use rusqlite::params;
+use rusqlite::{Connection, params};
 use soulseek_client::Client;
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
@@ -75,6 +76,14 @@ use store::Stored;
 use touch::Toucher;
 use transfers::FigureCache;
 
+/// Reads the state of our conversation with a user from `messaging.db`, when there is one.
+pub type ConversationRead = fn(&Connection, &str) -> rusqlite::Result<Option<ConversationSummary>>;
+
+/// Reads the counts of our messages with a user from `messaging.db`, and when the latest was
+/// sent.
+pub type MessageFiguresRead =
+  fn(&Connection, &str) -> rusqlite::Result<(MessageCounts, Option<DateTime<Utc>>)>;
+
 /// How long a summary is served again without being built anew.
 const SUMMARY_FOR: Duration = Duration::from_secs(60);
 /// How long the stop waits for statistics being fetched again.
@@ -86,6 +95,8 @@ pub struct Directory {
   transfers: Database,
   /// `messaging.db`, for what our private messages with a user add up to
   messaging: Database,
+  conversation_summary: ConversationRead,
+  message_figures: MessageFiguresRead,
   /// the Soulseek client, once the network is built
   client: OnceLock<Client>,
   /// the statistics fetched again and the buddies watched in the background, so the stop waits
@@ -137,6 +148,10 @@ pub struct Parts {
   pub transfers: Database,
   /// `messaging.db`, for what our private messages with a user add up to
   pub messaging: Database,
+  /// reads our conversation with a user from `messaging`
+  pub conversation_summary: ConversationRead,
+  /// reads what our private messages with a user add up to from `messaging`
+  pub message_figures: MessageFiguresRead,
   /// the configuration, whose blocks, groups and blocklist the directory follows
   pub config: Watcher<Options>,
   /// the daemon's state, which says which speed limits are in force
@@ -161,6 +176,8 @@ impl Directory {
     let Parts {
       transfers,
       messaging,
+      conversation_summary,
+      message_figures,
       config,
       state,
       live,
@@ -194,6 +211,8 @@ impl Directory {
       db,
       transfers,
       messaging,
+      conversation_summary,
+      message_figures,
       client: OnceLock::new(),
       tasks: TaskTracker::new(),
       config,
@@ -313,11 +332,8 @@ impl Directory {
   async fn with_network_and_conversation(&self, mut user: KnownUser) -> KnownUser {
     user.endpoint = self.endpoint_of(&user.username);
     let name = user.username.clone();
-    match self
-      .messaging
-      .read(move |conn| crate::messaging::conversation_summary(conn, &name))
-      .await
-    {
+    let read = self.conversation_summary;
+    match self.messaging.read(move |conn| read(conn, &name)).await {
       Ok(conversation) => user.conversation = conversation,
       Err(e) => warn!(username = user.username, error = %e, "conversation not read for a user"),
     }
@@ -418,7 +434,12 @@ impl Directory {
     let (row, block) = self.stored(username).await.map_err(internal)?;
     let figures = self
       .figures
-      .get(&self.transfers, &self.messaging, username)
+      .get(
+        &self.transfers,
+        &self.messaging,
+        self.message_figures,
+        username,
+      )
       .await
       .map_err(internal)?;
     let config = self.config.current();

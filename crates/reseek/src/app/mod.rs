@@ -247,6 +247,8 @@ impl AppState {
       crate::users::Parts {
         transfers: transfers.clone(),
         messaging: messaging_db.clone(),
+        conversation_summary: crate::messaging::conversation_summary,
+        message_figures: crate::messaging::message_figures,
         config: config.clone(),
         state: state.clone(),
         live: live.clone(),

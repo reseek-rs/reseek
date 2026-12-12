@@ -188,7 +188,12 @@ impl Directory {
       let _turn = self.summary_turns.take(username).await;
       self
         .figures
-        .get(&self.transfers, &self.messaging, username)
+        .get(
+          &self.transfers,
+          &self.messaging,
+          self.message_figures,
+          username,
+        )
         .await
         .map_err(internal)?
     };
