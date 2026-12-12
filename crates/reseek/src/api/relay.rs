@@ -158,8 +158,8 @@ fn token(text: &str, message: &str) -> Result<Uuid, ServiceError> {
 /// body that is not `multipart/form-data` is refused with 415.
 fn form(form: Result<Multipart, MultipartRejection>) -> Result<Form, ServiceError> {
   let mut form = form.map_err(|e| ServiceError::unsupported_media(e.body_text()))?;
-  // a field borrows its form, so a future of its own reads them, polled beside the stream that
-  // hands their pieces over, which holds one piece at most
+  // a field borrows its form, so one future reads them all and the stream the controller reads
+  // polls it, one piece ahead at most
   let (sent, mut received) = tokio::sync::mpsc::channel(1);
   let reading = async move {
     loop {
