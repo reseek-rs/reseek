@@ -17,8 +17,9 @@ mod users;
 
 use std::sync::Arc;
 
+pub use crate::network::Connected;
 pub use analysis::{AnalysisService, Piece};
-pub use application::{ApplicationService, Connected};
+pub use application::ApplicationService;
 pub use blocking::{BlockImport, BlockingService, Imported};
 pub use messaging::{Joined, MessagingService};
 pub use relay::{AgentCredential, RelayService};

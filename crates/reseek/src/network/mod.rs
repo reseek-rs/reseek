@@ -31,7 +31,6 @@ use tracing::{Instrument, debug, info, info_span, warn};
 use soulseek_client::handler::Handler;
 
 use crate::config::Options;
-use crate::services::Connected;
 use crate::shares::Shares;
 use crate::state::StateOwner;
 use crate::transfers::shown::ShownSpeeds;
@@ -77,6 +76,15 @@ pub fn warn_no_credentials() {
     "Not connecting to the Soulseek server; the username or password is not set. Saving both \
      connects."
   );
+}
+
+/// What asking to connect did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Connected {
+  /// the client was not trying to connect and now is
+  Started,
+  /// the client was already trying and starts over at once instead of waiting out its back-off
+  Restarted,
 }
 
 /// A running search of ours that asks users, known to the answers while it lives.
