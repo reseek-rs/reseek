@@ -11,6 +11,7 @@ members = [
   "crates/reseek-bin",
   "crates/reseek-config",
   "crates/reseek-core",
+  "crates/reseek-files",
   "crates/reseek-jobs",
   "crates/reseek-relay-proto",
   "crates/reseek-scripts",
@@ -39,6 +40,7 @@ reseek-agent = { path = "crates/reseek-agent" }
 reseek-auth = { path = "crates/reseek-auth" }
 reseek-config = { path = "crates/reseek-config" }
 reseek-core = { path = "crates/reseek-core" }
+reseek-files = { path = "crates/reseek-files" }
 reseek-jobs = { path = "crates/reseek-jobs" }
 reseek-relay-proto = { path = "crates/reseek-relay-proto" }
 reseek-scripts = { path = "crates/reseek-scripts" }
@@ -59,6 +61,7 @@ bytesize = { version = "2", features = ["serde"] }
 # command-line program
 choon = { version = "0.1", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+crc32fast = "1"
 directories = "6"
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
@@ -70,9 +73,11 @@ http-body-util = "0.1"
 humantime = "2"
 humantime-serde = "1"
 lofty = "0.25"
+mime_guess = "2"
 notify = "8"
 openidconnect = { version = "4", default-features = false }
 p12-keystore = "0.4"
+percent-encoding = "2"
 proc-macro2 = "1"
 quote = "1"
 rand = "0.10"
@@ -94,6 +99,8 @@ sha2 = "0.11"
 # its `soulseek_proto` re-export, so the two versions always agree
 soulseek-client = "0.2"
 subtle = "2"
+symphonia = { version = "0.6.1", default-features = false }
+symphonia-common = "0.6.1"
 syn = { version = "3", features = ["full"] }
 sysinfo = { version = "0.40", default-features = false, features = ["disk", "network", "system"] }
 thiserror = "2"
@@ -113,6 +120,7 @@ win32job = "2"
 
 tempfile = "3"
 trybuild = "1"
+zip = { version = "9", default-features = false }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 
 [workspace.lints.rust]

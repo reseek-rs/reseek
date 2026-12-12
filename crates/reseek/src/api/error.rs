@@ -32,11 +32,17 @@ impl IntoResponse for ApiError {
       }
     }
     let retry_after = error.retry_after();
+    let range_of = error.range_of();
     let mut response = (status, Json(error.into_body())).into_response();
     if let Some(seconds) = retry_after {
       response
         .headers_mut()
         .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+    }
+    if let Some(size) = range_of {
+      let range = HeaderValue::try_from(format!("bytes */{size}"))
+        .expect("a unit and a number are a valid header value");
+      response.headers_mut().insert(header::CONTENT_RANGE, range);
     }
     if status == StatusCode::UNAUTHORIZED {
       response

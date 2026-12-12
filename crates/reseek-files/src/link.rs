@@ -8,7 +8,7 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::auth::secret::Secret;
+use reseek_auth::secret::Secret;
 
 /// How long a token is accepted.
 pub(super) const LIFETIME: Duration = Duration::minutes(10);

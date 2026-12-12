@@ -13,8 +13,8 @@ use tracing::{debug, warn};
 
 use super::roots::{Refused, locate};
 use super::{named, unreadable};
-use crate::entries;
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
+use reseek_shares::entries;
 
 /// One entry of a directory, read without following it.
 pub(super) enum Entry {
@@ -271,7 +271,7 @@ pub(super) fn time(at: Option<SystemTime>) -> DateTime<Utc> {
 
 /// A system time as a UTC time, `None` outside the years a UTC time holds, which a file's
 /// times can be on some filesystems.
-pub(crate) fn utc(at: SystemTime) -> Option<DateTime<Utc>> {
+pub fn utc(at: SystemTime) -> Option<DateTime<Utc>> {
   match at.duration_since(UNIX_EPOCH) {
     Ok(after) => DateTime::UNIX_EPOCH.checked_add_signed(TimeDelta::from_std(after).ok()?),
     Err(before) => {

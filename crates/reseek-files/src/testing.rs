@@ -1,5 +1,7 @@
 //! AIFF and AIFF-C files built byte by byte.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 /// 44100 as an 80-bit extended float.
 const RATE: [u8; 10] = [0x40, 0x0e, 0xac, 0x44, 0, 0, 0, 0, 0, 0];
 

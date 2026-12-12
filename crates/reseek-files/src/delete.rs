@@ -11,7 +11,7 @@ use tracing::{debug, warn};
 use super::roots::{Refused, locate};
 use super::writing::Writing;
 use super::{named, unreadable};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// What a deletion removes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

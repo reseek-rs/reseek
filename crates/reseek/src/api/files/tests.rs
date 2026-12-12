@@ -73,6 +73,10 @@ async fn a_file_is_served_whole_in_a_range_or_not_at_all_when_unchanged() {
       .await;
     assert_eq!(refused.status, 416, "{range}");
     assert_eq!(refused.headers["content-range"], "bytes */10");
+    assert_eq!(
+      refused.json()["error"],
+      "The file has 10 bytes. Only one range within them can be requested."
+    );
   }
   // a range is of the file the caller holds part of; for any other, the whole is sent
   let if_range = |tag: &str| {

@@ -10,9 +10,10 @@ use std::io::{self, Cursor, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
 
-use axum::body::{Body, Bytes};
-use axum::response::Response;
+use bytes::Bytes;
 use futures_util::{StreamExt, stream};
+use http::Response;
+use reseek_core::body::{self, Streamed};
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::MediaSource;
 use tracing::{debug, error, warn};
@@ -20,10 +21,10 @@ use tracing::{debug, error, warn};
 use super::ServeSpeed;
 use super::aiff::{self, Header};
 use super::serve::{self, Entity, Ranged, Served};
-use crate::error::ServiceError;
-use crate::services::ContentRequest;
+use crate::ContentRequest;
 use alac::Alac;
 use pcm::{Pcm, Reopen, Source};
+use reseek_core::error::ServiceError;
 
 /// The bytes of the WAV header.
 const HEADER: u64 = 44;
@@ -242,7 +243,7 @@ fn parts(start: u64, length: u64) -> Parts {
 
 /// The WAV's `length` bytes from `start`, read as they are sent and no faster than `speed`
 /// allows. The file is named `shown` in the log.
-fn body(opened: Opened, shown: String, start: u64, length: u64, speed: ServeSpeed) -> Body {
+fn body(opened: Opened, shown: String, start: u64, length: u64, speed: ServeSpeed) -> Streamed {
   let Parts {
     header,
     pcm_from,
@@ -289,7 +290,7 @@ fn body(opened: Opened, shown: String, start: u64, length: u64, speed: ServeSpee
     };
     Some((piece, (pcm, speed, shown)))
   });
-  Body::from_stream(stream::iter((!head.is_empty()).then_some(Ok(head))).chain(pieces))
+  body::streamed(stream::iter((!head.is_empty()).then_some(Ok(head))).chain(pieces))
 }
 
 /// A file's `bytes` opened as they are served as WAV, or why they are not.
@@ -336,7 +337,7 @@ pub(super) async fn respond(
   file: Served,
   request: &ContentRequest,
   speed: &ServeSpeed,
-) -> Result<Response, ServiceError> {
+) -> Result<Response<Streamed>, ServiceError> {
   let path = file.path.clone();
   let size = file.size;
   let opened = tokio::task::spawn_blocking(move || {
@@ -375,7 +376,7 @@ pub(super) async fn respond(
     kind: "audio/wav".to_string(),
     size: opened.wav.size,
   };
-  match serve::ranged(&entity, request) {
+  match serve::ranged(&entity, request)? {
     Ranged::Answered(response) => Ok(response),
     Ranged::Bytes(part) => {
       let (start, length) = (part.start, part.length);

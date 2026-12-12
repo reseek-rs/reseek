@@ -3393,7 +3393,6 @@ dependencies = [
  "choon",
  "chrono",
  "crab_nat",
- "crc32fast",
  "directories",
  "flate2",
  "form_urlencoded",
@@ -3420,6 +3419,7 @@ dependencies = [
  "reseek-auth",
  "reseek-config",
  "reseek-core",
+ "reseek-files",
  "reseek-jobs",
  "reseek-relay-proto",
  "reseek-scripts",
@@ -3440,8 +3440,6 @@ dependencies = [
  "sha2 0.11.3",
  "soulseek-client",
  "subtle",
- "symphonia",
- "symphonia-common",
  "tempfile",
  "thiserror 2.0.21",
  "time",
@@ -3599,6 +3597,43 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "reseek-files"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "cascade",
+ "choon",
+ "chrono",
+ "crc32fast",
+ "futures-util",
+ "http",
+ "mime_guess",
+ "percent-encoding",
+ "rand 0.10.4",
+ "reseek-auth",
+ "reseek-config",
+ "reseek-core",
+ "reseek-shares",
+ "reseek-transfer-records",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "symphonia",
+ "symphonia-common",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+ "zip",
 ]
 
 [[package]]
