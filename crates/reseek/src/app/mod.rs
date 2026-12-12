@@ -344,10 +344,15 @@ impl AppState {
     services.reports = telemetry.clone();
     services.searches = searches.clone();
     services.messaging = messaging.clone();
+    let purging = messaging.clone();
     services.users = Arc::new(Users::new(
       users.clone(),
       network.client().clone(),
-      messaging.clone(),
+      Box::new(move |username| {
+        // the deletion outlives the call, so it holds a handle of its own
+        let messaging = purging.clone();
+        Box::pin(async move { messaging.purge(&username).await })
+      }),
       config.clone(),
       live.clone(),
     ));

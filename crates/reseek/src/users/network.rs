@@ -6,6 +6,7 @@
 //! too, since the server does not push those.
 
 use soulseek_client::soulseek_proto;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -28,7 +29,6 @@ use super::{Directory, StatusUnread, Touch};
 use crate::config::Options;
 use crate::error::ServiceError;
 use crate::live::Live;
-use crate::messaging::Messaging;
 use crate::services::UserService;
 
 /// How long a user has to send the contents of one folder.
@@ -36,11 +36,16 @@ const FOLDER_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long refreshing a profile waits for the network at most.
 const REFRESH_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Deletes our conversation with a user removed with a purge.
+pub type Purge = Box<
+  dyn Fn(String) -> Pin<Box<dyn Future<Output = Result<(), ServiceError>> + Send>> + Send + Sync,
+>;
+
 /// The users service.
 pub struct Users {
   directory: Arc<Directory>,
   client: Client,
-  messaging: Arc<Messaging>,
+  purge: Purge,
   config: Watcher<Options>,
   browses: Arc<Browses>,
 }
@@ -108,20 +113,20 @@ fn listing(response: soulseek_proto::peer::BrowseResponse) -> BrowseResponse {
 }
 
 impl Users {
-  /// The service over `directory`, asking the network through `client`, closing the
-  /// conversations of users forgotten through `messaging`, and pushing browse progress to
+  /// The service over `directory`, asking the network through `client`, deleting through
+  /// `purge` our conversation with a user removed with a purge, and pushing browse progress to
   /// `live`.
   pub fn new(
     directory: Arc<Directory>,
     client: Client,
-    messaging: Arc<Messaging>,
+    purge: Purge,
     config: Watcher<Options>,
     live: Live,
   ) -> Self {
     Self {
       directory,
       client,
-      messaging,
+      purge,
       config,
       browses: Arc::new(Browses::new(live)),
     }
@@ -446,7 +451,7 @@ impl UserService for Users {
   async fn remove(&self, username: &str, purge: bool) -> Result<(), ServiceError> {
     self.directory.remove(username, purge).await?;
     if purge {
-      self.messaging.purge(username).await?;
+      (self.purge)(username.to_string()).await?;
     }
     Ok(())
   }

@@ -55,7 +55,7 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
 pub use group_cache::{StatusReceived, StatusUnread};
-pub use network::Users;
+pub use network::{Purge, Users};
 pub(crate) use service::{picture_response, picture_tag};
 pub use touch::Touch;
 
