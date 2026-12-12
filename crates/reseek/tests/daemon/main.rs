@@ -1,0 +1,5 @@
+//! The tests that boot the in-memory daemon of the `testing` feature, one module per domain.
+
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
+mod scripts;

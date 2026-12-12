@@ -109,5 +109,10 @@ tokio = { workspace = true, features = ["test-util"] }
 # the in-memory daemon that the `daemon` tests boot; the binaries never turn it on
 testing = ["dep:rsa", "dep:tempfile", "reseek-shares/testing", "tokio/test-util"]
 
+[[test]]
+name = "daemon"
+path = "tests/daemon/main.rs"
+required-features = ["testing"]
+
 [lints]
 workspace = true
