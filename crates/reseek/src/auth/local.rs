@@ -252,19 +252,11 @@ pub fn hash(password: &str) -> String {
     .to_string()
 }
 
-/// Whether `phc` is a password hash this daemon can check passwords against.
-pub fn parses(phc: &str) -> Result<(), String> {
-  let parsed = PasswordHash::new(phc).map_err(|e| e.to_string())?;
-  match parsed.algorithm.as_str() {
-    "argon2id" | "argon2i" | "argon2d" => Ok(()),
-    other => Err(format!("{other} is not an argon2 hash")),
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
   use crate::config::enums;
+  use crate::config::validate::password_hash;
 
   #[tokio::test]
   async fn the_built_in_account_and_extra_accounts_check_their_passwords() {
@@ -308,8 +300,8 @@ mod tests {
       "usernames are exact"
     );
     assert!(check("nobody", "hunter2").await.is_none());
-    assert!(parses(&hash("x")).is_ok());
-    assert!(parses("$2b$12$abcdefghijklmnopqrstuv").is_err());
+    assert!(password_hash(&hash("x")).is_ok());
+    assert!(password_hash("$2b$12$abcdefghijklmnopqrstuv").is_err());
   }
 
   // paused time moves on to the end of the wait whenever every task waits
@@ -341,7 +333,7 @@ mod tests {
   #[test]
   fn a_hash_kept_in_a_configuration_still_verifies() {
     let kept = "$argon2id$v=19$m=19456,t=2,p=1$kLdrr3uy97NYudM9/FyoWQ$gUIA9n3yH7b4kwnQh6FPHk0VSQ2T1NcV+mY+3R9I/o4";
-    assert!(parses(kept).is_ok());
+    assert!(password_hash(kept).is_ok());
     assert!(verify(kept, "correct horse"));
     assert!(!verify(kept, "correct horses"));
   }

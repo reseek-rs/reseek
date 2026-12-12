@@ -6,13 +6,13 @@ use std::fs;
 use std::net::IpAddr;
 use std::path::Path;
 
+use argon2::PasswordHash;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 use super::Report;
 use super::fields::{cidr, cidr_list, http_url, ip_addresses, length, range, required, url_path};
 use super::paths::{directory, not_empty, readable_file};
-use crate::auth::local;
 use crate::config::api_key::PrimaryApiKey;
 use crate::config::{Authentication, Certificate, Web};
 
@@ -125,6 +125,15 @@ fn load_pkcs12(pfx: &Path, password: &str) -> Result<(), String> {
   }
 }
 
+/// Whether `phc` is a password hash this daemon can check passwords against.
+pub fn password_hash(phc: &str) -> Result<(), String> {
+  let parsed = PasswordHash::new(phc).map_err(|e| e.to_string())?;
+  match parsed.algorithm.as_str() {
+    "argon2id" | "argon2i" | "argon2d" => Ok(()),
+    other => Err(format!("{other} is not an argon2 hash")),
+  }
+}
+
 fn check_authentication(auth: &Authentication, report: &mut Report) {
   let prefix = "web.authentication";
   for (field, value) in [("username", &auth.username), ("password", &auth.password)] {
@@ -137,7 +146,7 @@ fn check_authentication(auth: &Authentication, report: &mut Report) {
     report.add(&format!("{prefix}.api_key"), message);
   }
   if let Some(phc) = &auth.password_hash
-    && let Err(e) = local::parses(phc)
+    && let Err(e) = password_hash(phc)
   {
     let key = format!("{prefix}.password_hash");
     report.add(
@@ -149,7 +158,7 @@ fn check_authentication(auth: &Authentication, report: &mut Report) {
     let entry = format!("{prefix}.local.users.{name}");
     match (&user.password_hash, &user.password) {
       (Some(phc), _) => {
-        if let Err(e) = local::parses(phc) {
+        if let Err(e) = password_hash(phc) {
           report.add(
             &entry,
             format!("The field {entry}.password_hash is not an argon2 password hash: {e}"),
