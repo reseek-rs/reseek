@@ -29,12 +29,11 @@ use std::sync::Arc;
 use api_types::auth::Principal;
 use api_types::files::{FileRoot, FileToken, FilesystemDirectory, FilesystemFile};
 use async_trait::async_trait;
-use axum::body::Body;
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
 use cascade::Watcher;
 use chrono::Utc;
 use futures_util::stream;
+use http::{HeaderValue, Response, header};
+use reseek_core::body::{self, Streamed};
 use rusqlite::OptionalExtension;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -342,7 +341,7 @@ impl FileService for Files {
     &self,
     target: FileTarget,
     request: ContentRequest,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let served = self.located(target, &request).await?;
     serve::respond(served, &request, &self.speed).await
   }
@@ -351,7 +350,7 @@ impl FileService for Files {
     &self,
     target: FileTarget,
     request: ContentRequest,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let served = self.located(target, &request).await?;
     wav::respond(served, &request, &self.speed).await
   }
@@ -362,7 +361,7 @@ impl FileService for Files {
     root: FileRoot,
     path: &str,
     name: Option<String>,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let dir = self.root(root).to_path_buf();
     let relative = path.to_string();
     let (located_name, members) = blocking(move || {
@@ -434,14 +433,14 @@ impl FileService for Files {
       }
       .instrument(tracing::Span::current()),
     );
-    let body = Body::from_stream(stream::unfold(receiver, |mut receiver| async move {
+    let body = body::streamed(stream::unfold(receiver, |mut receiver| async move {
       receiver.recv().await.map(|piece| (piece, receiver))
     }));
     let file_name = format!(
       "{}.zip",
       archive_name(name.as_deref().unwrap_or(&located_name))
     );
-    let mut response = (StatusCode::OK, body).into_response();
+    let mut response = Response::new(body);
     let headers = response.headers_mut();
     headers.insert(
       header::CONTENT_TYPE,
@@ -511,7 +510,11 @@ impl FileService for Files {
     blocking(move || logs::files(&dir)).await
   }
 
-  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response, ServiceError> {
+  async fn log_file(
+    &self,
+    name: &str,
+    request: ContentRequest,
+  ) -> Result<Response<Streamed>, ServiceError> {
     let dir = self.logs.clone();
     let name = name.to_string();
     let asked = name.clone();

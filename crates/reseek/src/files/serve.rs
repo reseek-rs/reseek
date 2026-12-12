@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use api_types::files::ContentDisposition;
-use axum::body::{Body, Bytes};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use bytes::Bytes;
 use futures_util::stream;
+use http::{HeaderMap, HeaderValue, Response, StatusCode, header};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use reseek_core::body::{self, Streamed};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tracing::{debug, warn};
@@ -237,7 +237,7 @@ pub(super) async fn respond(
   file: Served,
   request: &ContentRequest,
   speed: &ServeSpeed,
-) -> Result<Response, ServiceError> {
+) -> Result<Response<Streamed>, ServiceError> {
   let name = file.name();
   let entity = Entity {
     etag: file.etag(),
@@ -260,7 +260,7 @@ pub(super) async fn respond(
 /// What a request for an entity comes to.
 pub(super) enum Ranged {
   /// the response, nothing of the entity read: unchanged, refused or only its headers
-  Answered(Response),
+  Answered(Response<Streamed>),
   /// a part to read and send
   Bytes(Part),
 }
@@ -277,9 +277,17 @@ pub(super) struct Part {
 
 impl Part {
   /// The response that sends `body`, what was read for this part.
-  pub fn with(self, body: Body) -> Response {
-    (self.status, self.headers, body).into_response()
+  pub fn with(self, body: Streamed) -> Response<Streamed> {
+    answer(self.status, self.headers, body)
   }
+}
+
+/// The response of `status` with `headers` that sends `body`.
+fn answer(status: StatusCode, headers: HeaderMap, body: Streamed) -> Response<Streamed> {
+  let mut response = Response::new(body);
+  *response.status_mut() = status;
+  *response.headers_mut() = headers;
+  response
 }
 
 /// What `request` asks of `entity`: unchanged when the caller has it, else its headers and,
@@ -302,9 +310,11 @@ pub(super) fn ranged(entity: &Entity, request: &ContentRequest) -> Result<Ranged
   // a file opened in a tab is a page of an origin of its own, which can run nothing here
   put(&mut headers, header::CONTENT_SECURITY_POLICY, "sandbox");
   if not_modified(&request.headers, &entity.etag) {
-    return Ok(Ranged::Answered(
-      (StatusCode::NOT_MODIFIED, headers).into_response(),
-    ));
+    return Ok(Ranged::Answered(answer(
+      StatusCode::NOT_MODIFIED,
+      headers,
+      body::empty(),
+    )));
   }
   put(&mut headers, header::ACCEPT_RANGES, "bytes");
   let range = request
@@ -338,7 +348,7 @@ pub(super) fn ranged(entity: &Entity, request: &ContentRequest) -> Result<Ranged
   );
   headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
   if request.head {
-    return Ok(Ranged::Answered((status, headers).into_response()));
+    return Ok(Ranged::Answered(answer(status, headers, body::empty())));
   }
   Ok(Ranged::Bytes(Part {
     status,
@@ -355,7 +365,7 @@ pub(super) async fn body(
   start: u64,
   length: u64,
   speed: ServeSpeed,
-) -> Result<Body, ServiceError> {
+) -> Result<Streamed, ServiceError> {
   let mut opened = tokio::fs::File::open(path)
     .await
     .map_err(|e| not_opened(path, e))?;
@@ -399,7 +409,7 @@ pub(super) async fn body(
       }
     },
   );
-  Ok(Body::from_stream(chunks))
+  Ok(body::streamed(chunks))
 }
 
 /// What a request for the file at `path` is answered when the file cannot be opened: it is

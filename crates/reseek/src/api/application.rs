@@ -10,9 +10,9 @@ use api_types::state::{ServerState, State as StateDocument, VersionInfo};
 use api_types::transfers::DebugTransfers;
 use axum::Router;
 use axum::extract::State;
-use axum::http::{HeaderMap, Method, StatusCode};
-use axum::response::Response;
+use axum::http::{HeaderMap, Method, Response, StatusCode};
 use axum::routing::{get, post};
+use reseek_core::body::Streamed;
 use tracing::{info, warn};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -301,7 +301,7 @@ async fn get_log_file(
   Path(filename): Path<String>,
   method: Method,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   log_file_name(&filename)?;
   let request = content_request(
     &method,

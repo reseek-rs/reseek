@@ -14,8 +14,8 @@ use api_types::files::{
 use api_types::users::UsernameQuery;
 use axum::Extension;
 use axum::extract::State;
-use axum::http::{HeaderMap, Method, StatusCode};
-use axum::response::Response;
+use axum::http::{HeaderMap, Method, Response, StatusCode};
+use reseek_core::body::Streamed;
 use tracing::{info, warn};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -247,7 +247,7 @@ async fn file_content(
   Query(query): Query<ContentQuery>,
   method: Method,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let principal = by_principal_or_link(&authentication, &query)?;
   let root = root(&name)?;
   let path = validate::files_path(&path, false)?;
@@ -283,7 +283,7 @@ async fn file_content_head(
   query: Query<ContentQuery>,
   method: Method,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   file_content(state, authentication, path, query, method, headers).await
 }
 
@@ -313,7 +313,7 @@ async fn file_wav(
   Query(query): Query<ContentQuery>,
   method: Method,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let principal = by_principal_or_link(&authentication, &query)?;
   let root = root(&name)?;
   let path = validate::files_path(&path, false)?;
@@ -349,7 +349,7 @@ async fn file_wav_head(
   query: Query<ContentQuery>,
   method: Method,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   file_wav(state, authentication, path, query, method, headers).await
 }
 
@@ -378,7 +378,7 @@ async fn download_wav(
   Query(query): Query<ContentQuery>,
   method: Method,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let principal = by_principal_or_link(&authentication, &query)?;
   serving(&app)?;
   let request = content_request(&method, headers, principal, query);
@@ -413,7 +413,7 @@ async fn download_wav_head(
   query: Query<ContentQuery>,
   method: Method,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   download_wav(state, authentication, user, id, query, method, headers).await
 }
 
@@ -442,7 +442,7 @@ async fn download_content(
   Query(query): Query<ContentQuery>,
   method: Method,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let principal = by_principal_or_link(&authentication, &query)?;
   serving(&app)?;
   let request = content_request(&method, headers, principal, query);
@@ -477,7 +477,7 @@ async fn download_content_head(
   query: Query<ContentQuery>,
   method: Method,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   download_content(state, authentication, user, id, query, method, headers).await
 }
 
@@ -502,7 +502,7 @@ async fn archive(
   caller: Authorized<AnyRole>,
   Path((name, path)): Path<(String, String)>,
   Query(query): Query<ArchiveQuery>,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let root = listed(&name)?;
   let path = validate::files_path(&path, false)?;
   serving(&app)?;

@@ -6,8 +6,8 @@ use api_types::files::{
   ContentDisposition, FileRoot, FileToken, FilesystemDirectory, FilesystemFile,
 };
 use async_trait::async_trait;
-use axum::http::HeaderMap;
-use axum::response::Response;
+use http::{HeaderMap, Response};
+use reseek_core::body::Streamed;
 use uuid::Uuid;
 
 use crate::error::ServiceError;
@@ -84,7 +84,7 @@ pub trait FileService: Send + Sync {
     &self,
     target: FileTarget,
     request: ContentRequest,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
@@ -95,7 +95,7 @@ pub trait FileService: Send + Sync {
     &self,
     target: FileTarget,
     request: ContentRequest,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
@@ -107,7 +107,7 @@ pub trait FileService: Send + Sync {
     root: FileRoot,
     path: &str,
     name: Option<String>,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
@@ -137,7 +137,7 @@ pub trait FileService: Send + Sync {
 
   /// One log file's text as the whole response, ranges honored. `name` is a bare `.log`
   /// file name.
-  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response, ServiceError> {
+  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 }

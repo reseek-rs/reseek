@@ -4,7 +4,7 @@
 
 use std::io::{self, Read, Seek, SeekFrom};
 
-use axum::body::Bytes;
+use bytes::Bytes;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::MediaSource;
 
