@@ -14,10 +14,10 @@ use uuid::Uuid;
 
 use super::intake::Located;
 use super::{InFlight, Uploads};
-use crate::transfers::categories::UNFINISHED;
-use crate::transfers::removal::{self, Removed};
-use crate::transfers::{Record, direction_text, store};
-use crate::users::Touch;
+use reseek_transfer_records::categories::UNFINISHED;
+use reseek_transfer_records::removal::{self, Removed};
+use reseek_transfer_records::{Record, direction_text, store};
+use reseek_users::Touch;
 
 /// Why a record of an upload the client already runs is not written.
 const DUPLICATE: &str =

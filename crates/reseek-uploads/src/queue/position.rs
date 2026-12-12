@@ -9,8 +9,8 @@ use super::{State, UploadQueue, known_group};
 
 /// Why a group a user is queued in is in the table.
 const KNOWN: &str = "users are queued in a group of the table, else in the default group";
-use crate::config::DEFAULT_GROUP;
-use crate::config::enums::QueueStrategy;
+use reseek_config::DEFAULT_GROUP;
+use reseek_config::enums::QueueStrategy;
 
 /// Where a new upload request from a user would land in the queue.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -210,7 +210,7 @@ mod tests {
 
   use super::super::tests::{queue, ready, started};
   use super::*;
-  use crate::config::DEFAULT_GROUP;
+  use reseek_config::DEFAULT_GROUP;
 
   /// Queues `count` uploads for `username`, none ready; returns their ids.
   fn files(queue: &UploadQueue, username: &str, count: usize) -> Vec<Uuid> {

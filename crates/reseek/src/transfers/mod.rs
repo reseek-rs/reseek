@@ -4,4 +4,4 @@
 pub use reseek_transfer_records::*;
 
 pub mod downloads;
-pub mod uploads;
+pub use reseek_uploads as uploads;

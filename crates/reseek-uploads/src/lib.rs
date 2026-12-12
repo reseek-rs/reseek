@@ -9,15 +9,19 @@
 //! to the `transfers` topic. Uploads do not outlive the daemon: a stop ends the ones still
 //! queued or running, and their users ask again.
 
+#![warn(missing_docs)]
+
 mod enqueue;
 mod governor;
+#[cfg(test)]
+mod harness;
 mod intake;
 mod limits;
 mod queue;
 mod service;
 mod task;
-#[cfg(test)]
-mod tests;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
@@ -33,23 +37,23 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, info, info_span, warn};
 use uuid::Uuid;
 
-use super::{BLOCKED, Record, STOPPING, removal, store};
-use crate::config::Options;
-use crate::db::{Database, DbError};
-use crate::error::ServiceError;
-use crate::events::EventBus;
-use crate::live::Live;
-use crate::network::Network;
-use crate::relay::Controller;
-use crate::shares::Shares;
-use crate::telemetry::Telemetry;
-use crate::transfers::shown::ShownSpeeds;
-use crate::users::Directory;
 use governor::Governor;
 use intake::Intake;
 pub use intake::{ENQUEUE_FAILED, NotQueued, OVERWHELMED, QUEUE_FULL};
 pub use queue::Forecast;
 use queue::UploadQueue;
+use reseek_config::Options;
+use reseek_core::error::ServiceError;
+use reseek_core::events::EventBus;
+use reseek_core::live::Live;
+use reseek_network::Network;
+use reseek_relay::Controller;
+use reseek_shares::Shares;
+use reseek_shares::db::{Database, DbError};
+use reseek_telemetry::Telemetry;
+use reseek_transfer_records::shown::ShownSpeeds;
+use reseek_transfer_records::{BLOCKED, Record, STOPPING, removal, store};
+use reseek_users::Directory;
 
 /// Why an upload fails once the client is gone, as the daemon stops.
 const SHUT_DOWN: &str = "the client has been shut down";
@@ -275,7 +279,7 @@ impl Uploads {
 
   /// The upload `id` to `username`, removed or not; 404 when there is none.
   async fn record_of(&self, username: &str, id: Uuid) -> Result<Record, ServiceError> {
-    super::listing::record(&self.db, TransferDirection::Upload, username, id)
+    reseek_transfer_records::listing::record(&self.db, TransferDirection::Upload, username, id)
       .await
       .map_err(ServiceError::internal)?
       .ok_or_else(|| not_found(username, id))
@@ -287,11 +291,11 @@ impl Uploads {
   /// whose row cannot be read. 404 when there is no such upload.
   pub async fn cancel(&self, username: &str, id: Uuid, remove: bool) -> Result<(), ServiceError> {
     let direction = TransferDirection::Upload;
-    let read = super::listing::record(&self.db, direction, username, id).await;
+    let read = reseek_transfer_records::listing::record(&self.db, direction, username, id).await;
     let record = match read {
       Ok(Some(record)) => record,
       Ok(None) => return Err(not_found(username, id)),
-      Err(DbError::Sqlite(e)) if remove && super::unreadable(&e) => {
+      Err(DbError::Sqlite(e)) if remove && reseek_transfer_records::unreadable(&e) => {
         let removed = removal::remove_unreadable(&self.db, direction, username, id, &e)
           .await
           .map_err(ServiceError::internal)?;
@@ -315,7 +319,7 @@ impl Uploads {
   async fn cancel_unrun(&self, mut record: Record, remove: bool) -> Result<(), ServiceError> {
     let id = record.id;
     let canceled = TransferStates::Completed(TransferOutcome::Cancelled);
-    let exception = crate::CANCELED.to_string();
+    let exception = reseek_core::wording::CANCELED.to_string();
     let unfinished = record
       .complete(TransferOutcome::Cancelled, Some(exception.clone()))
       .is_ok();
@@ -358,7 +362,7 @@ impl Uploads {
   /// their transfers. Returns how many it canceled or took out.
   pub async fn purge(&self, username: &str) -> Result<usize, ServiceError> {
     let direction = TransferDirection::Upload;
-    let ids = super::listing::unfinished(&self.db, direction, username)
+    let ids = reseek_transfer_records::listing::unfinished(&self.db, direction, username)
       .await
       .map_err(ServiceError::internal)?;
     let mut canceled = 0;
@@ -441,5 +445,60 @@ impl Uploads {
         "upload tasks still running at shutdown"
       );
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use std::sync::Arc;
+
+  use api_types::state::UserStatistics;
+  use api_types::users::StatisticsSnapshot;
+  use reseek_config::DEFAULT_GROUP;
+  use tokio_util::sync::CancellationToken;
+  use uuid::Uuid;
+
+  use crate::harness;
+
+  #[tokio::test]
+  async fn a_waiting_leecher_stays_in_leechers_however_many_names_the_cache_takes() {
+    let harness = harness::uploads("[transfers.groups.leechers.upload]\nslots = 1\n").await;
+    let users = &harness.users;
+    let reported = reseek_users::testing::reported(users);
+    let shares_nothing = StatisticsSnapshot {
+      statistics: UserStatistics {
+        average_speed: 0,
+        directory_count: 0,
+        file_count: 0,
+        upload_count: 0,
+      },
+      updated_at: chrono::Utc::now(),
+    };
+    reported.update("leecher", true, |facts| {
+      facts.statistics = Some(shares_nothing);
+    });
+    assert_eq!(users.queue_group("leecher"), "leechers");
+    harness
+      .uploads
+      .queue
+      .enqueue(Uuid::new_v4(), "leecher", "Music\\Album\\01.mp3");
+    // names a peer makes up, many times what the cache keeps
+    for n in 0..30_000 {
+      reported.update(&format!("fresh{n}"), true, |_| {});
+    }
+    assert!(reported.of("leecher").is_some(), "forgotten while queued");
+    assert_eq!(users.queue_group("leecher"), "leechers");
+  }
+
+  #[tokio::test]
+  async fn an_uploads_chunks_are_held_to_the_global_limit_as_well_as_its_groups() {
+    let harness = harness::uploads("[transfers.upload]\nspeed_limit = 1\n").await;
+    let pace = harness
+      .uploads
+      .governor
+      .pace(Arc::new(|| DEFAULT_GROUP.to_string()));
+    // the default group sets no limit, so 1 KiB/s is the global one: 102 bytes a 100 ms
+    let granted = pace.chunk(50_000, &CancellationToken::new()).await;
+    assert_eq!(granted, 102);
   }
 }

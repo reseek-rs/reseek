@@ -15,10 +15,10 @@ use uuid::Uuid;
 use super::Uploads;
 use super::limits;
 use super::queue::Bumped;
-use crate::error::ServiceError;
-use crate::services::TransferService;
-use crate::transfers::listing::{self, Range};
-use crate::transfers::{removal, store, unreadable};
+use reseek_core::error::ServiceError;
+use reseek_transfer_records::TransferService;
+use reseek_transfer_records::listing::{self, Range};
+use reseek_transfer_records::{removal, store, unreadable};
 
 const UPLOAD: TransferDirection = TransferDirection::Upload;
 

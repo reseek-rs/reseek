@@ -17,9 +17,9 @@ use soulseek_client::transfer::{Chunk, Transfer};
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
-use crate::config::{DEFAULT_GROUP, Groups, Options, PRIVILEGED_GROUP};
-use crate::transfers::bucket::TokenBucket;
-use crate::transfers::speed::Granted;
+use reseek_config::{DEFAULT_GROUP, Groups, Options, PRIVILEGED_GROUP};
+use reseek_transfer_records::bucket::TokenBucket;
+use reseek_transfer_records::speed::Granted;
 
 /// Looks up the group an upload's user is in now.
 pub type CurrentGroup = Arc<dyn Fn() -> String + Send + Sync>;
@@ -178,7 +178,7 @@ mod tests {
   use tokio_util::sync::CancellationToken;
 
   use super::*;
-  use crate::config::LEECHERS_GROUP;
+  use reseek_config::LEECHERS_GROUP;
 
   fn options(toml: &str) -> Options {
     toml::from_str(toml).unwrap()
