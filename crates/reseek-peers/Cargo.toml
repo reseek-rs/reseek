@@ -1,0 +1,42 @@
+[package]
+name = "reseek-peers"
+description = "How reseek answers what other Soulseek users ask of it, and what it tells them about itself: queued uploads, share listings, folders, searches, user info and places in the queue"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+cascade.workspace = true
+reseek-config.workspace = true
+reseek-core.workspace = true
+reseek-downloads.workspace = true
+reseek-network.workspace = true
+reseek-shares.workspace = true
+reseek-telemetry.workspace = true
+reseek-uploads.workspace = true
+reseek-users.workspace = true
+soulseek-client.workspace = true
+
+# decodes uploaded profile pictures and encodes them as JPEG, in pure Rust
+image.workspace = true
+regex.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+reseek-users = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+# the browse caches being written, raced on two threads
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[features]
+# the picture fixture and the hooks the daemon's tests reach a search's matches and the browse
+# caches being written with
+testing = []
+
+[lints]
+workspace = true

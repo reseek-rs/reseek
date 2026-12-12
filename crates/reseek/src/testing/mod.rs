@@ -30,6 +30,7 @@ use crate::logging::LogBuffer;
 use crate::paths::Defaults;
 use crate::ui::Ui;
 pub use reseek_core::testing::{contract_values, state};
+pub use reseek_peers::testing::png;
 
 /// A daemon serving from a temporary directory.
 pub struct TestApp {
@@ -372,17 +373,6 @@ pub fn captured_logs() -> (std::sync::Arc<LogBuffer>, tracing::subscriber::Defau
 
 /// An address outside every trusted network, for [`TestApp::send_from`].
 pub const OUTSIDE: &str = "192.0.2.1:1";
-
-/// A `width` by `height` PNG of one `pixel` color.
-pub fn png(width: u32, height: u32, pixel: image::Rgba<u8>) -> Vec<u8> {
-  use image::ImageEncoder;
-  let image = image::RgbaImage::from_pixel(width, height, pixel);
-  let mut bytes = Vec::new();
-  image::codecs::png::PngEncoder::new(&mut bytes)
-    .write_image(&image, width, height, image::ExtendedColorType::Rgba8)
-    .unwrap();
-  bytes
-}
 
 /// A request to `uri` with `Host: localhost` and, when given, a JSON body.
 pub fn request(method: &str, uri: &str, body: Option<serde_json::Value>) -> Request<Body> {

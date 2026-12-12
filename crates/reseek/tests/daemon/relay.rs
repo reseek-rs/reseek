@@ -29,6 +29,8 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
+use crate::support::{edges, from};
+
 const SECRET: &str = "nas-secret-0123456789";
 
 const CONTROLLER: &str = "[relay]\nenabled = true\nmode = \"controller\"\n\
@@ -153,9 +155,9 @@ async fn agent_ready(
 /// What a peer asking `app` for [`AGENT_FILE`] is told.
 async fn asked(app: &TestApp) -> Result<(), NotQueued> {
   enqueue_download(
-    &app.state.peers,
+    &edges(app),
     "alice",
-    "198.51.100.7:2234".parse().unwrap(),
+    from("198.51.100.7"),
     &soulseek_proto::RemoteFilename::from(AGENT_FILE),
   )
   .await
