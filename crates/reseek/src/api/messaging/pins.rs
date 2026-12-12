@@ -14,6 +14,7 @@ use crate::api::extract::Json;
 use crate::api::validate::USERNAME_CHARS;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 
 /// The most chats that can be pinned.
 const PINS: usize = 100;
@@ -56,30 +57,26 @@ async fn set_pins(
   Json(pins): Json<Vec<ChatPin>>,
 ) -> Result<Json<ChatPins>, ApiError> {
   if pins.len() > PINS {
-    return Err(ApiError::bad_request(format!(
-      "At most {PINS} chats can be pinned"
-    )));
+    return Err(ServiceError::bad_request(format!("At most {PINS} chats can be pinned")).into());
   }
   let mut seen = HashSet::new();
   for pin in &pins {
     if pin.name.is_empty() {
-      return Err(ApiError::bad_request("A pinned chat has no name"));
+      return Err(ServiceError::bad_request("A pinned chat has no name").into());
     }
     if pin.name.chars().count() > USERNAME_CHARS {
-      return Err(ApiError::bad_request(format!(
-        "A pinned chat's name has at most {USERNAME_CHARS} characters"
-      )));
+      return Err(
+        ServiceError::bad_request(format!(
+          "A pinned chat's name has at most {USERNAME_CHARS} characters"
+        ))
+        .into(),
+      );
     }
     if pin.kind == ChatKind::User && pin.name == SERVER_USERNAME {
-      return Err(ApiError::bad_request(
-        "The server's notices cannot be pinned",
-      ));
+      return Err(ServiceError::bad_request("The server's notices cannot be pinned").into());
     }
     if !seen.insert(pin) {
-      return Err(ApiError::bad_request(format!(
-        "{} is pinned twice",
-        pin.name
-      )));
+      return Err(ServiceError::bad_request(format!("{} is pinned twice", pin.name)).into());
     }
   }
   Ok(Json(app.services.messaging.set_pins(pins).await?))

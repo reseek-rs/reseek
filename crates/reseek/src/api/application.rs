@@ -22,6 +22,7 @@ use super::extract::{Json, Path, Query};
 use super::files::content_request;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite, require_interactive};
+use crate::error::ServiceError;
 use crate::services::Connected;
 
 /// The application routes in the API document.
@@ -127,9 +128,9 @@ async fn get_latest_version(
     return Ok(Json(app.state.current().version.clone()));
   }
   if caller.principal.role < Role::ReadWrite {
-    return Err(ApiError::forbidden(
-      "Checking for a release requires the ReadWrite role",
-    ));
+    return Err(
+      ServiceError::forbidden("Checking for a release requires the ReadWrite role").into(),
+    );
   }
   Ok(Json(app.services.application.check_version().await?))
 }
@@ -315,19 +316,19 @@ async fn get_log_file(
 /// hold, or does not end in `.log`.
 fn log_file_name(name: &str) -> Result<(), ApiError> {
   if name.trim().is_empty() {
-    return Err(ApiError::bad_request("Filename is required"));
+    return Err(ServiceError::bad_request("Filename is required").into());
   }
   if name.contains(['/', '\\']) {
-    return Err(ApiError::bad_request("Filename must not contain a path"));
+    return Err(ServiceError::bad_request("Filename must not contain a path").into());
   }
   let invalid = crate::safety::Os::CURRENT.invalid_filename_chars();
   if name.chars().any(|c| invalid.contains(&c)) {
-    return Err(ApiError::bad_request(
-      "Filename contains one or more invalid characters",
-    ));
+    return Err(
+      ServiceError::bad_request("Filename contains one or more invalid characters").into(),
+    );
   }
   if !name.to_ascii_lowercase().ends_with(".log") {
-    return Err(ApiError::forbidden("Only .log files may be retrieved"));
+    return Err(ServiceError::forbidden("Only .log files may be retrieved").into());
   }
   Ok(())
 }
@@ -341,7 +342,9 @@ async fn collect_garbage(_admin: Authorized<Administrator>) -> StatusCode {
 /// Refuses a memory dump; the daemon does not write them.
 async fn dump(_admin: Authorized<Administrator>) -> ApiError {
   warn!("memory dump asked for; dumps are not written");
-  ApiError::forbidden("Memory dumps are not available").logged()
+  ServiceError::forbidden("Memory dumps are not available")
+    .logged()
+    .into()
 }
 
 /// The Soulseek client's own records of its transfers.

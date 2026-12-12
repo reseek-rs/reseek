@@ -31,6 +31,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::{Config, SwaggerUi};
 
 use crate::app::AppState;
+use crate::error::ServiceError;
 
 /// The OpenAPI document's description of the API as a whole.
 #[derive(OpenApi)]
@@ -122,7 +123,9 @@ pub fn router(state: AppState) -> Router {
   router
     .nest("/api/v0", application::hidden())
     // set after every route is added, since axum gives it only to the routes it has
-    .method_not_allowed_fallback(|| async { error::ApiError::method_not_allowed() })
+    .method_not_allowed_fallback(|| async {
+      error::ApiError::from(ServiceError::method_not_allowed())
+    })
     .layer(middleware::from_fn_with_state(
       state.clone(),
       crate::auth::authenticate,

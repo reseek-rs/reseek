@@ -15,6 +15,7 @@ use super::error::ApiError;
 use super::extract::{Json, Path, Query};
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::jobs::schedules;
 
 /// The jobs routes.
@@ -36,8 +37,8 @@ async fn job(app: &AppState, id: Uuid) -> Result<Job, ApiError> {
     .jobs
     .get(id)
     .await
-    .map_err(ApiError::internal)?
-    .ok_or_else(|| ApiError::not_found(format!("No job {id}")))
+    .map_err(ServiceError::internal)?
+    .ok_or_else(|| ServiceError::not_found(format!("No job {id}")).into())
 }
 
 /// Every job: running and paused ones first, then queued ones, then the ended ones newest
@@ -55,7 +56,7 @@ async fn list(
   _caller: Authorized<AnyRole>,
   Query(query): Query<JobListQuery>,
 ) -> Result<Json<JobList>, ApiError> {
-  let jobs = app.jobs.list(query).await.map_err(ApiError::internal)?;
+  let jobs = app.jobs.list(query).await.map_err(ServiceError::internal)?;
   Ok(Json(JobList { jobs }))
 }
 
@@ -72,7 +73,11 @@ async fn clear(
   State(app): State<AppState>,
   _caller: Authorized<ReadWrite>,
 ) -> Result<StatusCode, ApiError> {
-  app.jobs.clear_ended().await.map_err(ApiError::internal)?;
+  app
+    .jobs
+    .clear_ended()
+    .await
+    .map_err(ServiceError::internal)?;
   Ok(StatusCode::NO_CONTENT)
 }
 
@@ -95,8 +100,8 @@ async fn detail(
     .jobs
     .detail(id)
     .await
-    .map_err(ApiError::internal)?
-    .ok_or_else(|| ApiError::not_found(format!("No job {id}")))?;
+    .map_err(ServiceError::internal)?
+    .ok_or_else(|| ServiceError::not_found(format!("No job {id}")))?;
   if detail.job.kind == JobKind::Download && detail.job.state != JobState::Ended {
     detail.parts = app.downloads.job_parts(id).await?;
   }
@@ -121,16 +126,19 @@ async fn remove(
 ) -> Result<StatusCode, ApiError> {
   let job = job(&app, id).await?;
   if job.state != JobState::Ended {
-    return Err(ApiError::conflict(
-      "The job has not ended",
-      Some("Cancel it first.".to_string()),
-    ));
+    return Err(
+      ServiceError::conflict(
+        "The job has not ended",
+        Some("Cancel it first.".to_string()),
+      )
+      .into(),
+    );
   }
   app
     .jobs
     .remove(vec![id])
     .await
-    .map_err(ApiError::internal)?;
+    .map_err(ServiceError::internal)?;
   Ok(StatusCode::NO_CONTENT)
 }
 
@@ -153,7 +161,7 @@ async fn cancel(
 ) -> Result<StatusCode, ApiError> {
   let job = job(&app, id).await?;
   if job.state == JobState::Ended {
-    return Err(ApiError::conflict("The job has ended", None));
+    return Err(ServiceError::conflict("The job has ended", None).into());
   }
   match job.kind {
     JobKind::Download => app.downloads.cancel_job(id).await?,
@@ -161,13 +169,10 @@ async fn cancel(
     JobKind::Scan => app
       .shares
       .cancel_scan()
-      .map_err(|_| ApiError::conflict("No share scan is in progress", None))?,
+      .map_err(|_| ServiceError::conflict("No share scan is in progress", None))?,
     JobKind::Maintenance => {
       if !app.jobs.cancel_held(id) {
-        return Err(ApiError::conflict(
-          "The job can no longer be canceled",
-          None,
-        ));
+        return Err(ServiceError::conflict("The job can no longer be canceled", None).into());
       }
     }
   }
@@ -197,7 +202,7 @@ async fn pause(
     JobKind::Download if job.pausable => app.downloads.pause_job(id).await?,
     JobKind::Analysis if job.pausable => app.analysis.pause_job(id).await?,
     JobKind::Download | JobKind::Analysis | JobKind::Scan | JobKind::Maintenance => {
-      return Err(ApiError::conflict("The job cannot be paused", None));
+      return Err(ServiceError::conflict("The job cannot be paused", None).into());
     }
   }
   Ok(StatusCode::NO_CONTENT)
@@ -224,7 +229,7 @@ async fn resume(
     JobKind::Download if job.pausable => app.downloads.resume_job(id).await?,
     JobKind::Analysis if job.pausable => app.analysis.resume_job(id).await?,
     JobKind::Download | JobKind::Analysis | JobKind::Scan | JobKind::Maintenance => {
-      return Err(ApiError::conflict("The job cannot be resumed", None));
+      return Err(ServiceError::conflict("The job cannot be resumed", None).into());
     }
   }
   Ok(StatusCode::NO_CONTENT)
@@ -252,12 +257,15 @@ async fn run_again(
 ) -> Result<(StatusCode, Json<JobStarted>), ApiError> {
   let job = job(&app, id).await?;
   if job.state != JobState::Ended || job.ending == Some(JobEnding::Succeeded) {
-    return Err(ApiError::conflict(
-      "Only a job that ended without succeeding can be run again",
-      None,
-    ));
+    return Err(
+      ServiceError::conflict(
+        "Only a job that ended without succeeding can be run again",
+        None,
+      )
+      .into(),
+    );
   }
-  let data = app.jobs.data(id).await.map_err(ApiError::internal)?;
+  let data = app.jobs.data(id).await.map_err(ServiceError::internal)?;
   let started = match job.kind {
     JobKind::Download => Some(app.downloads.run_again(id).await?),
     JobKind::Analysis => Some(app.analysis.run_again(id).await?),
@@ -269,7 +277,7 @@ async fn run_again(
       app
         .shares
         .scan(force, crate::shares::ScanOrigin::Asked)
-        .map_err(|_| ApiError::conflict("A share scan is already in progress", None))?;
+        .map_err(|_| ServiceError::conflict("A share scan is already in progress", None))?;
       None
     }
     JobKind::Maintenance => {

@@ -21,6 +21,7 @@ use crate::api::extract::{Json, NamedRoom, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::services::Joined;
 
 /// The most messages a page of a room's history holds.
@@ -248,7 +249,7 @@ async fn add_member(
   Json(RoomMemberName(username)): Json<RoomMemberName>,
 ) -> Result<StatusCode, ApiError> {
   if username.is_empty() {
-    return Err(ApiError::bad_request("The username is empty"));
+    return Err(ServiceError::bad_request("The username is empty").into());
   }
   app.services.messaging.add_member(&room, &username).await?;
   info!(
@@ -309,7 +310,7 @@ async fn add_operator(
   Json(RoomMemberName(username)): Json<RoomMemberName>,
 ) -> Result<StatusCode, ApiError> {
   if username.is_empty() {
-    return Err(ApiError::bad_request("The username is empty"));
+    return Err(ServiceError::bad_request("The username is empty").into());
   }
   app
     .services

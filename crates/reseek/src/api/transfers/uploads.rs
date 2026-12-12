@@ -20,6 +20,7 @@ use crate::api::extract::{Id, Json, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 
 /// The uploads routes.
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -115,10 +116,10 @@ async fn send_files(
   Json(body): Json<SendFilesRequest>,
 ) -> Result<Json<SendFilesResponse>, ApiError> {
   if username.trim().is_empty() {
-    return Err(ApiError::bad_request("Username is required"));
+    return Err(ServiceError::bad_request("Username is required").into());
   }
   if body.files.is_empty() {
-    return Err(ApiError::bad_request("At least one file is required"));
+    return Err(ServiceError::bad_request("At least one file is required").into());
   }
   let sent = app.uploads.send(&username, body.files).await;
   info!(

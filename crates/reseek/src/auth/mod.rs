@@ -42,6 +42,7 @@ use tracing::debug;
 use crate::api::error::ApiError;
 use crate::app::AppState;
 use crate::db::{Database, DbError, Location};
+use crate::error::ServiceError;
 use crate::http::Peer;
 pub use chain::{
   Check, Identified, Presented, end_sessions, end_sessions_for_new_password,
@@ -105,9 +106,9 @@ impl Authentication {
   /// has no role right now, which goes on, else 401.
   pub fn refusal(&self) -> ApiError {
     if self.withheld {
-      ApiError::withheld()
+      ServiceError::withheld().into()
     } else {
-      ApiError::unauthorized("Authentication required")
+      ServiceError::unauthorized("Authentication required").into()
     }
   }
 }
@@ -123,7 +124,10 @@ pub async fn authenticate(
   next: Next,
 ) -> Response {
   let Some(peer) = request.extensions().get::<Peer>().copied() else {
-    return ApiError::internal("a request arrived without its connection").into_response();
+    return ApiError::from(ServiceError::internal(
+      "a request arrived without its connection",
+    ))
+    .into_response();
   };
   let current = app.config.current();
   let presented = Presented::read(&peer, request.uri(), request.headers(), &current.values);
@@ -147,8 +151,7 @@ pub async fn authenticate(
   if cross_site {
     let via = identified.principal.as_ref().map(|p| &p.via);
     debug!(ip = %client.ip, ?via, "cross-site request refused");
-    return ApiError::forbidden("Cross-site request refused")
-      .logged()
+    return ApiError::from(ServiceError::forbidden("Cross-site request refused").logged())
       .into_response();
   }
   if let Some(principal) = &identified.principal {
@@ -188,9 +191,12 @@ pub fn require_interactive(principal: &Principal) -> Result<(), ApiError> {
   if is_interactive(principal) {
     Ok(())
   } else {
-    Err(ApiError::forbidden(
-      "Requires a login session. An API key or token cannot perform this action.",
-    ))
+    Err(
+      ServiceError::forbidden(
+        "Requires a login session. An API key or token cannot perform this action.",
+      )
+      .into(),
+    )
   }
 }
 
@@ -233,18 +239,13 @@ impl<S: Send + Sync, R: MinimumRole> FromRequestParts<S> for Authorized<R> {
 
   async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, ApiError> {
     let Some(authentication) = parts.extensions.get::<Authentication>() else {
-      return Err(ApiError::internal(
-        "a route that needs a role is not authenticated",
-      ));
+      return Err(ServiceError::internal("a route that needs a role is not authenticated").into());
     };
     let Some(principal) = authentication.principal.clone() else {
       return Err(authentication.refusal());
     };
     if principal.role < R::ROLE {
-      return Err(ApiError::forbidden(format!(
-        "Requires the {:?} role",
-        R::ROLE
-      )));
+      return Err(ServiceError::forbidden(format!("Requires the {:?} role", R::ROLE)).into());
     }
     Ok(Self {
       principal,

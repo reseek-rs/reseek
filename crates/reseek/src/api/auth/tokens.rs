@@ -29,6 +29,7 @@ use crate::auth::tokens::{self, NewToken, StoredToken};
 use crate::auth::{AnyRole, Authorized, ReadWrite, owner_role, require_interactive};
 use crate::config::cidr::parse_list;
 use crate::db::{latest, shifted};
+use crate::error::ServiceError;
 
 /// The most characters a token's name has.
 const NAME_CHARS: usize = 64;
@@ -58,14 +59,14 @@ async fn list(
   let mut listed = Vec::new();
   for token in tokens::list(&app.auth.db, owner)
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
   {
     let role = match owners.get(&token.owner) {
       Some(role) => *role,
       None => {
         let role = owner_role(&app, &token.owner, &current.values)
           .await
-          .map_err(ApiError::internal)?;
+          .map_err(ServiceError::internal)?;
         owners.insert(token.owner.clone(), role);
         role
       }
@@ -117,19 +118,17 @@ async fn create(
   require_interactive(&caller.principal)?;
   check_name(&request.name)?;
   if request.role > caller.principal.role {
-    return Err(ApiError::forbidden(
-      "A token cannot have a higher role than its creator",
-    ));
+    return Err(
+      ServiceError::forbidden("A token cannot have a higher role than its creator").into(),
+    );
   }
   let expires_at = match (&request.expires_in, request.expires_at) {
     (Some(_), Some(_)) => {
-      return Err(ApiError::bad_request(
-        "Specify expiresIn or expiresAt, not both",
-      ));
+      return Err(ServiceError::bad_request("Specify expiresIn or expiresAt, not both").into());
     }
     (Some(text), None) => {
       let lasts = humantime::parse_duration(text).map_err(|e| {
-        ApiError::invalid("The value of expiresIn is not a duration", e.to_string())
+        ServiceError::invalid("The value of expiresIn is not a duration", e.to_string())
       })?;
       Some(shifted(Utc::now(), lifetime(lasts)))
     }
@@ -139,25 +138,31 @@ async fn create(
   if let Some(cidr) = &request.cidr
     && let Err((element, e)) = parse_list(cidr)
   {
-    return Err(ApiError::invalid(
-      "The value of cidr is not a list of networks",
-      format!("{element}: {e}"),
-    ));
+    return Err(
+      ServiceError::invalid(
+        "The value of cidr is not a list of networks",
+        format!("{element}: {e}"),
+      )
+      .into(),
+    );
   }
   let owner = &caller.principal.subject;
   if let Some(Extension(forwarded)) = &forwarded {
     sessions::record_forwarded(&app.auth.db, owner, forwarded)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
   }
   let current = app.config.current();
   let Some(owner_role) = owner_role(&app, owner, &current.values)
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
   else {
-    return Err(ApiError::forbidden(
-      "The caller's role cannot be read again on later requests, so its token would not work",
-    ));
+    return Err(
+      ServiceError::forbidden(
+        "The caller's role cannot be read again on later requests, so its token would not work",
+      )
+      .into(),
+    );
   };
   let (token, secret) = tokens::create(
     &app.auth.db,
@@ -170,7 +175,7 @@ async fn create(
     },
   )
   .await
-  .map_err(ApiError::internal)?;
+  .map_err(ServiceError::internal)?;
   info!(
     id = %token.id,
     name = token.name,
@@ -215,12 +220,12 @@ async fn update(
   check_expiry(request.expires_at)?;
   let token = tokens::update(&app.auth.db, id, request.name, request.expires_at)
     .await
-    .map_err(ApiError::internal)?
-    .ok_or_else(|| ApiError::not_found("No such token"))?;
+    .map_err(ServiceError::internal)?
+    .ok_or_else(|| ServiceError::not_found("No such token"))?;
   info!(id = %id, by = caller.principal.subject, "API token changed");
   let owner = owner_role(&app, &token.owner, &app.config.current().values)
     .await
-    .map_err(ApiError::internal)?;
+    .map_err(ServiceError::internal)?;
   Ok(Json(token.to_api(owner)))
 }
 
@@ -243,9 +248,9 @@ async fn revoke(
   let token = visible(&app, &caller, id).await?;
   if !tokens::revoke(&app.auth.db, id)
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
   {
-    return Err(ApiError::not_found("No such token"));
+    return Err(ServiceError::not_found("No such token").into());
   }
   info!(id = %id, by = caller.principal.subject, "API token revoked");
   app.live.credentials_changed();
@@ -262,28 +267,32 @@ async fn visible(
 ) -> Result<StoredToken, ApiError> {
   tokens::get(&app.auth.db, id)
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
     .filter(|token| {
       caller.principal.role == Role::Administrator || token.owner == caller.principal.subject
     })
-    .ok_or_else(|| ApiError::not_found("No such token"))
+    .ok_or_else(|| ServiceError::not_found("No such token").into())
 }
 
 fn check_name(name: &str) -> Result<(), ApiError> {
   let count = name.chars().count();
   if name.trim().is_empty() || count > NAME_CHARS {
-    return Err(ApiError::bad_request(format!(
-      "The name must have 1 to {NAME_CHARS} characters"
-    )));
+    return Err(
+      ServiceError::bad_request(format!("The name must have 1 to {NAME_CHARS} characters")).into(),
+    );
   }
   Ok(())
 }
 
 fn check_expiry(expires_at: Option<chrono::DateTime<Utc>>) -> Result<(), ApiError> {
   match expires_at {
-    Some(at) if at <= Utc::now() => Err(ApiError::bad_request("The expiry is in the past")),
+    Some(at) if at <= Utc::now() => {
+      Err(ServiceError::bad_request("The expiry is in the past").into())
+    }
     // a later time is not stored in time order, so pruning would take it for an old one
-    Some(at) if at > latest() => Err(ApiError::bad_request("The expiry is after the year 9999")),
+    Some(at) if at > latest() => {
+      Err(ServiceError::bad_request("The expiry is after the year 9999").into())
+    }
     _ => Ok(()),
   }
 }

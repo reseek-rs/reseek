@@ -16,6 +16,7 @@ use super::error::ApiError;
 use super::extract::Query;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, Check, Presented, identify, is_interactive};
+use crate::error::ServiceError;
 use crate::live::{self, Opening, Revalidate, topics};
 
 /// The event stream route.
@@ -41,12 +42,12 @@ async fn stream(
   Query(query): Query<LiveQuery>,
   headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-  let topics = topics::parse(query.topics.as_deref()).map_err(ApiError::bad_request)?;
+  let topics = topics::parse(query.topics.as_deref()).map_err(ServiceError::bad_request)?;
   if let Some(topic) = topics
     .iter()
     .find(|topic| caller.principal.role < topic.role())
   {
-    return Err(ApiError::topic_forbidden(&topic.to_string()));
+    return Err(ServiceError::topic_forbidden(&topic.to_string()).into());
   }
   let asked = headers
     .get("last-event-id")
@@ -69,7 +70,7 @@ async fn stream(
       person: is_interactive(&caller.principal),
     })
     .await
-    .map_err(|_| ApiError::too_many("Too many event streams are open"))?;
+    .map_err(|_| ServiceError::too_many("Too many event streams are open"))?;
   let listed: Vec<String> = topics.iter().map(ToString::to_string).collect();
   let span = info_span!(
     "live",
@@ -100,7 +101,7 @@ async fn stream(
     .iter()
     .map(|frame| registered.render(registered.at, frame))
     .collect::<Result<Vec<_>, _>>()
-    .map_err(ApiError::internal)?;
+    .map_err(ServiceError::internal)?;
   span.in_scope(|| {
     debug!(
       resumed = registered.resumed,

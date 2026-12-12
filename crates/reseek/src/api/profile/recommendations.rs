@@ -14,6 +14,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, Path};
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized};
+use crate::error::ServiceError;
 
 /// The recommendation routes.
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -29,11 +30,12 @@ pub fn routes() -> OpenApiRouter<AppState> {
 fn unanswered(what: &str, error: ClientError) -> ApiError {
   debug!(what, error = %error, "server did not answer an interests query");
   match error.kind() {
-    ErrorKind::InvalidOperation => ApiError::unavailable(Some(error.to_string())),
-    _ => ApiError::upstream(
+    ErrorKind::InvalidOperation => ServiceError::unavailable(Some(error.to_string())).into(),
+    _ => ServiceError::upstream(
       format!("The server did not send {what}"),
       Some(error.to_string()),
-    ),
+    )
+    .into(),
   }
 }
 
@@ -77,7 +79,7 @@ fn sorted(
 fn interest_of(text: &str) -> Result<String, ApiError> {
   let interest = text.trim().to_lowercase();
   if interest.is_empty() {
-    return Err(ApiError::bad_request("An interest may not be blank"));
+    return Err(ServiceError::bad_request("An interest may not be blank").into());
   }
   Ok(interest)
 }

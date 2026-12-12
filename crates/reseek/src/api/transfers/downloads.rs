@@ -24,6 +24,7 @@ use crate::api::extract::{Id, Json, NamedUser, Query};
 use crate::api::validate::USERNAME_CHARS;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::safety::{non_traversing, relative_everywhere};
 use crate::transfers::downloads::from_folder;
 
@@ -224,9 +225,9 @@ async fn enqueue_job(
   Json(request): Json<EnqueueDownloadJobRequest>,
 ) -> Result<Response, ApiError> {
   if request.groups.is_empty() {
-    return Err(ApiError::bad_request(
-      "The field Groups must contain at least one group",
-    ));
+    return Err(
+      ServiceError::bad_request("The field Groups must contain at least one group").into(),
+    );
   }
   for group in &request.groups {
     group_request(group)?;
@@ -258,71 +259,74 @@ async fn enqueue_job(
 /// not a relative path that stays inside the downloads directory.
 fn group_request(request: &EnqueueDownloadGroup) -> Result<(), ApiError> {
   if request.search_id == Some(Uuid::nil()) {
-    return Err(ApiError::bad_request(
-      "The SearchId field must not contain an empty GUID/UUID",
-    ));
+    return Err(
+      ServiceError::bad_request("The SearchId field must not contain an empty GUID/UUID").into(),
+    );
   }
   if request.username.trim().is_empty() {
-    return Err(ApiError::bad_request("The Username field is required"));
+    return Err(ServiceError::bad_request("The Username field is required").into());
   }
   if request.username.chars().count() > USERNAME_CHARS {
-    return Err(ApiError::bad_request(
-      "The Username field must be between 1 and 500 characters",
-    ));
+    return Err(
+      ServiceError::bad_request("The Username field must be between 1 and 500 characters").into(),
+    );
   }
   if request.files.is_empty() {
-    return Err(ApiError::bad_request(
-      "The field Files must contain at least one file",
-    ));
+    return Err(ServiceError::bad_request("The field Files must contain at least one file").into());
   }
   let mut seen = HashSet::new();
   for file in &request.files {
     if file.filename.trim().is_empty() {
-      return Err(ApiError::bad_request("The Filename field is required"));
+      return Err(ServiceError::bad_request("The Filename field is required").into());
     }
-    non_traversing("Filename", &file.filename).map_err(ApiError::bad_request)?;
+    non_traversing("Filename", &file.filename).map_err(ServiceError::bad_request)?;
     if file.size > i64::MAX as u64 {
-      return Err(ApiError::bad_request(format!(
-        "The field Size must be between 0 and {}",
-        i64::MAX
-      )));
+      return Err(
+        ServiceError::bad_request(format!("The field Size must be between 0 and {}", i64::MAX))
+          .into(),
+      );
     }
     if !seen.insert(file.filename.as_str()) {
-      return Err(ApiError::bad_request(
-        "Two or more files in the request are repeated",
-      ));
+      return Err(
+        ServiceError::bad_request("Two or more files in the request are repeated").into(),
+      );
     }
   }
   if let Some(destination) = &request.destination {
     if destination.is_empty() {
-      return Err(ApiError::bad_request(
-        "The Destination field must contain at least one character",
-      ));
+      return Err(
+        ServiceError::bad_request("The Destination field must contain at least one character")
+          .into(),
+      );
     }
     if destination.trim().is_empty() {
-      return Err(ApiError::bad_request(
-        "The Destination field must not contain only whitespace",
-      ));
+      return Err(
+        ServiceError::bad_request("The Destination field must not contain only whitespace").into(),
+      );
     }
-    relative_everywhere("Destination", destination).map_err(ApiError::bad_request)?;
-    non_traversing("Destination", destination).map_err(ApiError::bad_request)?;
+    relative_everywhere("Destination", destination).map_err(ServiceError::bad_request)?;
+    non_traversing("Destination", destination).map_err(ServiceError::bad_request)?;
   }
   if let Some(folder) = &request.folder {
     // a written destination replaces the pattern the folder's tree goes into
     if request.destination.is_some() {
-      return Err(ApiError::bad_request(
-        "The fields Destination and Folder must not both be given",
-      ));
+      return Err(
+        ServiceError::bad_request("The fields Destination and Folder must not both be given")
+          .into(),
+      );
     }
     if let Some(outside) = request
       .files
       .iter()
       .find(|file| from_folder(folder, &file.filename).is_none())
     {
-      return Err(ApiError::bad_request(format!(
-        "The file {} is not under the Folder {folder}",
-        outside.filename
-      )));
+      return Err(
+        ServiceError::bad_request(format!(
+          "The file {} is not under the Folder {folder}",
+          outside.filename
+        ))
+        .into(),
+      );
     }
   }
   Ok(())

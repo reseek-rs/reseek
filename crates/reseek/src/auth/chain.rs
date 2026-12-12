@@ -24,6 +24,7 @@ use super::{Client, TOKEN_PREFIX, client, keys, networks, proxy, tokens};
 use crate::api::error::ApiError;
 use crate::app::AppState;
 use crate::db::DbError;
+use crate::error::ServiceError;
 use crate::http::Peer;
 
 /// The path of the event stream, the one route that takes a credential in its query.
@@ -156,7 +157,7 @@ pub async fn identify(
           .presentations
           .attempt(ip)
           .await
-          .ok_or_else(ApiError::rate_limited)?,
+          .ok_or_else(ServiceError::rate_limited)?,
       ),
       Check::Again => None,
     };
@@ -198,12 +199,12 @@ pub async fn identify(
       Ok(Err(reason)) => {
         // the credential itself is never logged, only how long it is
         debug!(%ip, length = credential.len(), reason, "API credential refused");
-        Err(ApiError::unauthorized(reason).logged())
+        Err(ServiceError::unauthorized(reason).logged().into())
       }
       // a check that could not run is not a refused credential
       Err(e) => {
         forgive();
-        Err(ApiError::internal(e))
+        Err(ServiceError::internal(e).into())
       }
     };
   }
@@ -384,7 +385,7 @@ async fn cookie_session(
       );
       sessions::record_forwarded(&app.auth.db, &session.subject, &named)
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(ServiceError::internal)?;
       sign_in.groups = named.groups;
       sign_in.email = named.email;
     }
@@ -414,7 +415,7 @@ async fn session_of(
   };
   let Some(session) = sessions::find(&app.auth.db, id)
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
   else {
     debug!(ip = %presented.client.ip, "session cookie for no session ignored");
     return Ok(None);
@@ -465,7 +466,7 @@ pub async fn start_session(
   let role = new.role;
   let session = sessions::create(&app.auth.db, new)
     .await
-    .map_err(ApiError::internal)?;
+    .map_err(ServiceError::internal)?;
   info!(
     principal = session.subject,
     via = session.sign_in.origin.stored(),
@@ -492,7 +493,7 @@ pub async fn end_sessions_without_role(app: &AppState) -> Result<(), ApiError> {
   let authentication = &current.values.web.authentication;
   let ids = sessions::active(&app.auth.db, None, idle(app))
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
     .into_iter()
     .filter(|session| session.role(authentication).is_none())
     .map(|session| session.id)
@@ -510,7 +511,7 @@ pub async fn end_sessions_for_new_password(
 ) -> Result<(), ApiError> {
   let ids = sessions::active(&app.auth.db, Some(account.to_string()), idle(app))
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
     .into_iter()
     .filter(|session| {
       ended
@@ -541,7 +542,7 @@ pub async fn end_sessions(
   let ending = async move {
     let ended = sessions::revoke(&app.auth.db, ids)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     if !ended.is_empty() {
       app.live.credentials_changed();
     }
@@ -559,7 +560,7 @@ pub async fn end_sessions(
   };
   tokio::spawn(ending.in_current_span())
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
 }
 
 /// The `Set-Cookie` value that hands `session` to the browser until it expires.

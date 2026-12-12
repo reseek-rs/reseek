@@ -25,6 +25,7 @@ use crate::api::{self, error::ApiError};
 use crate::app::AppState;
 use crate::auth::{self, Presented, client, networks};
 use crate::config::Options;
+use crate::error::ServiceError;
 use crate::telemetry;
 use crate::ui::Ui;
 
@@ -137,7 +138,10 @@ async fn https_only(
   next: Next,
 ) -> Response {
   let Some(peer) = request.extensions().get::<Peer>().copied() else {
-    return ApiError::internal("a request arrived without its connection").into_response();
+    return ApiError::from(ServiceError::internal(
+      "a request arrived without its connection",
+    ))
+    .into_response();
   };
   if peer.transport == Transport::Unix {
     return next.run(request).await;
@@ -155,7 +159,10 @@ async fn https_only(
     return response;
   }
   let Some(host) = client.host else {
-    return ApiError::bad_request("A Host header is required to redirect to HTTPS").into_response();
+    return ApiError::from(ServiceError::bad_request(
+      "A Host header is required to redirect to HTTPS",
+    ))
+    .into_response();
   };
   let path = request.uri().path_and_query().map_or("/", |p| p.as_str());
   // an IPv6 address takes its brackets back in the URL
@@ -261,7 +268,10 @@ fn loggable(uri: &Uri) -> String {
 /// the panic's message.
 fn panicked(payload: Box<dyn std::any::Any + Send>) -> Response {
   let message = crate::logging::panic_message(payload.as_ref());
-  ApiError::internal(format!("a handler panicked: {message}")).into_response()
+  ApiError::from(ServiceError::internal(format!(
+    "a handler panicked: {message}"
+  )))
+  .into_response()
 }
 
 async fn health() -> &'static str {
@@ -287,7 +297,10 @@ async fn fallback(app: &AppState, ui: &Ui, request: Request) -> Response {
     return response;
   }
   let Some(peer) = request.extensions().get::<Peer>().copied() else {
-    return ApiError::internal("a request arrived without its connection").into_response();
+    return ApiError::from(ServiceError::internal(
+      "a request arrived without its connection",
+    ))
+    .into_response();
   };
   let presented = Presented::read(
     &peer,

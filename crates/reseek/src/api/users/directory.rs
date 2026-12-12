@@ -17,6 +17,7 @@ use crate::api::extract::{Json, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 
 /// The most users a page of the directory holds.
 const PAGE_MAX: u32 = 500;
@@ -162,7 +163,7 @@ async fn set_groups(
   Json(body): Json<UserGroups>,
 ) -> Result<StatusCode, ApiError> {
   if body.groups.len() > GROUPS {
-    return Err(ApiError::bad_request("A user can be in at most 64 groups"));
+    return Err(ServiceError::bad_request("A user can be in at most 64 groups").into());
   }
   app
     .services

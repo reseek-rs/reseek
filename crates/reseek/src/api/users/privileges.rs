@@ -14,6 +14,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, NamedUser};
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized};
+use crate::error::ServiceError;
 
 /// Seconds in one day of privileges.
 const DAY: u64 = 86_400;
@@ -21,9 +22,9 @@ const DAY: u64 = 86_400;
 /// Refuses a call that needs the server while we are not logged in.
 fn logged_in(app: &AppState) -> Result<(), ApiError> {
   if !app.network.client().state().is_logged_in() {
-    return Err(ApiError::unavailable(Some(
-      "Not logged in to the Soulseek server".to_string(),
-    )));
+    return Err(
+      ServiceError::unavailable(Some("Not logged in to the Soulseek server".to_string())).into(),
+    );
   }
   Ok(())
 }
@@ -53,7 +54,7 @@ async fn own_privileges(
     .refresh_user_statistics(true)
     .await
     .map_err(|e| {
-      ApiError::upstream(
+      ServiceError::upstream(
         "The server did not say how many privileges are left",
         Some(e.to_string()),
       )
@@ -80,34 +81,34 @@ async fn give_privileges(
   Json(gift): Json<PrivilegesGift>,
 ) -> Result<StatusCode, ApiError> {
   if gift.days == 0 {
-    return Err(ApiError::bad_request("Give at least one day"));
+    return Err(ServiceError::bad_request("Give at least one day").into());
   }
   logged_in(&app)?;
   let client = app.network.client();
   if client.username().as_deref() == Some(username.as_str()) {
-    return Err(ApiError::conflict(
-      "Privileges cannot be given to ourselves",
-      None,
-    ));
+    return Err(ServiceError::conflict("Privileges cannot be given to ourselves", None).into());
   }
   let left = client.account().privileges().await.map_err(|e| {
-    ApiError::upstream(
+    ServiceError::upstream(
       "The server did not say how many privileges are left",
       Some(e.to_string()),
     )
   })?;
   let days_left = left.as_secs() / DAY;
   if u64::from(gift.days) > days_left {
-    return Err(ApiError::conflict(
-      format!("Only {days_left} whole days of privileges are left to give"),
-      None,
-    ));
+    return Err(
+      ServiceError::conflict(
+        format!("Only {days_left} whole days of privileges are left to give"),
+        None,
+      )
+      .into(),
+    );
   }
   client
     .users()
     .grant_privileges(&username, gift.days)
     .await
-    .map_err(|e| ApiError::upstream("The privileges were not given", Some(e.to_string())))?;
+    .map_err(|e| ServiceError::upstream("The privileges were not given", Some(e.to_string())))?;
   info!(
     by = admin.principal.subject,
     username,

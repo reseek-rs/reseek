@@ -21,6 +21,7 @@ use crate::api::extract::{Id, Json, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 
 /// The most messages a page holds.
 const PAGE_MAX: u32 = 1000;
@@ -130,7 +131,7 @@ async fn send(
   Json(MessageText(text)): Json<MessageText>,
 ) -> Result<StatusCode, ApiError> {
   if username == soulseek_proto::SERVER_USERNAME {
-    return Err(ApiError::bad_request("\"server\" is a reserved name"));
+    return Err(ServiceError::bad_request("\"server\" is a reserved name").into());
   }
   message(&app, &text)?;
   app.services.messaging.send_private(&username, text).await?;

@@ -32,6 +32,7 @@ use crate::auth::sessions::lifetime;
 use crate::auth::{Administrator, AnyRole, Authorized, RequestSession, require_interactive};
 use crate::config::{Options, redact, view};
 use crate::db::shifted;
+use crate::error::ServiceError;
 
 /// The keys an API key or token may not change.
 const AUTHENTICATION: &str = "web.authentication";
@@ -107,7 +108,11 @@ async fn get_debug(
   // debug applies on restart, so the view opens with the mode the daemon runs in
   if !app.startup.values.debug {
     warn!("blocked configuration debug view; debug mode is off");
-    return Err(ApiError::forbidden("The debug view requires debug mode").logged());
+    return Err(
+      ServiceError::forbidden("The debug view requires debug mode")
+        .logged()
+        .into(),
+    );
   }
   remote(
     &current,
@@ -152,7 +157,7 @@ async fn patch_options(
     Some(UNTIL_RESTART) => Lasts::UntilRestart,
     Some(text) => {
       let duration = humantime::parse_duration(text).map_err(|e| {
-        ApiError::invalid("The value of expiresIn is not a duration", e.to_string())
+        ServiceError::invalid("The value of expiresIn is not a duration", e.to_string())
       })?;
       Lasts::Until(shifted(Utc::now(), lifetime(duration)))
     }
@@ -172,9 +177,9 @@ async fn patch_options(
     .map_err(|e| match e {
       cascade::Error::Invalid(_) | cascade::Error::Value { .. } => {
         warn!(error = %e, "options patch validation failed");
-        ApiError::from(e).logged()
+        ServiceError::from(e).logged()
       }
-      other => ApiError::from(other),
+      other => ServiceError::from(other),
     })?;
   info!(
     by = admin.principal.subject,
@@ -251,10 +256,7 @@ async fn get_file(
     Ok(text) => Some(text),
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
     Err(e) => {
-      return Err(ApiError::internal(format!(
-        "reading {}: {e}",
-        file.path.display()
-      )));
+      return Err(ServiceError::internal(format!("reading {}: {e}", file.path.display())).into());
     }
   };
   Ok(Json(ConfigFile {
@@ -426,7 +428,11 @@ pub(super) fn remote(current: &Loaded<Options>, blocked: &str) -> Result<(), Api
     return Ok(());
   }
   warn!("{blocked}");
-  Err(ApiError::forbidden("Remote configuration is disabled").logged())
+  Err(
+    ServiceError::forbidden("Remote configuration is disabled")
+      .logged()
+      .into(),
+  )
 }
 
 /// `set` with the credentials of the URLs it shows hidden put back from the values in effect.
@@ -437,7 +443,7 @@ fn with_urls(
   redact::restore_urls(&mut set, current.tree()).map_err(|invalid| {
     let e = cascade::Error::Invalid(vec![invalid]);
     warn!(error = %e, "hidden URL credentials not restored");
-    ApiError::from(e).logged()
+    ServiceError::from(e).logged()
   })?;
   Ok(set)
 }
@@ -491,11 +497,11 @@ fn file<'a>(
       .files
       .iter()
       .find(|f| f.name == name)
-      .ok_or_else(|| ApiError::not_found(format!("{name} is not a configuration file"))),
+      .ok_or_else(|| ServiceError::not_found(format!("{name} is not a configuration file")).into()),
     None => current
       .files
       .first()
-      .ok_or_else(|| ApiError::internal("the configuration has no files")),
+      .ok_or_else(|| ServiceError::internal("the configuration has no files").into()),
   }
 }
 

@@ -35,6 +35,7 @@ use super::options::{kept, remote};
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, require_interactive};
 use crate::config::{Options, view};
+use crate::error::ServiceError;
 use crate::profile::{self, MAX_UPLOAD, UPLOAD_TYPES};
 use crate::users::{HATED, LIKED, picture_response, picture_tag};
 
@@ -154,10 +155,9 @@ async fn put_interests(
   let liked_to = target(&current, &admin.principal, LIKED, false)?;
   if liked_to != target(&current, &admin.principal, HATED, false)? {
     let detail = format!("Set {LIKED} and {HATED} in one file to change them here");
-    return Err(ApiError::conflict(
-      "The interests are set in different files",
-      Some(detail),
-    ));
+    return Err(
+      ServiceError::conflict("The interests are set in different files", Some(detail)).into(),
+    );
   }
   let (liked, hated) = (interests.liked.len(), interests.hated.len());
   let set = BTreeMap::from([
@@ -188,7 +188,7 @@ async fn get_profile_picture(
 ) -> Result<Response, ApiError> {
   let picture = profile::picture(&app.config.current().values)
     .await
-    .ok_or_else(|| ApiError::not_found("No profile picture is set"))?;
+    .ok_or_else(|| ServiceError::not_found("No profile picture is set"))?;
   // the profile names it by a URL that changes with it, so a copy kept a day is never stale
   Ok(picture_response(picture, "private, max-age=86400"))
 }
@@ -229,30 +229,28 @@ async fn put_profile_picture(
     .map(essence)
     .unwrap_or_default();
   if !UPLOAD_TYPES.contains(&declared.as_str()) {
-    return Err(ApiError::unsupported_media(
-      "The picture must be a JPEG, PNG, GIF, WebP or BMP image",
-    ));
+    return Err(
+      ServiceError::unsupported_media("The picture must be a JPEG, PNG, GIF, WebP or BMP image")
+        .into(),
+    );
   }
   // every refusal comes before the upload is read, so a refused one changes no picture
   target(&current, &admin.principal, PICTURE, false)?;
   let upload = match Limited::new(body, MAX_UPLOAD).collect().await {
     Ok(collected) => collected.to_bytes(),
     Err(e) if e.is::<LengthLimitError>() => {
-      return Err(ApiError::too_large("The picture is larger than 1 MiB"));
+      return Err(ServiceError::too_large("The picture is larger than 1 MiB").into());
     }
     Err(e) => {
-      return Err(ApiError::invalid(
-        "Could not read the request body",
-        e.to_string(),
-      ));
+      return Err(ServiceError::invalid("Could not read the request body", e.to_string()).into());
     }
   };
   let jpeg = tokio::task::spawn_blocking(move || profile::reencode(&upload))
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
     .map_err(|e| {
       debug!(error = %e, kind = declared, "profile picture refused");
-      ApiError::invalid("Could not read the picture", e.to_string()).logged()
+      ServiceError::invalid("Could not read the picture", e.to_string()).logged()
     })?;
   let _writing = app.profile_writes.lock().await;
   // checked again under the lock, against the file as the change before this one left it
@@ -263,13 +261,13 @@ async fn put_profile_picture(
     Value::String(path.display().to_string()),
   )]);
   let staged = stage(&path, &jpeg).await.map_err(|e| {
-    ApiError::internal(format!(
+    ServiceError::internal(format!(
       "writing the picture next to {}: {e}",
       path.display()
     ))
   })?;
   let replaced = |e: std::io::Error| {
-    ApiError::internal(format!("moving the picture to {}: {e}", path.display()))
+    ServiceError::internal(format!("moving the picture to {}: {e}", path.display()))
   };
   // the picture is one value, which no list of another's change is lost under, so its writes
   // name no revision
@@ -333,10 +331,9 @@ async fn delete_profile_picture(
     Ok(()) => {}
     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
     Err(e) => {
-      return Err(ApiError::internal(format!(
-        "removing the picture at {}: {e}",
-        path.display()
-      )));
+      return Err(
+        ServiceError::internal(format!("removing the picture at {}: {e}", path.display())).into(),
+      );
     }
   }
   info!(by = admin.principal.subject, "profile picture removed");
@@ -389,7 +386,7 @@ fn target(
   let file = current
     .file_for(key)
     .and_then(|name| current.files.iter().find(|f| f.name == name))
-    .ok_or_else(|| ApiError::internal("the configuration has no files"))?;
+    .ok_or_else(|| ServiceError::internal("the configuration has no files"))?;
   let reason = match cascade::writability(&file.path, current.managed_by.as_deref()) {
     Ok(()) => {
       require_interactive(by)?;
@@ -407,8 +404,8 @@ fn target(
       file, reason, "profile value cannot be taken out of its file"
     );
     let detail = format!("{file} sets {key}, which cannot be changed from here: {reason}");
-    let refused = ApiError::conflict(format!("{file} is read-only"), Some(detail));
-    return Err(refused.logged());
+    let refused = ServiceError::conflict(format!("{file} is read-only"), Some(detail));
+    return Err(refused.logged().into());
   }
   Ok(Target::Override)
 }

@@ -19,6 +19,7 @@ use serde_path_to_error::Segment;
 use utoipa::ToSchema;
 
 use super::error::ApiError;
+use crate::error::ServiceError;
 
 /// A JSON body read as `T`, or a JSON response. A body needs `Content-Type: application/json`;
 /// `Option<Json<T>>` takes an empty body or `null` as none.
@@ -62,15 +63,15 @@ async fn json_bytes<S: Send + Sync>(request: Request, state: &S) -> Result<Bytes
   let bytes = Bytes::from_request(request, state)
     .await
     .map_err(|e: BytesRejection| match e.status() {
-      StatusCode::PAYLOAD_TOO_LARGE => ApiError::too_large("The request body is too large"),
-      _ => ApiError::invalid("Could not read the request body", e.body_text()),
+      StatusCode::PAYLOAD_TOO_LARGE => ServiceError::too_large("The request body is too large"),
+      _ => ServiceError::invalid("Could not read the request body", e.body_text()),
     })?;
   if bytes.is_empty() {
     return Ok(bytes);
   }
   match declared {
     Some(kind) if is_json(&kind) => Ok(bytes),
-    _ => Err(ApiError::unsupported_media("The request body must be JSON")),
+    _ => Err(ServiceError::unsupported_media("The request body must be JSON").into()),
   }
 }
 
@@ -126,8 +127,9 @@ fn refused_body(at: &str, logged: &str, error: &serde_json::Error) -> ApiError {
     Category::Data if logged != "." => logged,
     _ => "the body",
   };
-  ApiError::invalid("Invalid request body", described(at, error))
+  ServiceError::invalid("Invalid request body", described(at, error))
     .logged_with(format!("{subject} {wrong}"))
+    .into()
 }
 
 /// `path` with each key that is not one of `fields` written as `<key>`: a map's key, or one the
@@ -222,8 +224,9 @@ fn read_query<T: DeserializeOwned>(query: &str) -> Result<T, ApiError> {
     // the parameter is one the route takes, as any other is ignored
     let at = e.path().to_string();
     let subject = if at == "." { "the query" } else { &at };
-    ApiError::invalid("Invalid query", described(&at, e.inner()))
+    ServiceError::invalid("Invalid query", described(&at, e.inner()))
       .logged_with(format!("{subject} does not fit what the route takes"))
+      .into()
   })
 }
 
@@ -246,7 +249,7 @@ impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequestParts<S> for Path<T>
     axum::extract::Path::<T>::from_request_parts(parts, state)
       .await
       .map(|axum::extract::Path(value)| Path(value))
-      .map_err(|e| ApiError::invalid("Invalid path", e.body_text()))
+      .map_err(|e| ServiceError::invalid("Invalid path", e.body_text()).into())
   }
 }
 
@@ -305,16 +308,14 @@ async fn named<S: Send + Sync>(
     Some(value) => value,
     None => RawPathParams::from_request_parts(parts, state)
       .await
-      .map_err(|e| ApiError::invalid("Invalid path", e.body_text()))?
+      .map_err(|e| ServiceError::invalid("Invalid path", e.body_text()))?
       .iter()
       .find(|(name, _)| *name == key)
       .map(|(_, value)| value.to_string())
-      .ok_or_else(|| ApiError::internal(format!("a route takes {key} it has not got")))?,
+      .ok_or_else(|| ServiceError::internal(format!("a route takes {key} it has not got")))?,
   };
   if value.is_empty() {
-    return Err(ApiError::bad_request(format!(
-      "A value for {key} is required"
-    )));
+    return Err(ServiceError::bad_request(format!("A value for {key} is required")).into());
   }
   Ok(value)
 }

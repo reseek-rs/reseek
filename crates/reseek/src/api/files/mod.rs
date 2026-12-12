@@ -26,6 +26,7 @@ use super::extract::{Id, Json, NamedUser, Path, Query};
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authentication, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::services::{ContentRequest, FileTarget};
 
 /// The files routes.
@@ -44,16 +45,16 @@ pub fn routes() -> OpenApiRouter<AppState> {
 
 /// The root a path parameter names; any other name is no route.
 pub(super) fn root(name: &str) -> Result<FileRoot, ApiError> {
-  name.parse().map_err(ApiError::not_found)
+  name.parse().map_err(|e| ServiceError::not_found(e).into())
 }
 
 /// The root a route that lists or removes files names. Any principal reaches a temporary file by
 /// its path, under a random folder name only its uploader is told, so that root is no route here.
 fn listed(name: &str) -> Result<FileRoot, ApiError> {
   match root(name)? {
-    FileRoot::Temporary => Err(ApiError::not_found(format!(
-      "No directory root named {name}"
-    ))),
+    FileRoot::Temporary => {
+      Err(ServiceError::not_found(format!("No directory root named {name}")).into())
+    }
     root => Ok(root),
   }
 }
@@ -80,7 +81,7 @@ fn serving(app: &AppState) -> Result<(), ApiError> {
   if app.config.current().values.web.files.serve {
     return Ok(());
   }
-  Err(ApiError::forbidden("File serving is disabled"))
+  Err(ServiceError::forbidden("File serving is disabled").into())
 }
 
 /// A request for a file's bytes: by its principal, or else by its link token alone.
@@ -218,7 +219,11 @@ fn deleting(app: &AppState, by: &Principal, path: &str) -> Result<(), ApiError> 
     by = by.subject,
     path, "deletion refused; remote file management is disabled"
   );
-  Err(ApiError::forbidden("Remote file management is disabled").logged())
+  Err(
+    ServiceError::forbidden("Remote file management is disabled")
+      .logged()
+      .into(),
+  )
 }
 
 /// A file's bytes for the browser to show or save, a single range honored. A link without a
@@ -531,7 +536,7 @@ async fn link_token(
   let files = &app.services.files;
   let token = match request {
     FileTokenRequest::Path { path } => {
-      let malformed = || ApiError::bad_request("The path must be <root>/<base64 path>");
+      let malformed = || ServiceError::bad_request("The path must be <root>/<base64 path>");
       let (name, encoded) = path.split_once('/').ok_or_else(malformed)?;
       let root = root(name).map_err(|_| malformed())?;
       let path = validate::files_path(encoded, false)?;

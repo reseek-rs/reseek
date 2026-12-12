@@ -16,6 +16,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, NamedUser};
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 
 /// The network user routes.
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -104,7 +105,7 @@ async fn directory(
   Json(request): Json<DirectoryRequest>,
 ) -> Result<Json<Vec<Directory>>, ApiError> {
   if request.directory.is_empty() {
-    return Err(ApiError::bad_request("A directory is required"));
+    return Err(ServiceError::bad_request("A directory is required").into());
   }
   app
     .services

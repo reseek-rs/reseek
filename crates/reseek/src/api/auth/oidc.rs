@@ -28,6 +28,7 @@ use crate::auth::sessions::{self, NewSession, Origin};
 use crate::auth::{
   Administrator, Authorized, Presented, RequestSession, end_sessions, session_cookie, start_session,
 };
+use crate::error::ServiceError;
 
 static CALLBACK_FAILED: LogLimiter = LogLimiter::new();
 static PROVIDER_DOWN: LogLimiter = LogLimiter::new();
@@ -67,9 +68,7 @@ async fn login(
     .redirect
     .unwrap_or_else(|| format!("{}/", app.url_base));
   if !is_local_path(&redirect) {
-    return Err(ApiError::bad_request(
-      "The redirect must be a path on this site",
-    ));
+    return Err(ServiceError::bad_request("The redirect must be a path on this site").into());
   }
   let callback = callback_url(&app, &presented, &name)?;
   let metadata = provider
@@ -115,7 +114,7 @@ async fn callback(
   let client = &presented.client;
   // a failure unless forgiven, so callbacks made at the same time are limited too
   let Some(attempt) = app.auth.limits.logins.attempt(client.ip).await else {
-    return Err(ApiError::rate_limited());
+    return Err(ServiceError::rate_limited().into());
   };
   let scope = Scope::new(&app.url_base, client.https);
   let cookie_name = flow::cookie_name(&name);
@@ -143,9 +142,9 @@ async fn callback(
     // the browser there is nothing to try
     attempt.forgive();
     debug!(provider = name, ip = %client.ip, "callback without a matching login");
-    let mut response = ApiError::bad_request("The login expired. Try again.")
-      .logged()
-      .into_response();
+    let mut response =
+      ApiError::from(ServiceError::bad_request("The login expired. Try again.").logged())
+        .into_response();
     response.headers_mut().append(header::SET_COOKIE, clear);
     return Ok(response);
   };
@@ -264,9 +263,9 @@ async fn backchannel(
 ) -> Result<StatusCode, ApiError> {
   let provider = provider(&app, &name).await?;
   if !provider.options.logout.back_channel {
-    return Err(ApiError::not_found(
-      "Back-channel logout is disabled for this provider",
-    ));
+    return Err(
+      ServiceError::not_found("Back-channel logout is disabled for this provider").into(),
+    );
   }
   let form = match serde_html_form::from_bytes::<BackchannelLogout>(&body) {
     Ok(form) => form,
@@ -293,7 +292,11 @@ async fn backchannel(
           "back-channel logout not checked; provider unavailable, answered 503"
         );
       }
-      return Err(ApiError::service_unavailable("The identity provider is unavailable").logged());
+      return Err(
+        ServiceError::service_unavailable("The identity provider is unavailable")
+          .logged()
+          .into(),
+      );
     }
   };
   let logged_out = match check_token(&provider, metadata, &form.logout_token).await {
@@ -307,7 +310,11 @@ async fn backchannel(
           "back-channel logout not checked; provider keys unreadable, answered 503"
         );
       }
-      return Err(ApiError::service_unavailable("The identity provider is unavailable").logged());
+      return Err(
+        ServiceError::service_unavailable("The identity provider is unavailable")
+          .logged()
+          .into(),
+      );
     }
     Err(NotTaken::Invalid(reason)) => {
       if let Some(suppressed) = LOGOUT_REFUSED.allow() {
@@ -324,7 +331,7 @@ async fn backchannel(
   let _logging_out = app.auth.oidc.logging_out().await;
   let ids = sessions::of_provider_login(&app.auth.db, &origin, logged_out.sid, subject)
     .await
-    .map_err(ApiError::internal)?;
+    .map_err(ServiceError::internal)?;
   info!(
     provider = name,
     count = ids.len(),
@@ -390,17 +397,17 @@ fn unavailable(name: &str, error: &str) -> ApiError {
       error, suppressed, "OpenID Connect provider unavailable"
     );
   }
-  ApiError::service_unavailable("The identity provider is unavailable").logged()
+  ServiceError::service_unavailable("The identity provider is unavailable")
+    .logged()
+    .into()
 }
 
 /// The provider `name`, 404 when none is configured.
 async fn provider(app: &AppState, name: &str) -> Result<Arc<Provider>, ApiError> {
   match app.auth.oidc.get(name, &app.config).await {
     Ok(Some(provider)) => Ok(provider),
-    Ok(None) => Err(ApiError::not_found(format!(
-      "No identity provider named {name}"
-    ))),
-    Err(e) => Err(ApiError::internal(format!("identity provider {name}: {e}"))),
+    Ok(None) => Err(ServiceError::not_found(format!("No identity provider named {name}")).into()),
+    Err(e) => Err(ServiceError::internal(format!("identity provider {name}: {e}")).into()),
   }
 }
 
@@ -415,9 +422,9 @@ fn callback_url(
     &app.config.current().values,
     &presented.client,
   )
-  .ok_or_else(|| ApiError::bad_request("A Host header is required to sign in"))?;
+  .ok_or_else(|| ServiceError::bad_request("A Host header is required to sign in"))?;
   RedirectUrl::new(format!("{base}/api/v0/auth/oidc/{name}/callback"))
-    .map_err(|e| ApiError::bad_request(format!("The callback URL is not valid: {e}")))
+    .map_err(|e| ServiceError::bad_request(format!("The callback URL is not valid: {e}")).into())
 }
 
 /// The login page showing `error`, with the login cookie cleared.
@@ -432,7 +439,10 @@ fn to_login_page(app: &AppState, error: &str, clear: axum::http::HeaderValue) ->
 fn found(location: &str) -> Response {
   match axum::http::HeaderValue::from_str(location) {
     Ok(location) => (StatusCode::FOUND, [(header::LOCATION, location)]).into_response(),
-    Err(e) => ApiError::internal(format!("a redirect is not a header value: {e}")).into_response(),
+    Err(e) => ApiError::from(ServiceError::internal(format!(
+      "a redirect is not a header value: {e}"
+    )))
+    .into_response(),
   }
 }
 

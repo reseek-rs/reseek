@@ -27,6 +27,7 @@ use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized};
 use crate::db;
+use crate::error::ServiceError;
 use crate::telemetry::reports::{GENESIS, Width, genesis};
 
 /// The most buckets the `buckets` parameter takes.
@@ -57,9 +58,9 @@ fn week_ago() -> DateTime<Utc> {
 /// Refuses a window that does not end after it starts.
 fn window(start: Option<DateTime<Utc>>, end: Option<DateTime<Utc>>) -> Result<(), ApiError> {
   match (start, end) {
-    (Some(start), Some(end)) if start >= end => Err(ApiError::bad_request(
-      "End time must be later than start time",
-    )),
+    (Some(start), Some(end)) if start >= end => {
+      Err(ServiceError::bad_request("End time must be later than start time").into())
+    }
     _ => Ok(()),
   }
 }
@@ -204,23 +205,26 @@ async fn histogram(
   let end = *query.end.get_or_insert_with(Utc::now);
   window(query.start, query.end)?;
   if end < genesis() {
-    return Err(ApiError::bad_request(format!(
-      "End time impossibly early (earlier than {GENESIS})"
-    )));
+    return Err(
+      ServiceError::bad_request(format!(
+        "End time impossibly early (earlier than {GENESIS})"
+      ))
+      .into(),
+    );
   }
   let width = match (query.buckets, query.interval) {
     (Some(_), Some(_)) => {
-      return Err(ApiError::bad_request(
-        "Specify either interval or buckets, not both",
-      ));
+      return Err(ServiceError::bad_request("Specify either interval or buckets, not both").into());
     }
     (Some(buckets), None) => NonZeroU32::new(buckets)
       .filter(|b| b.get() <= BUCKETS_MAX)
       .map(Width::Buckets)
-      .ok_or_else(|| ApiError::bad_request("Buckets must be between 1 and 1000, if specified"))?,
+      .ok_or_else(|| {
+        ServiceError::bad_request("Buckets must be between 1 and 1000, if specified")
+      })?,
     (None, Some(minutes)) => NonZeroU32::new(minutes)
       .map(Width::Minutes)
-      .ok_or_else(|| ApiError::bad_request("Interval must be at least 1"))?,
+      .ok_or_else(|| ServiceError::bad_request("Interval must be at least 1"))?,
     (None, None) => Width::Buckets(BUCKETS_DEFAULT),
   };
   Ok(Json(app.services.reports.histogram(query, width).await?))
@@ -327,7 +331,7 @@ async fn user(
   Query(mut query): Query<UserReportQuery>,
 ) -> Result<Json<UserReport>, ApiError> {
   if username.trim().is_empty() {
-    return Err(ApiError::bad_request("Username is required"));
+    return Err(ServiceError::bad_request("Username is required").into());
   }
   query.start.get_or_insert_with(genesis);
   query.end.get_or_insert_with(Utc::now);

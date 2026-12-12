@@ -20,6 +20,7 @@ use super::extract::{Json, Path, Query};
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::searches;
 use crate::services::Canceled;
 
@@ -118,9 +119,7 @@ fn timeout(timeout: &SearchTimeout) -> Result<Duration, ApiError> {
     SearchTimeout::Text(text) => validate::duration("searchTimeout", text)?,
   };
   if duration < SHORTEST_TIMEOUT {
-    return Err(ApiError::bad_request(
-      "The value of searchTimeout must be at least 1s",
-    ));
+    return Err(ServiceError::bad_request("The value of searchTimeout must be at least 1s").into());
   }
   Ok(duration)
 }
@@ -132,11 +131,11 @@ fn search_request(request: &SearchRequest) -> Result<(), ApiError> {
   searches::searchable(&request.search_text)?;
   let subjects = request.scope.subjects.len();
   match request.scope.scope_type {
-    SearchScopeType::User if subjects == 0 => Err(ApiError::bad_request(
-      "A user search must name at least one user",
-    )),
+    SearchScopeType::User if subjects == 0 => {
+      Err(ServiceError::bad_request("A user search must name at least one user").into())
+    }
     SearchScopeType::Room if subjects != 1 => {
-      Err(ApiError::bad_request("A room search must name one room"))
+      Err(ServiceError::bad_request("A room search must name one room").into())
     }
     _ => Ok(()),
   }

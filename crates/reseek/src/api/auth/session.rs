@@ -28,6 +28,7 @@ use crate::auth::{
   end_sessions, networks, session_cookie, start_session,
 };
 use crate::config::Options;
+use crate::error::ServiceError;
 
 static LOGIN_FAILED: LogLimiter = LogLimiter::new();
 static HEADLESS_LOGIN: LogLimiter = LogLimiter::new();
@@ -90,7 +91,7 @@ async fn login(
   Json(login): Json<LoginRequest>,
 ) -> Result<Response, ApiError> {
   if login.username.trim().is_empty() || login.password.trim().is_empty() {
-    return Err(ApiError::bad_request("Username or password is missing"));
+    return Err(ServiceError::bad_request("Username or password is missing").into());
   }
   // headless takes effect at a restart, like the UI it turns off
   if app.startup.values.headless {
@@ -100,14 +101,18 @@ async fn login(
         suppressed, "Login rejected; web UI is DISABLED when running in headless mode"
       );
     }
-    return Err(ApiError::forbidden("The web UI is disabled in headless mode").logged());
+    return Err(
+      ServiceError::forbidden("The web UI is disabled in headless mode")
+        .logged()
+        .into(),
+    );
   }
   let mut current = app.config.current();
   let client = &presented.client;
   password_login_offered(&current.values, client)?;
   // a failure unless forgiven, so attempts made at the same time are limited too
   let Some(attempt) = app.auth.limits.logins.attempt(client.ip).await else {
-    return Err(ApiError::rate_limited());
+    return Err(ServiceError::rate_limited().into());
   };
   let username = login.username.clone();
   // the session is made from the options the password was checked against, which must still be
@@ -151,7 +156,11 @@ async fn login(
           "password login refused, every password check stayed busy"
         );
       }
-      return Err(ApiError::busy("Too many sign-ins at once").logged());
+      return Err(
+        ServiceError::busy("Too many sign-ins at once")
+          .logged()
+          .into(),
+      );
     }
   };
   let session = start_session(
@@ -195,7 +204,9 @@ fn failed_login(app: &AppState, username: &str, client: &Client) -> ApiError {
     ip: client.ip.to_string(),
     reason: "Invalid username or password".to_string(),
   }));
-  ApiError::unauthorized("Invalid username or password").logged()
+  ServiceError::unauthorized("Invalid username or password")
+    .logged()
+    .into()
 }
 
 /// Whether there is authentication at all for the caller: false on a trusted network and when
@@ -271,7 +282,7 @@ async fn logout(
   let by = match (&principal, &session) {
     (Some(principal), _) => principal.subject.clone(),
     (None, Some(session)) => session.subject.clone(),
-    (None, None) => return Err(ApiError::unauthorized("Authentication required")),
+    (None, None) => return Err(ServiceError::unauthorized("Authentication required").into()),
   };
   let scope = Scope::new(&app.url_base, presented.client.https);
   let mut redirect = None;
@@ -311,7 +322,7 @@ async fn list(
   let whose = (!is_admin(&caller)).then(|| caller.principal.subject.clone());
   let active = sessions::active(&app.auth.db, whose, crate::auth::idle(&app))
     .await
-    .map_err(ApiError::internal)?;
+    .map_err(ServiceError::internal)?;
   let options = app.config.current();
   let authentication = &options.values.web.authentication;
   // a session whose user the configuration gives no role is ended once the configuration
@@ -344,11 +355,11 @@ async fn revoke(
 ) -> Result<StatusCode, ApiError> {
   let found = sessions::find(&app.auth.db, &id)
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
     .filter(|session| session.active(chrono::Utc::now(), crate::auth::idle(&app)))
     .filter(|session| is_admin(&caller) || session.subject == caller.principal.subject);
   let Some(session) = found else {
-    return Err(ApiError::not_found("No such session"));
+    return Err(ServiceError::not_found("No such session").into());
   };
   end_sessions(
     &app,
@@ -376,7 +387,7 @@ async fn revoke_others(
   let keep = current.map(|Extension(RequestSession(session))| session.id);
   let others: Vec<String> = sessions::active(&app.auth.db, None, crate::auth::idle(&app))
     .await
-    .map_err(ApiError::internal)?
+    .map_err(ServiceError::internal)?
     .into_iter()
     .map(|session| session.id)
     .filter(|id| Some(id) != keep.as_ref())
@@ -445,12 +456,10 @@ async fn provider_logout(
 /// Refuses password login when it is off or `client`'s address may not use it.
 fn password_login_offered(options: &Options, client: &Client) -> Result<(), ApiError> {
   if !options.web.authentication.local.enabled {
-    return Err(ApiError::forbidden("Password login is disabled"));
+    return Err(ServiceError::forbidden("Password login is disabled").into());
   }
   if !offered_to(options, client) {
-    return Err(ApiError::forbidden(
-      "Password login is not offered to this address",
-    ));
+    return Err(ServiceError::forbidden("Password login is not offered to this address").into());
   }
   Ok(())
 }

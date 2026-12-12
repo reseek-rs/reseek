@@ -21,6 +21,7 @@ use crate::api::extract::Json;
 use crate::api::options::remote;
 use crate::app::AppState;
 use crate::auth::{Administrator, Authorized};
+use crate::error::ServiceError;
 
 /// The option that holds the password.
 const PASSWORD: &str = "soulseek.password";
@@ -52,13 +53,13 @@ async fn change_password(
     "Blocked password change; remote configuration is disabled",
   )?;
   if change.password.trim().is_empty() {
-    return Err(ApiError::bad_request("The password may not be blank"));
+    return Err(ServiceError::bad_request("The password may not be blank").into());
   }
   let client = app.network.client();
   if !client.state().is_logged_in() {
-    return Err(ApiError::unavailable(Some(
-      "Not logged in to the Soulseek server".to_string(),
-    )));
+    return Err(
+      ServiceError::unavailable(Some("Not logged in to the Soulseek server".to_string())).into(),
+    );
   }
   let _writing = app.profile_writes.lock().await;
   let current = app.config.current();
@@ -72,7 +73,7 @@ async fn change_password(
     .change_password(&change.password)
     .await
     .map_err(|e| {
-      ApiError::upstream(
+      ServiceError::upstream(
         "The server did not change the password",
         Some(e.to_string()),
       )
@@ -101,7 +102,7 @@ async fn change_password(
         error = e.message(),
         "the server took the new password but it was not saved; set soulseek.password by hand"
       );
-      ApiError::conflict(
+      ServiceError::conflict(
         "The server took the new password, but it was not saved",
         Some(e.message().to_string()),
       )

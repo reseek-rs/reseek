@@ -21,6 +21,7 @@ use crate::api::extract::{Json, NamedUser, Query, essence, read_json};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::services::BlockImport;
 
 /// The blocking routes.
@@ -100,19 +101,18 @@ async fn cancel_transfers_of(app: &AppState, block: &Block) {
 /// otherwise.
 fn block_request(request: &BlockRequest) -> Result<Option<Duration>, ApiError> {
   if !crate::users::reason_fits(&request.reason) {
-    return Err(ApiError::bad_request(
-      "The reason must be at most 500 characters",
-    ));
+    return Err(ServiceError::bad_request("The reason must be at most 500 characters").into());
   }
   if request.scopes.as_ref().is_some_and(Vec::is_empty) {
-    return Err(ApiError::bad_request(
-      "The scopes must name at least one scope. Omit them for the default scopes.",
-    ));
+    return Err(
+      ServiceError::bad_request(
+        "The scopes must name at least one scope. Omit them for the default scopes.",
+      )
+      .into(),
+    );
   }
   if request.expires_in.is_some() && request.expires_at.is_some() {
-    return Err(ApiError::bad_request(
-      "Specify expiresIn or expiresAt, not both",
-    ));
+    return Err(ServiceError::bad_request("Specify expiresIn or expiresAt, not both").into());
   }
   request
     .expires_in
@@ -192,7 +192,7 @@ fn block_import(headers: &HeaderMap, body: &[u8]) -> Result<BlockImport, ApiErro
   match kind.as_str() {
     "text/plain" => {
       let text = std::str::from_utf8(body)
-        .map_err(|_| ApiError::bad_request("The list is not valid UTF-8"))?;
+        .map_err(|_| ServiceError::bad_request("The list is not valid UTF-8"))?;
       let names = text
         .lines()
         .map(str::trim)
@@ -202,9 +202,9 @@ fn block_import(headers: &HeaderMap, body: &[u8]) -> Result<BlockImport, ApiErro
       Ok(BlockImport::Names(names))
     }
     "application/json" => read_json(body).map(BlockImport::Blocks),
-    _ => Err(ApiError::unsupported_media(
-      "The list must be text/plain or application/json",
-    )),
+    _ => {
+      Err(ServiceError::unsupported_media("The list must be text/plain or application/json").into())
+    }
   }
 }
 

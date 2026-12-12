@@ -10,6 +10,7 @@ use base64::alphabet;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 
 use super::error::ApiError;
+use crate::error::ServiceError;
 use crate::safety::{self, Os};
 
 /// The longest username a request takes.
@@ -18,14 +19,14 @@ pub const USERNAME_CHARS: usize = 500;
 /// Refuses a page size outside 1 to `max`.
 pub fn limit(name: &str, value: u32, max: u32) -> Result<(), ApiError> {
   if value == 0 {
-    return Err(ApiError::bad_request(format!(
-      "The value of {name} must be greater than zero"
-    )));
+    return Err(
+      ServiceError::bad_request(format!("The value of {name} must be greater than zero")).into(),
+    );
   }
   if value > max {
-    return Err(ApiError::bad_request(format!(
-      "The value of {name} must be at most {max}"
-    )));
+    return Err(
+      ServiceError::bad_request(format!("The value of {name} must be at most {max}")).into(),
+    );
   }
   Ok(())
 }
@@ -38,9 +39,9 @@ pub fn positive(name: &str, value: u32) -> Result<(), ApiError> {
 /// Refuses a free text of more than `max` bytes.
 pub fn text_size(name: &str, text: &str, max: usize) -> Result<(), ApiError> {
   if text.len() > max {
-    return Err(ApiError::bad_request(format!(
-      "The value of {name} must be at most {max} bytes"
-    )));
+    return Err(
+      ServiceError::bad_request(format!("The value of {name} must be at most {max} bytes")).into(),
+    );
   }
   Ok(())
 }
@@ -48,10 +49,11 @@ pub fn text_size(name: &str, text: &str, max: usize) -> Result<(), ApiError> {
 /// A duration written as `"15s"`, `"2h 30m"` or `"7d"`.
 pub fn duration(name: &str, text: &str) -> Result<Duration, ApiError> {
   humantime::parse_duration(text.trim()).map_err(|e| {
-    ApiError::invalid(
+    ServiceError::invalid(
       format!("The value of {name} is not a duration"),
       e.to_string(),
     )
+    .into()
   })
 }
 
@@ -59,7 +61,7 @@ pub fn duration(name: &str, text: &str) -> Result<Duration, ApiError> {
 /// but printable ASCII, a space at either end or two in a row.
 pub fn room_name(name: &str) -> Result<(), ApiError> {
   soulseek_proto::validate_room_name(name)
-    .map_err(|reason| ApiError::bad_request(format!("Invalid room name: {reason}")))
+    .map_err(|reason| ServiceError::bad_request(format!("Invalid room name: {reason}")).into())
 }
 
 /// The path a files route names in base64 of its UTF-8 text, standard or URL-safe, padded or
@@ -74,10 +76,10 @@ pub fn files_path(encoded: &str, deleting: bool) -> Result<String, ApiError> {
   };
   let bytes = engine
     .decode(encoded)
-    .map_err(|e| ApiError::invalid("The path is not valid base64", e.to_string()))?;
+    .map_err(|e| ServiceError::invalid("The path is not valid base64", e.to_string()))?;
   // a name sent as it is can happen to read as base64, so the refusal says what is expected
   let text = String::from_utf8(bytes).map_err(|_| {
-    ApiError::invalid(
+    ServiceError::invalid(
       "The path does not decode to UTF-8 text",
       "a files route takes the path as base64 of its UTF-8 text",
     )
@@ -90,7 +92,7 @@ pub fn files_path(encoded: &str, deleting: bool) -> Result<String, ApiError> {
 /// refused.
 pub fn relative_path(text: &str, deleting: bool) -> Result<String, ApiError> {
   if text.contains('\0') {
-    return Err(ApiError::bad_request("The path contains a NUL character"));
+    return Err(ServiceError::bad_request("The path contains a NUL character").into());
   }
   let mut path = text.replace('\\', "/");
   if deleting {
@@ -103,14 +105,12 @@ pub fn relative_path(text: &str, deleting: bool) -> Result<String, ApiError> {
       .split('/')
       .any(|segment| safety::drive_relative(segment, Os::CURRENT))
   {
-    return Err(ApiError::bad_request(
-      "Only relative paths may be specified",
-    ));
+    return Err(ServiceError::bad_request("Only relative paths may be specified").into());
   }
   if reseek_shares::traverses(&path) {
-    return Err(ApiError::bad_request(
-      "Paths containing traversal segments are not allowed",
-    ));
+    return Err(
+      ServiceError::bad_request("Paths containing traversal segments are not allowed").into(),
+    );
   }
   Ok(path)
 }
