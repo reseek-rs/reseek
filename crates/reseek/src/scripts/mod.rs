@@ -204,6 +204,17 @@ impl Scripts {
   }
 }
 
+#[cfg(any(test, feature = "testing"))]
+impl Scripts {
+  /// Whether the script `name` has no task running: it never ran, or it left the options and its
+  /// task ended.
+  pub fn ended(&self, name: &str) -> bool {
+    lock(&self.queues)
+      .get(name)
+      .is_none_or(|queue| queue.ended())
+  }
+}
+
 /// One script's runs waiting their turn.
 #[derive(Default)]
 struct Queue {

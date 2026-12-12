@@ -138,11 +138,20 @@ test: web-install
     @[ -n "$({{ just_executable() }} --justfile {{ justfile() }} soulfind-bin)" ] || echo "soulfind not found at SOULFIND_BIN or on PATH: the soulfind suites were skipped"
     pnpm --dir web test
 
-[doc("formatting, clippy, the UI's linters and types, the workflows, and the generated files up to date")]
+# every other build of the gate turns on every feature, the test harnesses among them, so only
+# this one sees shipped code that needs one of them
+[doc("type-check the programs with the features they ship with")]
+shipped-check:
+    cargo check -p reseek-bin --bins
+
+[doc("formatting, clippy, the programs as they ship, the crates allowed the HTTP framework, the fuzz targets, the UI's linters and types, the workflows, and the generated files up to date")]
 lint: web-install
     cargo fmt --all --check
     cargo fmt --manifest-path fuzz/Cargo.toml --all --check
+    {{ just_executable() }} --justfile {{ justfile() }} fuzz-check
     cargo clippy {{ tested }} --all-targets -- -D warnings
+    {{ just_executable() }} --justfile {{ justfile() }} shipped-check
+    cargo deny check bans
     pnpm --dir web lint
     pnpm --dir web check
     pnpm --dir web api-check
@@ -252,7 +261,8 @@ soulfind:
     mkdir -p "{{ devdir }}/soulfind"
     "${SOULFIND_BIN:-soulfind}" -p 2242 -d "{{ devdir }}/soulfind/soulfind.db"
 
-# the fuzz recipes need nightly cargo and cargo-fuzz: run them inside `nix develop .#fuzz`
+# the fuzz recipes but fuzz-check need nightly cargo and cargo-fuzz: run them inside
+# `nix develop .#fuzz`
 
 # the ALAC tone is choon's, from the copy of the crate cargo keeps
 [doc("copy the seed inputs into fuzz/corpus/<target>")]
@@ -268,6 +278,12 @@ fuzz-seed:
 [private]
 fuzz-lock:
     cp Cargo.lock fuzz/Cargo.lock
+
+# the gate only needs to know the targets still compile against the crates they fuzz, which the
+# stable toolchain answers
+[doc("type-check the fuzz targets")]
+fuzz-check: fuzz-lock
+    cargo check --manifest-path fuzz/Cargo.toml --all-targets
 
 # run one fuzz target, indefinitely unless SECONDS is given
 fuzz TARGET SECONDS="": fuzz-seed fuzz-lock
