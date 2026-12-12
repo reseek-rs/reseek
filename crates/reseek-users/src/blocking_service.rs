@@ -4,7 +4,7 @@ use api_types::auth::Principal;
 use api_types::users::blocking::{Block, BlockImportResult, BlockRequest, BlockedUsers};
 use async_trait::async_trait;
 
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 const DOMAIN: &str = "blocking";
 

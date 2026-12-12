@@ -14,7 +14,7 @@ use api_types::users::{
 };
 
 use super::store::Stored;
-use crate::config::{
+use reseek_config::{
   BUDDIES_GROUP, BUILTIN_GROUPS, DEFAULT_GROUP, GroupUpload, LEECHERS_GROUP, Limits, Options,
   PRIVILEGED_GROUP,
 };
@@ -361,9 +361,9 @@ pub fn upload_permitted(options: &Options) -> u32 {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::UserDefinedGroup;
   use api_types::state::UserStatistics;
   use chrono::Utc;
+  use reseek_config::UserDefinedGroup;
 
   fn sharing(files: u32) -> Option<StatisticsSnapshot> {
     Some(StatisticsSnapshot {

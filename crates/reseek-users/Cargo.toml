@@ -1,0 +1,42 @@
+[package]
+name = "reseek-users"
+description = "The users reseek knows: users.db, their groups, buddies and blocks, and what the network says about them"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+cascade.workspace = true
+reseek-config.workspace = true
+reseek-core.workspace = true
+reseek-shares.workspace = true
+reseek-transfer-records.workspace = true
+soulseek-client.workspace = true
+
+async-trait.workspace = true
+base64.workspace = true
+chrono.workspace = true
+http.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+reseek-core = { workspace = true, features = ["testing"] }
+reseek-shares = { workspace = true, features = ["testing"] }
+reseek-transfer-records = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
+
+[features]
+# the hooks and the row of an earlier run that the daemon's tests reach
+testing = []
+
+[lints]
+workspace = true

@@ -944,7 +944,13 @@ mod tests {
     let users = &app.state.users;
     assert!(reached(SearchScopeType::Buddies, &[]).is_err(), "no buddy");
     for name in ["alice", "bob"] {
-      users.set_buddy(name, Default::default()).await.unwrap();
+      app
+        .state
+        .services
+        .users
+        .set_buddy(name, Default::default())
+        .await
+        .unwrap();
     }
     assert!(
       reached(SearchScopeType::Buddies, &[]).is_err(),

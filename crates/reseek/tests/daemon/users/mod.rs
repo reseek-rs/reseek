@@ -2,22 +2,23 @@
 //! listing's filters and sorts, groups, the blocking conflicts, the expiry sweep, imports and
 //! forgetting a user.
 
+mod watches;
+
 use reseek_shares::testing::{PATIENCE, eventually};
 use soulseek_client::soulseek_proto;
 use std::sync::Arc;
 
-use super::store::Change;
-use super::touch;
-use super::*;
-use crate::services::BlockingService;
-use crate::testing::{app, request};
-use crate::transfers::fixtures::{Row, insert};
-use api_types::events::EventType;
-use api_types::transfers::{SortOrder, TransferDirection};
+use api_types::events::{Event, EventType};
+use api_types::transfers::TransferDirection;
 use api_types::transfers::{TransferOutcome, TransferStates};
-use api_types::users::blocking::BlockSource;
-use api_types::users::{Buddy, BuddyChange, UserList, UserListQuery};
-use api_types::users::{UserPresence, UserSort};
+use api_types::users::blocking::BlockScope;
+use api_types::users::{BuddyChange, UserPresence};
+use chrono::Utc;
+use reseek::services::BlockingService;
+use reseek::testing::{app, request};
+use reseek::transfers::fixtures::{Row, insert};
+use reseek::users::Touch;
+use reseek_users::testing;
 use serde_json::{Value, json};
 
 const CONFIG: &str = "[soulseek]\nusername = \"me\"\n\
@@ -25,173 +26,6 @@ const CONFIG: &str = "[soulseek]\nusername = \"me\"\n\
                       [transfers.groups.blacklisted]\nmembers = [\"mallory\"]\n\
                       [transfers.groups.user_defined.friends]\ncolor = \"teal\"\n\
                       [transfers.groups.user_defined.vip.upload]\nslots = 2\n";
-
-fn query() -> UserListQuery {
-  serde_json::from_value(json!({})).unwrap()
-}
-
-fn names(list: UserList) -> Vec<String> {
-  list.users.into_iter().map(|u| u.user.username).collect()
-}
-
-#[tokio::test]
-async fn the_directory_filters_and_sorts_with_buddies_first() {
-  let app = app(CONFIG, &[]).await;
-  let directory = &app.state.users;
-  for (name, notes) in [("alice", ""), ("Bob", "Plays JAZZ"), ("carol", "")] {
-    directory
-      .change(name, Change::Notes(notes.into()))
-      .await
-      .unwrap();
-  }
-  directory
-    .change("carol", Change::Groups(vec!["jazzy".into()]))
-    .await
-    .unwrap();
-  directory
-    .change("alice", Change::Buddy(Some(Buddy::default())))
-    .await
-    .unwrap();
-  // reported an hour ago, so Bob was not seen later than the others
-  let reported = Utc::now() - chrono::Duration::hours(1);
-  let away = touch::Pending {
-    seen_at: Some(reported),
-    status: Some((UserPresence::Away, false, reported)),
-    ..Default::default()
-  };
-  let batch = std::collections::BTreeMap::from([("Bob".to_string(), away)]);
-  directory
-    .db
-    .write(move |conn| touch::write(conn, &batch, &Default::default()))
-    .await
-    .unwrap();
-  let upload = |name: &str| {
-    Row::new(
-      name,
-      TransferDirection::Upload,
-      TransferStates::Completed(TransferOutcome::Succeeded),
-    )
-  };
-  insert(
-    &app.state.transfers,
-    vec![upload("carol"), upload("carol"), upload("Bob")],
-  )
-  .await;
-
-  let mut by_name = query();
-  by_name.sort = UserSort::Username;
-  assert_eq!(
-    names(directory.list(by_name.clone()).await.unwrap()),
-    ["alice", "Bob", "carol"],
-    "buddies first, then by name"
-  );
-  by_name.order = Some(SortOrder::Desc);
-  assert_eq!(
-    names(directory.list(by_name).await.unwrap()),
-    ["alice", "carol", "Bob"]
-  );
-  let mut jazz = query();
-  jazz.q = Some("JaZz".into());
-  assert_eq!(
-    names(directory.list(jazz).await.unwrap()),
-    ["carol", "Bob"],
-    "notes and group names in any case, the latest seen first"
-  );
-  let mut presence = query();
-  presence.presence = Some(UserPresence::Away);
-  assert_eq!(names(directory.list(presence).await.unwrap()), ["Bob"]);
-  let mut uploads = query();
-  uploads.sort = UserSort::Uploads;
-  uploads.has_transfers = Some(true);
-  let list = directory.list(uploads).await.unwrap();
-  assert_eq!(list.total, 2);
-  assert_eq!(
-    names(list),
-    ["carol", "Bob"],
-    "most succeeded uploads first"
-  );
-  let mut idle = query();
-  idle.has_transfers = Some(false);
-  idle.limit = 1;
-  let page = directory.list(idle).await.unwrap();
-  assert_eq!(page.total, 1);
-  assert_eq!(names(page), ["alice"]);
-
-  let mut grouped = query();
-  grouped.group = Some("jazzy".into());
-  assert_eq!(
-    names(directory.list(grouped.clone()).await.unwrap()),
-    ["carol"]
-  );
-  grouped.group = Some("buddies".into());
-  assert_eq!(
-    names(directory.list(grouped.clone()).await.unwrap()),
-    ["alice"]
-  );
-  grouped.group = Some("default".into());
-  assert_eq!(
-    names(directory.list(grouped).await.unwrap()),
-    ["alice", "carol", "Bob"],
-    "everyone is in default"
-  );
-  let mut buddies = query();
-  buddies.buddy = Some(true);
-  assert_eq!(names(directory.list(buddies).await.unwrap()), ["alice"]);
-  let (status, _) = app
-    .call("PUT", "/api/v0/users/carol/block", Some(json!({})))
-    .await;
-  assert_eq!(status, 200);
-  let mut blocked = query();
-  blocked.blocked = Some(true);
-  assert_eq!(
-    names(directory.list(blocked.clone()).await.unwrap()),
-    ["carol"]
-  );
-  blocked.blocked = Some(false);
-  assert_eq!(
-    names(directory.list(blocked).await.unwrap()),
-    ["alice", "Bob"]
-  );
-  let mut first = query();
-  first.sort = UserSort::FirstSeen;
-  first.order = Some(SortOrder::Asc);
-  assert_eq!(
-    names(directory.list(first).await.unwrap()),
-    ["alice", "Bob", "carol"],
-    "buddies first, then in the order they were first seen"
-  );
-  insert(
-    &app.state.transfers,
-    vec![Row::new(
-      "carol",
-      TransferDirection::Download,
-      TransferStates::Completed(TransferOutcome::Succeeded),
-    )],
-  )
-  .await;
-  let mut downloads = query();
-  downloads.sort = UserSort::Downloads;
-  assert_eq!(
-    names(directory.list(downloads).await.unwrap()),
-    ["alice", "carol", "Bob"],
-    "most succeeded downloads first after the buddies"
-  );
-}
-
-#[tokio::test]
-async fn the_directory_never_lists_the_servers_reserved_name() {
-  let app = app(CONFIG, &[]).await;
-  let directory = &app.state.users;
-  for name in ["server", "serverfan"] {
-    directory
-      .change(name, Change::Buddy(Some(Buddy::default())))
-      .await
-      .unwrap();
-  }
-  let mut asked = query();
-  asked.q = Some("server".into());
-  assert_eq!(names(directory.list(asked).await.unwrap()), ["serverfan"]);
-}
 
 #[tokio::test]
 async fn a_block_request_is_checked_before_it_is_made() {
@@ -254,29 +88,6 @@ async fn writes_push_the_users_summary_and_forgetting_pushes_the_removal() {
   assert_eq!(status, 204);
   let removed = stream.until("users.removed").await.pop().unwrap();
   assert_eq!(removed.data, json!({ "username": "alice" }));
-}
-
-#[tokio::test]
-async fn the_users_retention_sets_the_cutoff_of_forgetting() {
-  // the cleanup the schedule would run at the start is off, so only the test's call forgets
-  let config = format!("[schedules]\ncleanup = \"off\"\n[retention]\nusers = \"1d\"\n{CONFIG}");
-  let app = app(&config, &[]).await;
-  let directory = &app.state.users;
-  let seen = |days| touch::Pending {
-    seen_at: Some(Utc::now() - chrono::Duration::days(days)),
-    creates: true,
-    ..Default::default()
-  };
-  let batch = std::collections::BTreeMap::from([
-    ("gone".to_string(), seen(3)),
-    ("recent".to_string(), seen(0)),
-  ]);
-  directory
-    .db
-    .write(move |conn| touch::write(conn, &batch, &Default::default()))
-    .await
-    .unwrap();
-  assert_eq!(directory.forget_unseen().await.unwrap(), 1);
 }
 
 #[tokio::test]
@@ -399,7 +210,7 @@ async fn a_group_made_at_run_time_outlasts_a_config_file_change() {
   assert_eq!(defined["mates"].upload.slots, Some(3));
   assert_eq!(
     defined["mates"].color,
-    crate::config::enums::GroupColor::Pink
+    reseek::config::enums::GroupColor::Pink
   );
   assert_eq!(
     defined["vip"].upload.slots,
@@ -485,131 +296,6 @@ async fn blocking_ourselves_or_a_configured_block_is_a_conflict() {
 }
 
 #[tokio::test]
-async fn an_expired_block_is_swept_with_its_event() {
-  let app = app(CONFIG, &[]).await;
-  let (seen, mut received) = tokio::sync::mpsc::unbounded_channel();
-  app
-    .state
-    .events
-    .subscribe("test", Some(EventType::UserUnblocked), move |record| {
-      let seen = seen.clone();
-      async move {
-        seen.send(record).unwrap();
-        Ok(())
-      }
-    });
-  let directory = &app.state.users;
-  let block = Block {
-    username: "alice".into(),
-    reason: String::new(),
-    scopes: vec![BlockScope::Uploads],
-    addresses: Vec::new(),
-    created_at: Some(Utc::now()),
-    expires_at: Some(Utc::now() - chrono::Duration::seconds(1)),
-    created_by: Some("admin".into()),
-    source: BlockSource::Api,
-  };
-  let stored = block.clone();
-  directory
-    .db
-    .write(move |conn| blocking::store(conn, &stored, Utc::now(), &Default::default()))
-    .await
-    .unwrap();
-  directory.blocks.set(&block);
-  assert!(
-    !directory.is_blocked("alice", None, BlockScope::Uploads),
-    "expired already"
-  );
-  let (status, _) = app.call("DELETE", "/api/v0/users/alice/block", None).await;
-  assert_eq!(
-    status, 404,
-    "an expired block is not lifted, the sweep ends it"
-  );
-  directory.expire_blocks().await;
-  let record = tokio::time::timeout(std::time::Duration::from_secs(5), received.recv())
-    .await
-    .unwrap()
-    .unwrap();
-  match &record.event {
-    Event::UserUnblocked(unblocked) => {
-      assert_eq!(unblocked.username, "alice");
-      assert_eq!(unblocked.reason, UnblockReason::Expired);
-    }
-    other => panic!("{other:?}"),
-  }
-  let left = directory
-    .db
-    .read(|conn| blocking::stored_of(conn, "alice"))
-    .await;
-  assert_eq!(left.unwrap(), None);
-}
-
-#[tokio::test]
-async fn a_block_made_while_the_sweep_ends_the_old_one_stands() {
-  let app = app(CONFIG, &[]).await;
-  let directory = &app.state.users;
-  let now = Utc::now();
-  // bob's block ended first, so the sweep comes to him before alice
-  for (username, ended) in [("bob", 2), ("alice", 1)] {
-    let block = Block {
-      username: username.into(),
-      reason: String::new(),
-      scopes: vec![BlockScope::Uploads],
-      addresses: Vec::new(),
-      created_at: Some(now),
-      expires_at: Some(now - chrono::Duration::seconds(ended)),
-      created_by: Some("admin".into()),
-      source: BlockSource::Api,
-    };
-    let stored = block.clone();
-    directory
-      .db
-      .write(move |conn| blocking::store(conn, &stored, Utc::now(), &Default::default()))
-      .await
-      .unwrap();
-    directory.blocks.set(&block);
-  }
-  let within = PATIENCE;
-  // the sweep's pushes wait while the summaries are being built
-  let turns = (
-    directory.summary_turns.take("bob").await,
-    directory.summary_turns.take("alice").await,
-  );
-  let blocking_again = async {
-    tokio::time::timeout(within, async {
-      loop {
-        let left = directory
-          .db
-          .read(|conn| blocking::stored_of(conn, "alice"))
-          .await
-          .unwrap();
-        if left.is_none() {
-          break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-      }
-    })
-    .await
-    .expect("the sweep never removed the expired block");
-    let block = json!({ "scopes": ["uploads"] });
-    app
-      .call("PUT", "/api/v0/users/alice/block", Some(block))
-      .await
-  };
-  let releasing = async {
-    eventually("the new block was never taken", async || {
-      directory.is_blocked("alice", None, BlockScope::Uploads)
-    })
-    .await;
-    drop(turns);
-  };
-  let ((), (status, _), ()) = tokio::join!(directory.expire_blocks(), blocking_again, releasing);
-  assert_eq!(status, 200);
-  assert!(directory.is_blocked("alice", None, BlockScope::Uploads));
-  assert!(!directory.is_blocked("bob", None, BlockScope::Uploads));
-}
-
-#[tokio::test]
 async fn an_import_counts_what_it_added_and_skipped() {
   let app = app(CONFIG, &[]).await;
   app
@@ -660,7 +346,7 @@ async fn a_block_of_no_scope_is_refused() {
 #[tokio::test]
 async fn an_import_that_does_not_read_is_logged_without_its_values() {
   let app = app(CONFIG, &[]).await;
-  let (logs, _capturing) = crate::testing::captured_logs();
+  let (logs, _capturing) = reseek::testing::captured_logs();
   let blocks = json!([{ "username": 4815162342_u64 }]);
   let answer = app
     .send(request(
@@ -720,71 +406,6 @@ async fn forgetting_a_user_drops_their_block_and_purges_their_transfers() {
 }
 
 #[tokio::test]
-async fn a_picture_too_large_or_not_cached_has_no_url() {
-  let sent = |picture: &[u8]| info::PeerInfo {
-    description: String::new(),
-    picture: Some(picture.to_vec()),
-    upload_slots: Some(1),
-    queue_length: Some(0),
-    has_free_slot: true,
-  };
-  let profile_info = async |app: &crate::testing::TestApp, name: &str| {
-    let path = format!("/api/v0/users/{name}/profile");
-    let (_, profile) = app.call("GET", &path, None).await;
-    (
-      profile["info"]["hasPicture"].clone(),
-      profile["info"]["pictureUrl"].clone(),
-    )
-  };
-  let app = app(
-    &format!("{CONFIG}[users]\npicture_max_bytes = \"8B\"\n"),
-    &[],
-  )
-  .await;
-  app
-    .state
-    .users
-    .store_info("bob", sent(b"GIF89a, too large"), true)
-    .await;
-  assert_eq!(
-    profile_info(&app, "bob").await,
-    (json!(true), Value::Null),
-    "a picture too large is not kept"
-  );
-
-  let unkept =
-    crate::testing::app(&format!("{CONFIG}[users]\ncache_pictures = false\n"), &[]).await;
-  unkept
-    .state
-    .users
-    .store_info("alice", sent(b"GIF89a"), true)
-    .await;
-  assert_eq!(
-    profile_info(&unkept, "alice").await,
-    (json!(true), Value::Null),
-    "pictures are not kept"
-  );
-}
-
-#[tokio::test]
-async fn info_that_only_fills_in_makes_no_row() {
-  let app = app(CONFIG, &[]).await;
-  let users = &app.state.users;
-  let said = || info::PeerInfo {
-    description: "hello".into(),
-    picture: None,
-    upload_slots: Some(1),
-    queue_length: Some(0),
-    has_free_slot: true,
-  };
-  users.store_info("alice", said(), false).await;
-  assert_eq!(alice(&app).await["known"], false);
-  users.set_notes("alice", "kind".into()).await.unwrap();
-  users.store_info("alice", said(), false).await;
-  assert_eq!(alice(&app).await["info"]["description"], "hello");
-}
-
-#[tokio::test]
 async fn a_buddy_change_keeps_what_it_leaves_out_and_sets_what_they_see() {
   let config =
     format!("{CONFIG}[shares.visible_to]\nRare = [\"buddies\"]\nPrivate = [\"friends\"]\n");
@@ -823,6 +444,7 @@ async fn a_buddy_change_keeps_what_it_leaves_out_and_sets_what_they_see() {
   assert!(app.state.users.sees("me").is_empty());
   app
     .state
+    .services
     .users
     .set_groups("bob", vec!["vip".into()])
     .await
@@ -833,6 +455,7 @@ async fn a_buddy_change_keeps_what_it_leaves_out_and_sets_what_they_see() {
   );
   app
     .state
+    .services
     .users
     .set_groups("bob", vec!["vip".into(), "friends".into()])
     .await
@@ -845,112 +468,10 @@ async fn a_buddy_change_keeps_what_it_leaves_out_and_sets_what_they_see() {
 }
 
 #[tokio::test]
-async fn a_change_to_what_a_user_sees_forgets_the_kept_browse_views() {
-  let config = format!("{CONFIG}[shares.visible_to]\nPrivate = [\"friends\"]\n");
-  let app = app(&config, &[]).await;
-  let (users, shares) = (&app.state.users, &app.state.shares);
-  let everyone = shares.view(&std::collections::BTreeSet::new());
-  let file = || shares.browse_cache(&everyone);
-  let first = file();
-  users.set_groups("bob", vec!["vip".into()]).await.unwrap();
-  users
-    .set_buddy("bob", BuddyChange::default())
-    .await
-    .unwrap();
-  assert_eq!(file(), first, "no share is shown to vip or buddies");
-  users
-    .set_groups("bob", vec!["vip".into(), "friends".into()])
-    .await
-    .unwrap();
-  let second = file();
-  assert_ne!(second, first, "bob sees Private now");
-  users.let_go_members("friends").await.unwrap();
-  assert_ne!(file(), second, "and no longer");
-}
-
-#[tokio::test]
-async fn a_buddys_presence_moved_while_disconnected_is_told_once_whichever_reply_comes_first() {
-  let app = app(CONFIG, &[]).await;
-  let (seen, mut received) = tokio::sync::mpsc::unbounded_channel();
-  app.state.events.subscribe(
-    "test",
-    Some(EventType::BuddyPresenceChanged),
-    move |record| {
-      let seen = seen.clone();
-      async move {
-        seen.send(record).unwrap();
-        Ok(())
-      }
-    },
-  );
-  let users = &app.state.users;
-  let notify = BuddyChange {
-    notify_presence: Some(true),
-  };
-  for name in ["alice", "bob"] {
-    users.set_buddy(name, notify).await.unwrap();
-  }
-  // a user in a group is known, so a status the server pushes is kept
-  users
-    .set_groups("alice", vec!["friends".into()])
-    .await
-    .unwrap();
-  users
-    .status_received("alice", UserPresence::Online, false, false)
-    .await;
-  users.session_ended();
-  users
-    .status_received("bob", UserPresence::Online, false, false)
-    .await;
-  let first = users
-    .status_received("alice", UserPresence::Offline, false, false)
-    .await;
-  assert_eq!(
-    first.previous, None,
-    "told of here, not again by the caller"
-  );
-  let again = users
-    .status_received("alice", UserPresence::Offline, false, false)
-    .await;
-  assert_eq!(again.previous, Some(UserPresence::Offline));
-  // the reply to our own request is taken by the watch before the event reaches the directory
-  users.session_ended();
-  users.status_fetched("alice", UserPresence::Online, false, &Default::default());
-  let event = users
-    .status_received("alice", UserPresence::Online, false, false)
-    .await;
-  assert_eq!(event.previous, Some(UserPresence::Online));
-  users.presence_moved("alice", UserPresence::Online, UserPresence::Away);
-  let mut told = Vec::new();
-  for _ in 0..3 {
-    let record = tokio::time::timeout(std::time::Duration::from_secs(5), received.recv())
-      .await
-      .unwrap()
-      .unwrap();
-    match &record.event {
-      Event::BuddyPresenceChanged(changed) => {
-        told.push((changed.username.clone(), changed.previous, changed.presence));
-      }
-      other => panic!("{other:?}"),
-    }
-  }
-  let alice = |previous, presence| ("alice".to_string(), previous, presence);
-  assert_eq!(
-    told,
-    [
-      alice(UserPresence::Online, UserPresence::Offline),
-      alice(UserPresence::Offline, UserPresence::Online),
-      alice(UserPresence::Online, UserPresence::Away),
-    ],
-    "bob's presence was not known before, and each of alice's changes is told once"
-  );
-}
-
-#[tokio::test]
 async fn a_buddy_online_across_a_reconnect_is_told_of_no_change() {
   use soulseek_proto::ServerRequest;
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let (seen, mut received) = tokio::sync::mpsc::unbounded_channel();
   app.state.events.subscribe(
     "test",
@@ -967,9 +488,15 @@ async fn a_buddy_online_across_a_reconnect_is_told_of_no_change() {
   let notify = BuddyChange {
     notify_presence: Some(true),
   };
-  users.set_buddy("alice", notify).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", notify)
+    .await
+    .unwrap();
   let online = || alice_is(soulseek_proto::UserPresence::Online);
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::WatchUser(_) => vec![online().1],
     ServerRequest::GetStatus(_) => vec![online().0],
     _ => Vec::new(),
@@ -1008,8 +535,8 @@ async fn a_status_asked_moves_alice(stored: bool) {
   use soulseek_proto::server::UserStatus;
   use soulseek_proto::{ServerRequest, ServerResponse};
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let app = reseek::testing::soulseek::app(CONFIG).await;
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
       username: asked.username.clone(),
       presence: soulseek_proto::UserPresence::Online,
@@ -1022,20 +549,8 @@ async fn a_status_asked_moves_alice(stored: bool) {
   let users = &app.state.users;
   // as written in an earlier run
   let before = Utc::now() - chrono::Duration::days(1);
-  let row = touch::Pending {
-    seen_at: Some(before),
-    creates: true,
-    status: Some((UserPresence::Offline, stored, before)),
-    ..Default::default()
-  };
-  let batch = std::collections::BTreeMap::from([("alice".to_string(), row)]);
-  users
-    .db
-    .write(move |conn| touch::write(conn, &batch, &Default::default()))
-    .await
-    .unwrap();
-  // the rows read at startup are known
-  users.known.added("alice");
+  let status = Some((UserPresence::Offline, stored));
+  testing::earlier_row(users, "alice", before, status).await;
   let summary = || async { app.call("GET", "/api/v0/users/alice/summary", None).await.1 };
   assert_eq!(summary().await["isPrivileged"], stored);
   let mut stream = app
@@ -1061,7 +576,7 @@ async fn a_status_asked_that_grants_or_takes_privileges_pushes_the_users_summary
 }
 
 /// The next summary `stream` pushes.
-async fn next_pushed(stream: &mut crate::testing::Stream) -> Value {
+async fn next_pushed(stream: &mut reseek::testing::Stream) -> Value {
   let pushed = tokio::time::timeout(PATIENCE, stream.until("users.updated"))
     .await
     .expect("no summary was pushed");
@@ -1074,7 +589,13 @@ async fn what_the_server_says_unasked_that_moves_a_users_groups_pushes_their_sum
 
   let app = app(CONFIG, &[]).await;
   let users = &app.state.users;
-  users.set_notes("alice", "kind".into()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_notes("alice", "kind".into())
+    .await
+    .unwrap();
   let mut stream = app
     .stream_from(
       "127.0.0.1:1",
@@ -1105,7 +626,13 @@ async fn what_the_server_says_unasked_that_moves_a_users_groups_pushes_their_sum
   users
     .status_received("alice", UserPresence::Away, false, false)
     .await;
-  users.set_notes("alice", "kinder".into()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_notes("alice", "kinder".into())
+    .await
+    .unwrap();
   assert_eq!(next_pushed(&mut stream).await["notes"], "kinder");
 }
 
@@ -1114,8 +641,8 @@ async fn a_status_asked_of_a_user_without_a_row_pushes_nothing() {
   use soulseek_proto::server::UserStatus;
   use soulseek_proto::{ServerRequest, ServerResponse};
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
-  let server = crate::testing::soulseek::Server::start(|request| match request {
+  let app = reseek::testing::soulseek::app(CONFIG).await;
+  let server = reseek::testing::soulseek::Server::start(|request| match request {
     ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
       username: asked.username.clone(),
       presence: soulseek_proto::UserPresence::Online,
@@ -1137,55 +664,18 @@ async fn a_status_asked_of_a_user_without_a_row_pushes_nothing() {
     .status_of(app.state.network.client(), "bob")
     .await
     .unwrap();
-  users.set_notes("alice", "kind".into()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_notes("alice", "kind".into())
+    .await
+    .unwrap();
   assert_eq!(
     next_pushed(&mut stream).await["username"],
     "alice",
     "bob has no row to show"
   );
-}
-
-#[tokio::test]
-async fn two_buddy_changes_made_at_once_both_hold() {
-  let app = app(CONFIG, &[]).await;
-  let users = &app.state.users;
-  let notify = BuddyChange {
-    notify_presence: Some(true),
-  };
-  let (a, b) = tokio::join!(
-    users.set_buddy("alice", BuddyChange::default()),
-    users.set_buddy("alice", notify)
-  );
-  a.unwrap();
-  b.unwrap();
-  let followed = Buddy {
-    notify_presence: true,
-  };
-  assert_eq!(users.buddy("alice"), Some(followed));
-  let (_, summary) = app.call("GET", "/api/v0/users/alice/summary", None).await;
-  assert_eq!(summary["buddy"], json!({ "notifyPresence": true }));
-}
-
-#[tokio::test]
-async fn the_blocklist_turned_on_in_the_file_blocks_at_once_and_waits_for_no_restart() {
-  let files = tempfile::tempdir().unwrap();
-  let list = files.path().join("blocklist");
-  std::fs::write(&list, "203.0.113.0/24\n").unwrap();
-  let config = |enabled: bool| {
-    format!(
-      "[blacklist]\nenabled = {enabled}\nfile = {:?}\n",
-      list.to_str().unwrap()
-    )
-  };
-  let app = app(&config(false), &[]).await;
-  let ip = "203.0.113.7".parse().unwrap();
-  let blocked = || {
-    let users = &app.state.users;
-    users.is_blocked("alice", Some(ip), BlockScope::Uploads)
-  };
-  assert!(!blocked());
-  app.configure_live(&config(true), "blacklist.enabled").await;
-  eventually("the blocklist was not loaded", async || blocked()).await;
 }
 
 /// The scripted server's word that alice is `presence`, as a status and as the answer to a watch.
@@ -1215,7 +705,7 @@ fn alice_is(
 }
 
 /// What `GET /users/alice/profile` answers.
-async fn alice(app: &crate::testing::TestApp) -> Value {
+async fn alice(app: &reseek::testing::TestApp) -> Value {
   let (status, profile) = app.call("GET", "/api/v0/users/alice/profile", None).await;
   assert_eq!(status, 200);
   profile
@@ -1229,11 +719,16 @@ async fn a_buddy_watched_at_login_is_shown_with_the_presence_the_server_gives_th
   // the status comes behind the answer to the watch, as our own request's answer, or ahead of
   // it; behind, two tasks race for it, so that order is tried several times
   for ahead in std::iter::repeat_n(false, 7).chain([true]) {
-    let app = crate::testing::soulseek::app(CONFIG).await;
-    let users = &app.state.users;
-    users.set_buddy("alice", Default::default()).await.unwrap();
+    let app = reseek::testing::soulseek::app(CONFIG).await;
+    app
+      .state
+      .services
+      .users
+      .set_buddy("alice", Default::default())
+      .await
+      .unwrap();
     let online = || alice_is(soulseek_proto::UserPresence::Online);
-    let server = crate::testing::soulseek::Server::start(move |request| match request {
+    let server = reseek::testing::soulseek::Server::start(move |request| match request {
       ServerRequest::WatchUser(_) if ahead => vec![online().0, online().1],
       ServerRequest::WatchUser(_) => vec![online().1],
       ServerRequest::GetStatus(_) => vec![online().0],
@@ -1255,11 +750,17 @@ async fn a_status_that_moves_a_watched_users_groups_pushes_them_once_with_their_
   use soulseek_proto::server::UserStatus;
   use soulseek_proto::{ServerRequest, ServerResponse};
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let users = &app.state.users;
-  users.set_buddy("alice", Default::default()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
   let online = || alice_is(soulseek_proto::UserPresence::Online);
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::WatchUser(_) => vec![online().1],
     ServerRequest::GetStatus(_) => vec![online().0],
     _ => Vec::new(),
@@ -1304,11 +805,17 @@ async fn a_status_that_moves_a_watched_users_groups_pushes_them_once_with_their_
 async fn a_status_handled_while_a_watched_user_is_forgotten_or_after_makes_no_row() {
   use soulseek_proto::ServerRequest;
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let users = &app.state.users;
-  users.set_buddy("alice", Default::default()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
   let online = || alice_is(soulseek_proto::UserPresence::Online);
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::WatchUser(_) => vec![online().1],
     ServerRequest::GetStatus(_) => vec![online().0],
     _ => Vec::new(),
@@ -1371,7 +878,7 @@ async fn a_status_handled_while_a_watched_user_is_forgotten_or_after_makes_no_ro
 }
 
 /// What `GET /users/cache` holds of alice.
-async fn alice_cached(app: &crate::testing::TestApp) -> Value {
+async fn alice_cached(app: &reseek::testing::TestApp) -> Value {
   let (_, cache) = app.call("GET", "/api/v0/users/cache", None).await;
   let all = cache.as_array().unwrap();
   all
@@ -1384,12 +891,12 @@ async fn alice_cached(app: &crate::testing::TestApp) -> Value {
 #[tokio::test]
 async fn while_a_new_username_waits_for_the_reconnect_we_are_the_name_logged_in_as() {
   let config = CONFIG.replace("username = \"me\"", "username = \"renamed\"");
-  let app = crate::testing::soulseek::app(&config).await;
-  let server = crate::testing::soulseek::Server::silent().await;
+  let app = reseek::testing::soulseek::app(&config).await;
+  let server = reseek::testing::soulseek::Server::silent().await;
   server.login(&app).await;
   assert_eq!(
     app.state.network.client().username().as_deref(),
-    Some(crate::testing::soulseek::US)
+    Some(reseek::testing::soulseek::US)
   );
   let (ours, _) = app
     .call("PUT", "/api/v0/users/me/block", Some(json!({})))
@@ -1402,13 +909,19 @@ async fn statistics_asked_before_a_watched_user_is_forgotten_and_answered_after_
   use soulseek_proto::server::{UserStatistics, UserStats};
   use soulseek_proto::{ServerRequest, ServerResponse};
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let users = &app.state.users;
-  users.set_buddy("alice", Default::default()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
   let online = || alice_is(soulseek_proto::UserPresence::Online);
   // alice's statistics are answered only when the test says
   let mut server =
-    crate::testing::soulseek::Server::start_scripting_statistics(move |request| match request {
+    reseek::testing::soulseek::Server::start_scripting_statistics(move |request| match request {
       ServerRequest::WatchUser(_) => vec![online().1],
       ServerRequest::GetStatus(_) => vec![online().0],
       ServerRequest::GetUserStats(asked) if asked.username != "alice" => {
@@ -1466,10 +979,10 @@ async fn a_profile_refresh_answered_after_the_user_is_forgotten_makes_no_row() {
   use soulseek_proto::server::GetPeerAddressResponse;
   use soulseek_proto::{ServerRequest, ServerResponse};
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   // alice is offline to peers, so her info fails at once, and her status is answered only when
   // the test says
-  let mut server = crate::testing::soulseek::Server::start(|request| match request {
+  let mut server = reseek::testing::soulseek::Server::start(|request| match request {
     ServerRequest::GetPeerAddress(asked) => {
       vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
         username: asked.username.clone(),
@@ -1484,6 +997,7 @@ async fn a_profile_refresh_answered_after_the_user_is_forgotten_makes_no_row() {
   server.login(&app).await;
   app
     .state
+    .services
     .users
     .set_notes("alice", "kind".into())
     .await
@@ -1521,8 +1035,8 @@ async fn info_answered_after_alice_is_forgotten_makes_no_row(path: &str) {
   // alice's client, which the daemon dials for her info
   let peer = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = peer.local_addr().unwrap().port();
-  let app = crate::testing::soulseek::app(CONFIG).await;
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let app = reseek::testing::soulseek::app(CONFIG).await;
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::GetPeerAddress(asked) => {
       vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
         username: asked.username.clone(),
@@ -1538,6 +1052,7 @@ async fn info_answered_after_alice_is_forgotten_makes_no_row(path: &str) {
   server.login(&app).await;
   app
     .state
+    .services
     .users
     .set_notes("alice", "kind".into())
     .await
@@ -1547,7 +1062,7 @@ async fn info_answered_after_alice_is_forgotten_makes_no_row(path: &str) {
   let forgetting = async {
     let (mut alice_client, _) = peer.accept().await.unwrap();
     let mut buffer = Vec::new();
-    let next = crate::testing::soulseek::next_frame;
+    let next = reseek::testing::soulseek::next_frame;
     next(&mut alice_client, &mut buffer, FrameKind::Init).await;
     let asked = next(&mut alice_client, &mut buffer, FrameKind::Peer).await;
     assert_eq!(
@@ -1588,11 +1103,17 @@ async fn info_that_comes_after_the_user_is_forgotten_makes_no_row() {
 
 #[tokio::test]
 async fn statistics_asked_for_that_come_after_the_user_is_forgotten_make_no_row() {
-  let app = crate::testing::soulseek::app(CONFIG).await;
-  let server = crate::testing::soulseek::Server::silent().await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
+  let server = reseek::testing::soulseek::Server::silent().await;
   server.login(&app).await;
   let users = &app.state.users;
-  users.set_notes("alice", "kind".into()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_notes("alice", "kind".into())
+    .await
+    .unwrap();
   // the writer is held, so the forget waits at the row's delete and the touches the answer
   // makes queue behind it
   let (held, holding) = tokio::sync::oneshot::channel();
@@ -1615,7 +1136,7 @@ async fn statistics_asked_for_that_come_after_the_user_is_forgotten_make_no_row(
     asked
   };
   // the forget is sent to the writer on its first poll, before the statistics are asked for
-  let (forgotten, asked) = tokio::join!(users.remove("alice", false), asking);
+  let (forgotten, asked) = tokio::join!(app.state.services.users.remove("alice", false), asking);
   hold.await.unwrap().unwrap();
   forgotten.unwrap();
   asked.unwrap();
@@ -1631,12 +1152,18 @@ async fn statistics_asked_for_that_come_after_the_user_is_forgotten_make_no_row(
 async fn a_watch_answered_after_the_user_is_forgotten_watches_and_touches_no_one() {
   use soulseek_proto::ServerRequest;
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let users = &app.state.users;
-  users.set_buddy("alice", Default::default()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
   let online = || alice_is(soulseek_proto::UserPresence::Online);
   // the watch the login starts is answered only when the test says
-  let mut server = crate::testing::soulseek::Server::start(move |request| match request {
+  let mut server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::GetStatus(_) => vec![online().0],
     _ => Vec::new(),
   })
@@ -1686,15 +1213,33 @@ fn watch_answer(name: &str) -> soulseek_proto::ServerResponse {
 async fn a_buddy_forgotten_while_the_login_watches_the_buddies_is_not_watched_or_known() {
   use soulseek_proto::ServerRequest;
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let users = &app.state.users;
-  users.set_buddy("aaron", Default::default()).await.unwrap();
-  users.set_buddy("alice", Default::default()).await.unwrap();
-  users.set_buddy("bob", Default::default()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("aaron", Default::default())
+    .await
+    .unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("bob", Default::default())
+    .await
+    .unwrap();
   let online = || alice_is(soulseek_proto::UserPresence::Online);
   // aaron's watch, the first of the login's, is answered only when the test says, and bob's,
   // the last, never
-  let mut server = crate::testing::soulseek::Server::start(move |request| match request {
+  let mut server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::WatchUser(asked) if asked.username == "alice" => vec![online().1],
     ServerRequest::GetStatus(asked) if asked.username == "alice" => vec![online().0],
     ServerRequest::GetStatus(asked) => {
@@ -1739,7 +1284,7 @@ async fn a_buddy_forgotten_while_the_login_watches_the_buddies_is_not_watched_or
 /// A daemon whose touches sent so far are all written: the writer takes them in order, so a
 /// touch that makes a row of a new name, sent after them and seen in the directory, was written
 /// after them.
-async fn touches_written(app: &crate::testing::TestApp) {
+async fn touches_written(app: &reseek::testing::TestApp) {
   static MARKERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
   let marker = format!(
     "marker{}",
@@ -1755,7 +1300,10 @@ async fn touches_written(app: &crate::testing::TestApp) {
 
 /// A daemon that has handled every client event `server` sent before and written the touches
 /// they made.
-async fn events_handled(app: &crate::testing::TestApp, server: &crate::testing::soulseek::Server) {
+async fn events_handled(
+  app: &reseek::testing::TestApp,
+  server: &reseek::testing::soulseek::Server,
+) {
   server.sent_handled(app).await;
   touches_written(app).await;
 }
@@ -1766,13 +1314,13 @@ async fn events_handled(app: &crate::testing::TestApp, server: &crate::testing::
 async fn alice_messaged_then_forgotten(
   port: u16,
 ) -> (
-  crate::testing::TestApp,
-  crate::testing::soulseek::Server,
+  reseek::testing::TestApp,
+  reseek::testing::soulseek::Server,
   Arc<std::sync::atomic::AtomicBool>,
 ) {
   use soulseek_proto::ServerRequest;
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let away = Arc::new(std::sync::atomic::AtomicBool::new(false));
   let presence = {
     let away = away.clone();
@@ -1784,7 +1332,7 @@ async fn alice_messaged_then_forgotten(
       })
     }
   };
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::WatchUser(_) => vec![presence().1],
     ServerRequest::GetStatus(_) => vec![presence().0],
     ServerRequest::GetPeerAddress(asked) => vec![soulseek_proto::ServerResponse::GetPeerAddress(
@@ -1827,7 +1375,7 @@ fn message_from_alice(id: u32) -> soulseek_proto::ServerResponse {
 }
 
 /// Waits until alice is in the directory with `presence` and statistics.
-async fn alice_filled_in(app: &crate::testing::TestApp, presence: UserPresence) {
+async fn alice_filled_in(app: &reseek::testing::TestApp, presence: UserPresence) {
   eventually("alice was never filled in", async || {
     let profile = alice(app).await;
     profile["known"] == true
@@ -1859,14 +1407,19 @@ async fn a_forgotten_user_who_writes_again_is_known_again_with_their_presence() 
 #[tokio::test]
 async fn a_forgotten_user_made_a_buddy_again_is_known_again_with_their_presence() {
   let (app, _server, _) = alice_messaged_then_forgotten(1).await;
-  let users = &app.state.users;
-  users.set_buddy("alice", Default::default()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
   alice_filled_in(&app, UserPresence::Online).await;
 }
 
 #[tokio::test]
 async fn a_forgotten_user_a_download_is_asked_of_is_known_again() {
-  use crate::transfers::downloads::{FileRequest, Group};
+  use reseek::transfers::downloads::{FileRequest, Group};
 
   // alice's client takes our connection and says nothing
   let peer = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1905,7 +1458,7 @@ async fn a_forgotten_user_a_download_is_asked_of_is_known_again() {
 /// watches alice again for her open conversation; she is away now, and the watch's statistics
 /// and status are written, to no row, before this returns.
 async fn alice_forgotten_then_watched_again()
--> (crate::testing::TestApp, crate::testing::soulseek::Server) {
+-> (reseek::testing::TestApp, reseek::testing::soulseek::Server) {
   let (app, server, away) = alice_messaged_then_forgotten(1).await;
   watched_again(&app, &server, &away).await;
   (app, server)
@@ -1914,8 +1467,8 @@ async fn alice_forgotten_then_watched_again()
 /// [`alice_forgotten_then_watched_again`] from the daemon `app`, its server and the flag that
 /// makes alice away.
 async fn watched_again(
-  app: &crate::testing::TestApp,
-  server: &crate::testing::soulseek::Server,
+  app: &reseek::testing::TestApp,
+  server: &reseek::testing::soulseek::Server,
   away: &std::sync::atomic::AtomicBool,
 ) {
   away.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -1927,9 +1480,13 @@ async fn watched_again(
   eventually(
     "the open conversation's peer was not watched again at the login",
     async || {
-      let facts = users.groups.facts("alice");
+      let cached = users.cached_users();
+      let alice = cached.iter().find(|user| user.username == "alice");
       users.is_watched("alice")
-        && facts.and_then(|facts| facts.presence) == Some(UserPresence::Away)
+        && alice
+          .and_then(|alice| alice.status.as_ref())
+          .map(|status| status.presence)
+          == Some(UserPresence::Away)
     },
   )
   .await;
@@ -1951,8 +1508,13 @@ async fn a_forgotten_peer_watched_again_at_login_who_writes_again_is_filled_in()
 #[tokio::test]
 async fn a_forgotten_peer_watched_again_at_login_made_a_buddy_is_filled_in() {
   let (app, _server) = alice_forgotten_then_watched_again().await;
-  let users = &app.state.users;
-  users.set_buddy("alice", Default::default()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
   alice_filled_in(&app, UserPresence::Away).await;
 }
 
@@ -1960,10 +1522,10 @@ async fn a_forgotten_peer_watched_again_at_login_made_a_buddy_is_filled_in() {
 async fn a_user_watched_through_the_api_whose_statistics_came_before_the_row_has_them() {
   use soulseek_proto::ServerRequest;
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let online = || alice_is(soulseek_proto::UserPresence::Online);
   // the status the watch asks for is answered only when the test says
-  let mut server = crate::testing::soulseek::Server::start(move |request| match request {
+  let mut server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::WatchUser(_) => vec![online().1],
     _ => Vec::new(),
   })
@@ -1995,11 +1557,17 @@ async fn a_user_watched_through_the_api_whose_statistics_came_before_the_row_has
 async fn a_buddy_forgotten_online_and_noted_in_a_later_session_has_no_presence() {
   use soulseek_proto::ServerRequest;
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let users = &app.state.users;
-  users.set_buddy("alice", Default::default()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
   let online = || alice_is(soulseek_proto::UserPresence::Online);
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::WatchUser(_) => vec![online().1],
     ServerRequest::GetStatus(_) => vec![online().0],
     _ => Vec::new(),
@@ -2012,8 +1580,11 @@ async fn a_buddy_forgotten_online_and_noted_in_a_later_session_has_no_presence()
   server.drop_session(&app).await;
   server.login(&app).await;
   assert!(!users.is_watched("alice"));
-  users
-    .change("alice", Change::Notes("was online once".into()))
+  app
+    .state
+    .services
+    .users
+    .set_notes("alice", "was online once".into())
     .await
     .unwrap();
   let profile = alice(&app).await;
@@ -2021,61 +1592,17 @@ async fn a_buddy_forgotten_online_and_noted_in_a_later_session_has_no_presence()
   assert_eq!(profile["presence"], Value::Null, "{profile}");
 }
 
-/// A daemon where alice has a row, and nothing else.
-async fn alice_in_the_directory() -> crate::testing::TestApp {
-  let app = app(CONFIG, &[]).await;
-  app
-    .state
-    .users
-    .change("alice", Change::Notes("met in #indie".into()))
-    .await
-    .unwrap();
-  app
-}
-
-#[tokio::test]
-async fn a_message_touch_queued_before_a_forget_is_dropped_whatever_comes_after_it() {
-  let app = alice_in_the_directory().await;
-  let users = &app.state.users;
-  users.touch("alice", Touch::MessageIn).await;
-  let (status, _) = app.call("DELETE", "/api/v0/users/alice", None).await;
-  assert_eq!(status, 204);
-  // statistics asked for before the forget and answered after it
-  let statistics = api_types::state::UserStatistics {
-    average_speed: 1,
-    directory_count: 1,
-    file_count: 1,
-    upload_count: 1,
-  };
-  users.touch("alice", Touch::Statistics(statistics)).await;
-  touches_written(&app).await;
-  assert_eq!(
-    alice(&app).await["known"],
-    false,
-    "the forgotten user is in the directory again"
-  );
-}
-
-#[tokio::test]
-async fn a_second_forget_that_finds_no_row_leaves_the_first_one_standing() {
-  let app = alice_in_the_directory().await;
-  app.state.users.touch("alice", Touch::MessageIn).await;
-  let (first, _) = app.call("DELETE", "/api/v0/users/alice", None).await;
-  let (second, _) = app.call("DELETE", "/api/v0/users/alice", None).await;
-  assert_eq!((first, second), (204, 404));
-  touches_written(&app).await;
-  assert_eq!(
-    alice(&app).await["known"],
-    false,
-    "the forgotten user is in the directory again"
-  );
-}
-
 #[tokio::test]
 async fn the_privileged_list_does_not_wait_for_the_summaries_it_pushes() {
   let app = app(CONFIG, &[]).await;
   let users = &app.state.users;
-  users.set_notes("alice", "kind".into()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_notes("alice", "kind".into())
+    .await
+    .unwrap();
   let mut stream = app
     .stream_from(
       "127.0.0.1:1",
@@ -2084,7 +1611,7 @@ async fn the_privileged_list_does_not_wait_for_the_summaries_it_pushes() {
     .await;
   stream.until("hello").await;
   // alice's summary is being built, so pushing it waits
-  let building = users.summary_turns.take("alice").await;
+  let building = testing::hold_summary(users, "alice").await;
   users.privileged_listed(&["alice".to_string()]);
   assert!(users.placement("alice").privileged, "taken at once");
   drop(building);
@@ -2095,7 +1622,13 @@ async fn the_privileged_list_does_not_wait_for_the_summaries_it_pushes() {
 async fn a_user_the_next_privileged_list_leaves_out_is_privileged_no_more() {
   let app = app(CONFIG, &[]).await;
   let users = &app.state.users;
-  users.set_notes("alice", "kind".into()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_notes("alice", "kind".into())
+    .await
+    .unwrap();
   let mut stream = app
     .stream_from(
       "127.0.0.1:1",
@@ -2125,7 +1658,7 @@ fn leeches(summary: &Value) -> bool {
 /// The summaries `stream` pushes until `marker`'s, which a touch of theirs queued last pushes,
 /// those of `username` alone.
 async fn pushed_before(
-  stream: &mut crate::testing::Stream,
+  stream: &mut reseek::testing::Stream,
   username: &str,
   marker: &str,
 ) -> Vec<Value> {
@@ -2145,17 +1678,23 @@ async fn pushed_before(
 /// online, with every push about her so far read from the stream it returns; the server answers
 /// a statistics request saying she shares nothing.
 async fn alice_watched_sharing() -> (
-  crate::testing::TestApp,
-  crate::testing::soulseek::Server,
-  crate::testing::Stream,
+  reseek::testing::TestApp,
+  reseek::testing::soulseek::Server,
+  reseek::testing::Stream,
 ) {
   use soulseek_proto::server::{UserStatistics, UserStats, WatchUserResponse, WatchedUser};
   use soulseek_proto::{ServerRequest, ServerResponse};
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let users = &app.state.users;
-  users.set_buddy("alice", Default::default()).await.unwrap();
-  let server = crate::testing::soulseek::Server::start(|request| match request {
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", Default::default())
+    .await
+    .unwrap();
+  let server = reseek::testing::soulseek::Server::start(|request| match request {
     ServerRequest::WatchUser(_) => vec![ServerResponse::WatchUser(WatchUserResponse {
       username: "alice".into(),
       user: Some(WatchedUser {
@@ -2218,7 +1757,7 @@ async fn a_status_touch_dropped_for_a_full_writer_still_pushes_the_groups_it_mov
   let (app, _server, mut stream) = alice_watched_sharing().await;
   let users = &app.state.users;
   // nothing between these yields, so the writer takes none of them meanwhile
-  while users.toucher.send("someone", Touch::RoomMessage).await {}
+  testing::fill_touch_writer(users).await;
   let received = users
     .status_received("alice", UserPresence::Away, true, false)
     .await;
@@ -2237,10 +1776,10 @@ async fn a_status_touch_dropped_for_a_full_writer_still_pushes_the_groups_it_mov
 async fn a_dropped_touch_of_our_own_asks_reply_still_pushes_what_the_asker_took_first() {
   let (app, _server, mut stream) = alice_watched_sharing().await;
   let users = &app.state.users;
-  while users.toucher.send("someone", Touch::RoomMessage).await {}
+  testing::fill_touch_writer(users).await;
   // the asker takes the reply before the follower takes its event, and leaves the push to it
-  let before = users.reported().of("alice").unwrap();
-  let moved = users.status_fetched("alice", UserPresence::Away, true, &before);
+  let before = testing::reported(users).of("alice").unwrap();
+  let moved = testing::status_fetched(users, "alice", UserPresence::Away, true, &before);
   assert!(!moved);
   let received = users
     .status_received("alice", UserPresence::Away, true, true)
@@ -2267,9 +1806,9 @@ async fn a_profile_refresh_pushes_the_users_summary_once() {
   // alice's client, which the daemon dials for her info
   let peer = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = peer.local_addr().unwrap().port();
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   // the refresh finds her privileged and sharing nothing, both of which move her groups
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::GetPeerAddress(asked) => {
       vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
         username: asked.username.clone(),
@@ -2295,8 +1834,13 @@ async fn a_profile_refresh_pushes_the_users_summary_once() {
   })
   .await;
   server.login(&app).await;
-  let users = &app.state.users;
-  users.set_notes("alice", "kind".into()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_notes("alice", "kind".into())
+    .await
+    .unwrap();
   let mut stream = app
     .stream_from(
       "127.0.0.1:1",
@@ -2304,13 +1848,19 @@ async fn a_profile_refresh_pushes_the_users_summary_once() {
     )
     .await;
   stream.until("hello").await;
-  users.set_notes("carol", "marker".into()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_notes("carol", "marker".into())
+    .await
+    .unwrap();
   pushed_before(&mut stream, "alice", "carol").await;
   let refreshing = app.call("GET", "/api/v0/users/alice/profile?refresh=true", None);
   let answering = async {
     let (mut alice_client, _) = peer.accept().await.unwrap();
     let mut buffer = Vec::new();
-    let next = crate::testing::soulseek::next_frame;
+    let next = reseek::testing::soulseek::next_frame;
     next(&mut alice_client, &mut buffer, FrameKind::Init).await;
     next(&mut alice_client, &mut buffer, FrameKind::Peer).await;
     let info = PeerMessage::InfoResponse(UserInfo {
@@ -2326,7 +1876,13 @@ async fn a_profile_refresh_pushes_the_users_summary_once() {
   };
   let ((status, _), _alice_client) = tokio::join!(refreshing, answering);
   assert_eq!(status, 200);
-  users.set_notes("bob", "marker".into()).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_notes("bob", "marker".into())
+    .await
+    .unwrap();
   let pushed = pushed_before(&mut stream, "alice", "bob").await;
   assert_eq!(pushed.len(), 1, "{pushed:?}");
   let alice = &pushed[0];
@@ -2342,7 +1898,7 @@ async fn a_watched_buddys_status_lost_with_client_events_is_asked_again() {
   use soulseek_proto::ServerRequest;
   use std::sync::atomic::{AtomicBool, Ordering};
 
-  let app = crate::testing::soulseek::app(CONFIG).await;
+  let app = reseek::testing::soulseek::app(CONFIG).await;
   let (seen, mut received) = tokio::sync::mpsc::unbounded_channel();
   app.state.events.subscribe(
     "test",
@@ -2359,7 +1915,13 @@ async fn a_watched_buddys_status_lost_with_client_events_is_asked_again() {
   let notify = BuddyChange {
     notify_presence: Some(true),
   };
-  users.set_buddy("alice", notify).await.unwrap();
+  app
+    .state
+    .services
+    .users
+    .set_buddy("alice", notify)
+    .await
+    .unwrap();
   let gone = Arc::new(AtomicBool::new(false));
   let offline = gone.clone();
   let presence = move || {
@@ -2369,7 +1931,7 @@ async fn a_watched_buddys_status_lost_with_client_events_is_asked_again() {
       soulseek_proto::UserPresence::Online
     }
   };
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::WatchUser(_) => vec![alice_is(presence()).1],
     ServerRequest::GetStatus(_) => vec![alice_is(presence()).0],
     _ => Vec::new(),
@@ -2410,8 +1972,8 @@ async fn info_of_minus_one_for_slots_and_queue_is_null() {
 
   let peer = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let port = peer.local_addr().unwrap().port();
-  let app = crate::testing::soulseek::app(CONFIG).await;
-  let server = crate::testing::soulseek::Server::start(move |request| match request {
+  let app = reseek::testing::soulseek::app(CONFIG).await;
+  let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::GetPeerAddress(asked) => {
       vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
         username: asked.username.clone(),
@@ -2427,6 +1989,7 @@ async fn info_of_minus_one_for_slots_and_queue_is_null() {
   server.login(&app).await;
   app
     .state
+    .services
     .users
     .set_notes("alice", "kind".into())
     .await
@@ -2435,7 +1998,7 @@ async fn info_of_minus_one_for_slots_and_queue_is_null() {
   let answering = async {
     let (mut alice_client, _) = peer.accept().await.unwrap();
     let mut buffer = Vec::new();
-    let next = crate::testing::soulseek::next_frame;
+    let next = reseek::testing::soulseek::next_frame;
     next(&mut alice_client, &mut buffer, FrameKind::Init).await;
     next(&mut alice_client, &mut buffer, FrameKind::Peer).await;
     let info = PeerMessage::InfoResponse(UserInfo {

@@ -36,8 +36,8 @@ use tracing::{Instrument, debug, trace, warn};
 use super::groups::{self, Facts, Placement};
 use super::store::Stored;
 use super::{Directory, Touch};
-use crate::config::Options;
-use crate::turns::{Turn, Turns, Waiting};
+use reseek_config::Options;
+use reseek_core::turns::{Turn, Turns, Waiting};
 
 /// How old a user's statistics may be when their group is worked out before they are asked
 /// for again.
@@ -205,7 +205,7 @@ pub struct GroupCache {
   /// the users whose watch is on its way to the server, each with whether they were forgotten
   /// by hand since it was asked for, so its answer does not watch them; taken with `watched`
   /// held
-  asking: Mutex<HashMap<String, bool>>,
+  pub(super) asking: Mutex<HashMap<String, bool>>,
   /// the watched users watched for their uploads alone, unwatched once the last ends; taken with
   /// `watched` held
   for_uploads: Mutex<HashSet<String>>,
@@ -213,7 +213,7 @@ pub struct GroupCache {
   watching: Turns,
   /// how many watches of each user completed while another caller waited for their turn, so
   /// that caller knows; a user's count goes once nobody waits
-  watches: Mutex<HashMap<String, u64>>,
+  pub(super) watches: Mutex<HashMap<String, u64>>,
   /// the users whose statistics are being asked for again
   refetching: Mutex<HashSet<String>>,
   /// the presence of each buddy as we knew it when a server session ended, until a status of
@@ -1276,20 +1276,6 @@ impl Directory {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use soulseek_proto::server::{UserStatus, WatchUserResponse, WatchedUser};
-  use soulseek_proto::{ServerRequest, ServerResponse};
-
-  /// The server's answer to a watch of `username`, who exists when `exists`.
-  fn watched(username: &str, exists: bool) -> ServerResponse {
-    ServerResponse::WatchUser(WatchUserResponse {
-      username: username.into(),
-      user: exists.then(|| WatchedUser {
-        status: soulseek_proto::UserPresence::Online,
-        stats: UserStats::default(),
-        country_code: Some(String::new()),
-      }),
-    })
-  }
 
   /// How many watches each task of the stress test makes.
   const ROUNDS: u64 = 20_000;
@@ -1379,154 +1365,6 @@ mod tests {
       (0, HashMap::new(), Vec::new()),
       "counts dropped under one in line, counts and turns left"
     );
-  }
-
-  #[tokio::test]
-  async fn a_watch_given_up_in_line_drops_the_count_it_waited_for() {
-    let app = crate::testing::soulseek::app("").await;
-    let users = &app.state.users;
-    // erin's watch is answered only when the test says
-    let mut server = crate::testing::soulseek::Server::start(|request| match request {
-      ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
-        username: asked.username.clone(),
-        presence: soulseek_proto::UserPresence::Online,
-        is_privileged: false,
-      })],
-      _ => Vec::new(),
-    })
-    .await;
-    server.login(&app).await;
-    let client = app.state.network.client();
-    let mut first = Box::pin(users.watch_again(client, "erin"));
-    let mut second = Box::pin(users.watch_again(client, "erin"));
-    let asked = |request: &ServerRequest| {
-      matches!(request, ServerRequest::WatchUser(asked) if asked.username == "erin").then_some(())
-    };
-    tokio::select! {
-      _ = &mut first => panic!("watched before the server answered"),
-      () = server.received(asked) => {}
-    }
-    // the second gets in line behind the first
-    let pending =
-      std::future::poll_fn(|cx| std::task::Poll::Ready(second.as_mut().poll(cx).is_pending()));
-    assert!(pending.await);
-    server.send(vec![watched("erin", true)]);
-    first.await.unwrap();
-    assert_eq!(
-      lock(&users.groups.watches).get("erin"),
-      Some(&1),
-      "counted for the one in line"
-    );
-    // given up before its turn comes
-    drop(second);
-    assert!(lock(&users.groups.watches).is_empty());
-  }
-
-  #[tokio::test]
-  async fn asking_whether_a_user_exists_waits_for_their_watch_and_keeps_it() {
-    let app = crate::testing::soulseek::app("").await;
-    let users = &app.state.users;
-    // erin's first watch is answered only when the test says
-    let mut held = false;
-    let mut server = crate::testing::soulseek::Server::start(move |request| match request {
-      ServerRequest::WatchUser(asked) if asked.username == "erin" && !held => {
-        held = true;
-        Vec::new()
-      }
-      ServerRequest::WatchUser(asked) => vec![watched(&asked.username, true)],
-      ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
-        username: asked.username.clone(),
-        presence: soulseek_proto::UserPresence::Online,
-        is_privileged: false,
-      })],
-      _ => Vec::new(),
-    })
-    .await;
-    server.login(&app).await;
-    let client = app.state.network.client();
-    let mut watching = Box::pin(users.watch_again(client, "erin"));
-    let asked = |request: &ServerRequest| {
-      matches!(request, ServerRequest::WatchUser(asked) if asked.username == "erin").then_some(())
-    };
-    tokio::select! {
-      _ = &mut watching => panic!("watched before the server answered"),
-      () = server.received(asked) => {}
-    }
-    let mut probing = Box::pin(users.exists(client, "erin"));
-    let pending =
-      std::future::poll_fn(|cx| std::task::Poll::Ready(probing.as_mut().poll(cx).is_pending()));
-    assert!(pending.await, "the probe waits for the watch on its way");
-    server.send(vec![watched("erin", true)]);
-    watching.await.unwrap();
-    assert!(probing.await);
-    assert!(users.is_watched("erin"));
-    // a user nobody watched is watched only for the question
-    assert!(users.exists(client, "frank").await);
-    assert!(!users.is_watched("frank"));
-    let unwatched = server
-      .received(|request| match request {
-        ServerRequest::UnwatchUser(asked) => Some(asked.username.clone()),
-        _ => None,
-      })
-      .await;
-    assert_eq!(unwatched, "frank", "erin's watch was let go");
-  }
-
-  #[tokio::test]
-  async fn a_watch_answered_failed_or_forgotten_leaves_nothing_behind() {
-    let app = crate::testing::soulseek::app("").await;
-    let users = &app.state.users;
-    // dave's watch is answered only when the test says
-    let mut server = crate::testing::soulseek::Server::start(|request| match request {
-      ServerRequest::WatchUser(asked) if asked.username != "dave" => {
-        vec![watched(&asked.username, asked.username != "nobody")]
-      }
-      ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
-        username: asked.username.clone(),
-        presence: soulseek_proto::UserPresence::Online,
-        is_privileged: false,
-      })],
-      _ => Vec::new(),
-    })
-    .await;
-    server.login(&app).await;
-    let client = app.state.network.client();
-    let asking = || lock(&users.groups.asking).len();
-    users.watch(client, "alice").await;
-    assert!(users.is_watched("alice"));
-    assert!(users.try_watch(client, "nobody").await.is_err());
-    // the second waits for the first's turn and takes its watch
-    let (first, second) = tokio::join!(
-      users.watch_again(client, "erin"),
-      users.watch_again(client, "erin")
-    );
-    first.unwrap();
-    second.unwrap();
-    assert!(lock(&users.groups.watches).is_empty());
-    // a forget with no watch on its way marks nothing
-    users.set_notes("carol", "kind".into()).await.unwrap();
-    users.remove("carol", false).await.unwrap();
-    assert_eq!(asking(), 0);
-
-    users.set_notes("dave", "kind".into()).await.unwrap();
-    let watching = users.try_watch(client, "dave");
-    let forgetting = async {
-      let asked = |request: &ServerRequest| {
-        matches!(request, ServerRequest::WatchUser(asked) if asked.username == "dave").then_some(())
-      };
-      server.received(asked).await;
-      assert_eq!(asking(), 1, "the watch on its way");
-      users.remove("dave", false).await.unwrap();
-      server.send(vec![watched("dave", true)]);
-    };
-    let (watched, ()) = tokio::join!(watching, forgetting);
-    watched.unwrap();
-    assert!(
-      !users.is_watched("dave"),
-      "forgotten while it was asked for"
-    );
-    assert_eq!(asking(), 0);
-    assert!(lock(&users.groups.watches).is_empty());
   }
 
   #[test]

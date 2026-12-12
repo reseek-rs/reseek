@@ -22,6 +22,7 @@ members = [
   "crates/reseek-tls",
   "crates/reseek-transfer-records",
   "crates/reseek-ui-assets",
+  "crates/reseek-users",
 ]
 # cargo-fuzz needs nightly, so the fuzz crate is a separate workspace; `just fuzz` gives it a
 # copy of this lockfile
@@ -53,6 +54,7 @@ reseek-telemetry = { path = "crates/reseek-telemetry" }
 reseek-tls = { path = "crates/reseek-tls" }
 reseek-transfer-records = { path = "crates/reseek-transfer-records" }
 reseek-ui-assets = { path = "crates/reseek-ui-assets" }
+reseek-users = { path = "crates/reseek-users" }
 
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }

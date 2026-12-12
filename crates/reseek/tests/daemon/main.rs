@@ -7,3 +7,4 @@ mod auth;
 mod network;
 mod scripts;
 mod telemetry;
+mod users;

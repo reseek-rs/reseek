@@ -12,9 +12,11 @@ use rusqlite::params_from_iter;
 use rusqlite::types::Value;
 
 use super::MessageFiguresRead;
-use crate::db::{Database, DbError, read_timestamp};
-use crate::transfers::categories::{COMPLETED, FAILED, IN_PROGRESS, QUEUED, SUCCESSFUL, condition};
-use crate::transfers::{COLUMNS, NEWEST_FIRST, direction_text, readable, transfer};
+use reseek_shares::db::{Database, DbError, read_timestamp};
+use reseek_transfer_records::categories::{
+  COMPLETED, FAILED, IN_PROGRESS, QUEUED, SUCCESSFUL, condition,
+};
+use reseek_transfer_records::{COLUMNS, NEWEST_FIRST, direction_text, readable, transfer};
 
 /// How long a user's figures are reused.
 const FIGURES_FOR: Duration = Duration::from_secs(5);
@@ -44,7 +46,7 @@ pub async fn figures(transfers: &Database, username: &str) -> Result<UserFigures
         last_message_at: None,
       };
       while let Some(row) = rows.next()? {
-        let side = match crate::transfers::direction_at(row, 0)? {
+        let side = match reseek_transfer_records::direction_at(row, 0)? {
           TransferDirection::Download => &mut figures.downloads,
           TransferDirection::Upload => &mut figures.uploads,
         };
@@ -64,29 +66,39 @@ pub async fn figures(transfers: &Database, username: &str) -> Result<UserFigures
 }
 
 /// Figures computed lately, by username, each kept for five seconds.
-#[derive(Default)]
 pub struct FigureCache {
+  /// reads what our private messages with a user add up to from `messaging.db`
+  read: MessageFiguresRead,
   entries: Mutex<HashMap<String, (Instant, UserFigures)>>,
   /// set by a test to stop the next read between computing figures and keeping them: the read
   /// says it got there on the sender and waits for the receiver
-  #[cfg(test)]
+  #[cfg(any(test, feature = "testing"))]
   paused: Mutex<Option<Paused>>,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 type Paused = (
   tokio::sync::oneshot::Sender<()>,
   tokio::sync::oneshot::Receiver<()>,
 );
 
 impl FigureCache {
-  /// `username`'s figures from `transfers`, and from `messaging` through `read`, computed again
-  /// when the kept ones are older than five seconds.
+  /// An empty cache whose message counts are read with `read`.
+  pub fn new(read: MessageFiguresRead) -> Self {
+    Self {
+      read,
+      entries: Mutex::default(),
+      #[cfg(any(test, feature = "testing"))]
+      paused: Mutex::default(),
+    }
+  }
+
+  /// `username`'s figures from `transfers` and `messaging`, computed again when the kept ones
+  /// are older than five seconds.
   pub async fn get(
     &self,
     transfers: &Database,
     messaging: &Database,
-    read: MessageFiguresRead,
     username: &str,
   ) -> Result<UserFigures, DbError> {
     let kept = lock(&self.entries)
@@ -97,9 +109,9 @@ impl FigureCache {
       return Ok(figures);
     }
     let mut fresh = figures(transfers, username).await?;
-    let name = username.to_string();
+    let (name, read) = (username.to_string(), self.read);
     (fresh.messages, fresh.last_message_at) = messaging.read(move |conn| read(conn, &name)).await?;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     {
       let paused = lock(&self.paused).take();
       if let Some((reached, resume)) = paused {
@@ -120,7 +132,7 @@ impl FigureCache {
 
   /// Stops the next read once it has computed its figures, before it keeps them, until the
   /// returned sender is used; the returned receiver says it got there.
-  #[cfg(test)]
+  #[cfg(any(test, feature = "testing"))]
   pub fn pause_next(
     &self,
   ) -> (
@@ -210,7 +222,7 @@ pub async fn remove_all(transfers: &Database, username: &str) -> Result<usize, D
           "UPDATE Transfers SET Removed = 1, RemovedAt = ?2 WHERE Username = ?1 AND Removed = 0 \
            AND {COMPLETED}"
         ),
-        rusqlite::params![username, crate::db::timestamp(chrono::Utc::now())],
+        rusqlite::params![username, reseek_shares::db::timestamp(chrono::Utc::now())],
       )
     })
     .await
@@ -219,9 +231,9 @@ pub async fn remove_all(transfers: &Database, username: &str) -> Result<usize, D
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::transfers::fixtures::{Row, insert, transfers};
   use api_types::transfers::{TransferDirection, TransferStateCategory};
   use api_types::transfers::{TransferOutcome, TransferStates};
+  use reseek_transfer_records::fixtures::{Row, insert, transfers};
 
   #[tokio::test]
   async fn figures_count_each_category_with_removed_rows_only_in_the_history() {

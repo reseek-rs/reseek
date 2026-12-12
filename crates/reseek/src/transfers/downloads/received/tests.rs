@@ -124,6 +124,7 @@ async fn a_buddy_is_refused_a_file_canceled_from_them_too() {
   server.login(&app).await;
   app
     .state
+    .services
     .users
     .set_buddy("alice", Default::default())
     .await
@@ -220,7 +221,9 @@ async fn a_sender_asked_about_and_refused_is_not_put_in_the_directory() {
   // the writer takes touches in order, so once a row made after them is there, any touch of
   // bob's is written
   users.touch("carol", crate::users::Touch::Asked).await;
-  let known = |name: &'static str| async move { users.profile(name).await.unwrap().user.known };
+  let service = &app.state.services.users;
+  let known =
+    |name: &'static str| async move { service.profile(name, false).await.unwrap().user.known };
   eventually("the touch writer never wrote", async || {
     known("carol").await
   })

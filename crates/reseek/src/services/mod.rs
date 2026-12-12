@@ -7,17 +7,14 @@
 //! domain; an engine replaces its domain's entry.
 
 mod application;
-mod blocking;
 mod messaging;
 mod relay;
 mod searches;
 mod shares;
-mod users;
 
 use std::sync::Arc;
 
 pub use application::ApplicationService;
-pub use blocking::{BlockImport, BlockingService, Imported};
 pub use messaging::{Joined, MessagingService};
 pub use relay::{AgentCredential, RelayService};
 pub use reseek_analysis::{AnalysisService, Piece};
@@ -26,9 +23,9 @@ pub use reseek_files::{ContentRequest, FileService, FileTarget};
 pub use reseek_network::Connected;
 pub use reseek_telemetry::ReportService;
 pub use reseek_transfer_records::TransferService;
+pub use reseek_users::{BlockImport, BlockingService, Imported, UserService};
 pub use searches::{Canceled, SearchService};
 pub use shares::ShareService;
-pub use users::UserService;
 
 /// The service of every domain.
 #[derive(Clone)]

@@ -7,13 +7,19 @@
 //! groups, [`Directory::placement`], [`Directory::fetch_placement`] and
 //! [`Directory::placement_letting_in`], and watching users, [`Directory::watch`]. [`Users`]
 //! answers the API's user calls with it and with what the network says about users.
+//! [`UserService`] and [`BlockingService`] are the calls the API makes of them.
+
+#![warn(missing_docs)]
 
 mod blocking;
+mod blocking_service;
 mod blocklist;
 mod browse;
 mod buddies;
 mod group_cache;
 mod groups;
+#[cfg(test)]
+mod harness;
 mod identity;
 mod info;
 mod interests;
@@ -24,12 +30,16 @@ mod profile;
 mod retention;
 mod service;
 pub(crate) mod store;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;
 mod touch;
 mod transfers;
+mod user_service;
 
 pub use blocking::reason_fits;
+pub use blocking_service::{BlockImport, BlockingService, Imported};
 pub use groups::{Placement, upload_permitted};
 pub use interests::{HATED, LIKED};
 
@@ -57,21 +67,23 @@ use tracing::{Instrument, debug, error, info, info_span, warn};
 pub use group_cache::{StatusReceived, StatusUnread};
 pub use network::{Purge, Users};
 pub use service::{picture_response, picture_tag};
+pub use store::SCHEMA;
 pub use touch::Touch;
+pub use user_service::UserService;
 
-use crate::config::{Options, SoulseekInterests};
-use crate::db::{Database, DbError, Location};
-use crate::events::EventBus;
-use crate::live::Live;
-use crate::shares::Shares;
-use crate::state::StateOwner;
-use crate::turns::Turns;
 use blocking::Blocks;
 use blocklist::Blocklist;
 use buddies::Buddies;
 use group_cache::GroupCache;
 use identity::Impersonations;
 use known::Known;
+use reseek_config::{Options, SoulseekInterests};
+use reseek_core::events::EventBus;
+use reseek_core::live::Live;
+use reseek_core::state::StateOwner;
+use reseek_core::turns::Turns;
+use reseek_shares::Shares;
+use reseek_shares::db::{Database, DbError, Location};
 use store::Stored;
 use touch::Toucher;
 use transfers::FigureCache;
@@ -95,8 +107,8 @@ pub struct Directory {
   transfers: Database,
   /// `messaging.db`, for what our private messages with a user add up to
   messaging: Database,
+  /// reads our conversation with a user from `messaging`
   conversation_summary: ConversationRead,
-  message_figures: MessageFiguresRead,
   /// the Soulseek client, once the network is built
   client: OnceLock<Client>,
   /// the statistics fetched again and the buddies watched in the background, so the stop waits
@@ -212,7 +224,6 @@ impl Directory {
       transfers,
       messaging,
       conversation_summary,
-      message_figures,
       client: OnceLock::new(),
       tasks: TaskTracker::new(),
       config,
@@ -225,7 +236,7 @@ impl Directory {
       groups: GroupCache::new(memberships),
       unknown_share_groups: Mutex::new(BTreeSet::new()),
       unknown_sender_groups: Mutex::new(BTreeSet::new()),
-      figures: FigureCache::default(),
+      figures: FigureCache::new(message_figures),
       summaries: Mutex::new(HashMap::new()),
       summary_turns: Turns::default(),
       known,
@@ -423,23 +434,24 @@ impl Directory {
   /// `username`'s summary, built from what is stored now and cached. Summaries of one user are
   /// built one at a time, so each reads the row after the one before was cached, and one read
   /// before a change is never cached after it.
-  async fn summary_of(&self, username: &str) -> Result<UserSummary, crate::error::ServiceError> {
+  async fn summary_of(
+    &self,
+    username: &str,
+  ) -> Result<UserSummary, reseek_core::error::ServiceError> {
     let _turn = self.summary_turns.take(username).await;
     self.build_summary(username).await
   }
 
   /// `username`'s summary from what is stored now, cached; for a caller holding their turn.
-  async fn build_summary(&self, username: &str) -> Result<UserSummary, crate::error::ServiceError> {
-    let internal = crate::error::ServiceError::internal;
+  async fn build_summary(
+    &self,
+    username: &str,
+  ) -> Result<UserSummary, reseek_core::error::ServiceError> {
+    let internal = reseek_core::error::ServiceError::internal;
     let (row, block) = self.stored(username).await.map_err(internal)?;
     let figures = self
       .figures
-      .get(
-        &self.transfers,
-        &self.messaging,
-        self.message_figures,
-        username,
-      )
+      .get(&self.transfers, &self.messaging, username)
       .await
       .map_err(internal)?;
     let config = self.config.current();
@@ -533,26 +545,9 @@ impl Directory {
 
   /// Drops the summary and figures of `username` after our conversation with them changed,
   /// once a summary being built meanwhile is cached, so one read before the change is not kept.
-  pub(crate) async fn conversation_changed(&self, username: &str) {
+  pub async fn conversation_changed(&self, username: &str) {
     let _turn = self.summary_turns.take(username).await;
     self.forget(username);
-  }
-
-  /// What the cache knows of every user, for a test to fill in.
-  #[cfg(test)]
-  pub(crate) fn reported(&self) -> group_cache::Reported {
-    self.groups.reported()
-  }
-
-  /// Stops the next figure read before it keeps what it read; see [`FigureCache::pause_next`].
-  #[cfg(test)]
-  pub(crate) fn pause_figures(
-    &self,
-  ) -> (
-    tokio::sync::oneshot::Receiver<()>,
-    tokio::sync::oneshot::Sender<()>,
-  ) {
-    self.figures.pause_next()
   }
 
   /// Forgets what is cached about `username`.
@@ -648,7 +643,7 @@ impl Directory {
     };
     // an age too long for chrono forgets no one, as the earliest time stored bounds it
     let age = chrono::Duration::from_std(age).unwrap_or(chrono::Duration::MAX);
-    let before = crate::db::shifted(Utc::now(), -age);
+    let before = reseek_shares::db::shifted(Utc::now(), -age);
     let pruned = self
       .db
       .write(move |conn| retention::prune(conn, before))
@@ -802,14 +797,4 @@ async fn load_blocklist(path: PathBuf) -> Result<Blocklist, String> {
   })
   .await
   .map_err(|e| e.to_string())?
-}
-
-#[cfg(test)]
-mod testing {
-  use crate::db::Database;
-
-  /// An empty `users.db` in memory.
-  pub async fn users_db() -> Database {
-    Database::memory(&super::store::SCHEMA).await
-  }
 }

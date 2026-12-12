@@ -20,9 +20,9 @@ use tracing::warn;
 use super::blocklist::Blocklist;
 use super::group_cache::Reported;
 use super::store::ensure;
-use crate::config::Options;
-use crate::config::cidr::IpRange;
-use crate::db::{read_timestamp, timestamp};
+use reseek_config::Options;
+use reseek_config::cidr::IpRange;
+use reseek_shares::db::{read_timestamp, timestamp};
 
 /// How long an answer is remembered.
 const DECISION_FOR: Duration = Duration::from_secs(600);

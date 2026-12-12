@@ -6,7 +6,7 @@ use soulseek_client::Client;
 use tracing::{debug, warn};
 
 use super::Directory;
-use crate::config::SoulseekInterests;
+use reseek_config::SoulseekInterests;
 
 /// The option that holds what we like.
 pub const LIKED: &str = "soulseek.interests.liked";

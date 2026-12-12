@@ -10,7 +10,7 @@ use super::Directory;
 use super::group_cache::Reported;
 use super::service::picture_tag;
 use super::store::{Info, ensure};
-use crate::db::timestamp;
+use reseek_shares::db::timestamp;
 
 /// What a peer said about itself.
 #[derive(Clone, Debug, PartialEq, Eq)]

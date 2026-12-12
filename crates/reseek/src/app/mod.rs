@@ -821,7 +821,7 @@ mod tests {
     &crate::messaging::SCHEMA,
     &crate::transfers::SCHEMA,
     &crate::searches::store::SCHEMA,
-    &crate::users::store::SCHEMA,
+    &crate::users::SCHEMA,
     &crate::jobs::SCHEMA,
     &crate::analysis::SCHEMA,
     &reseek_shares::SCHEMA,
