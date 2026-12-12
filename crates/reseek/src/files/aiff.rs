@@ -217,7 +217,7 @@ mod tests {
   use std::io::Cursor;
 
   use super::*;
-  use crate::testing::aiff::file;
+  use crate::files::testing::file;
 
   fn header(bytes: &[u8]) -> Header {
     read(&mut Cursor::new(bytes), bytes.len() as u64).unwrap()

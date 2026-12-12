@@ -20,6 +20,8 @@ mod placing;
 mod prune;
 mod roots;
 mod serve;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 mod wav;
 mod writing;
 
