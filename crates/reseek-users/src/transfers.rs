@@ -66,8 +66,9 @@ pub async fn figures(transfers: &Database, username: &str) -> Result<UserFigures
 }
 
 /// Figures computed lately, by username, each kept for five seconds.
-#[derive(Default)]
 pub struct FigureCache {
+  /// reads what our private messages with a user add up to from `messaging.db`
+  read: MessageFiguresRead,
   entries: Mutex<HashMap<String, (Instant, UserFigures)>>,
   /// set by a test to stop the next read between computing figures and keeping them: the read
   /// says it got there on the sender and waits for the receiver
@@ -82,13 +83,22 @@ type Paused = (
 );
 
 impl FigureCache {
-  /// `username`'s figures from `transfers`, and from `messaging` through `read`, computed again
-  /// when the kept ones are older than five seconds.
+  /// An empty cache whose message counts are read with `read`.
+  pub fn new(read: MessageFiguresRead) -> Self {
+    Self {
+      read,
+      entries: Mutex::default(),
+      #[cfg(any(test, feature = "testing"))]
+      paused: Mutex::default(),
+    }
+  }
+
+  /// `username`'s figures from `transfers` and `messaging`, computed again when the kept ones
+  /// are older than five seconds.
   pub async fn get(
     &self,
     transfers: &Database,
     messaging: &Database,
-    read: MessageFiguresRead,
     username: &str,
   ) -> Result<UserFigures, DbError> {
     let kept = lock(&self.entries)
@@ -99,7 +109,7 @@ impl FigureCache {
       return Ok(figures);
     }
     let mut fresh = figures(transfers, username).await?;
-    let name = username.to_string();
+    let (name, read) = (username.to_string(), self.read);
     (fresh.messages, fresh.last_message_at) = messaging.read(move |conn| read(conn, &name)).await?;
     #[cfg(any(test, feature = "testing"))]
     {

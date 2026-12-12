@@ -107,8 +107,8 @@ pub struct Directory {
   transfers: Database,
   /// `messaging.db`, for what our private messages with a user add up to
   messaging: Database,
+  /// reads our conversation with a user from `messaging`
   conversation_summary: ConversationRead,
-  message_figures: MessageFiguresRead,
   /// the Soulseek client, once the network is built
   client: OnceLock<Client>,
   /// the statistics fetched again and the buddies watched in the background, so the stop waits
@@ -224,7 +224,6 @@ impl Directory {
       transfers,
       messaging,
       conversation_summary,
-      message_figures,
       client: OnceLock::new(),
       tasks: TaskTracker::new(),
       config,
@@ -237,7 +236,7 @@ impl Directory {
       groups: GroupCache::new(memberships),
       unknown_share_groups: Mutex::new(BTreeSet::new()),
       unknown_sender_groups: Mutex::new(BTreeSet::new()),
-      figures: FigureCache::default(),
+      figures: FigureCache::new(message_figures),
       summaries: Mutex::new(HashMap::new()),
       summary_turns: Turns::default(),
       known,
@@ -452,12 +451,7 @@ impl Directory {
     let (row, block) = self.stored(username).await.map_err(internal)?;
     let figures = self
       .figures
-      .get(
-        &self.transfers,
-        &self.messaging,
-        self.message_figures,
-        username,
-      )
+      .get(&self.transfers, &self.messaging, username)
       .await
       .map_err(internal)?;
     let config = self.config.current();
