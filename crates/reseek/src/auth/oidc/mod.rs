@@ -28,9 +28,8 @@ use openidconnect::{
 use reseek_shares::lock;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
-use tracing::{Instrument, debug, error, info, info_span, warn};
+use tracing::{debug, info, warn};
 
-use crate::app::AppState;
 use crate::auth::caller::Client;
 use crate::config::{Oidc, Options};
 use crate::http::outbound::error_chain;
@@ -424,38 +423,6 @@ pub fn external_base(url_base: &str, options: &Options, client: &Client) -> Opti
   let scheme = if client.https { "https" } else { "http" };
   let authority = client.authority.as_deref()?;
   Some(format!("{scheme}://{authority}{url_base}"))
-}
-
-/// Discovers every configured provider once at startup. A provider that cannot be reached
-/// stays unavailable until a login tries it again; the daemon runs on.
-pub async fn discover_at_start(app: AppState) {
-  let current = app.config.current();
-  for name in current.values.web.authentication.oidc.keys() {
-    let provider = match app.auth.oidc.get(name, &app.config).await {
-      Ok(Some(provider)) => provider,
-      Ok(None) => continue,
-      Err(e) => {
-        error!(
-          provider = name,
-          error = e,
-          "OpenID Connect provider not set up; it is unavailable"
-        );
-        continue;
-      }
-    };
-    let span = info_span!("oidc", provider = name.as_str());
-    tokio::spawn(
-      async move {
-        if let Err(e) = provider.metadata().await {
-          error!(
-            error = e,
-            "OpenID Connect discovery failed; the provider is unavailable"
-          );
-        }
-      }
-      .instrument(span),
-    );
-  }
 }
 
 #[cfg(test)]

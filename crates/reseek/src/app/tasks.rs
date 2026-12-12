@@ -12,7 +12,7 @@ use api_types::live::LiveFrame;
 use chrono::Utc;
 use reseek_shares::LogLimiter;
 use tokio::sync::broadcast::error::RecvError;
-use tracing::{Instrument, debug, info, info_span, warn};
+use tracing::{Instrument, debug, error, info, info_span, warn};
 
 use cascade::Watcher;
 use tokio_util::sync::CancellationToken;
@@ -36,7 +36,39 @@ pub(super) fn spawn(app: &AppState) {
   tokio::spawn(follow_configuration(app.clone()).instrument(info_span!("state")));
   tokio::spawn(settle_sessions(app.clone()).instrument(info_span!("sessions")));
   tokio::spawn(forward_logs(app.clone()).instrument(info_span!("log_stream")));
-  tokio::spawn(crate::auth::oidc::discover_at_start(app.clone()));
+  tokio::spawn(discover_providers(app.clone()));
+}
+
+/// Discovers every configured provider once at startup. A provider that cannot be reached
+/// stays unavailable until a login tries it again; the daemon runs on.
+async fn discover_providers(app: AppState) {
+  let current = app.config.current();
+  for name in current.values.web.authentication.oidc.keys() {
+    let provider = match app.auth.oidc.get(name, &app.config).await {
+      Ok(Some(provider)) => provider,
+      Ok(None) => continue,
+      Err(e) => {
+        error!(
+          provider = name,
+          error = e,
+          "OpenID Connect provider not set up; it is unavailable"
+        );
+        continue;
+      }
+    };
+    let span = info_span!("oidc", provider = name.as_str());
+    tokio::spawn(
+      async move {
+        if let Err(e) = provider.metadata().await {
+          error!(
+            error = e,
+            "OpenID Connect discovery failed; the provider is unavailable"
+          );
+        }
+      }
+      .instrument(span),
+    );
+  }
 }
 
 /// Keeps the state's configuration part current and pushes the options whenever the
