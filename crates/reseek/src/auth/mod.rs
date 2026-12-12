@@ -18,6 +18,7 @@ mod chain;
 pub mod client;
 pub mod cookies;
 pub mod csrf;
+pub mod forwarded;
 pub mod keys;
 pub mod limits;
 pub mod local;

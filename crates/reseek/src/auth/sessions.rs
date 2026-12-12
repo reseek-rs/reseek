@@ -11,7 +11,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 
-use super::proxy::Forwarded;
+use super::forwarded::Forwarded;
 use super::roles::{Mapping, provider_role};
 use super::secret::Secret;
 use super::{local, oidc};
