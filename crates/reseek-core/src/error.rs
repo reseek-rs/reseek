@@ -13,6 +13,15 @@ const WITHHELD: &str = "access_withheld";
 /// The error code of an event stream asked for a topic the principal's role may not follow.
 const TOPIC_FORBIDDEN: &str = "topic_forbidden";
 
+/// What an error tells the client in a header of its own.
+#[derive(Debug, Clone, Copy)]
+enum Told {
+  /// seconds to wait, sent in `Retry-After`
+  RetryAfter(u32),
+  /// the size of the file a range outside it was asked of, sent in `Content-Range`
+  RangeOf(u64),
+}
+
 /// What went wrong in a call: the status that answers it, the message and its detail.
 #[derive(Debug)]
 pub struct ServiceError {
@@ -25,8 +34,8 @@ pub struct ServiceError {
   internal: Option<String>,
   /// the caller logged the failure itself, so the response does not log it again
   logged: bool,
-  /// seconds to send in `Retry-After`
-  retry_after: Option<u32>,
+  /// what a header of its own tells the client
+  told: Option<Told>,
 }
 
 impl ServiceError {
@@ -38,7 +47,7 @@ impl ServiceError {
       logged_detail: None,
       internal: None,
       logged: false,
-      retry_after: None,
+      told: None,
     }
   }
 
@@ -84,7 +93,7 @@ impl ServiceError {
       "Too many failed attempts",
       Some("Try again in a minute".to_string()),
     );
-    e.retry_after = Some(60);
+    e.told = Some(Told::RetryAfter(60));
     e
   }
 
@@ -96,7 +105,7 @@ impl ServiceError {
       error,
       Some("Try again in a moment".to_string()),
     );
-    e.retry_after = Some(1);
+    e.told = Some(Told::RetryAfter(1));
     e
   }
 
@@ -135,9 +144,11 @@ impl ServiceError {
     Self::new(StatusCode::PAYLOAD_TOO_LARGE, error, None)
   }
 
-  /// A 416: the byte range asked for is not in the file.
-  pub fn range_not_satisfiable(error: impl Into<String>) -> Self {
-    Self::new(StatusCode::RANGE_NOT_SATISFIABLE, error, None)
+  /// A 416: the byte range asked for is not in the file of `size` bytes.
+  pub fn range_not_satisfiable(error: impl Into<String>, size: u64) -> Self {
+    let mut e = Self::new(StatusCode::RANGE_NOT_SATISFIABLE, error, None);
+    e.told = Some(Told::RangeOf(size));
+    e
   }
 
   /// A 409: the state does not allow it, such as a duplicate or a stale revision.
@@ -251,7 +262,19 @@ impl ServiceError {
 
   /// The seconds a client is told to wait in `Retry-After`, when it is told to wait.
   pub fn retry_after(&self) -> Option<u32> {
-    self.retry_after
+    match self.told {
+      Some(Told::RetryAfter(seconds)) => Some(seconds),
+      _ => None,
+    }
+  }
+
+  /// The size of the file a range outside it was asked of, which `Content-Range` tells the
+  /// client.
+  pub fn range_of(&self) -> Option<u64> {
+    match self.told {
+      Some(Told::RangeOf(size)) => Some(size),
+      _ => None,
+    }
   }
 
   /// The body that answers the error, for an error sent as part of a larger answer; whoever

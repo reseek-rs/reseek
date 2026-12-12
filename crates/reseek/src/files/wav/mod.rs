@@ -375,7 +375,7 @@ pub(super) async fn respond(
     kind: "audio/wav".to_string(),
     size: opened.wav.size,
   };
-  match serve::ranged(&entity, request) {
+  match serve::ranged(&entity, request)? {
     Ranged::Answered(response) => Ok(response),
     Ranged::Bytes(part) => {
       let (start, length) = (part.start, part.length);

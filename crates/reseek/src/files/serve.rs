@@ -17,7 +17,6 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tracing::{debug, warn};
 
 use super::ServeSpeed;
-use crate::api::error::ApiError;
 use crate::error::ServiceError;
 use crate::safety::{Os, file_name_safely};
 use crate::services::ContentRequest;
@@ -249,7 +248,7 @@ pub(super) async fn respond(
     size: file.size,
     name,
   };
-  match ranged(&entity, request) {
+  match ranged(&entity, request)? {
     Ranged::Answered(response) => Ok(response),
     Ranged::Bytes(part) => {
       let bytes = body(&file.path, part.start, part.length, speed.clone()).await?;
@@ -284,8 +283,9 @@ impl Part {
 }
 
 /// What `request` asks of `entity`: unchanged when the caller has it, else its headers and,
-/// unless they are all that is wanted, one part of it or the whole.
-pub(super) fn ranged(entity: &Entity, request: &ContentRequest) -> Ranged {
+/// unless they are all that is wanted, one part of it or the whole. A range outside it is
+/// refused.
+pub(super) fn ranged(entity: &Entity, request: &ContentRequest) -> Result<Ranged, ServiceError> {
   let mut headers = HeaderMap::new();
   let put =
     |headers: &mut HeaderMap, name: header::HeaderName, value: &str| match HeaderValue::from_str(
@@ -302,7 +302,9 @@ pub(super) fn ranged(entity: &Entity, request: &ContentRequest) -> Ranged {
   // a file opened in a tab is a page of an origin of its own, which can run nothing here
   put(&mut headers, header::CONTENT_SECURITY_POLICY, "sandbox");
   if not_modified(&request.headers, &entity.etag) {
-    return Ranged::Answered((StatusCode::NOT_MODIFIED, headers).into_response());
+    return Ok(Ranged::Answered(
+      (StatusCode::NOT_MODIFIED, headers).into_response(),
+    ));
   }
   put(&mut headers, header::ACCEPT_RANGES, "bytes");
   let range = request
@@ -322,16 +324,10 @@ pub(super) fn ranged(entity: &Entity, request: &ContentRequest) -> Ranged {
       (StatusCode::PARTIAL_CONTENT, first, last - first + 1)
     }
     Wanted::Unsatisfiable => {
-      let mut response = ApiError::from(ServiceError::range_not_satisfiable(format!(
-        "The file has {size} bytes. Only one range within them can be requested."
-      )))
-      .into_response();
-      put(
-        response.headers_mut(),
-        header::CONTENT_RANGE,
-        &format!("bytes */{size}"),
-      );
-      return Ranged::Answered(response);
+      return Err(ServiceError::range_not_satisfiable(
+        format!("The file has {size} bytes. Only one range within them can be requested."),
+        size,
+      ));
     }
   };
   put(&mut headers, header::CONTENT_TYPE, &entity.kind);
@@ -342,14 +338,14 @@ pub(super) fn ranged(entity: &Entity, request: &ContentRequest) -> Ranged {
   );
   headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
   if request.head {
-    return Ranged::Answered((status, headers).into_response());
+    return Ok(Ranged::Answered((status, headers).into_response()));
   }
-  Ranged::Bytes(Part {
+  Ok(Ranged::Bytes(Part {
     status,
     headers,
     start,
     length,
-  })
+  }))
 }
 
 /// `length` bytes of the file at `path` from `start`, read as they are sent and no faster
