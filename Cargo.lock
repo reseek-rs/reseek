@@ -3400,6 +3400,7 @@ dependencies = [
  "futures-util",
  "hmac 0.13.0",
  "http",
+ "http-body",
  "http-body-util",
  "humantime",
  "hyper",

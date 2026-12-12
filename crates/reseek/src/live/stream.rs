@@ -4,14 +4,13 @@
 //! when the connection takes one.
 
 use std::collections::VecDeque;
-use std::convert::Infallible;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use api_types::live::{Bye, ByeReason, LiveFrame};
-use axum::body::{Body, Bytes};
+use bytes::Bytes;
 use reseek_shares::lock;
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, sleep_until};
@@ -19,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, trace, warn};
 
 use super::{Published, Registered, Topic};
+use crate::body::{Streamed, streamed};
 
 /// How many frames a stream may fall behind by before it is closed as lagging.
 const QUEUE: usize = 1024;
@@ -161,17 +161,17 @@ impl Queue {
 /// The body of an open stream: `retry`, then `first` (the hello and any snapshots), then what
 /// is published for it, until the client leaves, the credential stops being good, the stream
 /// falls too far behind, or the daemon shuts down.
-pub fn body(registered: Registered, first: Vec<Bytes>, revalidate: Revalidate) -> Body {
+pub fn body(registered: Registered, first: Vec<Bytes>, revalidate: Revalidate) -> Streamed {
   let cancel = registered.hub.cancel.clone();
   let (output, receiver) = mpsc::channel(OUTPUT);
   tokio::spawn(write(registered, first, revalidate, cancel, output).in_current_span());
-  Body::from_stream(futures_util::stream::unfold(
+  streamed(futures_util::stream::unfold(
     receiver,
     |mut receiver| async move {
       receiver
         .recv()
         .await
-        .map(|bytes| (Ok::<_, Infallible>(bytes), receiver))
+        .map(|bytes| (Ok(bytes), receiver))
     },
   ))
 }
@@ -342,7 +342,7 @@ mod tests {
 
   /// A stream whose client never reads, with its task waiting for the connection to take a
   /// frame; the body is returned so the connection stays open.
-  async fn stalled(live: &Live) -> (Body, Arc<Queue>) {
+  async fn stalled(live: &Live) -> (Streamed, Arc<Queue>) {
     let registered = live.open(opening()).await.unwrap();
     let queue = registered.queue.clone();
     let revalidate: Revalidate = Arc::new(|| Box::pin(async { Ok(()) }));

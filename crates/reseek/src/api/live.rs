@@ -125,7 +125,7 @@ async fn stream(
       }
     },
   );
-  let body = span.in_scope(|| live::body(registered, first, revalidate));
+  let body = axum::body::Body::new(span.in_scope(|| live::body(registered, first, revalidate)));
   Ok(
     (
       StatusCode::OK,
