@@ -18,7 +18,7 @@ pub(super) const GATHERING: Duration = Duration::from_secs(5);
 
 /// The files users are sending us unasked, and the job each sender's files are gathered in.
 #[derive(Default)]
-pub(in crate::transfers::downloads) struct Senders {
+pub(crate) struct Senders {
   sending: HashMap<Sender, usize>,
   gathering: HashMap<String, Gathering>,
 }
@@ -60,7 +60,7 @@ pub(super) enum Joined {
 
 /// One file a user is sending us unasked, counted against the most they may send at once until
 /// it is dropped, with its download.
-pub(in crate::transfers::downloads) struct Sending {
+pub(crate) struct Sending {
   senders: Arc<Mutex<Senders>>,
   sender: Sender,
 }

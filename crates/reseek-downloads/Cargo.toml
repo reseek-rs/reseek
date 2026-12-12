@@ -1,0 +1,52 @@
+[package]
+name = "reseek-downloads"
+description = "The download engine of reseek: enqueueing files from Soulseek peers, trying and retrying them, and moving each into the downloads directory once it has arrived"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+cascade.workspace = true
+reseek-analysis.workspace = true
+reseek-config.workspace = true
+reseek-core.workspace = true
+reseek-files.workspace = true
+reseek-jobs.workspace = true
+reseek-network.workspace = true
+reseek-relay.workspace = true
+reseek-searches.workspace = true
+reseek-shares.workspace = true
+reseek-telemetry.workspace = true
+reseek-transfer-records.workspace = true
+reseek-users.workspace = true
+soulseek-client.workspace = true
+
+async-trait.workspace = true
+chrono.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reseek-auth.workspace = true
+reseek-core = { workspace = true, features = ["testing"] }
+reseek-transfer-records = { workspace = true, features = ["testing"] }
+reseek-users = { workspace = true, features = ["testing"] }
+bytesize.workspace = true
+futures-util.workspace = true
+tempfile.workspace = true
+
+[features]
+# the hooks the daemon's tests hold a move, follow the word on a user and see a task let go
+# of its download with
+testing = []
+
+[lints]
+workspace = true

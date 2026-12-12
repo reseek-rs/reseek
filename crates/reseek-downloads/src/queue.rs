@@ -15,11 +15,11 @@ use tracing::{debug, info};
 use uuid::Uuid;
 
 use super::Downloads;
-use crate::db::DbError;
-use crate::error::ServiceError;
-use crate::transfers::categories::{Condition, IN_PROGRESS, QUEUED, UNFINISHED};
-use crate::transfers::state::column;
-use crate::transfers::{direction_text, store};
+use reseek_core::error::ServiceError;
+use reseek_shares::db::DbError;
+use reseek_transfer_records::categories::{Condition, IN_PROGRESS, QUEUED, UNFINISHED};
+use reseek_transfer_records::state::column;
+use reseek_transfer_records::{direction_text, store};
 
 /// How long a place a peer gave is answered again without asking it.
 const ASK_EVERY: Duration = Duration::from_secs(10);

@@ -12,6 +12,7 @@ members = [
   "crates/reseek-bin",
   "crates/reseek-config",
   "crates/reseek-core",
+  "crates/reseek-downloads",
   "crates/reseek-files",
   "crates/reseek-jobs",
   "crates/reseek-messaging",
@@ -48,6 +49,7 @@ reseek-analysis = { path = "crates/reseek-analysis" }
 reseek-auth = { path = "crates/reseek-auth" }
 reseek-config = { path = "crates/reseek-config" }
 reseek-core = { path = "crates/reseek-core" }
+reseek-downloads = { path = "crates/reseek-downloads" }
 reseek-files = { path = "crates/reseek-files" }
 reseek-jobs = { path = "crates/reseek-jobs" }
 reseek-messaging = { path = "crates/reseek-messaging" }

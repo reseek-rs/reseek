@@ -22,11 +22,11 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::{Downloads, Group};
-use crate::jobs::{Ended, NewJob, NewPart};
-use crate::transfers::categories::{CANCELLED, ERRORED, SUCCESSFUL, UNFINISHED};
-use crate::transfers::listing::common_remote_folder;
-use crate::transfers::state::state_at;
-use crate::transfers::{ASKED_ORDER, Record, readable, text_at};
+use reseek_jobs::{Ended, NewJob, NewPart};
+use reseek_transfer_records::categories::{CANCELLED, ERRORED, SUCCESSFUL, UNFINISHED};
+use reseek_transfer_records::listing::common_remote_folder;
+use reseek_transfer_records::state::state_at;
+use reseek_transfer_records::{ASKED_ORDER, Record, readable, text_at};
 
 /// The jobs whose files are still being enqueued: none of them is over, whatever its
 /// downloads do. A job is opened before any download of it runs, as none exists yet or, on a
@@ -345,7 +345,7 @@ impl Downloads {
     filtered: bool,
   ) -> (
     Uuid,
-    Vec<Result<super::Enqueued, crate::error::ServiceError>>,
+    Vec<Result<super::Enqueued, reseek_core::error::ServiceError>>,
   ) {
     let job = Uuid::new_v4();
     let new = NewJob {
@@ -521,23 +521,26 @@ impl Downloads {
   }
 
   /// The downloads of the job `job` as its parts.
-  pub async fn job_parts(&self, job: Uuid) -> Result<Vec<JobPart>, crate::error::ServiceError> {
+  pub async fn job_parts(
+    &self,
+    job: Uuid,
+  ) -> Result<Vec<JobPart>, reseek_core::error::ServiceError> {
     let rows = self
       .db
       .read(move |conn| parts(conn, job))
       .await
-      .map_err(crate::error::ServiceError::internal)?;
+      .map_err(reseek_core::error::ServiceError::internal)?;
     let folder = parts_folder(&rows);
     Ok(rows.iter().map(|part| part.listed(folder)).collect())
   }
 
   /// The downloads of the job `job` that are not finished, with their users.
-  async fn unfinished_of(&self, job: Uuid) -> Result<Vec<Part>, crate::error::ServiceError> {
+  async fn unfinished_of(&self, job: Uuid) -> Result<Vec<Part>, reseek_core::error::ServiceError> {
     let rows = self
       .db
       .read(move |conn| parts(conn, job))
       .await
-      .map_err(crate::error::ServiceError::internal)?;
+      .map_err(reseek_core::error::ServiceError::internal)?;
     Ok(
       rows
         .into_iter()
@@ -550,7 +553,7 @@ impl Downloads {
   /// wait for a login are given up, so no login enqueues them. A job with none to cancel is
   /// brought in step, ending canceled when files of it were given up; one that never had a
   /// download ends canceled.
-  pub async fn cancel_job(&self, job: Uuid) -> Result<(), crate::error::ServiceError> {
+  pub async fn cancel_job(&self, job: Uuid) -> Result<(), reseek_core::error::ServiceError> {
     let given_up = self.give_up_waiting(job).await;
     let unfinished = self.unfinished_of(job).await?;
     for part in &unfinished {
@@ -567,7 +570,7 @@ impl Downloads {
   }
 
   /// Pauses every download of the job `job` that has not finished.
-  pub async fn pause_job(&self, job: Uuid) -> Result<(), crate::error::ServiceError> {
+  pub async fn pause_job(&self, job: Uuid) -> Result<(), reseek_core::error::ServiceError> {
     let ids = self
       .unfinished_of(job)
       .await?
@@ -590,7 +593,7 @@ impl Downloads {
   }
 
   /// Resumes every paused download of the job `job`.
-  pub async fn resume_job(&self, job: Uuid) -> Result<(), crate::error::ServiceError> {
+  pub async fn resume_job(&self, job: Uuid) -> Result<(), reseek_core::error::ServiceError> {
     let ids = self
       .unfinished_of(job)
       .await?
@@ -656,8 +659,8 @@ impl Downloads {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::transfers::fixtures::transfers;
-  use crate::transfers::store;
+  use reseek_transfer_records::fixtures::transfers;
+  use reseek_transfer_records::store;
 
   const DONE: TransferOutcome = TransferOutcome::Succeeded;
   const FAILED: TransferOutcome = TransferOutcome::Rejected;
@@ -814,7 +817,7 @@ mod tests {
       username: username.to_string(),
       files: files
         .iter()
-        .map(|f| super::super::FileRequest {
+        .map(|f| crate::FileRequest {
           filename: (*f).to_string(),
           size: 1,
           position: None,

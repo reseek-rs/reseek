@@ -17,13 +17,13 @@ use tracing::{debug, error, info, warn};
 
 use super::Downloads;
 use super::destination::{SearchFound, Source, destination_directory, local_name, subdirectory};
-use crate::config::enums::DestinationExists;
-use crate::config::mode::to_unix_file_mode;
-use crate::files::{WriteGuard, move_file};
-use crate::safety::Os;
-use crate::transfers::categories::UNFINISHED;
-use crate::transfers::listing::remote_directory;
-use crate::transfers::{Record, direction_text};
+use reseek_config::enums::DestinationExists;
+use reseek_config::mode::to_unix_file_mode;
+use reseek_config::safety::Os;
+use reseek_files::{WriteGuard, move_file};
+use reseek_transfer_records::categories::UNFINISHED;
+use reseek_transfer_records::listing::remote_directory;
+use reseek_transfer_records::{Record, direction_text};
 
 impl Downloads {
   /// Moves the arrived file of `record`, succeeded but not yet written, from `incomplete` to its
@@ -53,7 +53,7 @@ impl Downloads {
       Ok(placed) => placed,
       Err(reason) => return self.move_failed(&mut record, &incomplete, reason).await,
     };
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     drop(self.move_gate.lock().await);
     let source = incomplete.clone();
     let target = directory.clone();

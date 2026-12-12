@@ -20,13 +20,13 @@ use uuid::Uuid;
 
 use super::received::Sending;
 use super::{Downloads, InFlight};
-use crate::config::Options;
-use crate::error::ServiceError;
-use crate::transfers::categories::UNFINISHED;
-use crate::transfers::record::{FileRequest, Group};
-use crate::transfers::removal::{self, Removed};
-use crate::transfers::{Record, direction_text, store};
-use crate::users::Touch;
+use reseek_config::Options;
+use reseek_core::error::ServiceError;
+use reseek_transfer_records::categories::UNFINISHED;
+use reseek_transfer_records::record::{FileRequest, Group};
+use reseek_transfer_records::removal::{self, Removed};
+use reseek_transfer_records::{Record, direction_text, store};
+use reseek_users::Touch;
 
 /// Up to this many files, every one of a request asks its peer at once; more than this,
 /// [`AT_ONCE`] at a time, since some peers drop connections asked for dozens of files at once.

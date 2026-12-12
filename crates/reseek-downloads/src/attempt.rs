@@ -23,13 +23,13 @@ use super::destination::incomplete_path;
 use super::starts::{Ask, Slot};
 use super::task::{Gate, HARD_LIMIT};
 use super::{Downloads, FileRequest};
-use crate::config::enums::RetryPartial;
-use crate::config::mode::to_unix_file_mode;
-use crate::files::{WriteGuard, create_file};
-use crate::network::options::request_style;
-use crate::safety::Os;
-use crate::transfers::state::{self, State};
-use crate::transfers::{PROGRESS_EVERY, Record, store};
+use reseek_config::enums::RetryPartial;
+use reseek_config::mode::to_unix_file_mode;
+use reseek_config::safety::Os;
+use reseek_files::{WriteGuard, create_file};
+use reseek_network::options::request_style;
+use reseek_transfer_records::state::{self, State};
+use reseek_transfer_records::{PROGRESS_EVERY, Record, store};
 
 /// The smallest size an old 32-bit client reports as 0, one byte short of 2 GiB.
 const OVERFLOWED_SIZE: u64 = i32::MAX as u64;
@@ -101,7 +101,7 @@ impl Failure {
   pub fn canceled() -> Self {
     Self {
       outcome: TransferOutcome::Cancelled,
-      message: crate::CANCELED.to_string(),
+      message: reseek_core::wording::CANCELED.to_string(),
       retryable: false,
     }
   }
@@ -768,7 +768,7 @@ mod tests {
       (
         ClientError::new(ErrorKind::Canceled, "canceled by the client"),
         Cancelled,
-        Some(crate::CANCELED),
+        Some(reseek_core::wording::CANCELED),
         false,
       ),
       (
