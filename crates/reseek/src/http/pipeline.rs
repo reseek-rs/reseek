@@ -24,9 +24,9 @@ use super::{Peer, Transport, exposition, idle};
 use crate::api::{self, error::ApiError};
 use crate::app::AppState;
 use crate::auth::{self, Presented, client, networks};
-use crate::error::ServiceError;
 use crate::ui::Ui;
 use reseek_config::Options;
+use reseek_core::error::ServiceError;
 
 /// HSTS for 30 days.
 const HSTS: &str = "max-age=2592000";
@@ -266,7 +266,7 @@ fn loggable(uri: &Uri) -> String {
 /// The answer to a handler that panicked: a 500 whose log line, in the request's span, carries
 /// the panic's message.
 fn panicked(payload: Box<dyn std::any::Any + Send>) -> Response {
-  let message = crate::events::panic_message(payload.as_ref());
+  let message = reseek_core::events::panic_message(payload.as_ref());
   ApiError::from(ServiceError::internal(format!(
     "a handler panicked: {message}"
   )))

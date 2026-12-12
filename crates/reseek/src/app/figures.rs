@@ -7,7 +7,7 @@ use api_types::state::IncomingSearchHealth;
 use tracing::trace;
 
 use super::AppState;
-use crate::live::Topic;
+use reseek_core::live::Topic;
 
 /// Pushes the transfer figures while a stream follows them; the hub sends them only when they
 /// changed.

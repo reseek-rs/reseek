@@ -4,7 +4,7 @@ use api_types::application::DatabaseFile;
 use api_types::state::VersionInfo;
 use async_trait::async_trait;
 
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 use reseek_network::Connected;
 
 const DOMAIN: &str = "application";

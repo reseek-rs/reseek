@@ -27,27 +27,27 @@ use cascade::{Loaded, Overrides, Schema, Watch, Watcher};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
-use crate::activity::Activity;
 use crate::auth::Auth;
 use crate::cli::{self, Command, Invocation};
 use crate::databases::Databases;
 use crate::db::Database;
-use crate::events::{EventBus, EventLog};
 use crate::http::{self, pipeline};
-use crate::live::Live;
 use crate::logging::{self, LogBuffer, Logging, Sinks};
 use crate::services::Services;
 use crate::shares::Shares;
-use crate::state::StateOwner;
 use crate::transfers::downloads::Downloads;
 use crate::transfers::uploads::Uploads;
 use crate::ui::{Assets, Ui};
-use crate::version::{self, RELEASE_FEED, Releases};
 use reseek_analysis::Analysis;
 use reseek_config::api_key::PrimaryApiKey;
 use reseek_config::load::{self, ConfigFiles, Sources};
 use reseek_config::paths::{Defaults, InstanceLock, Paths};
 use reseek_config::{Options, redact};
+use reseek_core::activity::Activity;
+use reseek_core::events::{EventBus, EventLog};
+use reseek_core::live::Live;
+use reseek_core::state::StateOwner;
+use reseek_core::version::{self, RELEASE_FEED, Releases};
 use reseek_files::Files;
 use reseek_jobs::Jobs;
 use reseek_messaging::Messaging;
@@ -817,7 +817,7 @@ mod tests {
   /// Every database the daemon and the relay agent open.
   static SCHEMAS: [&Schema; 9] = [
     &crate::auth::store::SCHEMA,
-    &crate::events::log::SCHEMA,
+    &reseek_core::events::log::SCHEMA,
     &reseek_messaging::SCHEMA,
     &crate::transfers::SCHEMA,
     &reseek_searches::SCHEMA,

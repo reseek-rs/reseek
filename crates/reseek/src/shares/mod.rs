@@ -10,9 +10,9 @@ pub use reseek_shares::{
 
 use std::sync::Arc;
 
-use crate::state::StateOwner;
 use reseek_config::Options;
 use reseek_config::paths::Paths;
+use reseek_core::state::StateOwner;
 use reseek_jobs::Jobs;
 
 /// How the daemon opens its share engine with the options it started with: the index in the

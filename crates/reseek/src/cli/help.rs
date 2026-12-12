@@ -4,7 +4,7 @@ use cascade::{Field, Kind, Schema};
 use serde_json::Value;
 
 use super::{BOOTSTRAP, Bootstrap, COMPLETIONS, CONFIG_FILE, HASH_PASSWORD, MAN, Shell};
-use crate::version;
+use reseek_core::version;
 
 /// The startup banner: the name, the version, the license and the build's markers.
 pub fn banner() -> String {

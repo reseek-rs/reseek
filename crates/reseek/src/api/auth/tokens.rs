@@ -28,8 +28,8 @@ use crate::auth::sessions::{self, lifetime};
 use crate::auth::tokens::{self, NewToken, StoredToken};
 use crate::auth::{AnyRole, Authorized, ReadWrite, owner_role, require_interactive};
 use crate::db::{latest, shifted};
-use crate::error::ServiceError;
 use reseek_config::cidr::parse_list;
+use reseek_core::error::ServiceError;
 
 /// The most characters a token's name has.
 const NAME_CHARS: usize = 64;

@@ -6,10 +6,10 @@ use cascade::Schema;
 use tracing::{error, info, warn};
 
 use crate::logging::Logging;
-use crate::version;
 use reseek_config::load::ConfigFiles;
 use reseek_config::paths::Paths;
 use reseek_config::{Options, template};
+use reseek_core::version;
 
 /// The lines every start logs: the version, the system, this process, and where things are.
 pub(super) fn log_startup(

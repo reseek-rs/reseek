@@ -20,8 +20,8 @@ use tokio::time::MissedTickBehavior;
 use tracing::{Instrument, debug, info_span, warn};
 
 use super::{AppState, maintenance};
-use crate::error::ServiceError;
 use reseek_config::Options;
+use reseek_core::error::ServiceError;
 use reseek_jobs::RunOutcome;
 use reseek_jobs::store::LastRun;
 

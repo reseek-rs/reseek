@@ -31,7 +31,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::{Config, SwaggerUi};
 
 use crate::app::AppState;
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// The OpenAPI document's description of the API as a whole.
 #[derive(OpenApi)]

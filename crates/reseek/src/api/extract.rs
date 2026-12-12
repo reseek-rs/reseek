@@ -19,7 +19,7 @@ use serde_path_to_error::Segment;
 use utoipa::ToSchema;
 
 use super::error::ApiError;
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 pub use reseek_files::essence;
 
 /// A JSON body read as `T`, or a JSON response. A body needs `Content-Type: application/json`;

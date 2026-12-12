@@ -18,7 +18,7 @@ use crate::api::extract::{Json, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// The most users a page of the directory holds.
 const PAGE_MAX: u32 = 500;

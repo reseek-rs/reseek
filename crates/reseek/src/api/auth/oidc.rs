@@ -28,7 +28,7 @@ use crate::auth::sessions::{self, NewSession, Origin};
 use crate::auth::{
   Administrator, Authorized, Presented, RequestSession, end_sessions, session_cookie, start_session,
 };
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 static CALLBACK_FAILED: LogLimiter = LogLimiter::new();
 static PROVIDER_DOWN: LogLimiter = LogLimiter::new();

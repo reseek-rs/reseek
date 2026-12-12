@@ -11,8 +11,6 @@ pub mod databases;
 pub use reseek_shares::{db, entries};
 pub mod http;
 pub mod logging;
-pub use reseek_core::wording::CANCELED;
-pub use reseek_core::{activity, error, events, live, state, sync, turns, version, wording};
 pub mod services;
 pub mod shares;
 pub mod transfers;

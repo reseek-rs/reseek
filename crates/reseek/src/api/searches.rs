@@ -20,8 +20,8 @@ use super::extract::{Json, Path, Query};
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
-use crate::error::ServiceError;
 use crate::services::Canceled;
+use reseek_core::error::ServiceError;
 
 /// The shortest wait for another response.
 const SHORTEST_TIMEOUT: Duration = Duration::from_secs(1);

@@ -9,8 +9,8 @@ use base64::Engine;
 use base64::alphabet;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 
-use crate::error::ServiceError;
 use reseek_config::safety::{self, Os};
+use reseek_core::error::ServiceError;
 
 /// The longest username a request takes.
 pub const USERNAME_CHARS: usize = 500;

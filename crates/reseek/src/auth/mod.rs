@@ -35,7 +35,6 @@ use tracing::debug;
 
 use crate::api::error::ApiError;
 use crate::app::AppState;
-use crate::error::ServiceError;
 use crate::http::Peer;
 pub use caller::Client;
 pub use chain::{
@@ -43,6 +42,7 @@ pub use chain::{
   end_sessions_without_role, identify, idle, owner_role, page_session, session_cookie,
   start_session,
 };
+use reseek_core::error::ServiceError;
 use sessions::StoredSession;
 
 /// Who a request is.

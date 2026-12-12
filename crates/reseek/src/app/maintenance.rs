@@ -15,8 +15,8 @@ use tracing::{debug, warn};
 use uuid::Uuid;
 
 use super::{AppState, schedules, tasks};
-use crate::error::ServiceError;
 use crate::transfers::prune;
+use reseek_core::error::ServiceError;
 use reseek_jobs::{Ended, NewJob, NewPart, RunOutcome};
 
 /// What a maintenance job runs, kept with the job so it can be run again: `{"run": "cleanup"}`,
@@ -353,7 +353,7 @@ pub async fn cleanup(app: &AppState, starter: JobStarter, listed: bool) -> RunOu
     .iter()
     .zip(REMOVED)
     .filter_map(|(done, (one, many))| match done.result {
-      Ok(n) if n > 0 => Some(crate::wording::counted(n, one, many)),
+      Ok(n) if n > 0 => Some(reseek_core::wording::counted(n, one, many)),
       _ => None,
     })
     .collect();

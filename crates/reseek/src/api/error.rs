@@ -5,7 +5,7 @@ use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// A [`ServiceError`] on its way out as a response. Every error a handler meets converts into it
 /// with `?`.

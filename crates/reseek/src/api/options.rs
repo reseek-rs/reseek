@@ -31,8 +31,8 @@ use crate::auth::passwords::Changer;
 use crate::auth::sessions::lifetime;
 use crate::auth::{Administrator, AnyRole, Authorized, RequestSession, require_interactive};
 use crate::db::shifted;
-use crate::error::ServiceError;
 use reseek_config::{Options, redact, view};
+use reseek_core::error::ServiceError;
 
 /// The keys an API key or token may not change.
 const AUTHENTICATION: &str = "web.authentication";

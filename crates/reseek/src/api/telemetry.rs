@@ -27,7 +27,7 @@ use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized};
 use crate::db;
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 use reseek_telemetry::reports::{GENESIS, Width, genesis};
 
 /// The most buckets the `buckets` parameter takes.

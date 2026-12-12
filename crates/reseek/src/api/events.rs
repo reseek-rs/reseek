@@ -14,7 +14,7 @@ use super::extract::{Json, Path, Query};
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// The events routes.
 pub fn routes() -> OpenApiRouter<AppState> {

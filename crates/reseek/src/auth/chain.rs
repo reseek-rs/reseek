@@ -24,8 +24,8 @@ use super::sessions::{self, NewSession, Origin, StoredSession};
 use super::{Client, TOKEN_PREFIX, client, keys, networks, proxy, tokens};
 use crate::app::AppState;
 use crate::db::DbError;
-use crate::error::ServiceError;
 use crate::http::Peer;
+use reseek_core::error::ServiceError;
 
 /// The path of the event stream, the one route that takes a credential in its query.
 const LIVE_PATH: &str = "/api/v0/live";

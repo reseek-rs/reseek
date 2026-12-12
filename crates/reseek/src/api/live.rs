@@ -18,8 +18,8 @@ use super::error::ApiError;
 use super::extract::Query;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, Check, Presented, identify, is_interactive};
-use crate::error::ServiceError;
-use crate::live::{self, Opening, Revalidate, topics};
+use reseek_core::error::ServiceError;
+use reseek_core::live::{self, Opening, Revalidate, topics};
 
 /// The event stream route.
 pub fn routes() -> OpenApiRouter<AppState> {
