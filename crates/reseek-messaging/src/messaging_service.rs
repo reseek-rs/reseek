@@ -14,8 +14,7 @@ use api_types::state::OwnStatus;
 use async_trait::async_trait;
 use http::Response;
 use reseek_core::body::Streamed;
-
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 const DOMAIN: &str = "messaging";
 

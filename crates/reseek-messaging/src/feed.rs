@@ -9,10 +9,10 @@ use api_types::live::LiveFrame;
 use api_types::messaging::rooms::PublicRoomMessage;
 use api_types::users::blocking::BlockScope;
 use chrono::Utc;
+use reseek_core::live::Topic;
 use tracing::{debug, trace, warn};
 
 use super::Messaging;
-use crate::live::Topic;
 
 /// Whether the feed is wanted and whether the server was asked for it this session.
 #[derive(Default)]

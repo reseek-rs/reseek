@@ -7,11 +7,11 @@ use api_types::messaging::rooms::{RoomHistory, RoomHistoryList, RoomMessagesQuer
 use chrono::Utc;
 use http::Response;
 use reseek_core::body::Streamed;
+use reseek_core::error::ServiceError;
 use tracing::debug;
 
 use super::{history, internal};
-use crate::error::ServiceError;
-use crate::messaging::{Messaging, export, sessions};
+use crate::{Messaging, export, sessions};
 
 impl Messaging {
   /// A page of `room`'s stored history, with the gaps from its first message to the message
@@ -64,7 +64,7 @@ impl Messaging {
     })
   }
 
-  pub(in crate::messaging) async fn room_messages(
+  pub(crate) async fn room_messages(
     &self,
     room: &str,
     query: RoomMessagesQuery,
@@ -73,7 +73,7 @@ impl Messaging {
     self.history_page(room, query).await
   }
 
-  pub(in crate::messaging) async fn stored_messages(
+  pub(crate) async fn stored_messages(
     &self,
     room: &str,
     query: RoomMessagesQuery,
@@ -88,7 +88,7 @@ impl Messaging {
     Ok(page)
   }
 
-  pub(in crate::messaging) async fn room_history(
+  pub(crate) async fn room_history(
     &self,
     room: Option<String>,
   ) -> Result<RoomHistoryList, ServiceError> {
@@ -105,7 +105,7 @@ impl Messaging {
     Ok(RoomHistoryList { rooms })
   }
 
-  pub(in crate::messaging) async fn delete_history(&self, room: &str) -> Result<(), ServiceError> {
+  pub(crate) async fn delete_history(&self, room: &str) -> Result<(), ServiceError> {
     let name = room.to_string();
     let deleted = self
       .db
@@ -122,7 +122,7 @@ impl Messaging {
     Ok(())
   }
 
-  pub(in crate::messaging) async fn export_room(
+  pub(crate) async fn export_room(
     &self,
     room: &str,
     format: ExportFormat,
@@ -150,8 +150,7 @@ mod tests {
   use soulseek_proto::server::RoomData;
 
   use super::history::{self, Arrived};
-  use crate::messaging::Messaging;
-  use crate::testing::app;
+  use crate::{Messaging, harness};
 
   /// Stores a message in `indie` at each of `times`, and one session that ended at `ended` and
   /// the next, still running, from `again`; returns the messages' local ids.
@@ -202,8 +201,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_gap_between_two_pages_is_on_the_older_one_only() {
-    let app = app("", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = harness::messaging("").await;
+    let messaging = &harness.messaging;
     // offline from 10:30 to 11:30, between the two messages
     let ids = stored(
       messaging,
@@ -230,8 +229,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_page_after_a_message_reaches_the_next_page_and_may_be_empty() {
-    let app = app("", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = harness::messaging("").await;
+    let messaging = &harness.messaging;
     // offline from 12:30 to 13:30, between the last two messages
     let ids = stored(
       messaging,
@@ -271,8 +270,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_room_we_are_not_in_with_no_leave_noted_ends_at_its_last_message() {
-    let app = app("", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = harness::messaging("").await;
+    let messaging = &harness.messaging;
     // no leave of the room is noted; we were offline from 13:00 to 14:00, after its messages
     stored(
       messaging,
@@ -287,8 +286,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_room_we_are_still_in_shows_the_gap_to_now() {
-    let app = app("", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = harness::messaging("").await;
+    let messaging = &harness.messaging;
     stored(
       messaging,
       &["2026-10-26T10:00:00Z", "2026-10-26T12:00:00Z"],
@@ -316,8 +315,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_room_we_left_shows_the_gaps_until_we_left() {
-    let app = app("", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = harness::messaging("").await;
+    let messaging = &harness.messaging;
     // the last message at 18:00, offline from 20:00 to 21:00, and left at 22:00
     stored(
       messaging,
@@ -342,8 +341,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_cursor_past_every_message_of_a_left_room_ends_at_its_last() {
-    let app = app("", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = harness::messaging("").await;
+    let messaging = &harness.messaging;
     let ids = stored(
       messaging,
       &["2026-10-26T10:00:00Z", "2026-10-26T12:00:00Z"],

@@ -14,10 +14,10 @@ use api_types::state::OwnStatus;
 use async_trait::async_trait;
 use http::Response;
 use reseek_core::body::Streamed;
+use reseek_core::error::ServiceError;
 
 use super::Messaging;
-use crate::error::ServiceError;
-use crate::services::{Joined, MessagingService};
+use crate::{Joined, MessagingService};
 
 #[async_trait]
 impl MessagingService for Messaging {

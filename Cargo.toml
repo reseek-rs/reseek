@@ -14,6 +14,7 @@ members = [
   "crates/reseek-core",
   "crates/reseek-files",
   "crates/reseek-jobs",
+  "crates/reseek-messaging",
   "crates/reseek-network",
   "crates/reseek-relay",
   "crates/reseek-relay-proto",
@@ -48,6 +49,7 @@ reseek-config = { path = "crates/reseek-config" }
 reseek-core = { path = "crates/reseek-core" }
 reseek-files = { path = "crates/reseek-files" }
 reseek-jobs = { path = "crates/reseek-jobs" }
+reseek-messaging = { path = "crates/reseek-messaging" }
 reseek-network = { path = "crates/reseek-network" }
 reseek-relay = { path = "crates/reseek-relay" }
 reseek-relay-proto = { path = "crates/reseek-relay-proto" }

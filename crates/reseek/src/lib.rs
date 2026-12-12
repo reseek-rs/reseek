@@ -16,7 +16,7 @@ pub mod http;
 pub use reseek_jobs as jobs;
 pub use reseek_network as network;
 pub mod logging;
-pub mod messaging;
+pub use reseek_messaging as messaging;
 pub mod peers;
 pub mod profile;
 pub use reseek_config::{paths, safety};

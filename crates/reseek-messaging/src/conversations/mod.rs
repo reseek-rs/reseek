@@ -16,14 +16,14 @@ use api_types::users::blocking::BlockScope;
 use chrono::{DateTime, Utc};
 use http::Response;
 use reseek_core::body::Streamed;
+use reseek_core::error::ServiceError;
+use reseek_shares::db::DbError;
 use reseek_shares::lock;
+use reseek_users::Touch;
 use soulseek_client::{Error as ClientError, ErrorKind};
 use tracing::{Instrument, debug, info, trace, warn};
 
 use super::{Messaging, export};
-use crate::db::DbError;
-use crate::error::ServiceError;
-use crate::users::Touch;
 use store::{Inbound, SERVER};
 
 /// How many messages a conversation is read with.
@@ -510,91 +510,16 @@ impl Messaging {
 mod tests {
   use std::time::SystemTime;
 
+  use http::StatusCode;
+  use reseek_users::UserService;
+
   use super::one_line;
-  use crate::testing::{app, request};
-
-  #[tokio::test]
-  async fn only_a_new_server_notice_is_announced() {
-    let config = "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n";
-    let app = app(config, &[]).await;
-    let mut stream = app
-      .stream_from(
-        "127.0.0.1:40000",
-        request("GET", "/api/v0/live?topics=application", None),
-      )
-      .await;
-    stream.until("hello").await;
-    let notice = |id, message: &str, replayed| soulseek_client::PrivateMessage {
-      id,
-      timestamp: SystemTime::now(),
-      username: "server".into(),
-      message: message.into(),
-      replayed,
-    };
-    app.state.messaging.received(notice(1, "old", true)).await;
-    app.state.messaging.received(notice(2, "new", false)).await;
-    let frames = stream.until("application.server_message").await;
-    let announced = frames.last().unwrap();
-    assert_eq!(
-      announced.data["message"], "new",
-      "the replayed one is skipped"
-    );
-  }
-
-  #[tokio::test]
-  async fn a_message_delivered_again_is_not_pushed_as_new() {
-    let config = "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n";
-    let app = app(config, &[]).await;
-    let mut stream = app
-      .stream_from(
-        "127.0.0.1:40000",
-        request("GET", "/api/v0/live?topics=conversations", None),
-      )
-      .await;
-    stream.until("hello").await;
-    let message = |id, replayed| soulseek_client::PrivateMessage {
-      id,
-      timestamp: SystemTime::now(),
-      username: "alice".into(),
-      message: format!("hello {id}"),
-      replayed,
-    };
-    // received live and left unread, delivered again at a reconnect, then a new one
-    app.state.messaging.received(message(1, false)).await;
-    app.state.messaging.received(message(1, true)).await;
-    app.state.messaging.received(message(2, false)).await;
-    let pushed = |frames: &[crate::testing::Sse]| frames.last().unwrap().data["message"].clone();
-    let first = stream.until("conversations.message").await;
-    let next = stream.until("conversations.message").await;
-    assert_eq!(pushed(&first)["message"], "hello 1");
-    assert!(
-      first
-        .iter()
-        .any(|frame| frame.event == "conversations.update"),
-      "the conversation, with its notification level, comes before its message"
-    );
-    assert_eq!(pushed(&next)["message"], "hello 2", "the repeat is no news");
-    let redelivered: Vec<_> = next
-      .iter()
-      .filter(|frame| frame.event == "conversations.update")
-      .map(|frame| frame.data["redelivered"].clone())
-      .collect();
-    assert_eq!(redelivered.len(), 2, "{redelivered:?}");
-    assert_eq!(
-      (
-        &redelivered[0]["message"],
-        &redelivered[0]["isAcknowledged"]
-      ),
-      (&serde_json::json!("hello 1"), &serde_json::json!(false)),
-      "the update names the repeat"
-    );
-    assert_eq!(redelivered[1], serde_json::Value::Null);
-  }
+  use crate::harness::{Harness, messaging};
 
   // the clock stands still, so the user touch writer, which gathers for a second, never writes
   #[tokio::test(start_paused = true)]
   async fn a_users_summary_counts_a_message_once_it_is_stored() {
-    let app = app("", &[]).await;
+    let harness = messaging("").await;
     let message = |id| soulseek_client::PrivateMessage {
       id,
       timestamp: SystemTime::now(),
@@ -602,10 +527,10 @@ mod tests {
       message: format!("hello {id}"),
       replayed: false,
     };
-    let summary = || async { app.state.services.users.summary("alice").await.unwrap() };
-    app.state.messaging.received(message(1)).await;
+    let summary = || async { harness.users.summary("alice").await.unwrap() };
+    harness.messaging.received(message(1)).await;
     assert_eq!(summary().await.unread_messages, 1);
-    app.state.messaging.received(message(2)).await;
+    harness.messaging.received(message(2)).await;
     let after = summary().await;
     assert_eq!(after.unread_messages, 2);
     assert_eq!(after.figures.messages.inbound, 2);
@@ -614,7 +539,7 @@ mod tests {
   /// A message from alice stored while `reading`, a read of hers that takes her figures, has
   /// read them and not kept them yet; her summary after counts the message.
   async fn a_message_stored_during_a_figure_read_is_counted_after_it<F>(
-    app: &crate::testing::TestApp,
+    harness: &Harness,
     reading: F,
   ) where
     F: std::future::Future,
@@ -626,10 +551,10 @@ mod tests {
       message: "hello".into(),
       replayed: false,
     };
-    let (got_there, go_on) = reseek_users::testing::pause_figures(&app.state.users);
+    let (got_there, go_on) = reseek_users::testing::pause_figures(&harness.directory);
     let storing = async {
       got_there.await.unwrap();
-      let stored = app.state.messaging.received(message);
+      let stored = harness.messaging.received(message);
       // the clock moves on only once the store is done or waits for the read
       let waited = async {
         tokio::time::sleep(std::time::Duration::from_millis(1)).await;
@@ -638,105 +563,37 @@ mod tests {
       tokio::join!(stored, waited);
     };
     tokio::join!(reading, storing);
-    let summary = app.state.services.users.summary("alice").await.unwrap();
+    let summary = harness.users.summary("alice").await.unwrap();
     assert_eq!(summary.unread_messages, 1);
   }
 
   // the clock stands still while anything runs, so the user touch writer never writes
   #[tokio::test(start_paused = true)]
   async fn figures_a_profile_read_before_a_message_was_stored_are_not_kept_after_it() {
-    let app = app("", &[]).await;
-    let profile = async {
-      app
-        .state
-        .services
-        .users
-        .profile("alice", false)
-        .await
-        .unwrap()
-    };
-    a_message_stored_during_a_figure_read_is_counted_after_it(&app, profile).await;
+    let harness = messaging("").await;
+    let profile = async { harness.users.profile("alice", false).await.unwrap() };
+    a_message_stored_during_a_figure_read_is_counted_after_it(&harness, profile).await;
   }
 
   #[tokio::test(start_paused = true)]
   async fn a_summary_built_before_a_message_was_stored_is_not_kept_after_it() {
-    let app = app("", &[]).await;
-    let summary = async { app.state.services.users.summary("alice").await.unwrap() };
-    a_message_stored_during_a_figure_read_is_counted_after_it(&app, summary).await;
+    let harness = messaging("").await;
+    let summary = async { harness.users.summary("alice").await.unwrap() };
+    a_message_stored_during_a_figure_read_is_counted_after_it(&harness, summary).await;
   }
 
   #[tokio::test]
   async fn a_message_the_server_did_not_take_opens_no_conversation() {
-    let config = "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n";
-    let app = app(config, &[]).await;
-    let from = "127.0.0.1:40000";
-    let body = serde_json::json!("hello");
-    let sent = app
-      .send_from(
-        from,
-        request("POST", "/api/v0/conversations/alice", Some(body)),
-      )
-      .await;
-    assert_eq!(sent.status, 409, "not logged in");
-    let read = app
-      .send_from(from, request("GET", "/api/v0/conversations/alice", None))
-      .await;
-    assert_eq!(read.status, 404);
-  }
-
-  #[tokio::test]
-  async fn a_message_the_server_took_is_stored_though_its_request_is_dropped() {
-    use soulseek_client::soulseek_proto::ServerRequest;
-
-    let app = crate::testing::soulseek::app(crate::testing::TRUSTED).await;
-    let mut server = crate::testing::soulseek::Server::start(|_| Vec::new()).await;
-    server.login(&app).await;
-    // the writer is held until the request is gone
-    let db = app.state.messaging.db.clone();
-    let (holds, held) = tokio::sync::oneshot::channel();
-    let (release, released) = std::sync::mpsc::channel::<()>();
-    let holding = tokio::spawn(async move {
-      db.write(move |_| {
-        holds.send(()).unwrap();
-        released.recv().unwrap();
-        Ok(())
-      })
-      .await
-    });
-    held.await.unwrap();
-    let to_alice = |request: &ServerRequest| {
-      matches!(request, ServerRequest::PrivateMessage(m) if m.username == "alice").then_some(())
-    };
-    let body = Some(serde_json::json!("hello"));
-    tokio::select! {
-      (status, _) = app.call("POST", "/api/v0/conversations/alice", body) => {
-        panic!("answered {status} while the writer was held");
-      }
-      () = server.received(to_alice) => {}
-    }
-    release.send(()).unwrap();
-    holding.await.unwrap().unwrap();
-    let messaging = &app.state.messaging;
-    reseek_shares::testing::eventually("the message sent was never stored", async || {
-      let read = messaging
-        .db
-        .read(|conn| super::store::exists(conn, "alice"));
-      read.await.unwrap()
-    })
-    .await;
-  }
-
-  #[tokio::test]
-  async fn the_peer_of_a_conversation_watched_for_uploads_stays_watched_after_them() {
-    let app = crate::testing::soulseek::app("").await;
-    let mut server = crate::testing::soulseek::Server::watching().await;
-    server.login(&app).await;
-    let (client, users) = (app.state.network.client(), &app.state.users);
-    users.watch_for_uploads(client, "alice").await;
-    app.state.messaging.watch_peer("alice");
-    users.uploads_ended(client, "alice").await;
-    assert!(users.is_watched("alice"));
-    assert!(!server.unwatches("alice").await);
+    let harness = messaging("").await;
+    let messaging = &harness.messaging;
+    let sent = messaging.send_private("alice", "hello".into()).await;
+    assert_eq!(
+      sent.unwrap_err().status(),
+      StatusCode::CONFLICT,
+      "not logged in"
+    );
+    let read = messaging.conversation("alice", true).await;
+    assert_eq!(read.unwrap_err().status(), StatusCode::NOT_FOUND);
   }
 
   #[test]

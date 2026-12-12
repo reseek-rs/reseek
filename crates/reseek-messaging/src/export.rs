@@ -7,9 +7,8 @@ use api_types::messaging::rooms::RoomMessage;
 use chrono::{DateTime, SecondsFormat, Utc};
 use http::{HeaderValue, Response, header};
 use reseek_core::body::{self, Streamed};
+use reseek_core::error::ServiceError;
 use serde::Serialize;
-
-use crate::error::ServiceError;
 
 /// The characters a text viewer may start a new line at, besides `\n`.
 const LINE_BREAKS: [char; 6] = ['\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];

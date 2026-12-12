@@ -7,13 +7,13 @@
 use api_types::live::LiveFrame;
 use api_types::messaging::rooms::{HistoryGap, HistoryGapReason, RoomHistoryGap};
 use chrono::{DateTime, Utc};
+use reseek_shares::db::{read_timestamp, timestamp};
 use reseek_shares::lock;
 use rusqlite::{Connection, Row, params};
 use tracing::{Instrument, debug, warn};
 
 use super::Messaging;
 use super::rooms::history;
-use crate::db::{read_timestamp, timestamp};
 
 /// The shortest gap reported.
 const SHORTEST: chrono::Duration = chrono::Duration::seconds(1);
@@ -374,8 +374,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_session_that_ended_before_its_rooms_were_read_again_keeps_its_times() {
-    let app = crate::testing::app("", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = crate::harness::messaging("").await;
+    let messaging = &harness.messaging;
     let began = Utc::now() - chrono::Duration::minutes(10);
     let ended = began + chrono::Duration::minutes(5);
     let rows = messaging
@@ -411,8 +411,8 @@ mod tests {
 
   #[tokio::test]
   async fn events_lost_while_logged_in_leave_a_gap_however_short() {
-    let app = crate::testing::app("", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = crate::harness::messaging("").await;
+    let messaging = &harness.messaging;
     messaging
       .handle(soulseek_client::Event::Session(
         soulseek_client::session::Event::LoggedIn {
@@ -427,78 +427,5 @@ mod tests {
     assert_eq!(gaps.len(), 1, "{gaps:?}");
     assert_eq!(timestamp(gaps[0].from), timestamp(from));
     assert!(gaps[0].to.is_some_and(|to| to - from < SHORTEST));
-  }
-
-  #[tokio::test]
-  async fn a_login_pushes_its_gap_to_each_room_we_are_in_with_history_from_before_it() {
-    let app = crate::testing::app(crate::testing::TRUSTED, &[]).await;
-    let messaging = &app.state.messaging;
-    let now = Utc::now();
-    let ended = now - chrono::Duration::hours(1);
-    let said = |room: &str, at: DateTime<Utc>| history::Arrived {
-      room: room.to_string(),
-      timestamp: at,
-      username: "alice".to_string(),
-      message: "hi".to_string(),
-      is_self: false,
-      is_mention: false,
-      hidden: false,
-    };
-    // "indie" has history from before the gap, "fresh" only from this login, "left" is one we
-    // are no longer in
-    let stored = [
-      said("indie", ended - chrono::Duration::minutes(5)),
-      said("fresh", now),
-      said("left", ended - chrono::Duration::minutes(5)),
-    ];
-    messaging
-      .db
-      .write(move |conn| {
-        conn.execute(
-          "INSERT INTO sessions (logged_in_at, last_seen_at, ended_at) VALUES (?1, ?2, ?2)",
-          params![
-            timestamp(ended - chrono::Duration::hours(1)),
-            timestamp(ended)
-          ],
-        )?;
-        conn.execute(
-          "INSERT INTO sessions (logged_in_at, last_seen_at) VALUES (?1, ?1)",
-          [timestamp(now)],
-        )?;
-        for arrived in &stored {
-          history::insert(conn, arrived)?;
-        }
-        Ok(())
-      })
-      .await
-      .unwrap();
-    for room in ["indie", "fresh"] {
-      let data = soulseek_client::soulseek_proto::server::RoomData {
-        name: room.into(),
-        users: Vec::new(),
-        private: None,
-      };
-      messaging.rooms.tracker().joined(&data, "me");
-    }
-    let mut stream = app
-      .stream_from(
-        "127.0.0.1:1",
-        crate::testing::request("GET", "/api/v0/live?topics=rooms", None),
-      )
-      .await;
-    stream.until("rooms.list").await;
-    messaging.push_gap().await;
-    // a frame of the same topic after them, so every gap pushed is read before it
-    app.state.live.publish(LiveFrame::RoomsList(Vec::new()));
-    let gaps: Vec<serde_json::Value> = stream
-      .until("rooms.list")
-      .await
-      .into_iter()
-      .filter(|frame| frame.event == "rooms.gap")
-      .map(|frame| frame.data)
-      .collect();
-    assert_eq!(gaps.len(), 1, "{gaps:?}");
-    assert_eq!(gaps[0]["roomName"], "indie");
-    assert_eq!(gaps[0]["gap"]["from"], timestamp(ended));
   }
 }

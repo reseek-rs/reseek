@@ -10,13 +10,13 @@ use std::time::Duration;
 
 use api_types::live::LiveFrame;
 use api_types::messaging::{ChatUnread, RoomUnread};
+use reseek_shares::db::DbError;
 use tokio::sync::Notify;
 use tracing::warn;
 
 use super::Messaging;
 use super::conversations::store;
 use super::rooms::history;
-use crate::db::DbError;
 
 /// The least time between two pushes.
 const PACE: Duration = Duration::from_millis(500);

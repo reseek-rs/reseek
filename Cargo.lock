@@ -3417,6 +3417,7 @@ dependencies = [
  "reseek-core",
  "reseek-files",
  "reseek-jobs",
+ "reseek-messaging",
  "reseek-network",
  "reseek-relay",
  "reseek-relay-proto",
@@ -3683,6 +3684,32 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "reseek-messaging"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "async-trait",
+ "cascade",
+ "chrono",
+ "http",
+ "humantime",
+ "reseek-config",
+ "reseek-core",
+ "reseek-network",
+ "reseek-shares",
+ "reseek-transfer-records",
+ "reseek-users",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "soulseek-client",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
