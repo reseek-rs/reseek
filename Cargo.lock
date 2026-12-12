@@ -3409,10 +3409,10 @@ dependencies = [
  "p12-keystore",
  "percent-encoding",
  "rand 0.10.4",
- "rayon",
  "rcgen",
  "regex",
  "reqwest",
+ "reseek-analysis",
  "reseek-auth",
  "reseek-config",
  "reseek-core",
@@ -3484,6 +3484,38 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "reseek-analysis"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "cascade",
+ "choon",
+ "chrono",
+ "futures-util",
+ "http",
+ "rayon",
+ "reseek-config",
+ "reseek-core",
+ "reseek-files",
+ "reseek-jobs",
+ "reseek-shares",
+ "reseek-transfer-records",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_plain",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
  "uuid",
 ]
 

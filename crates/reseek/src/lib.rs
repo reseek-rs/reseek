@@ -2,7 +2,7 @@
 
 #![warn(missing_docs)]
 
-pub mod analysis;
+pub use reseek_analysis as analysis;
 pub mod api;
 pub mod app;
 pub mod auth;

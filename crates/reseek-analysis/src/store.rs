@@ -10,7 +10,7 @@ use rusqlite::{OptionalExtension, params};
 use uuid::Uuid;
 
 use super::report::{no_measures, spectrogram_url, unknown_format};
-use crate::db::{self, Database, DbError, Schema};
+use reseek_shares::db::{self, Database, DbError, Schema};
 
 /// The analysis database's migrations.
 pub static SCHEMA: Schema = db::schema!("analysis", ["0001_initial"]);

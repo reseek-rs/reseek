@@ -9,10 +9,11 @@ use api_types::analysis::{
 };
 use api_types::files::FileRoot;
 use api_types::users::UsernameQuery;
-use axum::body::Body;
+use axum::body::{Body, HttpBody};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use reseek_core::body::Streamed;
 use tracing::info;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -25,6 +26,7 @@ use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
 use crate::error::ServiceError;
+use crate::http::idle;
 use crate::services::{FileTarget, Piece};
 
 /// The analysis routes.
@@ -191,7 +193,7 @@ async fn spectrogram_file(
   Path((name, path)): Path<(String, String)>,
   Query(query): Query<TileQuery>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = file(&name, &path)?;
   app
     .services
@@ -224,7 +226,7 @@ async fn spectrogram_download(
   Id(id): Id<Uuid>,
   Query(query): Query<TileQuery>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = FileTarget::Download { username, id };
   app
     .services
@@ -257,7 +259,7 @@ async fn waveform_file(
   Path((name, path)): Path<(String, String)>,
   Query(query): Query<TileQuery>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = file(&name, &path)?;
   app
     .services
@@ -290,7 +292,7 @@ async fn waveform_download(
   Id(id): Id<Uuid>,
   Query(query): Query<TileQuery>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = FileTarget::Download { username, id };
   app
     .services
@@ -320,7 +322,7 @@ async fn spectra_file(
   _caller: Authorized<AnyRole>,
   Path((name, path)): Path<(String, String)>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = file(&name, &path)?;
   app
     .services
@@ -351,7 +353,7 @@ async fn spectra_download(
   NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = FileTarget::Download { username, id };
   app
     .services
@@ -507,7 +509,12 @@ async fn upload(
   body: Body,
 ) -> Result<Response, ApiError> {
   let by = &caller.principal.subject;
-  let upload = app.services.analysis.upload(by, &query.name, body).await?;
+  let coming = body.size_hint().lower();
+  let upload = app
+    .services
+    .analysis
+    .upload(by, &query.name, coming, idle::bytes(body))
+    .await?;
   Ok((StatusCode::CREATED, Json(upload)).into_response())
 }
 

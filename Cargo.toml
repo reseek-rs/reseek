@@ -7,6 +7,7 @@ members = [
   "crates/cascade-derive",
   "crates/reseek",
   "crates/reseek-agent",
+  "crates/reseek-analysis",
   "crates/reseek-auth",
   "crates/reseek-bin",
   "crates/reseek-config",
@@ -38,6 +39,7 @@ cascade = { path = "crates/cascade" }
 cascade-derive = { path = "crates/cascade-derive" }
 reseek = { path = "crates/reseek" }
 reseek-agent = { path = "crates/reseek-agent" }
+reseek-analysis = { path = "crates/reseek-analysis" }
 reseek-auth = { path = "crates/reseek-auth" }
 reseek-config = { path = "crates/reseek-config" }
 reseek-core = { path = "crates/reseek-core" }

@@ -25,8 +25,8 @@ use uuid::Uuid;
 use super::jobs::Running;
 use super::report::{assemble, kept_name, layout, modified_text, unread};
 use super::{Analysis, kept, store, uploads};
-use crate::config::Options;
-use crate::jobs::{StoredPart, store as job_store};
+use reseek_config::Options;
+use reseek_jobs::{StoredPart, store as job_store};
 
 /// How a file's analysis ended.
 pub(super) enum Done {

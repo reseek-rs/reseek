@@ -1,0 +1,47 @@
+[package]
+name = "reseek-analysis"
+description = "The audio analysis of downloaded and uploaded files: the queue of analysis jobs, the workers, the stored reports and the spectrograms and waveforms"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+cascade.workspace = true
+choon.workspace = true
+reseek-config.workspace = true
+reseek-core.workspace = true
+reseek-files.workspace = true
+reseek-jobs.workspace = true
+reseek-shares.workspace = true
+reseek-transfer-records.workspace = true
+
+async-trait.workspace = true
+base64.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+http.workspace = true
+# the pool an analysis runs in, which keeps the analyzer's grid scan to one thread a worker
+rayon = "1"
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_plain.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reseek-shares = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+
+[features]
+# the hooks the daemon's tests hold a worker with
+testing = []
+
+[lints]
+workspace = true

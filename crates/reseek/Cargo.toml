@@ -9,7 +9,7 @@ license = "AGPL-3.0-only"
 [dependencies]
 api-types.workspace = true
 cascade.workspace = true
-choon.workspace = true
+reseek-analysis.workspace = true
 reseek-auth.workspace = true
 reseek-config.workspace = true
 reseek-core.workspace = true
@@ -50,8 +50,6 @@ openidconnect.workspace = true
 p12-keystore.workspace = true
 percent-encoding.workspace = true
 rand.workspace = true
-# the pool an analysis runs in, which keeps the analyzer's grid scan to one thread a worker
-rayon = "1"
 rcgen.workspace = true
 regex.workspace = true
 reqwest = { workspace = true, features = ["cookies", "json", "multipart", "stream"] }
@@ -88,6 +86,7 @@ tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]
 choon = { workspace = true, features = ["testing"] }
+reseek-analysis = { workspace = true, features = ["testing"] }
 reseek-auth = { workspace = true, features = ["testing"] }
 reseek-core = { workspace = true, features = ["testing"] }
 reseek-files = { workspace = true, features = ["testing"] }
@@ -109,6 +108,7 @@ rustix = { workspace = true, features = ["process"] }
 testing = [
   "dep:rsa",
   "dep:tempfile",
+  "reseek-analysis/testing",
   "reseek-core/testing",
   "reseek-files/testing",
   "reseek-scripts/testing",

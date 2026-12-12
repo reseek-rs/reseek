@@ -6,19 +6,22 @@
 //! analyzer reads files under the downloads and incomplete directories and files uploaded for it,
 //! and never changes one.
 
+#![warn(missing_docs)]
+
 mod eviction;
 mod jobs;
 mod kept;
 mod report;
+mod service;
 mod store;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod tiles;
 mod uploads;
 mod worker;
 
-#[cfg(test)]
-mod service_tests;
-
 use std::collections::HashSet;
+use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -30,30 +33,31 @@ use api_types::analysis::{
 use api_types::auth::Principal;
 use api_types::files::FileRoot;
 use async_trait::async_trait;
-use axum::body::Body;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use bytes::Bytes;
 use cascade::Watcher;
 use choon::picture;
 use chrono::Utc;
+use futures_util::stream::BoxStream;
+use http::{HeaderMap, HeaderValue, Response, StatusCode, header};
+use reseek_core::body::{self, Streamed};
 use reseek_shares::lock;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
-use crate::config::Options;
-use crate::db::{Database, DbError, Location};
-use crate::error::ServiceError;
-use crate::events::EventBus;
-use crate::files::Files;
-use crate::jobs::Jobs;
-use crate::live::Live;
-use crate::paths::uploads_dir;
-use crate::services::{AnalysisService, FileTarget, Piece};
-use crate::sync::Slots;
 use jobs::{Queued, Running};
 use report::modified_text;
+use reseek_config::Options;
+use reseek_config::paths::uploads_dir;
+use reseek_core::error::ServiceError;
+use reseek_core::events::EventBus;
+use reseek_core::live::Live;
+use reseek_core::sync::Slots;
+use reseek_files::{FileTarget, Files};
+use reseek_jobs::Jobs;
+use reseek_shares::db::{Database, DbError, Location};
+pub use service::{AnalysisService, Piece};
 pub use store::SCHEMA;
 
 /// The analysis service: the queue, the reports and judgments in `analysis.db`, and the
@@ -185,8 +189,14 @@ impl AnalysisService for Analysis {
     }
   }
 
-  async fn upload(&self, by: &str, name: &str, body: Body) -> Result<AnalysisUpload, ServiceError> {
-    self.receive(by, name, body).await
+  async fn upload(
+    &self,
+    by: &str,
+    name: &str,
+    coming: u64,
+    body: BoxStream<'static, io::Result<Bytes>>,
+  ) -> Result<AnalysisUpload, ServiceError> {
+    self.receive(by, name, coming, body).await
   }
 
   async fn run_batch(
@@ -233,7 +243,7 @@ impl AnalysisService for Analysis {
     target: FileTarget,
     piece: Piece,
     headers: &HeaderMap,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let file = self.files.local_path(&target).await?;
     let stored = self.stored(&file.path).await?;
     let asked = Self::kept_piece(&stored, piece)?;
@@ -264,8 +274,12 @@ impl AnalysisService for Analysis {
       }
     }
     let mut response = match bytes {
-      Some(bytes) => (StatusCode::OK, bytes).into_response(),
-      None => StatusCode::NOT_MODIFIED.into_response(),
+      Some(bytes) => Response::new(body::whole(bytes)),
+      None => {
+        let mut response = Response::new(body::empty());
+        *response.status_mut() = StatusCode::NOT_MODIFIED;
+        response
+      }
     };
     let headers = response.headers_mut();
     headers.insert(
