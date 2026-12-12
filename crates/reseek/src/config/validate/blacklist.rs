@@ -13,23 +13,26 @@ use crate::config::cidr::IpRange;
 
 /// A blocklist file format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Format {
+pub enum Format {
+  /// one address, network or range per line
   Cidr,
+  /// a description and a range after the last `:`
   P2p,
+  /// a zero-padded range, a level and a description, split by `,`
   Dat,
 }
 
 /// The message for a file whose format cannot be told.
-pub(crate) const UNDETECTED: &str =
+pub const UNDETECTED: &str =
   "Could not detect the blacklist format. Only the CIDR, P2P and DAT formats are supported.";
 
 /// Whether a trimmed line of a blocklist holds a range: it is not blank or a comment.
-pub(crate) fn is_data(line: &str) -> bool {
+pub fn is_data(line: &str) -> bool {
   !line.is_empty() && !line.starts_with('#')
 }
 
 /// The format a blocklist whose first data line is `line` is in.
-pub(crate) fn detect(line: &str) -> Option<Format> {
+pub fn detect(line: &str) -> Option<Format> {
   if line.parse::<IpRange>().is_ok() {
     return Some(Format::Cidr);
   }
@@ -63,7 +66,7 @@ fn is_range(text: &str) -> bool {
 }
 
 /// The range with each IPv4 octet's leading zeros dropped, `001.002.004.000` to `1.2.4.0`.
-pub(crate) fn without_leading_zeros(range: &str) -> String {
+pub fn without_leading_zeros(range: &str) -> String {
   range
     .split('-')
     .map(|address| {

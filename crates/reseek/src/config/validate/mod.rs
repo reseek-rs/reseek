@@ -4,7 +4,7 @@
 //! map gives up only that entry.
 
 mod analysis;
-pub(crate) mod blacklist;
+pub mod blacklist;
 mod fields;
 mod general;
 mod paths;
