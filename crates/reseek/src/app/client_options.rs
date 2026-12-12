@@ -237,9 +237,12 @@ mod tests {
 
   #[tokio::test]
   async fn a_new_listening_port_is_shown_and_judged_anew() {
+    // a login asks the router to forward the peer port unless mapping is off, and this test
+    // logs in on the machine's own network
     let app = app(
       "remote_configuration = true\n[web.authentication]\n\
-       trusted_networks = [\"127.0.0.0/8\"]\n",
+       trusted_networks = [\"127.0.0.0/8\"]\n\
+       [soulseek]\nport_mapping = false\n",
       &[],
     )
     .await;
