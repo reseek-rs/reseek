@@ -82,6 +82,10 @@ utoipa-axum = "0.3"
 utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 uuid.workspace = true
 
+# the in-memory daemon of the `testing` feature: its signing identity provider and its directory
+rsa = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
+
 # deletes relative to an opened directory, never through a link, and kills a script's process
 # group
 [target.'cfg(unix)'.dependencies]
@@ -95,11 +99,15 @@ win32job = "2"
 choon = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
 # turns a generated key into the PKCS#1 form the test identity provider signs with
-rsa = "0.9"
+rsa.workspace = true
 tempfile.workspace = true
 # reads back the archives the files service writes
 zip = { version = "9", default-features = false }
 tokio = { workspace = true, features = ["test-util"] }
+
+[features]
+# the in-memory daemon that the `daemon` tests boot; the binaries never turn it on
+testing = ["dep:rsa", "dep:tempfile", "reseek-shares/testing", "tokio/test-util"]
 
 [lints]
 workspace = true

@@ -2,6 +2,8 @@
 //! request pipeline, and requests sent to it without a socket; a reader for its event stream;
 //! a stand-in OpenID Connect provider; a scripted Soulseek server; and AIFF files.
 
+#![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
+
 pub mod aiff;
 pub mod issuer;
 pub mod ports;
