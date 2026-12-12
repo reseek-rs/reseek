@@ -12,8 +12,8 @@ use rusqlite::params;
 use sha2::Sha256;
 use tracing::info;
 
-use crate::crypto;
-use crate::db::{Database, DbError, timestamp};
+use reseek_core::crypto;
+use reseek_shares::db::{Database, DbError, timestamp};
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -59,13 +59,7 @@ impl Secret {
     Ok(Self::from_master(&master))
   }
 
-  /// The keys derived from `master`, for tests that need a secret without a database.
-  #[cfg(test)]
-  pub(crate) fn for_tests(master: &[u8]) -> Self {
-    Self::from_master(master)
-  }
-
-  fn from_master(master: &[u8]) -> Self {
+  pub(crate) fn from_master(master: &[u8]) -> Self {
     let derive = |label: &[u8]| -> [u8; 32] {
       let mut mac =
         <HmacSha256 as KeyInit>::new_from_slice(master).expect("HMAC takes a key of any length");

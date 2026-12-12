@@ -101,7 +101,7 @@ mod tests {
   use super::*;
 
   fn secret(master: &str) -> Secret {
-    Secret::for_tests(master.as_bytes())
+    reseek_auth::testing::secret(master.as_bytes())
   }
 
   #[test]

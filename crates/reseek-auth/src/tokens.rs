@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use super::store::StoredRole;
 use super::{TOKEN_PREFIX, networks};
-use crate::db::{Database, DbError, read_timestamp, timestamp};
+use reseek_shares::db::{Database, DbError, read_timestamp, timestamp};
 
 /// How many random characters follow `slsk_`.
 const SECRET_CHARS: usize = 40;

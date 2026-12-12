@@ -4,35 +4,11 @@
 
 use std::net::IpAddr;
 
-use api_types::auth::Role;
 use axum::http::HeaderMap;
 
-use super::roles::Mapping;
+use super::forwarded::Forwarded;
 use crate::config::Proxy;
 use crate::config::cidr::IpRange;
-
-/// The identity a proxy forwarded.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Forwarded {
-  /// the username
-  pub username: String,
-  /// the user's groups
-  pub groups: Vec<String>,
-  /// the user's email address
-  pub email: Option<String>,
-}
-
-impl Forwarded {
-  /// The subject its requests act as.
-  pub fn subject(&self) -> String {
-    format!("proxy:{}", self.username)
-  }
-
-  /// The role its groups give, `None` when it is refused.
-  pub fn role(&self, proxy: &Proxy) -> Option<Role> {
-    Mapping::from(&proxy.role_mapping).role(&self.groups)
-  }
-}
 
 /// The identity in `headers`, when forwarded identities are on, `peer` (the connection's own
 /// address, before any forwarding) is one of `proxies`, and a username is given.
@@ -74,6 +50,7 @@ pub fn forwarded(
 mod tests {
   use super::*;
   use crate::config::enums::DefaultRole;
+  use api_types::auth::Role;
 
   #[test]
   fn forwarded_identities_count_only_from_trusted_proxies() {

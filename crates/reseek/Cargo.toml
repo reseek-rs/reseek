@@ -10,6 +10,7 @@ license = "AGPL-3.0-only"
 api-types.workspace = true
 cascade.workspace = true
 choon.workspace = true
+reseek-auth.workspace = true
 reseek-config.workspace = true
 reseek-core.workspace = true
 reseek-jobs.workspace = true
@@ -20,7 +21,7 @@ reseek-tls.workspace = true
 reseek-transfer-records.workspace = true
 soulseek-client.workspace = true
 
-aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+aes-gcm.workspace = true
 argon2.workspace = true
 async-trait.workspace = true
 axum = { version = "0.8", features = ["multipart", "ws"] }
@@ -47,7 +48,7 @@ netdev = { version = "0.47", default-features = false, features = ["gateway"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "gif", "webp"] }
 mime_guess = "2"
 notify.workspace = true
-openidconnect = { version = "4", default-features = false }
+openidconnect.workspace = true
 p12-keystore.workspace = true
 percent-encoding = "2"
 rand.workspace = true
@@ -97,6 +98,7 @@ rustix = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 choon = { workspace = true, features = ["testing"] }
+reseek-auth = { workspace = true, features = ["testing"] }
 reseek-core = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
 reseek-transfer-records = { workspace = true, features = ["testing"] }

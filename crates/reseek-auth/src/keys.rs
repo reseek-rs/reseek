@@ -8,9 +8,9 @@ use api_types::auth::{Principal, Via};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-use crate::config::ApiKey;
-use crate::config::api_key::PrimaryApiKey;
-use crate::config::cidr::{IpRange, parse_list};
+use reseek_config::ApiKey;
+use reseek_config::api_key::PrimaryApiKey;
+use reseek_config::cidr::{IpRange, parse_list};
 
 /// The name the single key from the environment or the command line goes by.
 pub const PRIMARY: &str = "primary";
@@ -40,7 +40,7 @@ pub fn check(
   named: &BTreeMap<String, ApiKey>,
 ) -> Result<Principal, KeyRefusal> {
   let wanted = Sha256::digest(presented.as_bytes());
-  let mut found: Option<(String, crate::config::enums::Role, Vec<IpRange>)> = None;
+  let mut found: Option<(String, reseek_config::enums::Role, Vec<IpRange>)> = None;
   let mut consider = |name: &str, key: &str, role, cidrs: &dyn Fn() -> Vec<IpRange>| {
     let matches: bool = Sha256::digest(key.as_bytes()).ct_eq(&wanted).into();
     if matches && found.is_none() {
@@ -85,7 +85,7 @@ fn cidrs_of(name: &str, cidr: &str) -> Vec<IpRange> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::config::enums::Role;
+  use reseek_config::enums::Role;
 
   fn named() -> BTreeMap<String, ApiKey> {
     BTreeMap::from([

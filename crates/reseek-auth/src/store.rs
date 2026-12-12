@@ -5,7 +5,7 @@
 use api_types::auth::Role;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 
-use crate::db::{self, Schema};
+use reseek_shares::db::{self, Schema};
 
 /// The tables of `auth.db`.
 pub static SCHEMA: Schema = db::schema!(

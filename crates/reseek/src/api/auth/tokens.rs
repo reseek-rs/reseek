@@ -22,8 +22,8 @@ use uuid::Uuid;
 
 use crate::api::error::ApiError;
 use crate::app::AppState;
+use crate::auth::forwarded::Forwarded;
 use crate::auth::keys::PRIMARY;
-use crate::auth::proxy::Forwarded;
 use crate::auth::sessions::{self, lifetime};
 use crate::auth::tokens::{self, NewToken, StoredToken};
 use crate::auth::{AnyRole, Authorized, ReadWrite, owner_role, require_interactive};

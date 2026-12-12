@@ -3,9 +3,9 @@
 
 use api_types::auth::{Principal, Role, Via};
 
-use super::client::Client;
-use crate::config::Options;
-use crate::config::cidr::{ANY, IpRange, parse_list};
+use super::caller::Client;
+use reseek_config::Options;
+use reseek_config::cidr::{ANY, IpRange, parse_list};
 
 /// What the subject of a trusted network starts with, before the network.
 const SUBJECT_PREFIX: &str = "network:";

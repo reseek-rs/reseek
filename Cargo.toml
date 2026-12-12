@@ -7,6 +7,7 @@ members = [
   "crates/cascade-derive",
   "crates/reseek",
   "crates/reseek-agent",
+  "crates/reseek-auth",
   "crates/reseek-bin",
   "crates/reseek-config",
   "crates/reseek-core",
@@ -34,6 +35,7 @@ cascade = { path = "crates/cascade" }
 cascade-derive = { path = "crates/cascade-derive" }
 reseek = { path = "crates/reseek" }
 reseek-agent = { path = "crates/reseek-agent" }
+reseek-auth = { path = "crates/reseek-auth" }
 reseek-config = { path = "crates/reseek-config" }
 reseek-core = { path = "crates/reseek-core" }
 reseek-jobs = { path = "crates/reseek-jobs" }
@@ -44,6 +46,7 @@ reseek-tls = { path = "crates/reseek-tls" }
 reseek-transfer-records = { path = "crates/reseek-transfer-records" }
 reseek-ui-assets = { path = "crates/reseek-ui-assets" }
 
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 async-trait = "0.1"
 base64 = "0.23"
@@ -66,6 +69,7 @@ humantime = "2"
 humantime-serde = "1"
 lofty = "0.25"
 notify = "8"
+openidconnect = { version = "4", default-features = false }
 p12-keystore = "0.4"
 proc-macro2 = "1"
 quote = "1"
