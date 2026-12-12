@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 
 use super::error::ApiError;
 use reseek_core::error::ServiceError;
-pub use reseek_files::essence;
+use reseek_files::essence;
 
 /// A JSON body read as `T`, or a JSON response. A body needs `Content-Type: application/json`;
 /// `Option<Json<T>>` takes an empty body or `null` as none.

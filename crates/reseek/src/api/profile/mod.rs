@@ -30,12 +30,13 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use super::error::ApiError;
-use super::extract::{Json, Query, essence};
+use super::extract::{Json, Query};
 use super::options::{kept, remote};
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, require_interactive};
 use reseek_config::{Options, view};
 use reseek_core::error::ServiceError;
+use reseek_files::essence;
 use reseek_peers::profile::{self, MAX_UPLOAD, UPLOAD_TYPES};
 use reseek_users::{HATED, LIKED, picture_response, picture_tag};
 
