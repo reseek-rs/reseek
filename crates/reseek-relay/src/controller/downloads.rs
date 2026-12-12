@@ -14,9 +14,9 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::{Controller, DownloadToken};
-use crate::error::ServiceError;
-use crate::safety::{Os, is_absolute};
-use crate::services::AgentCredential;
+use crate::AgentCredential;
+use reseek_config::safety::{Os, is_absolute};
+use reseek_core::error::ServiceError;
 use reseek_relay_proto::credential::Purpose;
 use reseek_relay_proto::frames::{self, DOWNLOAD_TOKEN_LIFETIME, millis};
 

@@ -37,21 +37,21 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, info, info_span, warn};
 use uuid::Uuid;
 
-use crate::config::cidr::parse_trimmed_list;
-use crate::config::{Options, RelayAgent};
-use crate::error::ServiceError;
-use crate::events::EventBus;
-use crate::services::AgentCredential;
-use crate::state::StateOwner;
-use crate::telemetry::Telemetry;
-use crate::telemetry::catalog::RelayMetrics;
+use crate::AgentCredential;
 pub use files::RelayStream;
 use files::StreamWait;
 pub use form::{Form, FormError, Part, Piece};
 use info::FileInfoWait;
+use reseek_config::cidr::parse_trimmed_list;
+use reseek_config::{Options, RelayAgent};
+use reseek_core::error::ServiceError;
+use reseek_core::events::EventBus;
+use reseek_core::state::StateOwner;
 use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_relay_proto::frames::{REDIAL_AT_MOST, close};
 use reseek_shares::Shares;
+use reseek_telemetry::Telemetry;
+use reseek_telemetry::catalog::RelayMetrics;
 pub use socket::{AgentSocket, CloseFrame, Frame, SocketError};
 
 /// How many frames wait to be written to one agent's socket.

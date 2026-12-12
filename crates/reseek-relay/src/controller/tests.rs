@@ -24,19 +24,19 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{CloseFrame, Controller, Form, Frame, Part, Piece, Registration, SocketError};
-use crate::config::Options;
-use crate::config::load::{self, ConfigFiles, Sources};
-use crate::events::EventBus;
-use crate::live::Live;
-use crate::paths::Defaults;
-use crate::relay::testing::{
+use crate::AgentCredential;
+use crate::testing::{
   DEVICE, Served, Stall, frame, is_ping, log_in, log_in_while, next, read, send_login, text,
 };
-use crate::services::AgentCredential;
-use crate::state::StateOwner;
-use crate::telemetry::Telemetry;
+use reseek_config::Options;
+use reseek_config::load::{self, ConfigFiles, Sources};
+use reseek_config::paths::Defaults;
+use reseek_core::events::EventBus;
+use reseek_core::live::Live;
+use reseek_core::state::StateOwner;
 use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_relay_proto::frames;
+use reseek_telemetry::Telemetry;
 
 const SECRET: &str = "nas-secret-0123456789";
 
@@ -257,7 +257,7 @@ async fn stalled_share_upload(
   controller: &Arc<Controller>,
   home: IpAddr,
   token: Uuid,
-) -> JoinHandle<Result<(), crate::error::ServiceError>> {
+) -> JoinHandle<Result<(), reseek_core::error::ServiceError>> {
   let caller = AgentCredential {
     agent: "nas".into(),
     credential: Key::derive(SECRET, "nas").credential(Purpose::Shares, &token.to_string()),
@@ -409,7 +409,7 @@ async fn a_login_whose_agent_was_removed_while_it_was_checked_is_refused() {
       connected_at: chrono::Utc::now(),
       ready: false,
       shares_updated_at: None,
-      version: crate::version::info().current,
+      version: reseek_core::version::info().current,
       device: None,
     },
     outbound,

@@ -6,6 +6,8 @@
 //!
 //! [`Relay`] holds the [`Controller`] when relay mode is on.
 
+#![warn(missing_docs)]
+
 mod controller;
 mod service;
 #[cfg(any(test, feature = "testing"))]
@@ -20,13 +22,14 @@ pub use controller::{
   AgentSocket, CloseFrame, Controller, Form, FormError, Frame, Part, Piece, RelayStream,
   SocketError,
 };
+pub use service::{AgentCredential, RelayService};
 
-use crate::config::Options;
-use crate::events::EventBus;
-use crate::paths::Paths;
-use crate::state::StateOwner;
-use crate::telemetry::Telemetry;
+use reseek_config::Options;
+use reseek_config::paths::Paths;
+use reseek_core::events::EventBus;
+use reseek_core::state::StateOwner;
 use reseek_shares::Shares;
+use reseek_telemetry::Telemetry;
 
 /// The relay as this daemon started it.
 pub struct Relay {

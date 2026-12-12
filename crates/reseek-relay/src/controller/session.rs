@@ -24,8 +24,8 @@ use tracing::{Instrument, debug, info, info_span, trace, warn};
 use super::login::{self, Challenge};
 use super::socket::{AgentSocket, CloseFrame, Frame};
 use super::{Controller, OUTBOUND, Registration};
-use crate::crypto::{base62, random_bytes};
-use crate::live::Revalidate;
+use reseek_core::crypto::{base62, random_bytes};
+use reseek_core::live::Revalidate;
 use reseek_relay_proto::credential::Key;
 use reseek_relay_proto::frames::{
   self, CLOSE_WITHIN, LOGIN_WITHIN, MAX_FRAME, PING_EVERY, SILENCE, SYNC_WITHIN, close, millis,
@@ -361,7 +361,7 @@ impl Session {
     let challenge = challenge.take();
     let options = self.controller.config.current();
     let configured = Controller::configured(&options.values, &name);
-    let current = crate::version::info().current;
+    let current = reseek_core::version::info().current;
     let ours = login::Ours {
       version: &current,
       shares_schema: Shares::schema_version(),

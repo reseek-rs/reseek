@@ -23,8 +23,8 @@ use uuid::Uuid;
 
 use super::Controller;
 use super::form::Form;
-use crate::error::ServiceError;
-use crate::services::AgentCredential;
+use crate::AgentCredential;
+use reseek_core::error::ServiceError;
 use reseek_relay_proto::credential::Purpose;
 use reseek_relay_proto::frames;
 
@@ -107,10 +107,10 @@ impl AsyncRead for RelayStream {
 }
 
 /// Counts an upload whose bytes flow from an agent while it lives.
-struct InFlight<'a>(&'a crate::telemetry::registry::Gauge);
+struct InFlight<'a>(&'a reseek_telemetry::registry::Gauge);
 
 impl<'a> InFlight<'a> {
-  fn start(gauge: &'a crate::telemetry::registry::Gauge) -> Self {
+  fn start(gauge: &'a reseek_telemetry::registry::Gauge) -> Self {
     gauge.add(1.0);
     Self(gauge)
   }

@@ -18,8 +18,8 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
-use crate::live::Revalidate;
-use crate::relay::{Controller, Frame, SocketError};
+use crate::{Controller, Frame, SocketError};
+use reseek_core::live::Revalidate;
 use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_relay_proto::frames;
 
@@ -195,7 +195,7 @@ pub async fn send_login(
   let login = RelayMessage::Login {
     agent: "nas".into(),
     credential,
-    version: crate::version::info().current,
+    version: reseek_core::version::info().current,
     shares_schema,
     device_id,
     capabilities: Vec::new(),

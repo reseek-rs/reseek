@@ -21,8 +21,8 @@ use uuid::Uuid;
 
 use super::form::Form;
 use super::{Controller, ShareToken};
-use crate::error::ServiceError;
-use crate::services::AgentCredential;
+use crate::AgentCredential;
+use reseek_core::error::ServiceError;
 use reseek_relay_proto::credential::Purpose;
 use reseek_relay_proto::frames::{self, SHARE_TOKEN_LIFETIME, millis};
 use reseek_shares::db::remove_database;
