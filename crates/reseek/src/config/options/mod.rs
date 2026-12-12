@@ -286,6 +286,9 @@ pub struct Integrations {
   pub scripts: BTreeMap<String, Script>,
 }
 
+/// The names in a script's `on` that match every event it can run for.
+pub const WILDCARDS: [&str; 3] = ["Any", "All", "*"];
+
 /// A program run on events. The event is passed as JSON in `RESEEK_SCRIPT_DATA`, and the
 /// outcome of a download in `RESEEK_SCRIPT_RESULT` and the other `RESEEK_SCRIPT_*` variables.
 /// These variables contain text chosen by other users, such as filenames, usernames and

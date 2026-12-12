@@ -3,8 +3,7 @@
 use api_types::events::EventType;
 
 use super::Report;
-use crate::config::{Integrations, Script};
-use crate::scripts::WILDCARDS;
+use crate::config::{Integrations, Script, WILDCARDS};
 
 const KEY: &str = "integrations.scripts";
 
