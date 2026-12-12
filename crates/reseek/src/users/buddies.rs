@@ -20,7 +20,7 @@ use tracing::{Instrument, debug, info};
 
 use super::store::{self, Change};
 use super::{Directory, groups};
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 /// Every buddy by name, as `users.db` has them.
 pub struct Buddies {
@@ -121,9 +121,9 @@ impl Directory {
     self: &Arc<Self>,
     username: &str,
     change: BuddyChange,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     if self.is_us(username) || username == SERVER_USERNAME {
-      return Err(ApiError::conflict(
+      return Err(ServiceError::conflict(
         format!("{username} cannot be a buddy"),
         None,
       ));
@@ -141,7 +141,7 @@ impl Directory {
 
   /// Takes `username` off the buddy list. The server goes on telling us their presence until
   /// the session ends, which changes nothing we show.
-  pub(crate) async fn remove_buddy(&self, username: &str) -> Result<(), ApiError> {
+  pub(crate) async fn remove_buddy(&self, username: &str) -> Result<(), ServiceError> {
     let _changing = self.buddies.changing().await;
     self.change(username, Change::Buddy(None)).await?;
     info!(username, "buddy removed");

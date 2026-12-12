@@ -6,8 +6,7 @@ use api_types::search::{Search, SearchListQuery, SearchRequest, SearchResponse};
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 const DOMAIN: &str = "searches";
 
@@ -33,32 +32,32 @@ pub trait SearchService: Send + Sync {
     &self,
     request: SearchRequest,
     search_timeout: Duration,
-  ) -> Result<Search, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<Search, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// The searches, without their responses.
-  async fn list(&self, query: SearchListQuery) -> Result<Vec<Search>, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn list(&self, query: SearchListQuery) -> Result<Vec<Search>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// One search, with its responses when asked for.
-  async fn get(&self, id: Uuid, include_responses: bool) -> Result<Search, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn get(&self, id: Uuid, include_responses: bool) -> Result<Search, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// One search's responses: those taken so far while it runs.
-  async fn responses(&self, id: Uuid) -> Result<Vec<SearchResponse>, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn responses(&self, id: Uuid) -> Result<Vec<SearchResponse>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Stops a running search.
-  async fn cancel(&self, id: Uuid) -> Result<Canceled, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn cancel(&self, id: Uuid) -> Result<Canceled, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Deletes a search, stopping it first when it runs.
-  async fn delete(&self, id: Uuid) -> Result<(), ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn delete(&self, id: Uuid) -> Result<(), ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 }

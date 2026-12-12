@@ -1,0 +1,46 @@
+[package]
+name = "reseek-core"
+description = "What every engine of reseek is handed: its error, the event stream, the event bus and log, and the state document"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+cascade.workspace = true
+reseek-config.workspace = true
+reseek-shares.workspace = true
+reseek-tls.workspace = true
+
+async-trait.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+http.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
+rustls.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+# the state document of the `testing` feature keeps its configuration in a temporary directory
+tempfile = { workspace = true, optional = true }
+
+[dev-dependencies]
+reseek-shares = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[features]
+# a state document for an engine tested without the rest of the daemon
+testing = ["dep:tempfile"]
+
+[lints]
+workspace = true

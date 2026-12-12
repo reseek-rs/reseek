@@ -24,6 +24,7 @@ use crate::api::extract::{Id, Json, NamedUser, Query};
 use crate::api::validate::USERNAME_CHARS;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::safety::{non_traversing, relative_everywhere};
 use crate::transfers::downloads::from_folder;
 
@@ -97,6 +98,7 @@ async fn list(
     .downloads(query.include_removed)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// A page of downloads, flat, filtered and sorted.
@@ -114,7 +116,7 @@ async fn page(
   Query(query): Query<TransferListQuery>,
 ) -> Result<Json<Page<Transfer>>, ApiError> {
   list_query(&query)?;
-  app.services.transfers.download_list(query).await.map(Json)
+  Ok(Json(app.services.transfers.download_list(query).await?))
 }
 
 /// The downloads from one user, grouped by remote directory.
@@ -137,6 +139,7 @@ async fn user_downloads(
     .user_downloads(&username)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// One download; `includeHistory` adds the states it went through.
@@ -166,6 +169,7 @@ async fn download(
     .download(&username, id, query.include_history)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Asks the peer for a queued download's place in its queue: null when the peer answers -1, as
@@ -195,6 +199,7 @@ async fn place_in_queue(
     .place_in_queue(&username, id)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Enqueues files as one download job, in groups of files from one user each, told of once when
@@ -220,9 +225,9 @@ async fn enqueue_job(
   Json(request): Json<EnqueueDownloadJobRequest>,
 ) -> Result<Response, ApiError> {
   if request.groups.is_empty() {
-    return Err(ApiError::bad_request(
-      "The field Groups must contain at least one group",
-    ));
+    return Err(
+      ServiceError::bad_request("The field Groups must contain at least one group").into(),
+    );
   }
   for group in &request.groups {
     group_request(group)?;
@@ -252,61 +257,61 @@ async fn enqueue_job(
 /// Refuses a group whose search id is nil, whose username is blank or too long, whose files are
 /// none, repeated, unnamed, too large or step outside their directory, or whose destination is
 /// not a relative path that stays inside the downloads directory.
-fn group_request(request: &EnqueueDownloadGroup) -> Result<(), ApiError> {
+fn group_request(request: &EnqueueDownloadGroup) -> Result<(), ServiceError> {
   if request.search_id == Some(Uuid::nil()) {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "The SearchId field must not contain an empty GUID/UUID",
     ));
   }
   if request.username.trim().is_empty() {
-    return Err(ApiError::bad_request("The Username field is required"));
+    return Err(ServiceError::bad_request("The Username field is required"));
   }
   if request.username.chars().count() > USERNAME_CHARS {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "The Username field must be between 1 and 500 characters",
     ));
   }
   if request.files.is_empty() {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "The field Files must contain at least one file",
     ));
   }
   let mut seen = HashSet::new();
   for file in &request.files {
     if file.filename.trim().is_empty() {
-      return Err(ApiError::bad_request("The Filename field is required"));
+      return Err(ServiceError::bad_request("The Filename field is required"));
     }
-    non_traversing("Filename", &file.filename).map_err(ApiError::bad_request)?;
+    non_traversing("Filename", &file.filename).map_err(ServiceError::bad_request)?;
     if file.size > i64::MAX as u64 {
-      return Err(ApiError::bad_request(format!(
+      return Err(ServiceError::bad_request(format!(
         "The field Size must be between 0 and {}",
         i64::MAX
       )));
     }
     if !seen.insert(file.filename.as_str()) {
-      return Err(ApiError::bad_request(
+      return Err(ServiceError::bad_request(
         "Two or more files in the request are repeated",
       ));
     }
   }
   if let Some(destination) = &request.destination {
     if destination.is_empty() {
-      return Err(ApiError::bad_request(
+      return Err(ServiceError::bad_request(
         "The Destination field must contain at least one character",
       ));
     }
     if destination.trim().is_empty() {
-      return Err(ApiError::bad_request(
+      return Err(ServiceError::bad_request(
         "The Destination field must not contain only whitespace",
       ));
     }
-    relative_everywhere("Destination", destination).map_err(ApiError::bad_request)?;
-    non_traversing("Destination", destination).map_err(ApiError::bad_request)?;
+    relative_everywhere("Destination", destination).map_err(ServiceError::bad_request)?;
+    non_traversing("Destination", destination).map_err(ServiceError::bad_request)?;
   }
   if let Some(folder) = &request.folder {
     // a written destination replaces the pattern the folder's tree goes into
     if request.destination.is_some() {
-      return Err(ApiError::bad_request(
+      return Err(ServiceError::bad_request(
         "The fields Destination and Folder must not both be given",
       ));
     }
@@ -315,7 +320,7 @@ fn group_request(request: &EnqueueDownloadGroup) -> Result<(), ApiError> {
       .iter()
       .find(|file| from_folder(folder, &file.filename).is_none())
     {
-      return Err(ApiError::bad_request(format!(
+      return Err(ServiceError::bad_request(format!(
         "The file {} is not under the Folder {folder}",
         outside.filename
       )));

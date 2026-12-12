@@ -39,7 +39,7 @@ impl Releases {
   /// A reader of the release feed at `feed`.
   pub async fn new(feed: &str) -> Result<Self, String> {
     Ok(Self {
-      http: crate::http::outbound::client(None).await?,
+      http: crate::outbound::client(None).await?,
       feed: feed.to_string(),
     })
   }
@@ -89,7 +89,7 @@ impl Releases {
       .header("Accept", "application/vnd.github+json")
       .send()
       .await
-      .map_err(|e| crate::http::outbound::error_chain(&e))?;
+      .map_err(|e| crate::outbound::error_chain(&e))?;
     let status = response.status();
     if !status.is_success() {
       return Err(format!("The release feed answered {status}"));

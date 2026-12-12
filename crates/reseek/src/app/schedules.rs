@@ -19,12 +19,11 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::time::MissedTickBehavior;
 use tracing::{Instrument, debug, info_span, warn};
 
-use super::RunOutcome;
-use super::maintenance;
-use super::store::LastRun;
-use crate::api::error::ApiError;
-use crate::app::AppState;
+use super::{AppState, maintenance};
 use crate::config::Options;
+use crate::error::ServiceError;
+use crate::jobs::RunOutcome;
+use crate::jobs::store::LastRun;
 
 /// How long the scheduler waits at most before it looks at the schedules again.
 const LOOK_AGAIN: Duration = Duration::from_secs(60);
@@ -154,8 +153,8 @@ async fn due(
 }
 
 /// The schedules card.
-pub async fn cards(app: &AppState) -> Result<Vec<JobSchedule>, ApiError> {
-  let last_runs = app.jobs.last_runs().await.map_err(ApiError::internal)?;
+pub async fn cards(app: &AppState) -> Result<Vec<JobSchedule>, ServiceError> {
+  let last_runs = app.jobs.last_runs().await.map_err(ServiceError::internal)?;
   Ok(cards_with(app, &last_runs).await)
 }
 
@@ -248,14 +247,14 @@ pub async fn run(app: AppState) {
 
 /// Runs the schedule `name` now, started by the user; its next run stays where it was. 404 for
 /// no such schedule, 409 while it runs.
-pub async fn run_now(app: &AppState, name: &str) -> Result<(), ApiError> {
+pub async fn run_now(app: &AppState, name: &str) -> Result<(), ServiceError> {
   let options = app.config.current();
   let entry = entries(app, &options.values, app.jobs.scheduler_started)
     .into_iter()
     .find(|entry| entry.schedule.as_str() == name)
-    .ok_or_else(|| ApiError::not_found(format!("No schedule named {name}")))?;
+    .ok_or_else(|| ServiceError::not_found(format!("No schedule named {name}")))?;
   if !entry.runnable {
-    return Err(ApiError::conflict(
+    return Err(ServiceError::conflict(
       format!("{} cannot be run now", entry.title),
       entry.note,
     ));
@@ -264,10 +263,10 @@ pub async fn run_now(app: &AppState, name: &str) -> Result<(), ApiError> {
     return app
       .shares
       .scan(false, ScanOrigin::Asked)
-      .map_err(|_| ApiError::conflict("A share scan is already in progress", None));
+      .map_err(|_| ServiceError::conflict("A share scan is already in progress", None));
   }
   if running(app, entry.schedule) {
-    return Err(ApiError::conflict(
+    return Err(ServiceError::conflict(
       format!("{} is running", entry.title),
       None,
     ));

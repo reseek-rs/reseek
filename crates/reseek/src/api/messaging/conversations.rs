@@ -21,6 +21,7 @@ use crate::api::extract::{Id, Json, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 
 /// The most messages a page holds.
 const PAGE_MAX: u32 = 1000;
@@ -54,7 +55,7 @@ async fn list(
   _caller: Authorized<AnyRole>,
   Query(query): Query<ConversationListQuery>,
 ) -> Result<Json<Vec<Conversation>>, ApiError> {
-  app.services.messaging.conversations(query).await.map(Json)
+  Ok(Json(app.services.messaging.conversations(query).await?))
 }
 
 /// One conversation, active or not, with its latest messages unless `includeMessages` is
@@ -79,6 +80,7 @@ async fn conversation(
     .conversation(&username, query.include_messages)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// A page of one conversation's messages, oldest first; `before` pages back from a message.
@@ -108,6 +110,7 @@ async fn messages(
     .conversation_messages(&username, query)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Sends a private message, the body a JSON string. The server keeps it for a user who is
@@ -128,7 +131,7 @@ async fn send(
   Json(MessageText(text)): Json<MessageText>,
 ) -> Result<StatusCode, ApiError> {
   if username == soulseek_proto::SERVER_USERNAME {
-    return Err(ApiError::bad_request("\"server\" is a reserved name"));
+    return Err(ServiceError::bad_request("\"server\" is a reserved name").into());
   }
   message(&app, &text)?;
   app.services.messaging.send_private(&username, text).await?;
@@ -235,6 +238,7 @@ async fn export(
     .messaging
     .export_conversation(&username, query.format)
     .await
+    .map_err(ApiError::from)
 }
 
 /// When a conversation notifies: every message, mentions only, or never.

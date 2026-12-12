@@ -27,6 +27,7 @@ use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized};
 use crate::db;
+use crate::error::ServiceError;
 use crate::telemetry::reports::{GENESIS, Width, genesis};
 
 /// The most buckets the `buckets` parameter takes.
@@ -55,9 +56,9 @@ fn week_ago() -> DateTime<Utc> {
 }
 
 /// Refuses a window that does not end after it starts.
-fn window(start: Option<DateTime<Utc>>, end: Option<DateTime<Utc>>) -> Result<(), ApiError> {
+fn window(start: Option<DateTime<Utc>>, end: Option<DateTime<Utc>>) -> Result<(), ServiceError> {
   match (start, end) {
-    (Some(start), Some(end)) if start >= end => Err(ApiError::bad_request(
+    (Some(start), Some(end)) if start >= end => Err(ServiceError::bad_request(
       "End time must be later than start time",
     )),
     _ => Ok(()),
@@ -120,7 +121,8 @@ async fn metrics(
       .reports
       .metrics()
       .await
-      .map(|families| Json(families).into_response());
+      .map(|families| Json(families).into_response())
+      .map_err(ApiError::from);
   }
   let text = app.services.reports.metrics_text().await?;
   Ok(
@@ -144,7 +146,7 @@ async fn kpis(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<BTreeMap<String, PrometheusMetric>>, ApiError> {
-  app.services.reports.kpis().await.map(Json)
+  Ok(Json(app.services.reports.kpis().await?))
 }
 
 /// Both directions' transfer figures now: what is queued and in progress and how fast, as the
@@ -178,7 +180,7 @@ async fn summary(
   query.start.get_or_insert_with(week_ago);
   query.end.get_or_insert_with(Utc::now);
   window(query.start, query.end)?;
-  app.services.reports.summary(query).await.map(Json)
+  Ok(Json(app.services.reports.summary(query).await?))
 }
 
 /// Completed transfers by time bucket, direction and outcome, every bucket listed and keyed by
@@ -203,26 +205,29 @@ async fn histogram(
   let end = *query.end.get_or_insert_with(Utc::now);
   window(query.start, query.end)?;
   if end < genesis() {
-    return Err(ApiError::bad_request(format!(
-      "End time impossibly early (earlier than {GENESIS})"
-    )));
+    return Err(
+      ServiceError::bad_request(format!(
+        "End time impossibly early (earlier than {GENESIS})"
+      ))
+      .into(),
+    );
   }
   let width = match (query.buckets, query.interval) {
     (Some(_), Some(_)) => {
-      return Err(ApiError::bad_request(
-        "Specify either interval or buckets, not both",
-      ));
+      return Err(ServiceError::bad_request("Specify either interval or buckets, not both").into());
     }
     (Some(buckets), None) => NonZeroU32::new(buckets)
       .filter(|b| b.get() <= BUCKETS_MAX)
       .map(Width::Buckets)
-      .ok_or_else(|| ApiError::bad_request("Buckets must be between 1 and 1000, if specified"))?,
+      .ok_or_else(|| {
+        ServiceError::bad_request("Buckets must be between 1 and 1000, if specified")
+      })?,
     (None, Some(minutes)) => NonZeroU32::new(minutes)
       .map(Width::Minutes)
-      .ok_or_else(|| ApiError::bad_request("Interval must be at least 1"))?,
+      .ok_or_else(|| ServiceError::bad_request("Interval must be at least 1"))?,
     (None, None) => Width::Buckets(BUCKETS_DEFAULT),
   };
-  app.services.reports.histogram(query, width).await.map(Json)
+  Ok(Json(app.services.reports.histogram(query, width).await?))
 }
 
 /// Users ranked by their successful transfers in one direction. The window is everything
@@ -243,7 +248,7 @@ async fn leaderboard(
   query.end.get_or_insert_with(Utc::now);
   window(query.start, query.end)?;
   validate::positive("limit", query.limit)?;
-  app.services.reports.leaderboard(query).await.map(Json)
+  Ok(Json(app.services.reports.leaderboard(query).await?))
 }
 
 /// Transfers in one direction that failed, ordered by when they ended. The window is
@@ -264,7 +269,7 @@ async fn exceptions(
   query.end.get_or_insert_with(db::latest);
   window(query.start, query.end)?;
   validate::positive("limit", query.limit)?;
-  app.services.reports.exceptions(query).await.map(Json)
+  Ok(Json(app.services.reports.exceptions(query).await?))
 }
 
 /// Failed transfers in one direction counted by why they failed, most frequent first. The
@@ -285,7 +290,7 @@ async fn pareto(
   query.end.get_or_insert_with(db::latest);
   window(query.start, query.end)?;
   validate::positive("limit", query.limit)?;
-  app.services.reports.pareto(query).await.map(Json)
+  Ok(Json(app.services.reports.pareto(query).await?))
 }
 
 /// The directories other users downloaded most from us, by how many users did. The window is
@@ -306,7 +311,7 @@ async fn directories(
   query.end.get_or_insert_with(db::latest);
   window(query.start, query.end)?;
   validate::positive("limit", query.limit)?;
-  app.services.reports.directories(query).await.map(Json)
+  Ok(Json(app.services.reports.directories(query).await?))
 }
 
 /// One user's transfers by direction: outcomes, totals and why they failed. The window is
@@ -326,12 +331,12 @@ async fn user(
   Query(mut query): Query<UserReportQuery>,
 ) -> Result<Json<UserReport>, ApiError> {
   if username.trim().is_empty() {
-    return Err(ApiError::bad_request("Username is required"));
+    return Err(ServiceError::bad_request("Username is required").into());
   }
   query.start.get_or_insert_with(genesis);
   query.end.get_or_insert_with(Utc::now);
   window(query.start, query.end)?;
-  app.services.reports.user(&username, query).await.map(Json)
+  Ok(Json(app.services.reports.user(&username, query).await?))
 }
 
 #[cfg(test)]

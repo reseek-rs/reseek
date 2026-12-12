@@ -6,8 +6,7 @@ use axum::extract::Multipart;
 use axum::response::Response;
 use uuid::Uuid;
 
-use super::not_yet;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 const DOMAIN: &str = "relay";
 
@@ -30,13 +29,13 @@ pub struct AgentCredential {
 #[allow(unused_variables)]
 pub trait RelayService: Send + Sync {
   /// The agents that logged in to this controller.
-  async fn agents(&self) -> Result<Vec<RelayAgentState>, ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn agents(&self) -> Result<Vec<RelayAgentState>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Closes an agent's connection and unloads its shares; 404 when it is not connected.
-  async fn kick(&self, name: &str) -> Result<(), ApiError> {
-    Err(not_yet(DOMAIN))
+  async fn kick(&self, name: &str) -> Result<(), ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Takes an agent's share list and share database for the upload asked for with `token`.
@@ -45,8 +44,8 @@ pub trait RelayService: Send + Sync {
     token: Uuid,
     agent: AgentCredential,
     form: Multipart,
-  ) -> Result<(), ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<(), ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Takes the file an agent sends for the upload asked for with `token`, passes it on to the
@@ -56,8 +55,8 @@ pub trait RelayService: Send + Sync {
     token: Uuid,
     agent: AgentCredential,
     form: Multipart,
-  ) -> Result<RelayFileUploadResult, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<RelayFileUploadResult, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// A finished download an agent fetches with `token`, by its path relative to the downloads
@@ -67,8 +66,8 @@ pub trait RelayService: Send + Sync {
     token: Uuid,
     agent: AgentCredential,
     filename: String,
-  ) -> Result<Response, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<Response, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// The agent socket, from the request that asks for it, as the whole response; `recheck`
@@ -77,7 +76,7 @@ pub trait RelayService: Send + Sync {
     &self,
     request: axum::extract::Request,
     recheck: crate::live::Revalidate,
-  ) -> Result<Response, ApiError> {
-    Err(not_yet(DOMAIN))
+  ) -> Result<Response, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
   }
 }

@@ -7,16 +7,16 @@ use soulseek_client::Error as ClientError;
 use tracing::{debug, warn};
 
 use super::not_in;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::messaging::Messaging;
 use crate::messaging::conversations::unsent;
 
 /// The answer to a change of a private room that came to no confirmation; `action` names it in
 /// the log.
-fn unconfirmed(room: &str, action: &str, error: ClientError) -> ApiError {
+fn unconfirmed(room: &str, action: &str, error: ClientError) -> ServiceError {
   if error.is_timeout() {
     warn!(room, action, error = %error, "private room change not confirmed in time");
-    return ApiError::gateway_timeout(
+    return ServiceError::gateway_timeout(
       "The server did not confirm the change in time; it may still have happened",
     )
     .logged();
@@ -26,7 +26,7 @@ fn unconfirmed(room: &str, action: &str, error: ClientError) -> ApiError {
 
 impl Messaging {
   /// Whether we belong to the private room `room` or are in it, else its 404.
-  fn belongs(&self, room: &str) -> Result<(), ApiError> {
+  fn belongs(&self, room: &str) -> Result<(), ServiceError> {
     let tracker = self.rooms.tracker();
     if tracker.get(room).is_some() || tracker.private(room).is_some() {
       Ok(())
@@ -39,7 +39,7 @@ impl Messaging {
     &self,
     room: &str,
     username: &str,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     self.belongs(room)?;
     self
       .client()
@@ -55,7 +55,7 @@ impl Messaging {
     &self,
     room: &str,
     username: &str,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     self.belongs(room)?;
     self
       .client()
@@ -71,7 +71,7 @@ impl Messaging {
     &self,
     room: &str,
     username: &str,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     self.belongs(room)?;
     self
       .client()
@@ -87,7 +87,7 @@ impl Messaging {
     &self,
     room: &str,
     username: &str,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     self.belongs(room)?;
     self
       .client()
@@ -99,7 +99,7 @@ impl Messaging {
     Ok(())
   }
 
-  pub(in crate::messaging) async fn drop_membership(&self, room: &str) -> Result<(), ApiError> {
+  pub(in crate::messaging) async fn drop_membership(&self, room: &str) -> Result<(), ServiceError> {
     self.belongs(room)?;
     self
       .client()
@@ -115,14 +115,14 @@ impl Messaging {
   /// without an owner and keeps us in a room we no longer own. Only a join says who owns a room,
   /// so one not joined as its owner is refused. It runs to its end, so a request dropped once
   /// the server is told leaves no room we gave up still shown as ours.
-  pub(in crate::messaging) async fn drop_ownership(&self, room: &str) -> Result<(), ApiError> {
+  pub(in crate::messaging) async fn drop_ownership(&self, room: &str) -> Result<(), ServiceError> {
     let room = room.to_string();
     self
       .to_the_end(move |this| async move { this.give_up(&room).await })
       .await?
   }
 
-  async fn give_up(&self, room: &str) -> Result<(), ApiError> {
+  async fn give_up(&self, room: &str) -> Result<(), ServiceError> {
     self.belongs(room)?;
     let client = self.client();
     let us = super::own_username(client, &format!("give up private room {room}"))
@@ -133,7 +133,7 @@ impl Messaging {
       .private(room)
       .and_then(|p| p.owner.clone());
     if owner.as_deref() != Some(us.as_str()) {
-      return Err(ApiError::forbidden(format!(
+      return Err(ServiceError::forbidden(format!(
         "The room {room} is not ours to give up"
       )));
     }

@@ -345,7 +345,7 @@ impl Downloads {
     filtered: bool,
   ) -> (
     Uuid,
-    Vec<Result<super::Enqueued, crate::api::error::ApiError>>,
+    Vec<Result<super::Enqueued, crate::error::ServiceError>>,
   ) {
     let job = Uuid::new_v4();
     let new = NewJob {
@@ -521,23 +521,23 @@ impl Downloads {
   }
 
   /// The downloads of the job `job` as its parts.
-  pub async fn job_parts(&self, job: Uuid) -> Result<Vec<JobPart>, crate::api::error::ApiError> {
+  pub async fn job_parts(&self, job: Uuid) -> Result<Vec<JobPart>, crate::error::ServiceError> {
     let rows = self
       .db
       .read(move |conn| parts(conn, job))
       .await
-      .map_err(crate::api::error::ApiError::internal)?;
+      .map_err(crate::error::ServiceError::internal)?;
     let folder = parts_folder(&rows);
     Ok(rows.iter().map(|part| part.listed(folder)).collect())
   }
 
   /// The downloads of the job `job` that are not finished, with their users.
-  async fn unfinished_of(&self, job: Uuid) -> Result<Vec<Part>, crate::api::error::ApiError> {
+  async fn unfinished_of(&self, job: Uuid) -> Result<Vec<Part>, crate::error::ServiceError> {
     let rows = self
       .db
       .read(move |conn| parts(conn, job))
       .await
-      .map_err(crate::api::error::ApiError::internal)?;
+      .map_err(crate::error::ServiceError::internal)?;
     Ok(
       rows
         .into_iter()
@@ -550,7 +550,7 @@ impl Downloads {
   /// wait for a login are given up, so no login enqueues them. A job with none to cancel is
   /// brought in step, ending canceled when files of it were given up; one that never had a
   /// download ends canceled.
-  pub async fn cancel_job(&self, job: Uuid) -> Result<(), crate::api::error::ApiError> {
+  pub async fn cancel_job(&self, job: Uuid) -> Result<(), crate::error::ServiceError> {
     let given_up = self.give_up_waiting(job).await;
     let unfinished = self.unfinished_of(job).await?;
     for part in &unfinished {
@@ -567,7 +567,7 @@ impl Downloads {
   }
 
   /// Pauses every download of the job `job` that has not finished.
-  pub async fn pause_job(&self, job: Uuid) -> Result<(), crate::api::error::ApiError> {
+  pub async fn pause_job(&self, job: Uuid) -> Result<(), crate::error::ServiceError> {
     let ids = self
       .unfinished_of(job)
       .await?
@@ -590,7 +590,7 @@ impl Downloads {
   }
 
   /// Resumes every paused download of the job `job`.
-  pub async fn resume_job(&self, job: Uuid) -> Result<(), crate::api::error::ApiError> {
+  pub async fn resume_job(&self, job: Uuid) -> Result<(), crate::error::ServiceError> {
     let ids = self
       .unfinished_of(job)
       .await?

@@ -23,7 +23,7 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::Controller;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::services::AgentCredential;
 use reseek_relay_proto::credential::Purpose;
 use reseek_relay_proto::frames;
@@ -352,7 +352,7 @@ impl Controller {
     token: Uuid,
     caller: AgentCredential,
     mut form: Multipart,
-  ) -> Result<RelayFileUploadResult, ApiError> {
+  ) -> Result<RelayFileUploadResult, ServiceError> {
     let name = caller.agent.clone();
     info!(agent = name, %token, "Handling file upload from a caller claiming to be agent");
     // the token is used up whether or not the call checks out
@@ -373,21 +373,21 @@ impl Controller {
     };
     let Some((filename, transfer, left, stream)) = wait else {
       warn!(agent = name, %token, "file upload with an unknown or expired token");
-      return Err(ApiError::unauthorized("The token is unknown or expired").logged());
+      return Err(ServiceError::unauthorized("The token is unknown or expired").logged());
     };
     let Some(stream) = stream else {
       warn!(agent = name, %token, "file upload with a used token");
-      return Err(ApiError::unauthorized("The token was already used").logged());
+      return Err(ServiceError::unauthorized("The token was already used").logged());
     };
     self.authenticate(&caller, Purpose::File, token)?;
     let mut field = form
       .next_field()
       .await
-      .map_err(|e| ApiError::bad_request(e.body_text()))?
-      .ok_or_else(|| ApiError::bad_request("The file part is missing"))?;
+      .map_err(|e| ServiceError::bad_request(e.body_text()))?
+      .ok_or_else(|| ServiceError::bad_request("The file part is missing"))?;
     let named = field.file_name().unwrap_or_default().to_string();
     if named.is_empty() {
-      return Err(ApiError::bad_request("The file part has no filename"));
+      return Err(ServiceError::bad_request("The file part has no filename"));
     }
     if traverses(&named) {
       warn!(
@@ -395,7 +395,7 @@ impl Controller {
         filename = named,
         "Suspicious file upload with unsafe path segments"
       );
-      return Err(ApiError::bad_request("The filename contains a traversal segment").logged());
+      return Err(ServiceError::bad_request("The filename contains a traversal segment").logged());
     }
     if !names_the_same(&named, &filename) {
       warn!(
@@ -404,14 +404,14 @@ impl Controller {
         sent = named,
         "agent sent a file other than the one asked for"
       );
-      return Err(ApiError::bad_request("The filename is not the one requested").logged());
+      return Err(ServiceError::bad_request("The filename is not the one requested").logged());
     }
     let (chunks, read) = mpsc::channel(CHUNKS);
     let (done, ended) = oneshot::channel();
     lock(&self.registry).completions.insert(transfer, done);
     if stream.send(Ok(read)).is_err() {
       lock(&self.registry).completions.remove(&transfer);
-      return Err(ApiError::conflict(
+      return Err(ServiceError::conflict(
         "no_pending_request",
         Some("A file stream response matching this token is not expected".to_string()),
       ));
@@ -424,7 +424,7 @@ impl Controller {
         () = left.cancelled() => {
           lock(&self.registry).completions.remove(&transfer);
           info!(agent = name, filename, %token, "agent's file stopped: the agent disconnected");
-          return Err(ApiError::conflict(
+          return Err(ServiceError::conflict(
             "agent_disconnected",
             Some(format!("Agent {name} disconnected while it sent the file")),
           ));

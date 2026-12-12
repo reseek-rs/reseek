@@ -36,9 +36,9 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, info_span, warn};
 use uuid::Uuid;
 
-use crate::api::error::ApiError;
 use crate::config::Options;
 use crate::db::{Database, DbError, Location, shifted};
+use crate::error::ServiceError;
 use crate::live::Live;
 use crate::network::Network;
 use crate::services::{Canceled, SearchService};
@@ -82,12 +82,12 @@ pub struct Searches {
   unreadable: Mutex<HashSet<Option<String>>>,
 }
 
-fn internal(error: DbError) -> ApiError {
-  ApiError::internal(error)
+fn internal(error: DbError) -> ServiceError {
+  ServiceError::internal(error)
 }
 
-fn not_found(id: Uuid) -> ApiError {
-  ApiError::not_found(format!("No search has the id {id}"))
+fn not_found(id: Uuid) -> ServiceError {
+  ServiceError::not_found(format!("No search has the id {id}"))
 }
 
 /// `query` as it is sent: a term of one character matches too much to be sent, so it is left
@@ -99,20 +99,20 @@ fn sendable(mut query: SearchQuery) -> SearchQuery {
 
 /// Refuses a search `text` with nothing to send: no text, only excluded terms, or only terms of
 /// one character.
-pub fn searchable(text: &str) -> Result<(), ApiError> {
+pub fn searchable(text: &str) -> Result<(), ServiceError> {
   if text.trim().is_empty() {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "The field SearchText cannot be null, empty or only whitespace",
     ));
   }
   let query = SearchQuery::parse(text);
   if query.terms.is_empty() {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "Search query must contain at least one non-exclusion term",
     ));
   }
   if sendable(query).terms.is_empty() {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "Search query must contain at least one non-exclusion term with length greater than 1",
     ));
   }
@@ -315,17 +315,17 @@ impl Searches {
   /// rooms scope that names none, and our buddies online now for a buddies scope, which names
   /// no one itself. A rooms scope that names a room we are not in is refused, and so is a scope
   /// that would reach no one.
-  fn reached(&self, scope: &SearchScope) -> Result<SearchScope, ApiError> {
+  fn reached(&self, scope: &SearchScope) -> Result<SearchScope, ServiceError> {
     let subjects = match scope.scope_type {
       SearchScopeType::Rooms => {
         let joined = self.state.current().rooms.clone();
         if let Some(room) = scope.subjects.iter().find(|room| !joined.contains(room)) {
-          return Err(ApiError::bad_request(format!(
+          return Err(ServiceError::bad_request(format!(
             "The room {room} is not joined"
           )));
         }
         if scope.subjects.is_empty() && joined.is_empty() {
-          return Err(ApiError::conflict(
+          return Err(ServiceError::conflict(
             "No room is joined",
             Some("Join a room to search the rooms you are in".to_string()),
           ));
@@ -338,16 +338,19 @@ impl Searches {
       }
       SearchScopeType::Buddies => {
         if !scope.subjects.is_empty() {
-          return Err(ApiError::bad_request(
+          return Err(ServiceError::bad_request(
             "A buddies search names no one: it goes to every buddy online",
           ));
         }
         if self.users.buddy_names().is_empty() {
-          return Err(ApiError::conflict("There are no buddies to search", None));
+          return Err(ServiceError::conflict(
+            "There are no buddies to search",
+            None,
+          ));
         }
         let online = self.users.buddies_online();
         if online.is_empty() {
-          return Err(ApiError::conflict("No buddy is online", None));
+          return Err(ServiceError::conflict("No buddy is online", None));
         }
         online
       }
@@ -360,9 +363,9 @@ impl Searches {
   }
 
   /// The answer to a search the client refused with `error`.
-  fn refusal(&self, error: NotRun) -> ApiError {
+  fn refusal(&self, error: NotRun) -> ServiceError {
     let logged_out = || {
-      ApiError::conflict(
+      ServiceError::conflict(
         format!(
           "The server connection must be connected and logged in to perform a search \
            (currently: {})",
@@ -375,10 +378,10 @@ impl Searches {
       NotRun::LoggedOut(_) => logged_out(),
       NotRun::Client(error) => match error.kind() {
         ErrorKind::InvalidOperation => logged_out(),
-        ErrorKind::InvalidArgument => ApiError::bad_request(error.to_string()),
-        _ => ApiError::internal(error),
+        ErrorKind::InvalidArgument => ServiceError::bad_request(error.to_string()),
+        _ => ServiceError::internal(error),
       },
-      NotRun::Canceled => ApiError::internal(error),
+      NotRun::Canceled => ServiceError::internal(error),
     }
   }
 }
@@ -389,9 +392,9 @@ impl SearchService for Searches {
     &self,
     request: SearchRequest,
     search_timeout: Duration,
-  ) -> Result<Search, ApiError> {
+  ) -> Result<Search, ServiceError> {
     let Ok(_starting) = self.starting.try_lock() else {
-      return Err(ApiError::too_many(ONE_AT_A_TIME));
+      return Err(ServiceError::too_many(ONE_AT_A_TIME));
     };
     let client = self.network.client().clone();
     let id = request.id.unwrap_or_else(Uuid::new_v4);
@@ -419,7 +422,7 @@ impl SearchService for Searches {
       .await
       .map_err(internal)?
     {
-      return Err(ApiError::conflict(
+      return Err(ServiceError::conflict(
         format!("A search with the id {id} already exists"),
         None,
       ));
@@ -510,16 +513,16 @@ impl SearchService for Searches {
       Err(_) => {
         // the task ended without the client saying either; it holds the sender until then
         self.refused(record).await;
-        Err(ApiError::internal("the search ended before it started"))
+        Err(ServiceError::internal("the search ended before it started"))
       }
     }
   }
 
-  async fn list(&self, query: SearchListQuery) -> Result<Vec<Search>, ApiError> {
+  async fn list(&self, query: SearchListQuery) -> Result<Vec<Search>, ServiceError> {
     self.listed(query).await.map_err(internal)
   }
 
-  async fn get(&self, id: Uuid, include_responses: bool) -> Result<Search, ApiError> {
+  async fn get(&self, id: Uuid, include_responses: bool) -> Result<Search, ServiceError> {
     let mut search = self
       .db
       .read(move |conn| store::get(conn, id))
@@ -532,7 +535,7 @@ impl SearchService for Searches {
     Ok(search)
   }
 
-  async fn responses(&self, id: Uuid) -> Result<Vec<SearchResponse>, ApiError> {
+  async fn responses(&self, id: Uuid) -> Result<Vec<SearchResponse>, ServiceError> {
     // a search in the map has its responses in memory until its end is written with them
     let running = self.running().get(&id).map(|running| running.responses());
     if let Some(responses) = running {
@@ -557,7 +560,7 @@ impl SearchService for Searches {
       .ok_or_else(|| not_found(id))
   }
 
-  async fn cancel(&self, id: Uuid) -> Result<Canceled, ApiError> {
+  async fn cancel(&self, id: Uuid) -> Result<Canceled, ServiceError> {
     let running = self.running().get(&id).cloned();
     if let Some(running) = running {
       let mut ended = running.ended.subscribe();
@@ -591,7 +594,7 @@ impl SearchService for Searches {
     }
   }
 
-  async fn delete(&self, id: Uuid) -> Result<(), ApiError> {
+  async fn delete(&self, id: Uuid) -> Result<(), ServiceError> {
     let running = self.running().get(&id).cloned();
     if let Some(running) = running {
       running.canceled.store(true, Ordering::Relaxed);

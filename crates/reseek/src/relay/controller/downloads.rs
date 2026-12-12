@@ -15,7 +15,7 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::{Controller, DownloadToken};
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::safety::{Os, is_absolute};
 use crate::services::AgentCredential;
 use reseek_relay_proto::credential::Purpose;
@@ -100,7 +100,7 @@ impl Controller {
     token: Uuid,
     caller: AgentCredential,
     filename: String,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     let served = self.open_download(token, caller, filename).await;
     let outcome = match &served {
       Ok(_) => "served",
@@ -116,7 +116,7 @@ impl Controller {
     token: Uuid,
     caller: AgentCredential,
     filename: String,
-  ) -> Result<Response, ApiError> {
+  ) -> Result<Response, ServiceError> {
     let name = caller.agent.as_str();
     let announced = lock(&self.registry)
       .download_tokens
@@ -124,24 +124,26 @@ impl Controller {
       .is_some_and(|t| t.agent == name && t.expires > Instant::now() && t.filename == filename);
     if !announced {
       warn!(agent = name, %token, filename, "download fetched with an unknown or expired token");
-      return Err(ApiError::unauthorized("The token is unknown or expired").logged());
+      return Err(ServiceError::unauthorized("The token is unknown or expired").logged());
     }
     self.authenticate(&caller, Purpose::Download, token)?;
     if is_absolute(&filename, Os::CURRENT) {
-      return Err(ApiError::bad_request("The filename is not relative"));
+      return Err(ServiceError::bad_request("The filename is not relative"));
     }
     let source = self.downloads.join(&filename);
     let file = match tokio::fs::File::open(&source).await {
       Ok(file) => file,
       Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-        return Err(ApiError::not_found(format!("{filename} no longer exists")));
+        return Err(ServiceError::not_found(format!(
+          "{filename} no longer exists"
+        )));
       }
-      Err(e) => return Err(ApiError::internal(format!("{}: {e}", source.display()))),
+      Err(e) => return Err(ServiceError::internal(format!("{}: {e}", source.display()))),
     };
     let length = file
       .metadata()
       .await
-      .map_err(|e| ApiError::internal(format!("{}: {e}", source.display())))?
+      .map_err(|e| ServiceError::internal(format!("{}: {e}", source.display())))?
       .len();
     debug!(
       agent = name,

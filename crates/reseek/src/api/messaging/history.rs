@@ -47,6 +47,7 @@ async fn rooms(
     .room_history(query.room)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// A page of a room's stored messages, oldest first, with the gaps in it; for any room, one we
@@ -74,6 +75,7 @@ async fn messages(
     .stored_messages(&room, query)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Deletes a room's stored messages.
@@ -119,4 +121,5 @@ async fn export(
     .messaging
     .export_room(&room, query.format)
     .await
+    .map_err(ApiError::from)
 }

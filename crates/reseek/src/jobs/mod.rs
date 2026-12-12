@@ -9,9 +9,7 @@
 //! or canceled. Download and analysis jobs carry on after a restart; a scan or maintenance run
 //! a restart cut off ends failed.
 
-pub mod maintenance;
 pub mod scans;
-pub mod schedules;
 pub mod store;
 
 #[cfg(test)]
@@ -45,21 +43,6 @@ pub const STOPPED: &str = "reseek stopped";
 pub fn now() -> DateTime<Utc> {
   let now = Utc::now();
   DateTime::from_timestamp_micros(now.timestamp_micros()).unwrap_or(now)
-}
-
-/// `n` with the word for one or many of what it counts, its digits grouped in threes as the UI
-/// writes counts: `1 file`, `12,345 files`.
-pub fn counted(n: impl Into<u64>, one: &str, many: &str) -> String {
-  let n = n.into();
-  let digits = n.to_string();
-  let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-  for (i, digit) in digits.chars().enumerate() {
-    if i > 0 && (digits.len() - i) % 3 == 0 {
-      grouped.push(',');
-    }
-    grouped.push(digit);
-  }
-  format!("{grouped} {}", if n == 1 { one } else { many })
 }
 
 /// A job to make.

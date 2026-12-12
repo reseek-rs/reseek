@@ -18,7 +18,7 @@ use tokio::time::{Instant, sleep_until};
 use tracing::{Instrument, debug, info, warn};
 
 use super::Messaging;
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 
 /// What the reply is sent with, so the one who gets it can tell it was not typed.
 const AUTOMATIC: &str = "[Automatic Message] ";
@@ -77,7 +77,7 @@ impl Messaging {
   }
 
   /// Sets us online or away by hand, as `by` asked, which is kept across restarts.
-  pub(super) async fn set_status(&self, status: OwnStatus, by: &str) -> Result<(), ApiError> {
+  pub(super) async fn set_status(&self, status: OwnStatus, by: &str) -> Result<(), ServiceError> {
     let away = status == OwnStatus::Away;
     self
       .db
@@ -89,7 +89,7 @@ impl Messaging {
         )
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     // a set that changes nothing, as a script setting us online again, does not restart the wait
     if self.change_status(away.then_some(Away::ByHand), by).await {
       self.status.set_by_hand.notify_one();

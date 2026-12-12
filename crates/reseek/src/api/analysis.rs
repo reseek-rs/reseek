@@ -24,6 +24,7 @@ use super::files::root;
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::services::{FileTarget, Piece};
 
 /// The analysis routes.
@@ -49,7 +50,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// The file under a root that a path names.
-fn file(name: &str, path: &str) -> Result<FileTarget, ApiError> {
+fn file(name: &str, path: &str) -> Result<FileTarget, ServiceError> {
   Ok(FileTarget::File {
     root: root(name)?,
     path: validate::files_path(path, false)?,
@@ -78,7 +79,7 @@ async fn run_file(
   Query(query): Query<RunAnalysisQuery>,
 ) -> Result<Response, ApiError> {
   let target = file(&name, &path)?;
-  queued(&app, &caller.principal.subject, target, query.force).await
+  Ok(queued(&app, &caller.principal.subject, target, query.force).await?)
 }
 
 /// Queues a succeeded download's file for analysis, again with `force` when it has a report.
@@ -104,7 +105,7 @@ async fn run_download(
   Query(query): Query<RunAnalysisQuery>,
 ) -> Result<Response, ApiError> {
   let target = FileTarget::Download { username, id };
-  queued(&app, &caller.principal.subject, target, query.force).await
+  Ok(queued(&app, &caller.principal.subject, target, query.force).await?)
 }
 
 async fn queued(
@@ -112,7 +113,7 @@ async fn queued(
   by: &str,
   target: FileTarget,
   force: bool,
-) -> Result<Response, ApiError> {
+) -> Result<Response, ServiceError> {
   let job = app.services.analysis.run(target.clone(), force).await?;
   info!(by, ?target, job = %job.job_id, "analysis queued");
   Ok((StatusCode::ACCEPTED, Json(job)).into_response())
@@ -139,7 +140,7 @@ async fn report_file(
   Query(query): Query<AnalysisReportQuery>,
 ) -> Result<Json<AudioAnalysis>, ApiError> {
   let target = file(&name, &path)?;
-  app.services.analysis.report(target, query).await.map(Json)
+  Ok(Json(app.services.analysis.report(target, query).await?))
 }
 
 /// A succeeded download's analysis report.
@@ -164,7 +165,7 @@ async fn report_download(
   Query(query): Query<AnalysisReportQuery>,
 ) -> Result<Json<AudioAnalysis>, ApiError> {
   let target = FileTarget::Download { username, id };
-  app.services.analysis.report(target, query).await.map(Json)
+  Ok(Json(app.services.analysis.report(target, query).await?))
 }
 
 /// A file's spectrogram: the overview of its whole length, or with `tile` that tile at full
@@ -197,6 +198,7 @@ async fn spectrogram_file(
     .analysis
     .piece(target, Piece::Spectrogram(query.tile), &headers)
     .await
+    .map_err(ApiError::from)
 }
 
 /// A succeeded download's spectrogram: the overview, or with `tile` that tile at full detail.
@@ -229,6 +231,7 @@ async fn spectrogram_download(
     .analysis
     .piece(target, Piece::Spectrogram(query.tile), &headers)
     .await
+    .map_err(ApiError::from)
 }
 
 /// A file's waveform: the overview of its whole length, or with `tile` that tile at full
@@ -261,6 +264,7 @@ async fn waveform_file(
     .analysis
     .piece(target, Piece::Waveform(query.tile), &headers)
     .await
+    .map_err(ApiError::from)
 }
 
 /// A succeeded download's waveform: the overview, or with `tile` that tile at full detail.
@@ -293,6 +297,7 @@ async fn waveform_download(
     .analysis
     .piece(target, Piece::Waveform(query.tile), &headers)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The spectrum of every analyzed window of a file, in the order of its report's windows.
@@ -322,6 +327,7 @@ async fn spectra_file(
     .analysis
     .piece(target, Piece::Spectra, &headers)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The spectrum of every analyzed window of a succeeded download.
@@ -352,6 +358,7 @@ async fn spectra_download(
     .analysis
     .piece(target, Piece::Spectra, &headers)
     .await
+    .map_err(ApiError::from)
 }
 
 /// Records the user's own verdict on a file.
@@ -475,7 +482,7 @@ async fn list(
   Query(query): Query<AnalysisListQuery>,
 ) -> Result<Json<Vec<AudioAnalysis>>, ApiError> {
   validate::positive("limit", query.limit)?;
-  app.services.analysis.list(query).await.map(Json)
+  Ok(Json(app.services.analysis.list(query).await?))
 }
 
 /// Takes a file from the caller's machine into the analysis cache, to analyze and play under the
@@ -562,7 +569,7 @@ async fn jobs(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<AnalysisQueue>, ApiError> {
-  app.services.analysis.jobs().await.map(Json)
+  Ok(Json(app.services.analysis.jobs().await?))
 }
 
 /// Cancels every waiting and paused file of every analysis job. The files being analyzed go
@@ -623,7 +630,7 @@ async fn window_file(
   Path((name, path, index)): Path<(String, String, u32)>,
 ) -> Result<Json<WindowSpectrum>, ApiError> {
   let target = file(&name, &path)?;
-  app.services.analysis.window(target, index).await.map(Json)
+  Ok(Json(app.services.analysis.window(target, index).await?))
 }
 
 /// The download and window a window's route names; its user is read apart.
@@ -654,5 +661,5 @@ async fn window_download(
   Path(WindowOf { id, index }): Path<WindowOf>,
 ) -> Result<Json<WindowSpectrum>, ApiError> {
   let target = FileTarget::Download { username, id };
-  app.services.analysis.window(target, index).await.map(Json)
+  Ok(Json(app.services.analysis.window(target, index).await?))
 }

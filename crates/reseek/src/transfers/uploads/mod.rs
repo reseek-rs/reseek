@@ -34,9 +34,9 @@ use tracing::{Instrument, debug, info, info_span, warn};
 use uuid::Uuid;
 
 use super::{BLOCKED, Record, STOPPING, removal, store};
-use crate::api::error::ApiError;
 use crate::config::Options;
 use crate::db::{Database, DbError};
+use crate::error::ServiceError;
 use crate::events::EventBus;
 use crate::live::Live;
 use crate::network::Network;
@@ -55,8 +55,8 @@ use queue::UploadQueue;
 const SHUT_DOWN: &str = "the client has been shut down";
 
 /// The answer to a call for the upload `id` to `username` when there is none.
-fn not_found(username: &str, id: Uuid) -> ApiError {
-  ApiError::not_found(format!("No upload {id} to {username}"))
+fn not_found(username: &str, id: Uuid) -> ServiceError {
+  ServiceError::not_found(format!("No upload {id} to {username}"))
 }
 
 /// What is kept for an upload whose task runs.
@@ -274,10 +274,10 @@ impl Uploads {
   }
 
   /// The upload `id` to `username`, removed or not; 404 when there is none.
-  async fn record_of(&self, username: &str, id: Uuid) -> Result<Record, ApiError> {
+  async fn record_of(&self, username: &str, id: Uuid) -> Result<Record, ServiceError> {
     super::listing::record(&self.db, TransferDirection::Upload, username, id)
       .await
-      .map_err(ApiError::internal)?
+      .map_err(ServiceError::internal)?
       .ok_or_else(|| not_found(username, id))
   }
 
@@ -285,7 +285,7 @@ impl Uploads {
   /// canceled; one that has not ended though no task runs it is ended canceled here. With
   /// `remove` it leaves the listings, once it has ended when it still runs, and so does one
   /// whose row cannot be read. 404 when there is no such upload.
-  pub async fn cancel(&self, username: &str, id: Uuid, remove: bool) -> Result<(), ApiError> {
+  pub async fn cancel(&self, username: &str, id: Uuid, remove: bool) -> Result<(), ServiceError> {
     let direction = TransferDirection::Upload;
     let read = super::listing::record(&self.db, direction, username, id).await;
     let record = match read {
@@ -294,14 +294,14 @@ impl Uploads {
       Err(DbError::Sqlite(e)) if remove && super::unreadable(&e) => {
         let removed = removal::remove_unreadable(&self.db, direction, username, id, &e)
           .await
-          .map_err(ApiError::internal)?;
+          .map_err(ServiceError::internal)?;
         if removed.is_empty() {
           return Err(not_found(username, id));
         }
         removal::push(&self.live, direction, &removed);
         return Ok(());
       }
-      Err(e) => return Err(ApiError::internal(e)),
+      Err(e) => return Err(ServiceError::internal(e)),
     };
     if self.cancel_running(id, remove, None) {
       return Ok(());
@@ -312,7 +312,7 @@ impl Uploads {
   /// Ends canceled the upload of `record`, which no task runs, unless it has ended, and with
   /// `remove` takes it out of the listings in the same write. A task keeps its upload's entry
   /// until it has written how it ended, so none can be writing this one.
-  async fn cancel_unrun(&self, mut record: Record, remove: bool) -> Result<(), ApiError> {
+  async fn cancel_unrun(&self, mut record: Record, remove: bool) -> Result<(), ServiceError> {
     let id = record.id;
     let canceled = TransferStates::Completed(TransferOutcome::Cancelled);
     let exception = crate::CANCELED.to_string();
@@ -340,7 +340,7 @@ impl Uploads {
         Ok((ended, removed))
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     if ended {
       info!(%id, username = record.username, "upload without a running task ended as canceled");
       self
@@ -356,11 +356,11 @@ impl Uploads {
   /// Cancels every unfinished upload to `username`, each leaving the listings once it has ended
   /// as a cancel with removal does, then takes out the finished ones; for a user forgotten with
   /// their transfers. Returns how many it canceled or took out.
-  pub async fn purge(&self, username: &str) -> Result<usize, ApiError> {
+  pub async fn purge(&self, username: &str) -> Result<usize, ServiceError> {
     let direction = TransferDirection::Upload;
     let ids = super::listing::unfinished(&self.db, direction, username)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let mut canceled = 0;
     for id in ids {
       match self.cancel(username, id, true).await {
@@ -373,7 +373,7 @@ impl Uploads {
     }
     let removed = removal::remove_finished_of(&self.db, direction, username)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     removal::push(&self.live, direction, &removed);
     info!(
       username,

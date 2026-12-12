@@ -26,6 +26,7 @@ use super::extract::{Id, Json, NamedUser, Path, Query};
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authentication, Authorized, ReadWrite};
+use crate::error::ServiceError;
 use crate::services::{ContentRequest, FileTarget};
 
 /// The files routes.
@@ -43,15 +44,15 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// The root a path parameter names; any other name is no route.
-pub(super) fn root(name: &str) -> Result<FileRoot, ApiError> {
-  name.parse().map_err(ApiError::not_found)
+pub(super) fn root(name: &str) -> Result<FileRoot, ServiceError> {
+  name.parse().map_err(ServiceError::not_found)
 }
 
 /// The root a route that lists or removes files names. Any principal reaches a temporary file by
 /// its path, under a random folder name only its uploader is told, so that root is no route here.
-fn listed(name: &str) -> Result<FileRoot, ApiError> {
+fn listed(name: &str) -> Result<FileRoot, ServiceError> {
   match root(name)? {
-    FileRoot::Temporary => Err(ApiError::not_found(format!(
+    FileRoot::Temporary => Err(ServiceError::not_found(format!(
       "No directory root named {name}"
     ))),
     root => Ok(root),
@@ -76,18 +77,18 @@ pub(super) fn content_request(
 }
 
 /// Refuses to serve files when `web.files.serve` is off.
-fn serving(app: &AppState) -> Result<(), ApiError> {
+fn serving(app: &AppState) -> Result<(), ServiceError> {
   if app.config.current().values.web.files.serve {
     return Ok(());
   }
-  Err(ApiError::forbidden("File serving is disabled"))
+  Err(ServiceError::forbidden("File serving is disabled"))
 }
 
 /// A request for a file's bytes: by its principal, or else by its link token alone.
 fn by_principal_or_link(
   authentication: &Authentication,
   query: &ContentQuery,
-) -> Result<Option<Principal>, ApiError> {
+) -> Result<Option<Principal>, ServiceError> {
   match (&authentication.principal, &query.token) {
     (Some(principal), _) => Ok(Some(principal.clone())),
     (None, Some(_)) => Ok(None),
@@ -118,6 +119,7 @@ async fn list_root(
     .list(root, "", query.recursive)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// A directory under a root with what is in it, or everything under it with `recursive`.
@@ -148,6 +150,7 @@ async fn list_directory(
     .list(root, &path, query.recursive)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// Deletes a directory under a root and everything in it.
@@ -208,7 +211,7 @@ async fn delete_file(
 }
 
 /// Refuses a deletion while `remote_file_management` is off.
-fn deleting(app: &AppState, by: &Principal, path: &str) -> Result<(), ApiError> {
+fn deleting(app: &AppState, by: &Principal, path: &str) -> Result<(), ServiceError> {
   if app.config.current().values.remote_file_management {
     return Ok(());
   }
@@ -216,7 +219,7 @@ fn deleting(app: &AppState, by: &Principal, path: &str) -> Result<(), ApiError> 
     by = by.subject,
     path, "deletion refused; remote file management is disabled"
   );
-  Err(ApiError::forbidden("Remote file management is disabled").logged())
+  Err(ServiceError::forbidden("Remote file management is disabled").logged())
 }
 
 /// A file's bytes for the browser to show or save, a single range honored. A link without a
@@ -255,6 +258,7 @@ async fn file_content(
     .files
     .content(FileTarget::File { root, path }, request)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The headers a file's bytes would be served with, without the bytes.
@@ -320,6 +324,7 @@ async fn file_wav(
     .files
     .wav(FileTarget::File { root, path }, request)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The headers a file's WAV would be served with, without the bytes.
@@ -382,6 +387,7 @@ async fn download_wav(
     .files
     .wav(FileTarget::Download { username, id }, request)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The headers a succeeded download's WAV would be served with, without the bytes.
@@ -445,6 +451,7 @@ async fn download_content(
     .files
     .content(FileTarget::Download { username, id }, request)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The headers a succeeded download's file would be served with, without the bytes.
@@ -504,6 +511,7 @@ async fn archive(
     .files
     .archive(&caller.principal, root, &path, query.name)
     .await
+    .map_err(ApiError::from)
 }
 
 /// A token that lets a link load one file for ten minutes, for a browser that cannot send the
@@ -524,7 +532,7 @@ async fn link_token(
   let files = &app.services.files;
   let token = match request {
     FileTokenRequest::Path { path } => {
-      let malformed = || ApiError::bad_request("The path must be <root>/<base64 path>");
+      let malformed = || ServiceError::bad_request("The path must be <root>/<base64 path>");
       let (name, encoded) = path.split_once('/').ok_or_else(malformed)?;
       let root = root(name).map_err(|_| malformed())?;
       let path = validate::files_path(encoded, false)?;
@@ -538,7 +546,7 @@ async fn link_token(
         .await
     }
   };
-  token.map(Json)
+  Ok(Json(token?))
 }
 
 #[cfg(test)]

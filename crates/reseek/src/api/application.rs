@@ -22,6 +22,7 @@ use super::extract::{Json, Path, Query};
 use super::files::content_request;
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite, require_interactive};
+use crate::error::ServiceError;
 use crate::services::Connected;
 
 /// The application routes in the API document.
@@ -127,11 +128,11 @@ async fn get_latest_version(
     return Ok(Json(app.state.current().version.clone()));
   }
   if caller.principal.role < Role::ReadWrite {
-    return Err(ApiError::forbidden(
-      "Checking for a release requires the ReadWrite role",
-    ));
+    return Err(
+      ServiceError::forbidden("Checking for a release requires the ReadWrite role").into(),
+    );
   }
-  app.services.application.check_version().await.map(Json)
+  Ok(Json(app.services.application.check_version().await?))
 }
 
 /// The connection to the Soulseek server.
@@ -229,7 +230,7 @@ async fn get_databases(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<DatabaseFile>>, ApiError> {
-  app.services.application.databases().await.map(Json)
+  Ok(Json(app.services.application.databases().await?))
 }
 
 /// Rebuilds a database file without its free pages, then empties its write-ahead log into
@@ -247,7 +248,7 @@ async fn vacuum_database(
   _admin: Authorized<Administrator>,
   Path(name): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-  crate::jobs::maintenance::vacuum_one(&app, &name).await?;
+  crate::app::maintenance::vacuum_one(&app, &name).await?;
   Ok(StatusCode::NO_CONTENT)
 }
 
@@ -279,7 +280,7 @@ async fn get_log_files(
   State(app): State<AppState>,
   _admin: Authorized<Administrator>,
 ) -> Result<Json<Vec<api_types::files::FilesystemFile>>, ApiError> {
-  app.services.files.log_files().await.map(Json)
+  Ok(Json(app.services.files.log_files().await?))
 }
 
 /// One log file's text, ranges honored. The name is a bare file name ending in `.log`.
@@ -308,26 +309,28 @@ async fn get_log_file(
     Some(admin.principal),
     ContentQuery::default(),
   );
-  app.services.files.log_file(&filename, request).await
+  Ok(app.services.files.log_file(&filename, request).await?)
 }
 
 /// Refuses a log file name that is blank, holds a separator or a character no file name may
 /// hold, or does not end in `.log`.
-fn log_file_name(name: &str) -> Result<(), ApiError> {
+fn log_file_name(name: &str) -> Result<(), ServiceError> {
   if name.trim().is_empty() {
-    return Err(ApiError::bad_request("Filename is required"));
+    return Err(ServiceError::bad_request("Filename is required"));
   }
   if name.contains(['/', '\\']) {
-    return Err(ApiError::bad_request("Filename must not contain a path"));
+    return Err(ServiceError::bad_request(
+      "Filename must not contain a path",
+    ));
   }
   let invalid = crate::safety::Os::CURRENT.invalid_filename_chars();
   if name.chars().any(|c| invalid.contains(&c)) {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "Filename contains one or more invalid characters",
     ));
   }
   if !name.to_ascii_lowercase().ends_with(".log") {
-    return Err(ApiError::forbidden("Only .log files may be retrieved"));
+    return Err(ServiceError::forbidden("Only .log files may be retrieved"));
   }
   Ok(())
 }
@@ -341,7 +344,9 @@ async fn collect_garbage(_admin: Authorized<Administrator>) -> StatusCode {
 /// Refuses a memory dump; the daemon does not write them.
 async fn dump(_admin: Authorized<Administrator>) -> ApiError {
   warn!("memory dump asked for; dumps are not written");
-  ApiError::forbidden("Memory dumps are not available").logged()
+  ServiceError::forbidden("Memory dumps are not available")
+    .logged()
+    .into()
 }
 
 /// The Soulseek client's own records of its transfers.
@@ -349,7 +354,7 @@ async fn debug_transfers(
   State(app): State<AppState>,
   _admin: Authorized<Administrator>,
 ) -> Result<Json<DebugTransfers>, ApiError> {
-  app.services.transfers.client_transfers().await.map(Json)
+  Ok(Json(app.services.transfers.client_transfers().await?))
 }
 
 #[cfg(test)]

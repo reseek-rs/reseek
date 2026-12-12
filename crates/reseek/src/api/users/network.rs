@@ -16,6 +16,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, NamedUser};
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::error::ServiceError;
 
 /// The network user routes.
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -47,7 +48,7 @@ async fn endpoint(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Result<Json<UserEndpoint>, ApiError> {
-  app.services.users.endpoint(&username).await.map(Json)
+  Ok(Json(app.services.users.endpoint(&username).await?))
 }
 
 /// Everything a user shares, asked of the user; the progress shows on
@@ -66,7 +67,7 @@ async fn browse(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Result<Json<BrowseResponse>, ApiError> {
-  app.services.users.browse(&username).await.map(Json)
+  Ok(Json(app.services.users.browse(&username).await?))
 }
 
 /// How far the browse of a user got.
@@ -83,7 +84,7 @@ async fn browse_status(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Result<Json<BrowseProgress>, ApiError> {
-  app.services.users.browse_status(&username).await.map(Json)
+  Ok(Json(app.services.users.browse_status(&username).await?))
 }
 
 /// The contents of one of a user's directories, named exactly as their browse gave it. The
@@ -104,7 +105,7 @@ async fn directory(
   Json(request): Json<DirectoryRequest>,
 ) -> Result<Json<Vec<Directory>>, ApiError> {
   if request.directory.is_empty() {
-    return Err(ApiError::bad_request("A directory is required"));
+    return Err(ServiceError::bad_request("A directory is required").into());
   }
   app
     .services
@@ -112,6 +113,7 @@ async fn directory(
     .directory(&username, request.directory)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// A user's description, picture and upload slots, asked of the user.
@@ -129,7 +131,7 @@ async fn info(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Result<Json<UserInfo>, ApiError> {
-  app.services.users.info(&username).await.map(Json)
+  Ok(Json(app.services.users.info(&username).await?))
 }
 
 /// A user's presence, asked of the server now.
@@ -147,7 +149,7 @@ async fn status(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Result<Json<UserStatus>, ApiError> {
-  app.services.users.status(&username).await.map(Json)
+  Ok(Json(app.services.users.status(&username).await?))
 }
 
 /// A user's share and speed figures, asked of the server now.
@@ -165,7 +167,7 @@ async fn statistics(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Result<Json<StatisticsSnapshot>, ApiError> {
-  app.services.users.statistics(&username).await.map(Json)
+  Ok(Json(app.services.users.statistics(&username).await?))
 }
 
 /// What a user likes and hates, asked of the server now.
@@ -183,7 +185,7 @@ async fn interests(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Result<Json<Interests>, ApiError> {
-  app.services.users.interests(&username).await.map(Json)
+  Ok(Json(app.services.users.interests(&username).await?))
 }
 
 /// Asks the server to report a user's presence as it changes; their statistics are asked for
@@ -241,7 +243,7 @@ async fn watched(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<String>>, ApiError> {
-  app.services.users.watched().await.map(Json)
+  Ok(Json(app.services.users.watched().await?))
 }
 
 /// What is remembered of the users seen since the start.
@@ -256,5 +258,5 @@ async fn cache(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<CachedUser>>, ApiError> {
-  app.services.users.cache().await.map(Json)
+  Ok(Json(app.services.users.cache().await?))
 }

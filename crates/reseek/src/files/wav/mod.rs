@@ -20,7 +20,7 @@ use tracing::{debug, error, warn};
 use super::ServeSpeed;
 use super::aiff::{self, Header};
 use super::serve::{self, Entity, Ranged, Served};
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::services::ContentRequest;
 use alac::Alac;
 use pcm::{Pcm, Reopen, Source};
@@ -336,7 +336,7 @@ pub(super) async fn respond(
   file: Served,
   request: &ContentRequest,
   speed: &ServeSpeed,
-) -> Result<Response, ApiError> {
+) -> Result<Response, ServiceError> {
   let path = file.path.clone();
   let size = file.size;
   let opened = tokio::task::spawn_blocking(move || {
@@ -349,18 +349,18 @@ pub(super) async fn respond(
     Ok::<_, io::Error>(open(Box::new(opened), reopen, size, extension.as_deref()))
   })
   .await
-  .map_err(ApiError::internal)?
+  .map_err(ServiceError::internal)?
   .map_err(|e| serve::not_opened(&file.path, e))?;
   let opened = match opened {
     Ok(opened) => opened,
     Err(Refused::Format(reason)) => {
       debug!(path = %file.path.display(), reason, "file not served as WAV");
-      return Err(ApiError::unsupported_media(format!(
+      return Err(ServiceError::unsupported_media(format!(
         "This file cannot be played: {reason}"
       )));
     }
     Err(Refused::Read(e)) => {
-      return Err(ApiError::internal(format!(
+      return Err(ServiceError::internal(format!(
         "{} not read: {e}",
         file.path.display()
       )));

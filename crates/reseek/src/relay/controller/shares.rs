@@ -21,8 +21,8 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::{Controller, ShareToken};
-use crate::api::error::ApiError;
 use crate::db::remove_database;
+use crate::error::ServiceError;
 use crate::services::AgentCredential;
 use crate::shares::{HostError, Shares};
 use reseek_relay_proto::credential::Purpose;
@@ -169,7 +169,7 @@ impl Controller {
     token: Uuid,
     caller: AgentCredential,
     mut form: Multipart,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     let name = caller.agent.clone();
     info!(agent = name, %token, "Handling share upload from a caller claiming to be agent");
     // the token is used up whether or not the call checks out
@@ -179,7 +179,7 @@ impl Controller {
       _ => {
         warn!(agent = name, %token, "share upload with an unknown, expired or used token");
         return Err(
-          ApiError::unauthorized("The token is unknown, expired or already used").logged(),
+          ServiceError::unauthorized("The token is unknown, expired or already used").logged(),
         );
       }
     };
@@ -194,10 +194,10 @@ impl Controller {
       else {
         drop(registry);
         warn!(agent = name, "share upload for a socket that closed");
-        return Err(ApiError::unauthorized(format!("Agent {name} is not registered")).logged());
+        return Err(ServiceError::unauthorized(format!("Agent {name} is not registered")).logged());
       };
       if !registry.syncing.insert(name.clone()) {
-        return Err(ApiError::conflict("sync_in_progress", None));
+        return Err(ServiceError::conflict("sync_in_progress", None));
       }
       left
     };
@@ -210,7 +210,7 @@ impl Controller {
     let received = tokio::select! {
       () = left.cancelled() => {
         info!(agent = name, "share upload from agent stopped: its socket closed");
-        Err(ApiError::conflict(
+        Err(ServiceError::conflict(
           "agent_disconnected",
           Some(format!("Agent {name} disconnected while it sent its shares")),
         ))
@@ -233,7 +233,7 @@ impl Controller {
     name: &str,
     form: &mut Multipart,
     file: &Path,
-  ) -> Result<Vec<Share>, ApiError> {
+  ) -> Result<Vec<Share>, ServiceError> {
     let limit = self
       .config
       .current()
@@ -248,7 +248,7 @@ impl Controller {
     while let Some(mut field) = form
       .next_field()
       .await
-      .map_err(|e| ApiError::bad_request(e.body_text()))?
+      .map_err(|e| ServiceError::bad_request(e.body_text()))?
     {
       match field.name() {
         Some("shares") => {
@@ -256,27 +256,28 @@ impl Controller {
           while let Some(chunk) = field
             .chunk()
             .await
-            .map_err(|e| ApiError::bad_request(e.body_text()))?
+            .map_err(|e| ServiceError::bad_request(e.body_text()))?
           {
             if text.len() + chunk.len() > SHARE_LIST_MAX {
-              return Err(ApiError::too_large("The share list is too large"));
+              return Err(ServiceError::too_large("The share list is too large"));
             }
             text.extend_from_slice(&chunk);
           }
-          let list: Vec<Share> = serde_json::from_slice(&text)
-            .map_err(|e| ApiError::invalid("The share list is not valid JSON", e.to_string()))?;
+          let list: Vec<Share> = serde_json::from_slice(&text).map_err(|e| {
+            ServiceError::invalid("The share list is not valid JSON", e.to_string())
+          })?;
           shares = Some(list);
         }
         Some("database") => {
           debug!(agent = name, file = %file.display(), "Agent authenticated for token. Beginning download of shares");
           let mut out = tokio::fs::File::create_new(file)
             .await
-            .map_err(|e| ApiError::internal(format!("{}: {e}", file.display())))?;
+            .map_err(|e| ServiceError::internal(format!("{}: {e}", file.display())))?;
           let mut written: u64 = 0;
           while let Some(chunk) = field
             .chunk()
             .await
-            .map_err(|e| ApiError::bad_request(e.body_text()))?
+            .map_err(|e| ServiceError::bad_request(e.body_text()))?
           {
             written += chunk.len() as u64;
             if written > limit {
@@ -284,19 +285,19 @@ impl Controller {
                 agent = name,
                 limit, "agent's share database larger than allowed"
               );
-              return Err(ApiError::too_large(format!(
+              return Err(ServiceError::too_large(format!(
                 "The share database is larger than {limit} bytes"
               )));
             }
             out
               .write_all(&chunk)
               .await
-              .map_err(|e| ApiError::internal(format!("{}: {e}", file.display())))?;
+              .map_err(|e| ServiceError::internal(format!("{}: {e}", file.display())))?;
           }
           out
             .flush()
             .await
-            .map_err(|e| ApiError::internal(format!("{}: {e}", file.display())))?;
+            .map_err(|e| ServiceError::internal(format!("{}: {e}", file.display())))?;
           info!(
             agent = name,
             bytes = written,
@@ -314,8 +315,8 @@ impl Controller {
     }
     match (shares, database) {
       (Some(shares), true) => Ok(shares),
-      (None, _) => Err(ApiError::bad_request("The shares part is missing")),
-      (_, false) => Err(ApiError::bad_request("The database part is missing")),
+      (None, _) => Err(ServiceError::bad_request("The shares part is missing")),
+      (_, false) => Err(ServiceError::bad_request("The database part is missing")),
     }
   }
 
@@ -327,14 +328,14 @@ impl Controller {
     socket: u64,
     shares: Vec<Share>,
     file: &Path,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     let counted = match self.shares.load_host(name, shares, file).await {
       Ok(counted) => counted,
       Err(e @ HostError::Invalid(_)) => {
         warn!(agent = name, error = %e, "agent's share database refused");
-        return Err(ApiError::bad_request(e.to_string()).logged());
+        return Err(ServiceError::bad_request(e.to_string()).logged());
       }
-      Err(e @ HostError::Failed(_)) => return Err(ApiError::internal(e)),
+      Err(e @ HostError::Failed(_)) => return Err(ServiceError::internal(e)),
     };
     let marked = {
       let mut registry = lock(&self.registry);
@@ -351,7 +352,7 @@ impl Controller {
       // the agent left while its shares loaded, and its leaving unloaded nothing yet
       self.shares.remove_host(name);
       warn!(agent = name, "agent disconnected while its shares loaded");
-      return Err(ApiError::unauthorized(format!("Agent {name} is not registered")).logged());
+      return Err(ServiceError::unauthorized(format!("Agent {name} is not registered")).logged());
     }
     self.publish();
     self.send(

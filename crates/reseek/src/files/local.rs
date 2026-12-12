@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::roots::{Refused, locate};
 use super::{Files, blocking, named, served_path, unreadable};
-use crate::api::error::ApiError;
+use crate::error::ServiceError;
 use crate::services::FileTarget;
 
 /// A local file found for reading.
@@ -51,7 +51,10 @@ pub struct LocalPath {
 impl Files {
   /// The root and the path under it that `target` names, with the download it belongs to
   /// when it was named by one.
-  async fn named(&self, target: &FileTarget) -> Result<(FileRoot, String, Option<Uuid>), ApiError> {
+  async fn named(
+    &self,
+    target: &FileTarget,
+  ) -> Result<(FileRoot, String, Option<Uuid>), ServiceError> {
     Ok(match target {
       FileTarget::File { root, path } => (*root, path.clone(), None),
       FileTarget::Download { username, id } => (
@@ -64,7 +67,7 @@ impl Files {
 
   /// The path `target` names, whether or not the file is still there: 403 when it leads out
   /// of its directory, 404 when it names a directory.
-  pub async fn local_path(&self, target: &FileTarget) -> Result<LocalPath, ApiError> {
+  pub async fn local_path(&self, target: &FileTarget) -> Result<LocalPath, ServiceError> {
     let (root, relative, _) = self.named(target).await?;
     let dir = self.root(root).to_path_buf();
     let path = dir.join(&relative);
@@ -77,7 +80,7 @@ impl Files {
         Err(Refused::Outside) => {
           warn!(path = %shown.display(), "a path outside the application's directories refused");
           return Err(
-            ApiError::forbidden("Only files in application-controlled directories can be read")
+            ServiceError::forbidden("Only files in application-controlled directories can be read")
               .logged(),
           );
         }
@@ -88,12 +91,12 @@ impl Files {
       let metadata =
         std::fs::metadata(&resolved).map_err(|e| unreadable("file", &checked, &shown, e))?;
       if !metadata.is_file() {
-        return Err(ApiError::not_found(format!(
+        return Err(ServiceError::not_found(format!(
           "{} is not a file",
           named(&checked)
         )));
       }
-      let modified = metadata.modified().map_err(ApiError::internal)?;
+      let modified = metadata.modified().map_err(ServiceError::internal)?;
       Ok(Some((metadata.len(), modified)))
     })
     .await?;
@@ -107,7 +110,7 @@ impl Files {
 
   /// The file `target` names, ready to be read: 404 when there is none, 403 when its path
   /// leads out of its directory, 409 when a download is writing it.
-  pub async fn local_file(&self, target: &FileTarget) -> Result<LocalFile, ApiError> {
+  pub async fn local_file(&self, target: &FileTarget) -> Result<LocalFile, ServiceError> {
     let (root, relative, transfer_id) = self.named(target).await?;
     let dir = self.root(root).to_path_buf();
     let path = dir.join(&relative);
@@ -121,13 +124,13 @@ impl Files {
     })
     .await?;
     if !metadata.is_file() {
-      return Err(ApiError::not_found(format!(
+      return Err(ServiceError::not_found(format!(
         "{} is not a file",
         named(&relative)
       )));
     }
     if root == FileRoot::Incomplete && self.writing.holds(&[&path, &resolved]) {
-      return Err(ApiError::conflict(
+      return Err(ServiceError::conflict(
         "The file is being written by a download",
         Some("A file in the incomplete directory can be read once its download ends".to_string()),
       ));
@@ -144,12 +147,12 @@ impl Files {
       resolved,
       transfer_id,
       size: metadata.len(),
-      modified: metadata.modified().map_err(ApiError::internal)?,
+      modified: metadata.modified().map_err(ServiceError::internal)?,
     })
   }
 
   /// The newest download whose file was moved to `path`.
-  async fn download_at(&self, path: &std::path::Path) -> Result<Option<Uuid>, ApiError> {
+  async fn download_at(&self, path: &std::path::Path) -> Result<Option<Uuid>, ServiceError> {
     let local = path.to_string_lossy().into_owned();
     let found = self
       .transfers
@@ -164,7 +167,7 @@ impl Files {
           .optional()
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     Ok(found.and_then(|id| {
       Uuid::parse_str(&id)
         .inspect_err(|e| debug!(id, error = %e, "a download's id is not a UUID"))

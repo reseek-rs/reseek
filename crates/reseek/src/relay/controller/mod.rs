@@ -35,9 +35,9 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, info, info_span, warn};
 use uuid::Uuid;
 
-use crate::api::error::ApiError;
 use crate::config::cidr::parse_trimmed_list;
 use crate::config::{Options, RelayAgent};
+use crate::error::ServiceError;
 use crate::events::EventBus;
 use crate::services::AgentCredential;
 use crate::shares::Shares;
@@ -278,7 +278,7 @@ impl Controller {
     caller: &AgentCredential,
     purpose: Purpose,
     token: Uuid,
-  ) -> Result<(), ApiError> {
+  ) -> Result<(), ServiceError> {
     let name = caller.agent.as_str();
     let options = self.config.current();
     let configured = Self::configured(&options.values, name);
@@ -292,14 +292,14 @@ impl Controller {
         agent = name,
         "relay call from an agent that is not logged in"
       );
-      return Err(ApiError::unauthorized(format!("Agent {name} is not registered")).logged());
+      return Err(ServiceError::unauthorized(format!("Agent {name} is not registered")).logged());
     };
     let Some(agent) = configured else {
       warn!(
         agent = name,
         "relay call from an agent that is not configured"
       );
-      return Err(ApiError::unauthorized(format!("Agent {name} is not configured")).logged());
+      return Err(ServiceError::unauthorized(format!("Agent {name} is not configured")).logged());
     };
     if !Self::address_allowed(&agent, caller.address) {
       warn!(
@@ -308,18 +308,20 @@ impl Controller {
         cidr = agent.cidr,
         "relay call from outside the agent's networks"
       );
-      return Err(ApiError::unauthorized("The agent may not call from this address").logged());
+      return Err(ServiceError::unauthorized("The agent may not call from this address").logged());
     }
     if !same_secret {
       warn!(
         agent = name,
         "relay call from an agent whose secret changed since it logged in"
       );
-      return Err(ApiError::unauthorized("The agent's secret changed since it logged in").logged());
+      return Err(
+        ServiceError::unauthorized("The agent's secret changed since it logged in").logged(),
+      );
     }
     if !key.verifies(purpose, &token.to_string(), &caller.credential) {
       warn!(agent = name, %token, "relay call with a credential mismatch");
-      return Err(ApiError::unauthorized("The credential does not match").logged());
+      return Err(ServiceError::unauthorized("The credential does not match").logged());
     }
     debug!(agent = name, %token, "Agent authenticated for token");
     Ok(())

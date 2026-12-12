@@ -13,9 +13,9 @@ use soulseek_proto::SERVER_USERNAME;
 
 use super::store::{COLUMN_COUNT, COLUMNS, Stored, presence_text, stored};
 use super::{Directory, blocking, groups, transfers};
-use crate::api::error::ApiError;
 use crate::config::{BUILTIN_GROUPS, DEFAULT_GROUP, PRIVILEGED_GROUP};
 use crate::db::timestamp;
+use crate::error::ServiceError;
 
 /// A candidate row with what the filters and the sort need.
 struct Candidate {
@@ -28,7 +28,7 @@ struct Candidate {
 
 impl Directory {
   /// The page `query` asks for.
-  pub(crate) async fn list(&self, query: UserListQuery) -> Result<UserList, ApiError> {
+  pub(crate) async fn list(&self, query: UserListQuery) -> Result<UserList, ServiceError> {
     // a row under the name the server's notices come from is no user
     let mut filter = vec!["username <> ?2".to_string()];
     let mut values = vec![
@@ -58,10 +58,10 @@ impl Directory {
         rows.collect::<rusqlite::Result<Vec<_>>>()
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let counts = transfers::succeeded_by_user(&self.transfers)
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let options = self.config.current().values.clone();
     let needle = query.q.as_ref().map(|q| q.to_lowercase());
     let mut candidates: Vec<Candidate> = rows
@@ -137,7 +137,7 @@ impl Directory {
   /// Every group: privileged, the others in the order they go, then the names of groups the
   /// configuration no longer has that still have members, each with how many users the
   /// directory knows in it and the shares only some groups see that its members see.
-  pub(crate) async fn group_list(&self) -> Result<GroupList, ApiError> {
+  pub(crate) async fn group_list(&self) -> Result<GroupList, ServiceError> {
     let sql = format!("SELECT {COLUMNS} FROM users WHERE username <> ?1");
     let rows = self
       .db
@@ -147,7 +147,7 @@ impl Directory {
         rows.collect::<rusqlite::Result<Vec<_>>>()
       })
       .await
-      .map_err(ApiError::internal)?;
+      .map_err(ServiceError::internal)?;
     let options = self.config.current().values.clone();
     let placements: Vec<groups::Placement> = rows
       .iter()

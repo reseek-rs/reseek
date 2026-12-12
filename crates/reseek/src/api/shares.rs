@@ -38,7 +38,7 @@ async fn list(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<SharesByHost>, ApiError> {
-  app.services.shares.shares().await.map(Json)
+  Ok(Json(app.services.shares.shares().await?))
 }
 
 /// One share, on any host.
@@ -55,7 +55,7 @@ async fn share(
   _caller: Authorized<AnyRole>,
   Path(id): Path<String>,
 ) -> Result<Json<Share>, ApiError> {
-  app.services.shares.share(&id).await.map(Json)
+  Ok(Json(app.services.shares.share(&id).await?))
 }
 
 /// Everything every host shares, as other users browsing us see it.
@@ -70,7 +70,7 @@ async fn contents(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<Directory>>, ApiError> {
-  app.services.shares.contents().await.map(Json)
+  Ok(Json(app.services.shares.contents().await?))
 }
 
 /// The folders of this machine a new share can be picked from, directly in a folder or at the top
@@ -93,7 +93,7 @@ async fn folders(
     &app.config.current(),
     "Blocked folder listing; remote configuration is disabled",
   )?;
-  app.services.shares.folders(query.path).await.map(Json)
+  Ok(Json(app.services.shares.folders(query.path).await?))
 }
 
 /// What one share holds, its own directory included.
@@ -110,7 +110,7 @@ async fn share_contents(
   _caller: Authorized<AnyRole>,
   Path(id): Path<String>,
 ) -> Result<Json<Vec<Directory>>, ApiError> {
-  app.services.shares.share_contents(&id).await.map(Json)
+  Ok(Json(app.services.shares.share_contents(&id).await?))
 }
 
 /// Starts a scan of this host's shares; `force` reads every file again. The scan's progress is

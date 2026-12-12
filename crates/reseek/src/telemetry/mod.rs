@@ -24,8 +24,8 @@ use chrono::{DateTime, Utc};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, error, info_span};
 
-use crate::api::error::ApiError;
 use crate::db::Database;
+use crate::error::ServiceError;
 use crate::services::ReportService;
 use catalog::Catalog;
 use registry::Family;
@@ -85,14 +85,14 @@ impl Telemetry {
   }
 
   /// Every family: the daemon's own, then those read from the system.
-  async fn families(&self) -> Result<Vec<Family>, ApiError> {
+  async fn families(&self) -> Result<Vec<Family>, ServiceError> {
     let mut families = self.catalog.registry.families();
     let system = self.system.clone();
     let read = tokio::task::spawn_blocking(move || system.families())
       .await
       .map_err(|e| {
         error!(error = %e, "system metrics not read");
-        ApiError::internal(e).logged()
+        ServiceError::internal(e).logged()
       })?;
     families.extend(read);
     Ok(families)
@@ -113,10 +113,13 @@ fn is_kpi(name: &str) -> bool {
 }
 
 /// The window the API filled into a query.
-fn window(start: Option<DateTime<Utc>>, end: Option<DateTime<Utc>>) -> Result<Window, ApiError> {
+fn window(
+  start: Option<DateTime<Utc>>,
+  end: Option<DateTime<Utc>>,
+) -> Result<Window, ServiceError> {
   match (start, end) {
     (Some(start), Some(end)) => Ok(Window { start, end }),
-    _ => Err(ApiError::internal(
+    _ => Err(ServiceError::internal(
       "a report was asked for with its window left open",
     )),
   }
@@ -128,7 +131,7 @@ fn failed(
   start: Option<DateTime<Utc>>,
   end: Option<DateTime<Utc>>,
   e: impl std::fmt::Display,
-) -> ApiError {
+) -> ServiceError {
   error!(
     report,
     start = ?start,
@@ -136,27 +139,27 @@ fn failed(
     error = %e,
     "Error fetching report"
   );
-  ApiError::internal(e).logged()
+  ServiceError::internal(e).logged()
 }
 
 #[async_trait]
 impl ReportService for Telemetry {
-  async fn metrics(&self) -> Result<BTreeMap<String, PrometheusMetric>, ApiError> {
+  async fn metrics(&self) -> Result<BTreeMap<String, PrometheusMetric>, ServiceError> {
     Ok(registry::json(self.families().await?))
   }
 
-  async fn metrics_text(&self) -> Result<String, ApiError> {
+  async fn metrics_text(&self) -> Result<String, ServiceError> {
     Ok(registry::text(&self.families().await?))
   }
 
-  async fn kpis(&self) -> Result<BTreeMap<String, PrometheusMetric>, ApiError> {
+  async fn kpis(&self) -> Result<BTreeMap<String, PrometheusMetric>, ServiceError> {
     let families = self.families().await?;
     Ok(registry::json(
       families.into_iter().filter(|f| is_kpi(&f.name)).collect(),
     ))
   }
 
-  async fn summary(&self, query: SummaryQuery) -> Result<SummaryReport, ApiError> {
+  async fn summary(&self, query: SummaryQuery) -> Result<SummaryReport, ServiceError> {
     let (start, end) = (query.start, query.end);
     self
       .reports
@@ -169,7 +172,7 @@ impl ReportService for Telemetry {
     &self,
     query: HistogramQuery,
     width: Width,
-  ) -> Result<BTreeMap<String, DirectionSummaries>, ApiError> {
+  ) -> Result<BTreeMap<String, DirectionSummaries>, ServiceError> {
     let (start, end) = (query.start, query.end);
     match self
       .reports
@@ -177,12 +180,15 @@ impl ReportService for Telemetry {
       .await
     {
       Ok(histogram) => Ok(histogram),
-      Err(e @ HistogramError::TooManyBuckets(_)) => Err(ApiError::bad_request(e.to_string())),
+      Err(e @ HistogramError::TooManyBuckets(_)) => Err(ServiceError::bad_request(e.to_string())),
       Err(HistogramError::Db(e)) => Err(failed("histogram", start, end, e)),
     }
   }
 
-  async fn leaderboard(&self, query: LeaderboardQuery) -> Result<Vec<LeaderboardEntry>, ApiError> {
+  async fn leaderboard(
+    &self,
+    query: LeaderboardQuery,
+  ) -> Result<Vec<LeaderboardEntry>, ServiceError> {
     let (start, end) = (query.start, query.end);
     self
       .reports
@@ -194,7 +200,7 @@ impl ReportService for Telemetry {
   async fn exceptions(
     &self,
     query: ExceptionsQuery,
-  ) -> Result<Vec<TransferExceptionDetail>, ApiError> {
+  ) -> Result<Vec<TransferExceptionDetail>, ServiceError> {
     let (start, end) = (query.start, query.end);
     self
       .reports
@@ -203,7 +209,7 @@ impl ReportService for Telemetry {
       .map_err(|e| failed("exceptions", start, end, e))
   }
 
-  async fn pareto(&self, query: ParetoQuery) -> Result<Vec<ExceptionCount>, ApiError> {
+  async fn pareto(&self, query: ParetoQuery) -> Result<Vec<ExceptionCount>, ServiceError> {
     let (start, end) = (query.start, query.end);
     self
       .reports
@@ -212,7 +218,10 @@ impl ReportService for Telemetry {
       .map_err(|e| failed("exceptions pareto", start, end, e))
   }
 
-  async fn directories(&self, query: DirectoriesQuery) -> Result<Vec<DirectoryCount>, ApiError> {
+  async fn directories(
+    &self,
+    query: DirectoriesQuery,
+  ) -> Result<Vec<DirectoryCount>, ServiceError> {
     let (start, end) = (query.start, query.end);
     self
       .reports
@@ -221,7 +230,7 @@ impl ReportService for Telemetry {
       .map_err(|e| failed("directories", start, end, e))
   }
 
-  async fn user(&self, username: &str, query: UserReportQuery) -> Result<UserReport, ApiError> {
+  async fn user(&self, username: &str, query: UserReportQuery) -> Result<UserReport, ServiceError> {
     let (start, end) = (query.start, query.end);
     self
       .reports

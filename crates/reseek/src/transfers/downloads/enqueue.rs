@@ -20,8 +20,8 @@ use uuid::Uuid;
 
 use super::received::Sending;
 use super::{Downloads, InFlight};
-use crate::api::error::ApiError;
 use crate::config::Options;
+use crate::error::ServiceError;
 use crate::transfers::categories::UNFINISHED;
 use crate::transfers::removal::{self, Removed};
 use crate::transfers::{Record, direction_text, store};
@@ -125,26 +125,26 @@ struct Written {
 
 /// Refuses an enqueue without a user or files, with a file without a name or with a `.` or
 /// `..` segment, or with a file named twice.
-pub(super) fn check(username: &str, files: &[FileRequest]) -> Result<(), ApiError> {
+pub(super) fn check(username: &str, files: &[FileRequest]) -> Result<(), ServiceError> {
   if username.trim().is_empty() {
-    return Err(ApiError::bad_request("Username is required"));
+    return Err(ServiceError::bad_request("Username is required"));
   }
   if files.is_empty() {
-    return Err(ApiError::bad_request("At least one file is required"));
+    return Err(ServiceError::bad_request("At least one file is required"));
   }
   if files.iter().any(|f| f.filename.is_empty()) {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "At least one filename is null or empty",
     ));
   }
   if files.iter().any(|f| traverses(&f.filename)) {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "One or more files contain a dangerous path traversal segment",
     ));
   }
   let mut seen = HashSet::new();
   if !files.iter().all(|f| seen.insert(f.filename.as_str())) {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "Two or more files in the request are duplicated",
     ));
   }
@@ -165,11 +165,11 @@ pub(super) fn download_filters(options: &Options) -> Vec<Regex> {
 }
 
 /// The answer to a failure reaching `username`.
-fn unreachable(username: &str, error: ClientError) -> ApiError {
+fn unreachable(username: &str, error: ClientError) -> ServiceError {
   match error.kind() {
-    ErrorKind::UserOffline | ErrorKind::UserNotFound => ApiError::offline(username),
-    ErrorKind::InvalidOperation => ApiError::unavailable(Some(error.to_string())),
-    _ => ApiError::upstream(
+    ErrorKind::UserOffline | ErrorKind::UserNotFound => ServiceError::offline(username),
+    ErrorKind::InvalidOperation => ServiceError::unavailable(Some(error.to_string())),
+    _ => ServiceError::upstream(
       format!("Could not reach {username}"),
       Some(error.to_string()),
     ),
@@ -188,7 +188,7 @@ impl Downloads {
     job: Uuid,
     groups: Vec<Group>,
     filtered: bool,
-  ) -> Vec<Result<Enqueued, ApiError>> {
+  ) -> Vec<Result<Enqueued, ServiceError>> {
     let filters = if filtered {
       download_filters(&self.config.current().values)
     } else {
@@ -216,7 +216,7 @@ impl Downloads {
       Err(e) => {
         let message = e.to_string();
         (0..count)
-          .map(|_| Err(ApiError::internal(&message)))
+          .map(|_| Err(ServiceError::internal(&message)))
           .collect()
       }
     }
@@ -230,7 +230,7 @@ impl Downloads {
     mut group: Group,
     filters: &[Regex],
     sending: Option<Sending>,
-  ) -> Result<Enqueued, ApiError> {
+  ) -> Result<Enqueued, ServiceError> {
     check(&group.username, &group.files)?;
     let (skipped, kept): (Vec<FileRequest>, Vec<FileRequest>) = group
       .files
@@ -283,7 +283,7 @@ impl Downloads {
     job: Uuid,
     group: Group,
     mut sending: Option<Sending>,
-  ) -> Result<Enqueued, ApiError> {
+  ) -> Result<Enqueued, ServiceError> {
     let offered = sending.is_some();
     let Group {
       username,
@@ -331,7 +331,7 @@ impl Downloads {
       .db
       .write(move |conn| write(conn, &name, candidates, &tracked))
       .await
-      .map_err(ApiError::internal);
+      .map_err(ServiceError::internal);
     let written = match written {
       Ok(written) => written,
       Err(e) => {
@@ -381,7 +381,7 @@ impl Downloads {
   /// configuration blocks; reaches the others with a message connection the downloads share.
   /// For files `whole` here already the peer is not needed, so it is neither asked nor reached,
   /// and the configuration's blocks are checked by the name and the address last known.
-  async fn admit(&self, username: &str, whole: bool) -> Result<(), ApiError> {
+  async fn admit(&self, username: &str, whole: bool) -> Result<(), ServiceError> {
     if self
       .users
       .blocked_through_api(username, BlockScope::Downloads)
@@ -390,7 +390,7 @@ impl Downloads {
         username,
         "enqueue from a user blocked from downloads refused"
       );
-      return Err(ApiError::conflict("The user is blocked", None));
+      return Err(ServiceError::conflict("The user is blocked", None));
     }
     let client = self.network.client();
     let ip = if whole {
@@ -408,7 +408,7 @@ impl Downloads {
         username,
         "enqueue from a blacklisted user refused as offline"
       );
-      return Err(ApiError::offline(username));
+      return Err(ServiceError::offline(username));
     }
     if whole {
       debug!(

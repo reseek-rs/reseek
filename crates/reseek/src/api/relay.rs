@@ -24,6 +24,7 @@ use super::extract::{Json, Path};
 use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, Client, Presented, ReadWrite};
 use crate::config::Options;
+use crate::error::ServiceError;
 use crate::services::AgentCredential;
 
 /// The relay routes.
@@ -42,28 +43,30 @@ pub fn routes() -> OpenApiRouter<AppState> {
 }
 
 /// Refuses every relay route when the daemon did not start with relay mode on.
-fn enabled(options: &Options) -> Result<(), ApiError> {
+fn enabled(options: &Options) -> Result<(), ServiceError> {
   if options.relay.enabled {
     return Ok(());
   }
-  Err(ApiError::disabled(
+  Err(ServiceError::disabled(
     "relay_disabled",
     "Relay mode is disabled on this instance",
   ))
 }
 
 /// Refuses a principal that is not an API key or token, unless authentication is off.
-fn stored_credential(principal: &Principal, options: &Options) -> Result<(), ApiError> {
+fn stored_credential(principal: &Principal, options: &Options) -> Result<(), ServiceError> {
   match principal.via {
     Via::ApiToken { .. } | Via::ConfigApiKey { .. } => Ok(()),
     Via::TrustedNetwork { .. } if options.web.authentication.disabled => Ok(()),
-    _ => Err(ApiError::forbidden("An agent must call with an API key")),
+    _ => Err(ServiceError::forbidden(
+      "An agent must call with an API key",
+    )),
   }
 }
 
 /// The agent a request from `client` names in `X-Relay-Agent` with its `X-Relay-Credential`; a
 /// request missing either is refused with 401.
-fn agent_credential(headers: &HeaderMap, client: &Client) -> Result<AgentCredential, ApiError> {
+fn agent_credential(headers: &HeaderMap, client: &Client) -> Result<AgentCredential, ServiceError> {
   let header = |name: &str| {
     headers
       .get(name)
@@ -77,7 +80,7 @@ fn agent_credential(headers: &HeaderMap, client: &Client) -> Result<AgentCredent
       credential,
       address: client.ip,
     }),
-    _ => Err(ApiError::unauthorized(
+    _ => Err(ServiceError::unauthorized(
       "X-Relay-Agent and X-Relay-Credential are required",
     )),
   }
@@ -112,7 +115,7 @@ async fn agents(
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<Vec<RelayAgentState>>, ApiError> {
   enabled(&app.startup.values)?;
-  app.services.relay.agents().await.map(Json)
+  Ok(Json(app.services.relay.agents().await?))
 }
 
 /// Closes an agent's connection and unloads its shares; it connects again unless its
@@ -142,13 +145,13 @@ async fn kick(
 }
 
 /// The token of an agent's upload, refused with `message` when it is no UUID.
-fn token(text: &str, message: &str) -> Result<Uuid, ApiError> {
-  Uuid::parse_str(text).map_err(|_| ApiError::bad_request(message))
+fn token(text: &str, message: &str) -> Result<Uuid, ServiceError> {
+  Uuid::parse_str(text).map_err(|_| ServiceError::bad_request(message))
 }
 
 /// The form of an agent's upload; a body that is not `multipart/form-data` is refused with 415.
-fn form(form: Result<Multipart, MultipartRejection>) -> Result<Multipart, ApiError> {
-  form.map_err(|e| ApiError::unsupported_media(e.body_text()))
+fn form(form: Result<Multipart, MultipartRejection>) -> Result<Multipart, ServiceError> {
+  form.map_err(|e| ServiceError::unsupported_media(e.body_text()))
 }
 
 /// An agent sends its share list (`shares`, JSON) and share database (`database`) for the
@@ -228,6 +231,7 @@ async fn receive_file(
     .receive_file(token, agent, upload)
     .await
     .map(Json)
+    .map_err(ApiError::from)
 }
 
 /// An agent fetches a finished download, named in `X-Relay-Filename-Base64` by its path under
@@ -265,22 +269,25 @@ async fn serve_download(
     .relay
     .serve_download(token, agent, filename)
     .await
+    .map_err(ApiError::from)
 }
 
 /// The relative path `X-Relay-Filename-Base64` names, refused when it is missing, does not
 /// decode or steps outside the downloads directory.
-fn download_filename(headers: &HeaderMap) -> Result<String, ApiError> {
+fn download_filename(headers: &HeaderMap) -> Result<String, ServiceError> {
   let encoded = headers
     .get("x-relay-filename-base64")
     .and_then(|value| value.to_str().ok())
-    .ok_or_else(|| ApiError::bad_request("X-Relay-Filename-Base64 is required"))?;
+    .ok_or_else(|| ServiceError::bad_request("X-Relay-Filename-Base64 is required"))?;
   let bytes = base64::engine::general_purpose::STANDARD
     .decode(encoded)
-    .map_err(|e| ApiError::invalid("X-Relay-Filename-Base64 is not valid base64", e.to_string()))?;
+    .map_err(|e| {
+      ServiceError::invalid("X-Relay-Filename-Base64 is not valid base64", e.to_string())
+    })?;
   let filename = String::from_utf8(bytes)
-    .map_err(|_| ApiError::bad_request("X-Relay-Filename-Base64 is not valid UTF-8"))?;
+    .map_err(|_| ServiceError::bad_request("X-Relay-Filename-Base64 is not valid UTF-8"))?;
   if traverses(&filename) {
-    return Err(ApiError::bad_request(
+    return Err(ServiceError::bad_request(
       "The filename contains a traversal segment",
     ));
   }
@@ -313,7 +320,7 @@ async fn socket(
       .then_some(())
       .ok_or(api_types::live::ByeReason::Unauthorized)
   });
-  app.services.relay.socket(request, recheck).await
+  Ok(app.services.relay.socket(request, recheck).await?)
 }
 
 #[cfg(test)]
