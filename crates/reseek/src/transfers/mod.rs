@@ -44,13 +44,13 @@ pub static SCHEMA: Schema = db::schema!(
 
 /// How long the tasks of running transfers get to end at shutdown; what they leave unfinished
 /// is ended after.
-const STOPPING: Duration = Duration::from_secs(5);
+pub const STOPPING: Duration = Duration::from_secs(5);
 
 /// Why a transfer canceled because its user was blocked ended.
-const BLOCKED: &str = "Blocked";
+pub const BLOCKED: &str = "Blocked";
 
 /// How often a transfer's progress is written and pushed at most.
-const PROGRESS_EVERY: Duration = Duration::from_millis(250);
+pub const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 
 /// How long a canceled download is remembered, cleared from the list or not: its user's offer
 /// of the file unasked is refused meanwhile, and the purge of removed transfers keeps its row.
