@@ -13,9 +13,9 @@ use soulseek_proto::SERVER_USERNAME;
 
 use super::store::{COLUMN_COUNT, COLUMNS, Stored, presence_text, stored};
 use super::{Directory, blocking, groups, transfers};
-use crate::config::{BUILTIN_GROUPS, DEFAULT_GROUP, PRIVILEGED_GROUP};
-use crate::db::timestamp;
-use crate::error::ServiceError;
+use reseek_config::{BUILTIN_GROUPS, DEFAULT_GROUP, PRIVILEGED_GROUP};
+use reseek_core::error::ServiceError;
+use reseek_shares::db::timestamp;
 
 /// A candidate row with what the filters and the sort need.
 struct Candidate {

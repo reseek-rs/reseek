@@ -20,7 +20,7 @@ use tracing::{Instrument, debug, info};
 
 use super::store::{self, Change};
 use super::{Directory, groups};
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 /// Every buddy by name, as `users.db` has them.
 pub struct Buddies {

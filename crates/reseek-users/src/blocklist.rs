@@ -6,8 +6,8 @@ use std::io::{BufRead, BufReader};
 use std::net::IpAddr;
 use std::path::Path;
 
-use crate::config::cidr::{IpRange, unmapped};
-use crate::config::validate::blacklist::{
+use reseek_config::cidr::{IpRange, unmapped};
+use reseek_config::validate::blacklist::{
   Format, UNDETECTED, detect, is_data, without_leading_zeros,
 };
 

@@ -27,10 +27,10 @@ use tracing::debug;
 use super::browse::Browses;
 use super::info::PeerInfo;
 use super::{Directory, StatusUnread, Touch};
-use crate::config::Options;
-use crate::error::ServiceError;
-use crate::live::Live;
-use crate::services::UserService;
+use crate::UserService;
+use reseek_config::Options;
+use reseek_core::error::ServiceError;
+use reseek_core::live::Live;
 
 /// How long a user has to send the contents of one folder.
 const FOLDER_TIMEOUT: Duration = Duration::from_secs(5);

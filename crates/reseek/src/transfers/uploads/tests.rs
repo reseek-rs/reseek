@@ -1196,7 +1196,7 @@ async fn a_waiting_leecher_stays_in_leechers_however_many_names_the_cache_takes(
 
   let (_files, app) = shared_app("[transfers.groups.leechers.upload]\nslots = 1\n").await;
   let users = &app.state.users;
-  let reported = users.reported();
+  let reported = reseek_users::testing::reported(users);
   let shares_nothing = StatisticsSnapshot {
     statistics: UserStatistics {
       average_speed: 0,

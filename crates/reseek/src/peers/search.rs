@@ -728,6 +728,7 @@ mod tests {
     let app = app(&config, &[SCAN]).await;
     app
       .state
+      .services
       .users
       .set_buddy("alice", Default::default())
       .await

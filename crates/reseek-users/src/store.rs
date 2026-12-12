@@ -7,7 +7,7 @@ use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::group_cache::Reported;
-use crate::db::{self, Schema, read_timestamp, timestamp};
+use reseek_shares::db::{self, Schema, read_timestamp, timestamp};
 
 /// `users.db`: the `users`, `blocks` and `memberships` tables.
 pub static SCHEMA: Schema = db::schema!(
