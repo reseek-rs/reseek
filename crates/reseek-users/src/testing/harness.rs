@@ -76,8 +76,16 @@ fn no_messages(
 /// A directory whose `config.toml` holds `config`, with no Soulseek client attached and no
 /// `messaging.db`: it finds no conversation and no messages with anyone.
 pub async fn directory(config: &str) -> Harness {
+  let transfers = reseek_transfer_records::fixtures::transfers().await;
+  directory_with_transfers(temp_config(config), transfers).await
+}
+
+/// A directory on `config`, with no Soulseek client attached and no `messaging.db`, which reads
+/// its figures from `transfers`: the database of the engine a test builds over it.
+pub async fn directory_with_transfers(config: TempConfig, transfers: Database) -> Harness {
   // the stand-in reads never look at it
-  directory_reading(config, users_db().await, no_conversation, no_messages).await
+  let messaging = users_db().await;
+  open(config, transfers, messaging, no_conversation, no_messages).await
 }
 
 /// A directory whose `config.toml` holds `config`, with no Soulseek client attached, which
@@ -88,7 +96,24 @@ pub async fn directory_reading(
   conversation_summary: ConversationRead,
   message_figures: MessageFiguresRead,
 ) -> Harness {
-  let TempConfig { config, paths, dir } = temp_config(config);
+  let transfers = reseek_transfer_records::fixtures::transfers().await;
+  open(
+    temp_config(config),
+    transfers,
+    messaging,
+    conversation_summary,
+    message_figures,
+  )
+  .await
+}
+
+async fn open(
+  TempConfig { config, paths, dir }: TempConfig,
+  transfers: Database,
+  messaging: Database,
+  conversation_summary: ConversationRead,
+  message_figures: MessageFiguresRead,
+) -> Harness {
   let shutdown = CancellationToken::new();
   // as the daemon opens them when told not to scan at startup
   let setup = Setup {
@@ -107,7 +132,6 @@ pub async fn directory_reading(
   let shares = Shares::open(&config, |o: &Options| &o.shares, setup, shutdown.clone())
     .await
     .unwrap();
-  let transfers = reseek_transfer_records::fixtures::transfers().await;
   let events = EventBus::new();
   let state = reseek_core::testing::state();
   let live = Live::new(shutdown.clone());

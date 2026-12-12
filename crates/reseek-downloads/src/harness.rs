@@ -7,6 +7,7 @@ use std::sync::Arc;
 use reseek_analysis::Analysis;
 use reseek_auth::Auth;
 use reseek_config::paths::Paths;
+use reseek_config::testing::temp_config;
 use reseek_files::Files;
 use reseek_jobs::Jobs;
 use reseek_searches::Searches;
@@ -34,10 +35,13 @@ pub struct Harness {
 
 /// An engine whose `config.toml` holds `config`, whose client is not connected.
 pub async fn downloads(config: &str) -> Harness {
+  let config = temp_config(config);
+  let location = config.paths.databases(&config.config.current().values);
+  // on disk, where a read goes to a reader while the writer is held
+  let transfers = reseek_transfer_records::open(&location).await.unwrap();
   let harness::Harness {
     directory: users,
-    // the engine's own is on disk, where a read goes to a reader while the writer is held
-    transfers: _,
+    transfers,
     events,
     shares,
     state,
@@ -46,9 +50,7 @@ pub async fn downloads(config: &str) -> Harness {
     paths,
     shutdown,
     dir,
-  } = harness::directory(config).await;
-  let location = paths.databases(&config.current().values);
-  let transfers = reseek_transfer_records::open(&location).await.unwrap();
+  } = harness::directory_with_transfers(config, transfers).await;
   let network =
     reseek_network::testing::unconnected(&config, shares, state.clone(), shutdown.clone());
   users.attach_client(network.client().clone());

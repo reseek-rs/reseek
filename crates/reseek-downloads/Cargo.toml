@@ -36,6 +36,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 reseek-auth.workspace = true
+reseek-config = { workspace = true, features = ["testing"] }
 reseek-core = { workspace = true, features = ["testing"] }
 reseek-network = { workspace = true, features = ["testing"] }
 reseek-transfer-records = { workspace = true, features = ["testing"] }
