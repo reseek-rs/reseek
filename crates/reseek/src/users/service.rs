@@ -10,9 +10,9 @@ use api_types::users::blocking::{
 };
 use api_types::users::{UserProfile, UserSummary, UserTransfers, UserTransfersQuery};
 use async_trait::async_trait;
-use axum::http::{HeaderValue, header};
-use axum::response::{IntoResponse, Response};
 use chrono::Utc;
+use http::{HeaderValue, Response, header};
+use reseek_core::body::{self, Streamed};
 use reseek_shares::lock;
 use sha2::{Digest, Sha256};
 use tracing::debug;
@@ -45,7 +45,7 @@ fn picture_type(bytes: &[u8]) -> &'static str {
 }
 
 /// The SHA-256 of `picture` in hex, which changes whenever the picture does.
-pub(crate) fn picture_tag(picture: &[u8]) -> String {
+pub fn picture_tag(picture: &[u8]) -> String {
   Sha256::digest(picture)
     .iter()
     .map(|b| format!("{b:02x}"))
@@ -55,10 +55,10 @@ pub(crate) fn picture_tag(picture: &[u8]) -> String {
 /// `picture` as the whole response: its type from its first bytes, `cache_control`, and its
 /// [`picture_tag`] as its ETag. A peer chooses the bytes of theirs, so the browser is kept from
 /// guessing another type and runs nothing in them.
-pub(crate) fn picture_response(picture: Vec<u8>, cache_control: &'static str) -> Response {
+pub fn picture_response(picture: Vec<u8>, cache_control: &'static str) -> Response<Streamed> {
   let tag = picture_tag(&picture);
   let content_type = picture_type(&picture);
-  let mut response = picture.into_response();
+  let mut response = Response::new(body::whole(picture));
   let headers = response.headers_mut();
   headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
   headers.insert(
@@ -213,7 +213,7 @@ impl Directory {
   }
 
   /// `username`'s stored picture as the whole response, with its type and caching headers.
-  pub(crate) async fn picture(&self, username: &str) -> Result<Response, ServiceError> {
+  pub(crate) async fn picture(&self, username: &str) -> Result<Response<Streamed>, ServiceError> {
     let name = username.to_string();
     let picture = self
       .db

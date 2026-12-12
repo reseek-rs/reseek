@@ -7,7 +7,8 @@ use api_types::users::{
   UserSummary, UserTransfers, UserTransfersQuery,
 };
 use async_trait::async_trait;
-use axum::response::Response;
+use http::Response;
+use reseek_core::body::Streamed;
 
 use crate::error::ServiceError;
 
@@ -102,7 +103,7 @@ pub trait UserService: Send + Sync {
   }
 
   /// A user's stored picture as the whole response, with its type and caching headers.
-  async fn picture(&self, username: &str) -> Result<Response, ServiceError> {
+  async fn picture(&self, username: &str) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 

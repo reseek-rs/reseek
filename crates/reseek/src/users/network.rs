@@ -17,9 +17,10 @@ use api_types::users::{
   UserSummary, UserTransfers, UserTransfersQuery,
 };
 use async_trait::async_trait;
-use axum::response::Response;
 use base64::Engine;
 use cascade::Watcher;
+use http::Response;
+use reseek_core::body::Streamed;
 use soulseek_client::{Client, Error as ClientError, ErrorKind};
 use tracing::debug;
 
@@ -404,7 +405,7 @@ impl UserService for Users {
     }
   }
 
-  async fn picture(&self, username: &str) -> Result<Response, ServiceError> {
+  async fn picture(&self, username: &str) -> Result<Response<Streamed>, ServiceError> {
     self.directory.picture(username).await
   }
 

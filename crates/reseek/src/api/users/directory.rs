@@ -5,6 +5,7 @@ use api_types::users::{
   BuddyChange, DeleteUserQuery, ProfileQuery, UserGroups, UserList, UserListQuery, UserNotes,
   UserProfile, UserSummary, UserTransfers, UserTransfersQuery, UsernameQuery,
 };
+use axum::body::Body;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -120,7 +121,7 @@ async fn picture(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Result<Response, ApiError> {
-  Ok(app.services.users.picture(&username).await?)
+  Ok(app.services.users.picture(&username).await?.map(Body::new))
 }
 
 /// Replaces our notes on a user, up to 64 KiB.
