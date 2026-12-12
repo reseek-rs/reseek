@@ -11,6 +11,7 @@ use reseek_shares::lock;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
 
+use super::MessageFiguresRead;
 use crate::db::{Database, DbError, read_timestamp};
 use crate::transfers::categories::{COMPLETED, FAILED, IN_PROGRESS, QUEUED, SUCCESSFUL, condition};
 use crate::transfers::{COLUMNS, NEWEST_FIRST, direction_text, readable, transfer};
@@ -79,12 +80,13 @@ type Paused = (
 );
 
 impl FigureCache {
-  /// `username`'s figures from `transfers` and `messaging`, computed again when the kept ones
-  /// are older than five seconds.
+  /// `username`'s figures from `transfers`, and from `messaging` through `read`, computed again
+  /// when the kept ones are older than five seconds.
   pub async fn get(
     &self,
     transfers: &Database,
     messaging: &Database,
+    read: MessageFiguresRead,
     username: &str,
   ) -> Result<UserFigures, DbError> {
     let kept = lock(&self.entries)
@@ -96,9 +98,7 @@ impl FigureCache {
     }
     let mut fresh = figures(transfers, username).await?;
     let name = username.to_string();
-    (fresh.messages, fresh.last_message_at) = messaging
-      .read(move |conn| crate::messaging::message_figures(conn, &name))
-      .await?;
+    (fresh.messages, fresh.last_message_at) = messaging.read(move |conn| read(conn, &name)).await?;
     #[cfg(test)]
     {
       let paused = lock(&self.paused).take();
