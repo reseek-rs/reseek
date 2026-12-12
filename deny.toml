@@ -1,0 +1,18 @@
+# which crates may depend on the HTTP framework: the daemon's top crate holds the HTTP layer, and
+# the crates under it stay free of it. a new dependent fails `just lint` until it joins a list
+[graph]
+all-features = true
+
+[bans]
+multiple-versions = "allow"
+deny = [
+  { crate = "axum", wrappers = ["reseek", "utoipa-axum", "utoipa-swagger-ui"] },
+  { crate = "axum-core", wrappers = ["axum"] },
+  { crate = "utoipa", wrappers = ["reseek", "api-types", "cascade", "utoipa-axum", "utoipa-swagger-ui"] },
+  { crate = "utoipa-axum", wrappers = ["reseek"] },
+  { crate = "utoipa-swagger-ui", wrappers = ["reseek"] },
+  { crate = "tower", wrappers = ["reseek", "axum", "reqwest", "tower-http"] },
+  { crate = "tower-http", wrappers = ["reseek", "reqwest"] },
+  { crate = "hyper", wrappers = ["reseek", "axum", "reqwest", "hyper-util", "hyper-rustls", "igd-next"] },
+  { crate = "hyper-util", wrappers = ["reseek", "axum", "reqwest", "hyper-rustls", "igd-next"] },
+]

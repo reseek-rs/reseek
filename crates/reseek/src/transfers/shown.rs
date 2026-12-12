@@ -43,7 +43,7 @@ impl ShownSpeeds {
   }
 
   /// How many transfers have a speed kept.
-  #[cfg(test)]
+  #[cfg(any(test, feature = "testing"))]
   pub fn kept(&self) -> usize {
     lock(&self.0).len()
   }

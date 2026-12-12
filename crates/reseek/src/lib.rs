@@ -39,5 +39,5 @@ pub mod ui;
 pub mod users;
 pub mod version;
 
-#[cfg(test)]
-mod testing;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
