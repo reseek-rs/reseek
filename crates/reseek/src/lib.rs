@@ -15,6 +15,7 @@ pub use reseek_config as config;
 pub mod crypto;
 pub mod databases;
 pub use reseek_shares::{db, entries};
+pub mod error;
 pub mod events;
 pub mod files;
 pub mod http;
