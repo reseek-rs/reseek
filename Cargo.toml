@@ -15,6 +15,7 @@ members = [
   "crates/reseek-relay-proto",
   "crates/reseek-scripts",
   "crates/reseek-shares",
+  "crates/reseek-telemetry",
   "crates/reseek-tls",
   "crates/reseek-transfer-records",
   "crates/reseek-ui-assets",
@@ -42,6 +43,7 @@ reseek-jobs = { path = "crates/reseek-jobs" }
 reseek-relay-proto = { path = "crates/reseek-relay-proto" }
 reseek-scripts = { path = "crates/reseek-scripts" }
 reseek-shares = { path = "crates/reseek-shares" }
+reseek-telemetry = { path = "crates/reseek-telemetry" }
 reseek-tls = { path = "crates/reseek-tls" }
 reseek-transfer-records = { path = "crates/reseek-transfer-records" }
 reseek-ui-assets = { path = "crates/reseek-ui-assets" }
@@ -93,6 +95,7 @@ sha2 = "0.11"
 soulseek-client = "0.2"
 subtle = "2"
 syn = { version = "3", features = ["full"] }
+sysinfo = { version = "0.40", default-features = false, features = ["disk", "network", "system"] }
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "logging", "tls12"] }

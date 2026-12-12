@@ -4,3 +4,4 @@
 
 mod auth;
 mod scripts;
+mod telemetry;

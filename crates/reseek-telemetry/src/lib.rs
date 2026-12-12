@@ -1,12 +1,17 @@
 //! Telemetry: the metrics the daemon keeps and reads from the system, served as Prometheus
 //! text or JSON, and the reports over the transfer history.
 
+#![warn(missing_docs)]
+
 pub mod catalog;
 pub mod derived;
 pub mod registry;
 pub mod reports;
+mod service;
 mod system;
 pub mod transfers;
+
+pub use service::ReportService;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -20,12 +25,11 @@ use api_types::reports::{
 use api_types::telemetry::PrometheusMetric;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use reseek_core::error::ServiceError;
+use reseek_shares::db::Database;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, error, info_span};
 
-use crate::db::Database;
-use crate::error::ServiceError;
-use crate::services::ReportService;
 use catalog::Catalog;
 use registry::Family;
 use reports::{HistogramError, Reports, Width, Window};
@@ -246,7 +250,7 @@ mod tests {
   #[tokio::test]
   async fn the_metrics_hold_the_catalog_and_the_process() {
     let telemetry = Telemetry::new(
-      crate::transfers::fixtures::transfers().await,
+      reseek_transfer_records::fixtures::transfers().await,
       CancellationToken::new(),
     );
     telemetry.metrics().browse.requests_received.inc();

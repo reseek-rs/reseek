@@ -8,12 +8,12 @@ use std::num::NonZeroU32;
 use api_types::reports::{DirectionSummaries, HistogramQuery, TransferSummary};
 use api_types::transfers::TransferDirection;
 use chrono::{DateTime, SecondsFormat, Utc};
+use reseek_shares::db::{self, DbError};
+use reseek_transfer_records::categories::COMPLETED;
+use reseek_transfer_records::direction_at;
 use rusqlite::{OptionalExtension, params_from_iter};
 
 use super::{Filter, Reports, Window, genesis, outcome_at};
-use crate::db::{self, DbError};
-use crate::transfers::categories::COMPLETED;
-use crate::transfers::direction_at;
 
 /// How wide a histogram's buckets are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,10 +148,10 @@ impl Reports {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::telemetry::reports::tests::{at, row};
-  use crate::transfers::fixtures::{insert, transfers};
+  use crate::reports::tests::{at, row};
   use api_types::transfers::TransferDirection::Upload;
   use api_types::transfers::{TransferOutcome, TransferStates};
+  use reseek_transfer_records::fixtures::{insert, transfers};
 
   async fn cut(
     reports: &Reports,

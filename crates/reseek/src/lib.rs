@@ -26,7 +26,7 @@ pub use reseek_scripts as scripts;
 pub mod searches;
 pub mod services;
 pub mod shares;
-pub mod telemetry;
+pub use reseek_telemetry as telemetry;
 pub mod transfers;
 pub mod ui;
 pub mod users;

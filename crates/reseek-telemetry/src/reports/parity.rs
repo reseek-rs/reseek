@@ -13,11 +13,11 @@ use api_types::reports::{
 use api_types::transfers::TransferDirection::{self, Download, Upload};
 use api_types::transfers::{SortOrder, TransferOutcome};
 use chrono::{DateTime, Duration, Utc};
+use reseek_transfer_records::fixtures::transfers;
+use reseek_transfer_records::state::State;
+use reseek_transfer_records::{Record, direction_text, store};
 
 use super::{Reports, Width, Window};
-use crate::transfers::fixtures::transfers;
-use crate::transfers::state::State;
-use crate::transfers::{Record, direction_text, store};
 
 const USERS: [&str; 5] = ["alice", "bob", "carol", "dave", "erin"];
 const STATES: [State; 11] = [
