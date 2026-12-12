@@ -30,6 +30,6 @@ async fn switch(
   caller: Authorized<ReadWrite>,
   Json(choice): Json<SpeedLimitsSwitch>,
 ) -> Result<StatusCode, ApiError> {
-  crate::transfers::speed::switch(&app, choice.alternative, &caller.principal.subject).await?;
+  crate::app::speed::switch(&app, choice.alternative, &caller.principal.subject).await?;
   Ok(StatusCode::NO_CONTENT)
 }

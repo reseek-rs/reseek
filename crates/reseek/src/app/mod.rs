@@ -9,6 +9,7 @@ mod restart;
 pub(crate) mod schedules;
 mod service;
 mod signals;
+pub(crate) mod speed;
 mod startup;
 pub(crate) mod tasks;
 mod transfers;

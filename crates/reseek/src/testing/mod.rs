@@ -394,11 +394,20 @@ pub fn request(method: &str, uri: &str, body: Option<serde_json::Value>) -> Requ
 /// What `bucket` grants in a fresh 100 ms: on a paused clock moved past the next refill, so the
 /// limit in force then decides it, and `u32::MAX` for no limit.
 pub async fn grants(bucket: &crate::transfers::bucket::TokenBucket) -> u32 {
+  let never = CancellationToken::new();
+  granted(bucket.get(u32::MAX, &never))
+    .await
+    .expect("nothing cancels it")
+}
+
+/// What `asked`, a bucket's grant not yet polled, comes to in a fresh 100 ms, as [`grants`]
+/// does.
+pub async fn granted<T>(asked: impl Future<Output = T>) -> T {
   tokio::time::pause();
   tokio::time::advance(std::time::Duration::from_millis(100)).await;
-  let granted = bucket.get(u32::MAX, &CancellationToken::new()).await;
+  let granted = asked.await;
   tokio::time::resume();
-  granted.expect("nothing cancels it")
+  granted
 }
 
 /// Waits until the speed of a transfer of `app`'s is kept, which its first progress does.
