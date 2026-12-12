@@ -10,7 +10,7 @@ use http::{HeaderMap, Response};
 use reseek_core::body::Streamed;
 use uuid::Uuid;
 
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
 
 const DOMAIN: &str = "files";
 
@@ -137,7 +137,11 @@ pub trait FileService: Send + Sync {
 
   /// One log file's text as the whole response, ranges honored. `name` is a bare `.log`
   /// file name.
-  async fn log_file(&self, name: &str, request: ContentRequest) -> Result<Response<Streamed>, ServiceError> {
+  async fn log_file(
+    &self,
+    name: &str,
+    request: ContentRequest,
+  ) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 }

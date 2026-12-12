@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 use tracing::{debug, warn};
 
 use super::ServeSpeed;
-use crate::entries;
+use reseek_shares::entries;
 
 /// The largest size, offset and count the classic zip fields hold.
 const CLASSIC: u64 = u32::MAX as u64;

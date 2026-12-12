@@ -9,6 +9,8 @@
 //! writing is held in [`Writing`] and is neither served, deleted nor pruned until the download
 //! lets go of it.
 
+#![warn(missing_docs)]
+
 mod aiff;
 mod archive;
 mod delete;
@@ -20,6 +22,7 @@ mod placing;
 mod prune;
 mod roots;
 mod serve;
+mod service;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 mod wav;
@@ -35,29 +38,29 @@ use cascade::Watcher;
 use chrono::Utc;
 use futures_util::stream;
 use http::{HeaderValue, Response, header};
+use reseek_auth::Auth;
+use reseek_config::Options;
+use reseek_config::paths::Paths;
+use reseek_config::safety::{self, Os};
 use reseek_core::body::{self, Streamed};
+use reseek_core::error::ServiceError;
+use reseek_core::sync::Slots;
+use reseek_shares::db::Database;
+use reseek_transfer_records::bucket::TokenBucket;
 use rusqlite::OptionalExtension;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, warn};
 use uuid::Uuid;
 
-use crate::auth::Auth;
-use crate::config::Options;
-use crate::db::Database;
-use crate::error::ServiceError;
-use crate::paths::Paths;
-use crate::safety::{self, Os};
-use crate::services::{ContentRequest, FileService, FileTarget};
-use crate::sync::Slots;
-use crate::transfers::bucket::TokenBucket;
 use delete::Kind;
-pub(crate) use listing::utc;
+pub use listing::utc;
 pub use local::{LocalFile, LocalPath};
 pub use placing::{create_file, move_file};
 use roots::{Refused, locate};
-pub use serve::essence;
 use serve::Served;
+pub use serve::essence;
+pub use service::{ContentRequest, FileService, FileTarget};
 pub use wav::{wav_bytes, wav_length};
 pub use writing::{WriteGuard, Writing};
 
@@ -130,7 +133,7 @@ impl Files {
       transfers,
       downloads: paths.downloads.clone(),
       incomplete: paths.incomplete.clone(),
-      temporary: crate::paths::uploads_dir(&paths.data),
+      temporary: reseek_config::paths::uploads_dir(&paths.data),
       logs: paths.logs.clone(),
       auth,
       writing: Writing::default(),

@@ -1,0 +1,56 @@
+[package]
+name = "reseek-files"
+description = "The local files reseek serves and keeps: the download, incomplete and log directories, ranged answers, the WAV made of AIFF and ALAC, archives and link tokens"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-only"
+
+[dependencies]
+api-types.workspace = true
+cascade.workspace = true
+reseek-auth.workspace = true
+reseek-config.workspace = true
+reseek-core.workspace = true
+reseek-shares.workspace = true
+reseek-transfer-records.workspace = true
+
+async-trait.workspace = true
+base64.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+crc32fast.workspace = true
+futures-util.workspace = true
+http.workspace = true
+mime_guess.workspace = true
+percent-encoding.workspace = true
+rand.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+# reads and decodes the ALAC files served as WAV
+symphonia = { workspace = true, features = ["alac", "isomp4"] }
+symphonia-common.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+# deletes relative to an opened directory, never through a link
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+[dev-dependencies]
+choon = { workspace = true, features = ["testing"] }
+reseek-auth = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+# reads back the archives the files service writes
+zip.workspace = true
+
+[features]
+# the AIFF files tests are made of
+testing = []
+
+[lints]
+workspace = true

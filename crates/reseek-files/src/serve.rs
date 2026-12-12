@@ -17,9 +17,9 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tracing::{debug, warn};
 
 use super::ServeSpeed;
-use crate::error::ServiceError;
-use crate::safety::{Os, file_name_safely};
-use crate::services::ContentRequest;
+use crate::ContentRequest;
+use reseek_config::safety::{Os, file_name_safely};
+use reseek_core::error::ServiceError;
 
 /// How much of a file one read takes.
 const CHUNK: usize = 256 * 1024;

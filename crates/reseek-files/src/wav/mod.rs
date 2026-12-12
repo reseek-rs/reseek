@@ -21,10 +21,10 @@ use tracing::{debug, error, warn};
 use super::ServeSpeed;
 use super::aiff::{self, Header};
 use super::serve::{self, Entity, Ranged, Served};
-use crate::error::ServiceError;
-use crate::services::ContentRequest;
+use crate::ContentRequest;
 use alac::Alac;
 use pcm::{Pcm, Reopen, Source};
+use reseek_core::error::ServiceError;
 
 /// The bytes of the WAV header.
 const HEADER: u64 = 44;

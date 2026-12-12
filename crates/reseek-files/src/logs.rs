@@ -6,8 +6,8 @@ use std::path::Path;
 use api_types::files::FilesystemFile;
 
 use super::listing::file;
-use crate::entries;
-use crate::error::ServiceError;
+use reseek_core::error::ServiceError;
+use reseek_shares::entries;
 
 /// The `.log` files in `dir`, by name; 404 when the directory does not exist.
 pub(super) fn files(dir: &Path) -> Result<Vec<FilesystemFile>, ServiceError> {

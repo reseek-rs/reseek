@@ -1,7 +1,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use reseek::files::{wav_bytes, wav_length};
+use reseek_files::{wav_bytes, wav_length};
 
 /// The longest WAV read whole to compare its ranges with; a longer one is only read in ranges.
 const WHOLE: u64 = 1 << 20;
