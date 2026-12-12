@@ -19,6 +19,7 @@ mod worker;
 mod service_tests;
 
 use std::collections::HashSet;
+use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -30,12 +31,13 @@ use api_types::analysis::{
 use api_types::auth::Principal;
 use api_types::files::FileRoot;
 use async_trait::async_trait;
-use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use bytes::Bytes;
 use cascade::Watcher;
 use choon::picture;
 use chrono::Utc;
+use futures_util::stream::BoxStream;
 use reseek_shares::lock;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -185,8 +187,14 @@ impl AnalysisService for Analysis {
     }
   }
 
-  async fn upload(&self, by: &str, name: &str, body: Body) -> Result<AnalysisUpload, ServiceError> {
-    self.receive(by, name, body).await
+  async fn upload(
+    &self,
+    by: &str,
+    name: &str,
+    coming: u64,
+    body: BoxStream<'static, io::Result<Bytes>>,
+  ) -> Result<AnalysisUpload, ServiceError> {
+    self.receive(by, name, coming, body).await
   }
 
   async fn run_batch(

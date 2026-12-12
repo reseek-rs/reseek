@@ -6,12 +6,14 @@
 //! side by side. A restart removes them all.
 
 use std::collections::HashSet;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use api_types::analysis::AnalysisUpload;
 use api_types::files::FileRoot;
-use axum::body::{Body, HttpBody};
+use bytes::Bytes;
 use futures_util::StreamExt;
+use futures_util::stream::BoxStream;
 use reseek_shares::lock;
 use tokio::io::AsyncWriteExt;
 use tracing::{debug, info, warn};
@@ -19,7 +21,6 @@ use uuid::Uuid;
 
 use super::{Analysis, store};
 use crate::error::ServiceError;
-use crate::http::idle;
 use crate::paths::UPLOADS_FOLDER;
 use crate::safety::{Os, creatable, file_name_safely};
 
@@ -125,14 +126,15 @@ fn remove_folder(dir: &Path) {
 }
 
 impl Analysis {
-  /// Takes `body`, a file named `name`, into the cache, no more of it than
-  /// `analysis.upload_max_bytes`. A principal uploads one file at a time, and a body that stops
-  /// coming for a while is given up.
+  /// Takes `body`, a file named `name` that says at least `coming` bytes are on their way, into
+  /// the cache, no more of it than `analysis.upload_max_bytes`. A principal uploads one file at a
+  /// time. A body whose client stopped sending ends with `io::ErrorKind::TimedOut`.
   pub(super) async fn receive(
     &self,
     by: &str,
     name: &str,
-    body: Body,
+    coming: u64,
+    body: BoxStream<'static, io::Result<Bytes>>,
   ) -> Result<AnalysisUpload, ServiceError> {
     let limit = self.config.current().values.analysis.upload_max_bytes;
     let too_large = || {
@@ -140,7 +142,7 @@ impl Analysis {
         "The file is larger than the upload limit of {limit}"
       ))
     };
-    if body.size_hint().lower() > limit.as_u64() {
+    if coming > limit.as_u64() {
       return Err(too_large());
     }
     // named as the system creates it, so the rename after the last byte cannot refuse it
@@ -163,10 +165,10 @@ impl Analysis {
       .await
       .map_err(ServiceError::internal)?;
     let mut size = 0;
-    let mut stream = body.into_data_stream();
+    let mut stream = body;
     while let Some(piece) = stream.next().await {
       let piece = piece.map_err(|e| {
-        if idle::stalled(&e) {
+        if e.kind() == io::ErrorKind::TimedOut {
           debug!(error = %e, "an upload stopped sending");
           return ServiceError::request_timeout("The upload stopped sending");
         }

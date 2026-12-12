@@ -7,9 +7,10 @@ use api_types::analysis::{
 };
 use api_types::auth::Principal;
 use async_trait::async_trait;
-use axum::body::Body;
 use axum::http::HeaderMap;
 use axum::response::Response;
+use bytes::Bytes;
+use futures_util::stream::BoxStream;
 use uuid::Uuid;
 
 use super::FileTarget;
@@ -40,8 +41,15 @@ pub trait AnalysisService: Send + Sync {
   }
 
   /// Takes a file a browser uploads for analysis, named `name`, into the analysis cache; 413 past
-  /// the upload limit.
-  async fn upload(&self, by: &str, name: &str, body: Body) -> Result<AnalysisUpload, ServiceError> {
+  /// the upload limit. `coming` is how many bytes the request says it carries, 0 when it does not
+  /// say; a body whose client stopped sending ends with `io::ErrorKind::TimedOut`, answered 408.
+  async fn upload(
+    &self,
+    by: &str,
+    name: &str,
+    coming: u64,
+    body: BoxStream<'static, std::io::Result<Bytes>>,
+  ) -> Result<AnalysisUpload, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
