@@ -3420,6 +3420,7 @@ dependencies = [
  "reseek-jobs",
  "reseek-messaging",
  "reseek-network",
+ "reseek-peers",
  "reseek-relay",
  "reseek-relay-proto",
  "reseek-scripts",
@@ -3769,6 +3770,30 @@ dependencies = [
  "tokio",
  "tokio-util",
  "toml",
+ "tracing",
+]
+
+[[package]]
+name = "reseek-peers"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "cascade",
+ "image",
+ "regex",
+ "reseek-config",
+ "reseek-core",
+ "reseek-downloads",
+ "reseek-network",
+ "reseek-shares",
+ "reseek-telemetry",
+ "reseek-uploads",
+ "reseek-users",
+ "soulseek-client",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
  "tracing",
 ]
 

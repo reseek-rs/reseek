@@ -1,13 +1,20 @@
-//! How we answer what other users ask of us: an upload queued, our share listing, a folder's
-//! contents, a search, our user info, a file's place in our upload queue and a file they send
-//! unasked. Each answer passes the checks at the network's edge first: a name with a `.` or `..`
-//! part is refused, and a user blocked from what they ask for gets what a blocked user gets.
-//! Listings, folders and searches are answered from what we share; uploads, places in the upload
-//! queue and the queue figures from the upload engine; files sent unasked by the download
-//! engine.
+//! How we answer what other users ask of us, and what we tell them about ourselves: an upload
+//! queued, our share listing, a folder's contents, a search, our user info, a file's place in
+//! our upload queue and a file they send unasked. Each answer passes the checks at the network's
+//! edge first: a name with a `.` or `..` part is refused, and a user blocked from what they ask
+//! for gets what a blocked user gets. Listings, folders and searches are answered from what we
+//! share; uploads, places in the upload queue and the queue figures from the upload engine;
+//! files sent unasked by the download engine; our text and picture from [`profile`].
+
+#![warn(missing_docs)]
 
 mod browse;
+#[cfg(test)]
+mod harness;
+pub mod profile;
 mod search;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 
 use soulseek_client::soulseek_proto;
 use std::net::{IpAddr, SocketAddr};
@@ -29,16 +36,16 @@ use tracing::{debug, info, warn};
 pub use browse::{browse, directory_contents};
 pub use search::{IncomingSearches, dropped_by_client, search};
 
-use crate::activity::Activity;
-use crate::config::{NOT_SHARED, Options};
-use crate::network::Network;
-use crate::shares::Shares;
-use crate::state::StateOwner;
-use crate::telemetry::Telemetry;
-use crate::transfers::downloads::{Downloads, NotTaken};
-use crate::transfers::uploads::{ENQUEUE_FAILED, NotQueued, QUEUE_FULL, Uploads};
-pub use crate::transfers::uploads::{Forecast, OVERWHELMED};
-use crate::users::{Directory as Users, upload_permitted};
+use reseek_config::{NOT_SHARED, Options};
+use reseek_core::activity::Activity;
+use reseek_core::state::StateOwner;
+use reseek_downloads::{Downloads, NotTaken};
+use reseek_network::Network;
+use reseek_shares::Shares;
+use reseek_telemetry::Telemetry;
+use reseek_uploads::{ENQUEUE_FAILED, NotQueued, QUEUE_FULL, Uploads};
+pub use reseek_uploads::{Forecast, OVERWHELMED};
+use reseek_users::{Directory as Users, upload_permitted};
 
 /// Requests with a `.` or `..` part, which a peer could send at any rate.
 static TRAVERSING: LogLimiter = LogLimiter::new();
@@ -357,7 +364,7 @@ pub fn forecast(edges: &Edges, username: &str) -> Forecast {
 pub async fn user_info(edges: &Edges, username: &str, endpoint: SocketAddr) -> UserInfo {
   if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
     let options = edges.config.current();
-    let local = crate::profile::local_info(&options.values).await;
+    let local = profile::local_info(&options.values).await;
     return UserInfo {
       description: local.description,
       picture: local.picture,
@@ -377,7 +384,7 @@ pub async fn user_info(edges: &Edges, username: &str, endpoint: SocketAddr) -> U
 /// is known of them, so a leecher is known as one.
 async fn profile(edges: &Edges, username: &str, from: IpAddr) -> UserInfo {
   let options = edges.config.current();
-  let local = crate::profile::local_info(&options.values).await;
+  let local = profile::local_info(&options.values).await;
   let forecast = match edges.network() {
     Some(network) => {
       let users = &edges.users;
@@ -425,236 +432,4 @@ pub async fn place_in_queue(
     return None;
   }
   edges.uploads().place(username, filename.as_str())
-}
-
-#[cfg(test)]
-pub(crate) mod tests {
-  use super::*;
-  use crate::testing::{TestApp, app, request, sent_jobs};
-  use serde_json::json;
-
-  const CONFIG: &str = "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n\
-                        [transfers.groups.blacklisted]\ncidrs = [\"192.0.2.0/24\"]\n";
-
-  pub(crate) fn from(ip: &str) -> SocketAddr {
-    format!("{ip}:2234").parse().unwrap()
-  }
-
-  fn name(text: &str) -> RemoteFilename {
-    RemoteFilename::from(text)
-  }
-
-  /// The answers of the daemon `app`.
-  pub(crate) fn edges(app: &TestApp) -> Arc<Edges> {
-    app.state.peers.clone()
-  }
-
-  /// Every metric of `app` as the exposition writes it.
-  pub(crate) fn exposed(app: &TestApp) -> String {
-    let metrics = app.state.telemetry.metrics();
-    crate::telemetry::registry::text(&metrics.registry.families())
-  }
-
-  fn refused(result: Result<(), NotQueued>) -> bool {
-    matches!(result, Err(NotQueued::Refused(reason)) if reason == NOT_SHARED)
-  }
-
-  fn empty_share(reply: BrowseReply) -> bool {
-    matches!(reply, BrowseReply::Response(r) if r.directories.is_empty())
-  }
-
-  #[tokio::test]
-  async fn a_blocked_user_gets_what_a_blocked_user_gets_at_every_edge() {
-    let app = app(CONFIG, &[]).await;
-    let block = json!({ "scopes": ["uploads", "searches", "browse"] });
-    let answer = app
-      .send(request("PUT", "/api/v0/users/mallory/block", Some(block)))
-      .await;
-    assert_eq!(answer.status, 200);
-    let edges = edges(&app);
-    let peer = from("198.51.100.7");
-    let file = name("@@music\\a.mp3");
-
-    assert!(refused(
-      enqueue_download(&edges, "mallory", peer, &file).await
-    ));
-    assert!(empty_share(browse(&edges, "mallory", peer).await));
-    let folder = directory_contents(&edges, "mallory", peer, &name("@@music\\album")).await;
-    let folder = folder.expect("a blocked user is answered");
-    assert_eq!(folder.len(), 1);
-    assert_eq!(folder[0].name.as_str(), "@@music\\album");
-    assert!(folder[0].files.is_empty());
-    let info = user_info(&edges, "mallory", peer).await;
-    assert_eq!(info.description, "A reseek user.");
-    assert_eq!(
-      (
-        info.upload_slots,
-        info.queue_length,
-        info.has_free_upload_slot
-      ),
-      (0, i32::MAX as u32, false)
-    );
-    assert_eq!(place_in_queue(&edges, "mallory", peer, &file).await, None);
-
-    // an address the configuration blocks is blocked whoever connects from it
-    let blocked_network = from("192.0.2.9");
-    assert!(empty_share(browse(&edges, "alice", blocked_network).await));
-    assert_eq!(
-      directory_contents(&edges, "alice", blocked_network, &name("@@music"))
-        .await
-        .map(|d| d.len()),
-      Some(1)
-    );
-    assert_eq!(
-      user_info(&edges, "alice", blocked_network)
-        .await
-        .queue_length,
-      i32::MAX as u32
-    );
-  }
-
-  #[tokio::test]
-  async fn a_user_blocked_from_the_distributed_network_is_refused_as_a_child() {
-    let app = app(CONFIG, &[]).await;
-    let block = json!({ "scopes": ["distributed"] });
-    let answer = app
-      .send(request("PUT", "/api/v0/users/mallory/block", Some(block)))
-      .await;
-    assert_eq!(answer.status, 200);
-    let answers = Answers::new(edges(&app));
-    let peer = |username: &str, ip: &str| Peer {
-      username: username.into(),
-      address: from(ip),
-      confirmed: true,
-    };
-
-    assert!(!answers.accept_child(&peer("mallory", "198.51.100.7")));
-    assert!(answers.accept_child(&peer("alice", "198.51.100.8")));
-    assert!(!answers.accept_child(&peer("alice", "192.0.2.9")));
-  }
-
-  #[tokio::test]
-  async fn a_file_sent_unasked_is_refused_for_a_name_of_no_file_or_a_blocked_sender() {
-    let config = format!("{CONFIG}[transfers.download.received]\nfrom = [\"default\"]\n");
-    let app = app(&config, &[]).await;
-    let block = json!({ "scopes": ["downloads"] });
-    let answer = app
-      .send(request("PUT", "/api/v0/users/mallory/block", Some(block)))
-      .await;
-    assert_eq!(answer.status, 200);
-    let edges = edges(&app);
-    let peer = from("198.51.100.7");
-    let rejected = |result| matches!(result, Err(NotTaken::Refused(_)));
-    for no_file in ["", "\\", "@@s\\folder\\", " ", "\t"] {
-      let offered = receive_offer(&edges, "alice", peer, &name(no_file), 3).await;
-      assert!(rejected(offered), "{no_file:?}");
-    }
-    let file = name("@@s\\a.flac");
-    assert!(rejected(
-      receive_offer(&edges, "mallory", peer, &file, 3).await
-    ));
-    assert!(
-      rejected(receive_offer(&edges, " ", peer, &file, 3).await),
-      "a sender named with whitespace alone"
-    );
-    assert_eq!(sent_jobs(&app).await, 0, "a refused offer makes no job");
-    assert!(
-      receive_offer(&edges, "alice", peer, &file, 3).await.is_ok(),
-      "the same file from someone else is taken"
-    );
-    assert_eq!(sent_jobs(&app).await, 1);
-  }
-
-  #[tokio::test]
-  async fn an_address_blocked_with_a_user_is_refused_with_the_refusal_message() {
-    let app = app(
-      &format!("{CONFIG}[blocking]\nrefusal_message = \"Banned\"\n"),
-      &[],
-    )
-    .await;
-    let block = json!({ "scopes": ["uploads"], "addresses": ["198.51.100.0/24"] });
-    let answer = app
-      .send(request("PUT", "/api/v0/users/mallory/block", Some(block)))
-      .await;
-    assert_eq!(answer.status, 200, "{:?}", answer.body);
-    assert_eq!(answer.json()["addresses"], json!(["198.51.100.0/24"]));
-    let edges = edges(&app);
-    let file = name("@@music\\a.mp3");
-    let banned = |result| matches!(result, Err(NotQueued::Refused(reason)) if reason == "Banned");
-    assert!(banned(
-      enqueue_download(&edges, "eve", from("198.51.100.9"), &file).await
-    ));
-    assert!(!banned(
-      enqueue_download(&edges, "eve", from("203.0.113.9"), &file).await
-    ));
-    let bad = json!({ "addresses": ["mallory's house"] });
-    let answer = app
-      .send(request("PUT", "/api/v0/users/mallory/block", Some(bad)))
-      .await;
-    assert_eq!(answer.status, 400);
-  }
-
-  #[tokio::test]
-  async fn a_name_that_climbs_out_of_the_share_is_refused() {
-    let app = app(CONFIG, &[]).await;
-    let edges = edges(&app);
-    let peer = from("198.51.100.7");
-    for traversing in ["@@music\\..\\secret.txt", "@@music/./a.mp3", ".."] {
-      assert!(
-        refused(enqueue_download(&edges, "alice", peer, &name(traversing)).await),
-        "{traversing}"
-      );
-      assert_eq!(
-        directory_contents(&edges, "alice", peer, &name(traversing)).await,
-        Some(Vec::new()),
-        "{traversing}"
-      );
-    }
-  }
-
-  #[tokio::test]
-  async fn user_info_carries_the_upload_forecast() {
-    let app = app(
-      "[transfers.upload]\nslots = 4\n[transfers.groups.default.upload]\nslots = 3\n",
-      &[],
-    )
-    .await;
-    let info = user_info(&edges(&app), "alice", from("198.51.100.7")).await;
-    assert_eq!(info.description, "A reseek user.");
-    assert_eq!(
-      (
-        info.upload_slots,
-        info.queue_length,
-        info.has_free_upload_slot
-      ),
-      (3, 0, true),
-      "the group's own slots, all free, with no one waiting"
-    );
-  }
-
-  #[tokio::test]
-  async fn user_info_says_who_may_send_us_files() {
-    let friends = "[transfers.groups.user_defined.friends.upload]\n";
-    for (groups, permitted) in [
-      ("[]", 0),
-      ("[\"frends\"]", 0),
-      ("[\"default\"]", 1),
-      ("[\"buddies\", \"default\"]", 1),
-      ("[\"buddies\"]", 2),
-      ("[\"buddies\", \"frends\"]", 2),
-      ("[\"friends\"]", 3),
-      ("[\"buddies\", \"privileged\"]", 3),
-    ] {
-      let config = format!("{CONFIG}{friends}[transfers.download.received]\nfrom = {groups}\n");
-      let edges = edges(&app(&config, &[]).await);
-      let asked = user_info(&edges, "alice", from("198.51.100.7")).await;
-      assert_eq!(asked.upload_permitted, Some(permitted), "from = {groups}");
-      let blocked = user_info(&edges, "alice", from("192.0.2.9")).await;
-      assert_eq!(
-        blocked.upload_permitted,
-        Some(permitted),
-        "blocked, from = {groups}"
-      );
-    }
-  }
 }

@@ -12,7 +12,7 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgb, R
 use reseek_shares::LogLimiter;
 use tracing::warn;
 
-use crate::config::Options;
+use reseek_config::Options;
 
 /// Profile pictures not read, which a peer's every user info request would repeat.
 static PICTURE_UNREAD: LogLimiter = LogLimiter::new();

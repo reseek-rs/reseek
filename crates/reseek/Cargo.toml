@@ -18,6 +18,7 @@ reseek-files.workspace = true
 reseek-jobs.workspace = true
 reseek-messaging.workspace = true
 reseek-network.workspace = true
+reseek-peers.workspace = true
 reseek-relay.workspace = true
 reseek-relay-proto.workspace = true
 reseek-scripts.workspace = true
@@ -47,8 +48,6 @@ http-body-util.workspace = true
 humantime.workspace = true
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
-# decodes uploaded profile pictures and encodes them as JPEG, in pure Rust
-image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "gif", "webp"] }
 mime_guess.workspace = true
 notify.workspace = true
 openidconnect.workspace = true
@@ -85,7 +84,9 @@ utoipa-axum = "0.3"
 utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 uuid.workspace = true
 
-# the in-memory daemon of the `testing` feature: its signing identity provider and its directory
+# the in-memory daemon of the `testing` feature: its signing identity provider, its directory and
+# the picture it uploads
+image = { workspace = true, optional = true }
 rsa = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 
@@ -97,12 +98,15 @@ reseek-core = { workspace = true, features = ["testing"] }
 reseek-downloads = { workspace = true, features = ["testing"] }
 reseek-files = { workspace = true, features = ["testing"] }
 reseek-messaging = { workspace = true, features = ["testing"] }
+reseek-peers = { workspace = true, features = ["testing"] }
 reseek-relay = { workspace = true, features = ["testing"] }
 reseek-searches = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
 reseek-transfer-records = { workspace = true, features = ["testing"] }
 reseek-uploads = { workspace = true, features = ["testing"] }
 reseek-users = { workspace = true, features = ["testing"] }
+# reads back the pictures the profile API keeps
+image.workspace = true
 # turns a generated key into the PKCS#1 form the test identity provider signs with
 rsa.workspace = true
 tempfile.workspace = true
@@ -117,6 +121,7 @@ rustix = { workspace = true, features = ["process"] }
 [features]
 # the in-memory daemon that the `daemon` tests boot; the binaries never turn it on
 testing = [
+  "dep:image",
   "dep:rsa",
   "dep:tempfile",
   "reseek-analysis/testing",
@@ -124,6 +129,7 @@ testing = [
   "reseek-downloads/testing",
   "reseek-files/testing",
   "reseek-messaging/testing",
+  "reseek-peers/testing",
   "reseek-relay/testing",
   "reseek-scripts/testing",
   "reseek-searches/testing",

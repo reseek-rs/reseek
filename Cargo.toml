@@ -17,6 +17,7 @@ members = [
   "crates/reseek-jobs",
   "crates/reseek-messaging",
   "crates/reseek-network",
+  "crates/reseek-peers",
   "crates/reseek-relay",
   "crates/reseek-relay-proto",
   "crates/reseek-scripts",
@@ -54,6 +55,7 @@ reseek-files = { path = "crates/reseek-files" }
 reseek-jobs = { path = "crates/reseek-jobs" }
 reseek-messaging = { path = "crates/reseek-messaging" }
 reseek-network = { path = "crates/reseek-network" }
+reseek-peers = { path = "crates/reseek-peers" }
 reseek-relay = { path = "crates/reseek-relay" }
 reseek-relay-proto = { path = "crates/reseek-relay-proto" }
 reseek-scripts = { path = "crates/reseek-scripts" }
@@ -90,6 +92,7 @@ http-body-util = "0.1"
 humantime = "2"
 humantime-serde = "1"
 igd-next = { version = "0.18", default-features = false, features = ["aio_tokio"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "gif", "webp"] }
 lofty = "0.25"
 mime_guess = "2"
 netdev = { version = "0.47", default-features = false, features = ["gateway"] }
