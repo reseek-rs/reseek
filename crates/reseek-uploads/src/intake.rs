@@ -292,8 +292,8 @@ impl Uploads {
     self.telemetry.metrics().enqueue.requests_rejected.inc();
   }
 
-  /// Whether too many requests wait to be decided: [`WAITING`], or more than would be decided
-  /// in [`BACKLOG_MILLIS`] at the pace of the last ones. A request that finds them so is counted
+  /// Whether too many requests wait to be decided: `WAITING`, or more than would be decided
+  /// in `BACKLOG_MILLIS` at the pace of the last ones. A request that finds them so is counted
   /// as dropped and refused.
   pub fn overwhelmed(&self, username: &str) -> bool {
     let Some((waiting, backlog)) = self.intake.overwhelmed() else {
@@ -315,7 +315,7 @@ impl Uploads {
   }
 
   /// Whether the queue takes no upload of `username`, asking from `from`, now, by
-  /// [`Uploads::full`]; a refusal is counted. The decision of the request checks again and
+  /// `Uploads::full`; a refusal is counted. The decision of the request checks again and
   /// holds the user's place, so this only turns a request away early.
   pub fn queue_full(&self, username: &str, from: IpAddr) -> bool {
     let full = self.full(&mut lock(&self.intake.addresses), username, from);
