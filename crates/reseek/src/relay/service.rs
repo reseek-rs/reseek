@@ -3,11 +3,10 @@
 
 use api_types::relay::{RelayAgentState, RelayFileUploadResult};
 use async_trait::async_trait;
-use axum::extract::Multipart;
 use axum::response::Response;
 use uuid::Uuid;
 
-use super::{Controller, Relay};
+use super::{Controller, Form, Relay};
 use crate::error::ServiceError;
 use crate::services::{AgentCredential, RelayService};
 
@@ -42,7 +41,7 @@ impl RelayService for Relay {
     &self,
     token: Uuid,
     agent: AgentCredential,
-    form: Multipart,
+    form: Form,
   ) -> Result<(), ServiceError> {
     self.controller().receive_shares(token, agent, form).await
   }
@@ -51,7 +50,7 @@ impl RelayService for Relay {
     &self,
     token: Uuid,
     agent: AgentCredential,
-    form: Multipart,
+    form: Form,
   ) -> Result<RelayFileUploadResult, ServiceError> {
     self.controller().receive_file(token, agent, form).await
   }

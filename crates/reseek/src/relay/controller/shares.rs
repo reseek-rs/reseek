@@ -12,7 +12,6 @@ use std::time::Instant as Clock;
 use api_types::events::{Event, RelayAgentSharesUpdated};
 use api_types::relay::{RelayErrorCode, RelayMessage};
 use api_types::shares::Share;
-use axum::extract::Multipart;
 use chrono::Utc;
 use reseek_shares::lock;
 use tokio::io::AsyncWriteExt;
@@ -20,6 +19,7 @@ use tokio::time::Instant;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
+use super::form::Form;
 use super::{Controller, ShareToken};
 use crate::db::remove_database;
 use crate::error::ServiceError;
@@ -168,7 +168,7 @@ impl Controller {
     &self,
     token: Uuid,
     caller: AgentCredential,
-    mut form: Multipart,
+    mut form: Form,
   ) -> Result<(), ServiceError> {
     let name = caller.agent.clone();
     info!(agent = name, %token, "Handling share upload from a caller claiming to be agent");
@@ -231,7 +231,7 @@ impl Controller {
   async fn read_upload(
     &self,
     name: &str,
-    form: &mut Multipart,
+    form: &mut Form,
     file: &Path,
   ) -> Result<Vec<Share>, ServiceError> {
     let limit = self
@@ -245,18 +245,18 @@ impl Controller {
     let mut shares = None;
     let mut database = false;
     let started = Clock::now();
-    while let Some(mut field) = form
-      .next_field()
+    while let Some(part) = form
+      .next_part()
       .await
-      .map_err(|e| ServiceError::bad_request(e.body_text()))?
+      .map_err(|e| ServiceError::bad_request(e.answer))?
     {
-      match field.name() {
+      match part.name.as_deref() {
         Some("shares") => {
           let mut text = Vec::new();
-          while let Some(chunk) = field
+          while let Some(chunk) = form
             .chunk()
             .await
-            .map_err(|e| ServiceError::bad_request(e.body_text()))?
+            .map_err(|e| ServiceError::bad_request(e.answer))?
           {
             if text.len() + chunk.len() > SHARE_LIST_MAX {
               return Err(ServiceError::too_large("The share list is too large"));
@@ -274,10 +274,10 @@ impl Controller {
             .await
             .map_err(|e| ServiceError::internal(format!("{}: {e}", file.display())))?;
           let mut written: u64 = 0;
-          while let Some(chunk) = field
+          while let Some(chunk) = form
             .chunk()
             .await
-            .map_err(|e| ServiceError::bad_request(e.body_text()))?
+            .map_err(|e| ServiceError::bad_request(e.answer))?
           {
             written += chunk.len() as u64;
             if written > limit {

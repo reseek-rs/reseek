@@ -8,7 +8,7 @@
 use api_types::auth::{Principal, Role, Via};
 use api_types::relay::{RELAY_SUBPROTOCOL, RelayAgentState, RelayFileUploadResult, RelayState};
 use axum::Extension;
-use axum::extract::multipart::MultipartRejection;
+use axum::extract::multipart::{MultipartError, MultipartRejection};
 use axum::extract::ws::{self, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{DefaultBodyLimit, FromRequestParts, Multipart, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -28,7 +28,7 @@ use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, Client, Presented, ReadWrite};
 use crate::config::Options;
 use crate::error::ServiceError;
-use crate::relay::{AgentSocket, CloseFrame, Frame, SocketError};
+use crate::relay::{AgentSocket, CloseFrame, Form, FormError, Frame, Part, Piece, SocketError};
 use crate::services::AgentCredential;
 
 /// The relay routes.
@@ -153,9 +153,55 @@ fn token(text: &str, message: &str) -> Result<Uuid, ServiceError> {
   Uuid::parse_str(text).map_err(|_| ServiceError::bad_request(message))
 }
 
-/// The form of an agent's upload; a body that is not `multipart/form-data` is refused with 415.
-fn form(form: Result<Multipart, MultipartRejection>) -> Result<Multipart, ServiceError> {
-  form.map_err(|e| ServiceError::unsupported_media(e.body_text()))
+/// The form of an agent's upload, read from the request only as the controller asks for it; a
+/// body that is not `multipart/form-data` is refused with 415.
+fn form(form: Result<Multipart, MultipartRejection>) -> Result<Form, ServiceError> {
+  let mut form = form.map_err(|e| ServiceError::unsupported_media(e.body_text()))?;
+  // a field borrows its form, so a future of its own reads them, polled beside the stream that
+  // hands their pieces over, which holds one piece at most
+  let (sent, mut received) = tokio::sync::mpsc::channel(1);
+  let reading = async move {
+    loop {
+      let mut field = match form.next_field().await {
+        Ok(Some(field)) => field,
+        Ok(None) => return,
+        Err(e) => {
+          // the controller stops at the error, whether it reads it or has stopped already
+          drop(sent.send(Err(form_error(e))).await);
+          return;
+        }
+      };
+      let part = Part {
+        name: field.name().map(str::to_owned),
+        file_name: field.file_name().map(str::to_owned),
+      };
+      if sent.send(Ok(Piece::Part(part))).await.is_err() {
+        return;
+      }
+      loop {
+        let piece = match field.chunk().await {
+          Ok(Some(bytes)) => Ok(Piece::Bytes(bytes)),
+          Ok(None) => break,
+          Err(e) => Err(form_error(e)),
+        };
+        let failed = piece.is_err();
+        // a send fails once the controller stopped reading
+        if sent.send(piece).await.is_err() || failed {
+          return;
+        }
+      }
+    }
+  };
+  let pieces = futures_util::stream::poll_fn(move |cx| received.poll_recv(cx));
+  let reading = futures_util::stream::once(reading).filter_map(|()| std::future::ready(None));
+  Ok(Form::new(futures_util::stream::select(pieces, reading)))
+}
+
+fn form_error(error: MultipartError) -> FormError {
+  FormError {
+    answer: error.body_text(),
+    error: error.into(),
+  }
 }
 
 /// An agent sends its share list (`shares`, JSON) and share database (`database`) for the
@@ -187,12 +233,12 @@ async fn receive_shares(
   enabled(options)?;
   stored_credential(&caller.principal, options)?;
   let token = token(&text, "Token is not a valid Guid")?;
-  let upload = form(upload)?;
+  let form = form(upload)?;
   let agent = agent_credential(&headers, &client)?;
   app
     .services
     .relay
-    .receive_shares(token, agent, upload)
+    .receive_shares(token, agent, form)
     .await?;
   Ok(StatusCode::OK)
 }
@@ -227,12 +273,12 @@ async fn receive_file(
   enabled(options)?;
   stored_credential(&caller.principal, options)?;
   let token = token(&text, "Token is not a valid Guid")?;
-  let upload = form(upload)?;
+  let form = form(upload)?;
   let agent = agent_credential(&headers, &client)?;
   app
     .services
     .relay
-    .receive_file(token, agent, upload)
+    .receive_file(token, agent, form)
     .await
     .map(Json)
     .map_err(ApiError::from)

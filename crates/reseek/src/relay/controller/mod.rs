@@ -8,6 +8,7 @@
 
 mod downloads;
 mod files;
+mod form;
 mod info;
 mod login;
 mod session;
@@ -47,6 +48,7 @@ use crate::telemetry::Telemetry;
 use crate::telemetry::catalog::RelayMetrics;
 pub use files::RelayStream;
 use files::StreamWait;
+pub use form::{Form, FormError, Part, Piece};
 use info::FileInfoWait;
 use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_relay_proto::frames::{REDIAL_AT_MOST, close};

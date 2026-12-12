@@ -11,7 +11,6 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use api_types::relay::{FileFailure, RelayFileUploadResult, RelayMessage, RelayUploadOutcome};
-use axum::extract::Multipart;
 use bytes::Bytes;
 use reseek_shares::lock;
 use reseek_shares::traverses;
@@ -23,6 +22,7 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use super::Controller;
+use super::form::Form;
 use crate::error::ServiceError;
 use crate::services::AgentCredential;
 use reseek_relay_proto::credential::Purpose;
@@ -351,7 +351,7 @@ impl Controller {
     &self,
     token: Uuid,
     caller: AgentCredential,
-    mut form: Multipart,
+    mut form: Form,
   ) -> Result<RelayFileUploadResult, ServiceError> {
     let name = caller.agent.clone();
     info!(agent = name, %token, "Handling file upload from a caller claiming to be agent");
@@ -380,12 +380,12 @@ impl Controller {
       return Err(ServiceError::unauthorized("The token was already used").logged());
     };
     self.authenticate(&caller, Purpose::File, token)?;
-    let mut field = form
-      .next_field()
+    let part = form
+      .next_part()
       .await
-      .map_err(|e| ServiceError::bad_request(e.body_text()))?
+      .map_err(|e| ServiceError::bad_request(e.answer))?
       .ok_or_else(|| ServiceError::bad_request("The file part is missing"))?;
-    let named = field.file_name().unwrap_or_default().to_string();
+    let named = part.file_name.unwrap_or_default();
     if named.is_empty() {
       return Err(ServiceError::bad_request("The file part has no filename"));
     }
@@ -429,7 +429,7 @@ impl Controller {
             Some(format!("Agent {name} disconnected while it sent the file")),
           ));
         }
-        chunk = field.chunk() => chunk,
+        chunk = form.chunk() => chunk,
       };
       let sent = match chunk {
         Ok(Some(bytes)) => chunks.send(Ok(bytes)).await,
@@ -437,7 +437,7 @@ impl Controller {
         Err(e) => {
           debug!(agent = name, error = %e, "agent's file stopped arriving");
           // the upload reads the error, or has ended
-          drop(chunks.send(Err(io::Error::other(e.body_text()))).await);
+          drop(chunks.send(Err(io::Error::other(e.answer))).await);
           break;
         }
       };

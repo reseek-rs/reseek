@@ -2,11 +2,11 @@
 
 use api_types::relay::{RelayAgentState, RelayFileUploadResult};
 use async_trait::async_trait;
-use axum::extract::Multipart;
 use axum::response::Response;
 use uuid::Uuid;
 
 use crate::error::ServiceError;
+use crate::relay::Form;
 
 const DOMAIN: &str = "relay";
 
@@ -43,7 +43,7 @@ pub trait RelayService: Send + Sync {
     &self,
     token: Uuid,
     agent: AgentCredential,
-    form: Multipart,
+    form: Form,
   ) -> Result<(), ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
@@ -54,7 +54,7 @@ pub trait RelayService: Send + Sync {
     &self,
     token: Uuid,
     agent: AgentCredential,
-    form: Multipart,
+    form: Form,
   ) -> Result<RelayFileUploadResult, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }

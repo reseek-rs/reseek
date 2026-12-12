@@ -18,7 +18,6 @@ use std::time::Duration;
 use api_types::relay::{
   LoginFailure, RELAY_PROTOCOL, RelayAgentState, RelayEnvelope, RelayMessage,
 };
-use axum::extract::FromRequest;
 use cascade::Lasts;
 use futures_util::{Sink, Stream, StreamExt};
 use reseek_shares::lock;
@@ -28,7 +27,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
-use super::{CloseFrame, Controller, Frame, Registration, SocketError};
+use super::{CloseFrame, Controller, Form, Frame, Part, Piece, Registration, SocketError};
 use crate::services::AgentCredential;
 use crate::shares::Shares;
 use crate::testing::app;
@@ -354,6 +353,16 @@ fn share_token(controller: &Controller, socket: u64) -> Uuid {
   }
 }
 
+/// A form whose part `name`, giving `file_name`, starts with `bytes`, and then nothing more comes.
+fn stalled_form(name: &str, file_name: Option<&str>, bytes: &'static str) -> Form {
+  let part = Part {
+    name: Some(name.to_string()),
+    file_name: file_name.map(str::to_string),
+  };
+  let start = [Piece::Part(part), Piece::Bytes(bytes.into())];
+  Form::new(futures_util::stream::iter(start.map(Ok)).chain(futures_util::stream::pending()))
+}
+
 /// The share upload of `nas` from `home` with `token`, whose database part starts and then
 /// nothing more comes, on a task of its own.
 async fn stalled_share_upload(
@@ -366,16 +375,7 @@ async fn stalled_share_upload(
     credential: Key::derive(SECRET, "nas").credential(Purpose::Shares, &token.to_string()),
     address: home,
   };
-  let start = "--cut\r\nContent-Disposition: form-data; name=\"database\"\r\n\r\nSQLite";
-  let body = futures_util::stream::iter([Ok::<_, std::io::Error>(start.as_bytes().to_vec())])
-    .chain(futures_util::stream::pending());
-  let request = axum::http::Request::builder()
-    .header("content-type", "multipart/form-data; boundary=cut")
-    .body(axum::body::Body::from_stream(body))
-    .unwrap();
-  let form = axum::extract::Multipart::from_request(request, &())
-    .await
-    .unwrap();
+  let form = stalled_form("database", None, "SQLite");
   tokio::spawn({
     let controller = controller.clone();
     async move { controller.receive_shares(token, caller, form).await }
@@ -798,17 +798,7 @@ async fn a_kicked_agents_file_in_flight_stops_and_the_upload_reading_it_fails() 
     }
   };
   // the file's first bytes arrive, then nothing more for now
-  let start = "--cut\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.flac\"\r\n\r\n\
-    first bytes";
-  let body = futures_util::stream::iter([Ok::<_, std::io::Error>(start.as_bytes().to_vec())])
-    .chain(futures_util::stream::pending());
-  let request = axum::http::Request::builder()
-    .header("content-type", "multipart/form-data; boundary=cut")
-    .body(axum::body::Body::from_stream(body))
-    .unwrap();
-  let form = axum::extract::Multipart::from_request(request, &())
-    .await
-    .unwrap();
+  let form = stalled_form("file", Some("a.flac"), "first bytes");
   let caller = AgentCredential {
     agent: "nas".into(),
     credential: Key::derive(SECRET, "nas").credential(Purpose::File, &token.to_string()),
