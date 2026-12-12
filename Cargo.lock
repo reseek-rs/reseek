@@ -3419,6 +3419,7 @@ dependencies = [
  "reqwest",
  "reseek-config",
  "reseek-core",
+ "reseek-jobs",
  "reseek-relay-proto",
  "reseek-shares",
  "reseek-tls",
@@ -3559,6 +3560,23 @@ dependencies = [
  "reseek-tls",
  "rusqlite",
  "rustls",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "reseek-jobs"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "chrono",
+ "reseek-core",
+ "reseek-shares",
+ "rusqlite",
  "serde_json",
  "tempfile",
  "tokio",

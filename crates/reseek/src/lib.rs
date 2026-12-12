@@ -13,7 +13,7 @@ pub mod databases;
 pub use reseek_shares::{db, entries};
 pub mod files;
 pub mod http;
-pub mod jobs;
+pub use reseek_jobs as jobs;
 pub mod logging;
 pub mod messaging;
 pub mod network;

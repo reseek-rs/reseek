@@ -9,6 +9,8 @@
 //! or canceled. Download and analysis jobs carry on after a restart; a scan or maintenance run
 //! a restart cut off ends failed.
 
+#![warn(missing_docs)]
+
 pub mod scans;
 pub mod store;
 
@@ -30,10 +32,10 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
-use crate::db::{Database, DbError, Location};
-use crate::events::EventBus;
-use crate::live::Live;
-use crate::state::StateOwner;
+use reseek_core::events::EventBus;
+use reseek_core::live::Live;
+use reseek_core::state::StateOwner;
+use reseek_shares::db::{Database, DbError, Location};
 pub use store::{NewPart, SCHEMA, StoredPart};
 
 /// Why a scan or maintenance run a restart cut off failed.
@@ -529,7 +531,7 @@ impl Jobs {
     age: Option<chrono::Duration>,
     count: Option<u32>,
   ) -> Result<usize, DbError> {
-    let before = age.map(|age| crate::db::shifted(Utc::now(), -age));
+    let before = age.map(|age| reseek_shares::db::shifted(Utc::now(), -age));
     let removed = self
       .db
       .write(move |conn| {

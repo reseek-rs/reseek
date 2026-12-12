@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::*;
-use crate::db::Location;
+use reseek_shares::db::Location;
 
 /// A jobs engine over `location`, with the `JobFinished` events it raises.
 pub(super) async fn engine(location: &Location) -> (Arc<Jobs>, mpsc::UnboundedReceiver<Event>) {
@@ -26,7 +26,7 @@ pub(super) async fn engine(location: &Location) -> (Arc<Jobs>, mpsc::UnboundedRe
     location,
     Live::new(CancellationToken::new()),
     events,
-    crate::testing::state(),
+    reseek_core::testing::state(),
   )
   .await
   .unwrap();
@@ -318,7 +318,7 @@ async fn history_keeps_the_newest_ended_jobs_within_its_age_and_count() {
     .await;
   // the first two ended an hour ago
   for id in &ended[..2] {
-    let at = crate::db::timestamp(Utc::now() - chrono::Duration::hours(1));
+    let at = reseek_shares::db::timestamp(Utc::now() - chrono::Duration::hours(1));
     let id = id.to_string();
     jobs
       .database()

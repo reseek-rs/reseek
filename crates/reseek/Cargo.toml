@@ -12,6 +12,7 @@ cascade.workspace = true
 choon.workspace = true
 reseek-config.workspace = true
 reseek-core.workspace = true
+reseek-jobs.workspace = true
 reseek-relay-proto.workspace = true
 reseek-shares.workspace = true
 reseek-tls.workspace = true
