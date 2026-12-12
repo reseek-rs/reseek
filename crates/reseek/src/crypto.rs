@@ -1,4 +1,4 @@
-//! Random secrets, their Base62 text form, and self-signed TLS certificates.
+//! Self-signed TLS certificates, and a certificate with its key as a PKCS#12 file.
 
 use std::net::IpAddr;
 
@@ -7,7 +7,7 @@ use rcgen::{
   PKCS_RSA_SHA256, SanType,
 };
 
-pub use reseek_core::crypto::{base62, random_bytes};
+use reseek_core::crypto::random_bytes;
 
 /// How long a generated certificate is valid, the longest browsers accept.
 const CERTIFICATE_DAYS: i64 = 825;
