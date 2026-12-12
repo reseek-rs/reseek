@@ -20,7 +20,7 @@ use tracing::{Instrument, debug, info, info_span, warn};
 use std::time::Duration;
 
 use super::schedules::{self, upkeep};
-use super::{AppState, figures};
+use super::{AppState, client_events, client_options, figures};
 use crate::network;
 use crate::transfers::cleanup;
 
@@ -37,10 +37,14 @@ pub(super) async fn start(app: &AppState) {
   app.searches.end_dangling().await;
   // the state is served complete from the first request, without waiting for the upkeep
   figures::sample_health(app).await;
-  app.network.follow_events(app);
+  client_events::follow(app);
   app.network.follow_listening(app.shutdown.clone());
-  tokio::spawn(network::follow_changes(app.clone()).instrument(info_span!("client_options")));
-  tokio::spawn(network::follow_shared_counts(app.clone()).instrument(info_span!("shared_counts")));
+  tokio::spawn(
+    client_options::follow_changes(app.clone()).instrument(info_span!("client_options")),
+  );
+  tokio::spawn(
+    client_events::follow_shared_counts(app.clone()).instrument(info_span!("shared_counts")),
+  );
   tokio::spawn(run(app.clone()).instrument(info_span!("startup")));
 }
 
@@ -70,7 +74,7 @@ async fn run(app: AppState) {
     {
       let app = app.clone();
       move || {
-        network::observe_client(&app);
+        client_events::observe_client(&app);
         async {}
       }
     },
@@ -97,7 +101,7 @@ async fn run(app: AppState) {
       let app = app.clone();
       move || {
         let app = app.clone();
-        async move { network::observe_transfers(&app).await }
+        async move { client_events::observe_transfers(&app).await }
       }
     },
   );

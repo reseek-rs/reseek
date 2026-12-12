@@ -22,10 +22,10 @@ use soulseek_client::{
   room, search, session, transfer, user,
 };
 use tokio_util::sync::CancellationToken;
-use tracing::{Instrument, debug, error, info, trace, warn};
+use tracing::{Instrument, debug, error, info, info_span, trace, warn};
 
-use super::Intent;
-use crate::app::AppState;
+use super::AppState;
+use crate::network::Intent;
 use crate::transfers::state::reported;
 
 static LAGGED: LogLimiter = LogLimiter::new();
@@ -147,9 +147,20 @@ impl Session {
   }
 }
 
+/// Starts following the client's events; called once, before anything connects.
+pub(super) fn follow(app: &AppState) {
+  let Some(events) = app.network.take_events() else {
+    return warn!("the client's events are followed already");
+  };
+  let task = tokio::spawn(
+    handle_all(app.clone(), events, app.network.drained()).instrument(info_span!("client_events")),
+  );
+  app.network.keep_follower(task);
+}
+
 /// Handles the client's events in order until `drained` is canceled and every event raised
 /// before has been handled.
-pub(super) async fn follow(app: AppState, mut events: Events, drained: CancellationToken) {
+async fn handle_all(app: AppState, mut events: Events, drained: CancellationToken) {
   let mut session = Session::default();
   loop {
     let event = tokio::select! {
@@ -221,8 +232,7 @@ async fn caught_up(app: &AppState, missed: u64, session: &mut Session) {
 /// engine opens its session.
 async fn login(app: &AppState, number: u64, username: String) {
   logged_in(app, &username);
-  app.network.mapper.logged_in(true);
-  app.network.reachability.logged_in();
+  app.network.logged_in();
   app
     .messaging
     .take(Event::Session(session::Event::LoggedIn {
@@ -243,8 +253,7 @@ async fn ended(app: &AppState, end: session::End, reached: bool) {
 /// session when it ended.
 async fn logged_out(app: &AppState, end: session::End) {
   app.searches.session_ended();
-  app.network.mapper.logged_in(false);
-  app.network.reachability.logged_out();
+  app.network.logged_out();
   app
     .messaging
     .take(Event::Session(session::Event::Disconnected {
@@ -610,7 +619,7 @@ async fn after_login(app: AppState) {
 
 /// Tells the server what we share whenever that changes while logged in, and fetches our
 /// statistics again, which the server counts from it. The login tells it what we share then.
-pub async fn follow_shared_counts(app: AppState) {
+pub(super) async fn follow_shared_counts(app: AppState) {
   let mut counts = app.shares.shared_counts();
   counts.borrow_and_update();
   loop {
@@ -909,7 +918,7 @@ fn server_message(app: &AppState, message: String) {
 
 /// Reads into the metrics what only the client knows: the distributed network's broadcast
 /// latency and how many search responses wait for their searcher; run once a minute.
-pub fn observe_client(app: &AppState) {
+pub(super) fn observe_client(app: &AppState) {
   let client = app.network.client();
   let latency = client
     .distributed()
@@ -926,7 +935,7 @@ pub fn observe_client(app: &AppState) {
 
 /// Counts the uploads queued and in progress again from the client's and the downloads from the
 /// database, and moves both directions' speed averages; run every five seconds.
-pub async fn observe_transfers(app: &AppState) {
+pub(super) async fn observe_transfers(app: &AppState) {
   // downloads waiting here are queued too, which the client does not hold yet
   let tallies = app.downloads.tallies().await;
   let client = app.network.client();

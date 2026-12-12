@@ -12,15 +12,15 @@ use cascade::Loaded;
 use tokio::sync::broadcast::error::RecvError;
 use tracing::{debug, info, warn};
 
-use super::options;
-use super::watchdog::Watchdog;
-use crate::app::AppState;
+use super::AppState;
 use crate::config::Options;
+use crate::network::options;
+use crate::network::watchdog::Watchdog;
 
 /// Applies every change of the options to the client until the daemon stops. Each change is
 /// compared with the options last applied, so a change that could not be applied, or one that
 /// was missed, is applied with the next.
-pub async fn follow_changes(app: AppState) {
+pub(super) async fn follow_changes(app: AppState) {
   let mut changes = app.config.changes();
   // the client was built from the options the daemon started with; a change made before this
   // subscribed is applied at once
@@ -105,7 +105,7 @@ async fn apply(
   if applied.chat.accept_private_room_invitations != invitations
     && network.client().state().is_logged_in()
   {
-    super::events::tell_invitations(network.client().clone(), invitations);
+    super::client_events::tell_invitations(network.client().clone(), invitations);
   }
   let credentials = credentials(network.watchdog(), applied, &values);
   let relogin = credentials == Credentials::New;
@@ -179,7 +179,7 @@ fn credentials(watchdog: &Watchdog, previous: &Options, current: &Options) -> Cr
   if was.username == now.username && was.password == now.password {
     return Credentials::Kept;
   }
-  match super::credentials(now) {
+  match crate::network::credentials(now) {
     None => Credentials::Kept,
     Some((username, password)) if watchdog.logged_in_as(username, password) => {
       Credentials::InSession
@@ -250,9 +250,9 @@ mod tests {
       assert!(tokio::time::Instant::now() < deadline, "never {what}");
       !ready(&state.current().server.listen)
     };
-    network.reachability.logged_in();
+    network.logged_in();
     for token in 0..5 {
-      network.reachability.search_answered(token);
+      network.search_answered(token);
     }
     while waiting("unreachable", &|listen| listen.reachable == Reachable::No) {
       tokio::time::sleep(Duration::from_millis(20)).await;

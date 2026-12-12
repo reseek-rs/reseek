@@ -2,6 +2,8 @@
 //! directories, logging and the instance lock, opening the databases, serving HTTP until a
 //! signal, and shutting down.
 
+mod client_events;
+mod client_options;
 mod figures;
 mod lifecycle;
 pub(crate) mod maintenance;
