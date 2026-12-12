@@ -24,7 +24,7 @@ use super::starts::{Ask, Slot};
 use super::task::{Gate, HARD_LIMIT};
 use super::{Downloads, FileRequest};
 use crate::config::enums::RetryPartial;
-use crate::files::mode::to_unix_file_mode;
+use crate::config::mode::to_unix_file_mode;
 use crate::files::{WriteGuard, create_file};
 use crate::network::options::request_style;
 use crate::safety::Os;

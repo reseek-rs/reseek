@@ -9,7 +9,7 @@ use crate::config::{
   BUDDIES_GROUP, BUILTIN_GROUPS, DEFAULT_GROUP, Destination, Groups, LEECHERS_GROUP,
   PRIVILEGED_GROUP, Transfers, is_group_name,
 };
-use crate::files::mode::to_unix_file_mode;
+use crate::config::mode::to_unix_file_mode;
 use crate::safety::{non_traversing, relative_everywhere};
 
 pub(super) fn check(transfers: &Transfers, case_sensitive: bool, report: &mut Report) {

@@ -16,7 +16,6 @@ mod link;
 mod listing;
 mod local;
 mod logs;
-pub(crate) mod mode;
 mod placing;
 mod prune;
 mod roots;

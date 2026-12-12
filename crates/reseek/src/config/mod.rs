@@ -7,6 +7,7 @@ pub mod cidr;
 pub(crate) use cascade::duration;
 pub mod enums;
 pub mod load;
+pub mod mode;
 mod options;
 pub mod redact;
 pub mod template;
