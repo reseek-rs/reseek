@@ -7,14 +7,8 @@ use reseek_network::Network;
 use reseek_telemetry::Telemetry;
 use reseek_users::Directory;
 use reseek_users::testing::harness;
-use soulseek_client::Handler;
 
 use crate::Uploads;
-
-/// Answers no peer: these tests never connect.
-struct NoAnswers;
-
-impl Handler for NoAnswers {}
 
 /// The engine and what it was handed.
 pub struct Harness {
@@ -42,7 +36,8 @@ pub async fn uploads(config: &str) -> Harness {
     dir,
     ..
   } = harness::directory(config).await;
-  let network = Network::new(&config, NoAnswers, shares.clone(), state, shutdown.clone()).unwrap();
+  let network =
+    reseek_network::testing::unconnected(&config, shares.clone(), state, shutdown.clone());
   users.attach_client(network.client().clone());
   let telemetry = Telemetry::new(transfers.clone(), shutdown.clone());
   let uploads = Uploads::new(

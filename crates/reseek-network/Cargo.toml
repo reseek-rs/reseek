@@ -33,5 +33,9 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 toml.workspace = true
 
+[features]
+# a network that never connects, for the tests of the engines above that boot no daemon
+testing = []
+
 [lints]
 workspace = true

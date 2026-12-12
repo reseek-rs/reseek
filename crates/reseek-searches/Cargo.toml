@@ -29,6 +29,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 reseek-core = { workspace = true, features = ["testing"] }
+reseek-network = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
 reseek-users = { workspace = true, features = ["testing"] }
 tempfile.workspace = true

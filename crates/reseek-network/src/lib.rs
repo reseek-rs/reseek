@@ -11,6 +11,8 @@
 mod mapping;
 pub mod options;
 mod reachability;
+#[cfg(feature = "testing")]
+pub mod testing;
 pub mod watchdog;
 
 use std::collections::{BTreeMap, HashMap};

@@ -9,21 +9,14 @@ use reseek_auth::Auth;
 use reseek_config::paths::Paths;
 use reseek_files::Files;
 use reseek_jobs::Jobs;
-use reseek_network::Network;
 use reseek_searches::Searches;
 use reseek_shares::db::Database;
 use reseek_telemetry::Telemetry;
 use reseek_transfer_records::{Record, store};
 use reseek_users::testing::harness;
-use soulseek_client::Handler;
 use uuid::Uuid;
 
 use crate::Downloads;
-
-/// Answers no peer: these tests never connect.
-struct NoAnswers;
-
-impl Handler for NoAnswers {}
 
 /// The engine and what it was handed.
 pub struct Harness {
@@ -56,7 +49,8 @@ pub async fn downloads(config: &str) -> Harness {
   } = harness::directory(config).await;
   let location = paths.databases(&config.current().values);
   let transfers = reseek_transfer_records::open(&location).await.unwrap();
-  let network = Network::new(&config, NoAnswers, shares, state.clone(), shutdown.clone()).unwrap();
+  let network =
+    reseek_network::testing::unconnected(&config, shares, state.clone(), shutdown.clone());
   users.attach_client(network.client().clone());
   let searches = Searches::open(
     &location,
