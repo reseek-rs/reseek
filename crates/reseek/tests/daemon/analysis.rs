@@ -863,7 +863,7 @@ async fn an_upload_works_like_a_file_and_stays_out_of_every_record() {
 async fn an_aiff_upload_plays_through_the_wav_route() {
   let app = app(TRUSTED, &[]).await;
   let samples: Vec<u8> = (0..24).collect();
-  let file = reseek::testing::aiff::aiff_file(2, 16, &samples);
+  let file = reseek_files::testing::aiff_file(2, 16, &samples);
   let (status, answer) = upload(&app, "a.aiff", Body::from(file)).await;
   assert_eq!(status, 201, "{answer}");
   let wav = uploaded(&answer).replace("/analysis", "/wav");

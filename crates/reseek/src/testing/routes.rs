@@ -102,7 +102,11 @@ pub fn probe(operation: &Operation) -> Request<Body> {
     }
     Some(Payload::Picture) => {
       let mut r = request(method, &uri, None);
-      *r.body_mut() = Body::from(super::png(1, 1, image::Rgba([0, 0, 0, 255])));
+      *r.body_mut() = Body::from(reseek_peers::testing::png(
+        1,
+        1,
+        image::Rgba([0, 0, 0, 255]),
+      ));
       with(r, "content-type", "image/png")
     }
     Some(Payload::Form) => {

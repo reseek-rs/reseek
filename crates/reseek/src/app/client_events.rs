@@ -1051,7 +1051,7 @@ mod tests {
 
   /// a download as the client reports it while its peer has it queued
   fn queued_download() -> Transfer {
-    let mut transfer = crate::testing::soulseek::transfer_snapshot();
+    let mut transfer = reseek_transfer_records::fixtures::transfer_snapshot();
     transfer.state = TransferState::QueuedRemotely;
     transfer
   }

@@ -6,7 +6,8 @@ use axum::body::Body;
 use image::Rgba;
 use serde_json::json;
 
-use crate::testing::{TestApp, app, png, request, with};
+use crate::testing::{TestApp, app, request, with};
+use reseek_peers::testing::png;
 
 /// The color of the pictures uploaded.
 const BLUE: Rgba<u8> = Rgba([20, 120, 220, 255]);

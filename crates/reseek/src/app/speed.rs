@@ -33,8 +33,8 @@ pub async fn switch(app: &AppState, alternative: bool, by: &str) -> Result<(), S
 mod tests {
   use serde_json::json;
 
-  use crate::testing::soulseek::transfer_snapshot;
   use crate::testing::{TestApp, app, granted, grants, request};
+  use reseek_transfer_records::fixtures::transfer_snapshot;
 
   /// What the global upload and download buckets grant in 100 ms: 6553 bytes for 64 KiB/s, 1638
   /// for 16, 819 for 8, and `u32::MAX` for no limit. The download bucket is asked as a download

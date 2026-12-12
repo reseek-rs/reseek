@@ -1,10 +1,9 @@
 //! An in-memory daemon for handler tests: a configuration in a temporary directory, the whole
 //! request pipeline, and requests sent to it without a socket; a reader for its event stream;
-//! a stand-in OpenID Connect provider; a scripted Soulseek server; and AIFF files.
+//! a stand-in OpenID Connect provider; and a scripted Soulseek server.
 
 #![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
-pub use reseek_files::testing as aiff;
 pub mod issuer;
 pub mod ports;
 pub mod routes;
@@ -29,8 +28,6 @@ use crate::ui::Ui;
 use reseek_auth::Auth;
 use reseek_config::load::{self, ConfigFiles, Sources};
 use reseek_config::paths::Defaults;
-pub use reseek_core::testing::{contract_values, state};
-pub use reseek_peers::testing::png;
 
 /// A daemon serving from a temporary directory.
 pub struct TestApp {
