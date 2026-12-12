@@ -12,8 +12,8 @@ use rusqlite::params;
 use tokio::sync::MutexGuard;
 
 use super::local::{self, subject_of};
-use crate::config::{Authentication, LocalUser};
-use crate::db::{Database, DbError, timestamp};
+use reseek_config::{Authentication, LocalUser};
+use reseek_shares::db::{Database, DbError, timestamp};
 
 /// A local account's password as the configuration holds it. Not `Debug`, so it is never
 /// logged.
@@ -406,7 +406,7 @@ impl Setting<'_> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::auth::store::SCHEMA;
+  use crate::store::SCHEMA;
 
   #[test]
   fn a_password_or_its_hash_changed_or_an_account_added_is_a_new_password() {

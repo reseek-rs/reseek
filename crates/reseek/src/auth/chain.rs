@@ -18,6 +18,7 @@ use reseek_shares::LogLimiter;
 use tracing::{Instrument, debug, info, warn};
 
 use super::cookies::{self, Scope};
+use super::forwarded::Forwarded;
 use super::passwords::Setter;
 use super::sessions::{self, NewSession, Origin, StoredSession};
 use super::{Client, TOKEN_PREFIX, client, keys, networks, proxy, tokens};
@@ -121,7 +122,7 @@ pub struct Identified {
   /// signing in or out is let through
   pub withheld: bool,
   /// what a trusted proxy said about the principal, when it came from the proxy step
-  pub forwarded: Option<proxy::Forwarded>,
+  pub forwarded: Option<Forwarded>,
   /// `Set-Cookie` values for the answer
   pub cookies: Vec<HeaderValue>,
 }
@@ -263,7 +264,7 @@ pub async fn owner_role(
 fn forwarded(
   presented: &Presented,
   options: &crate::config::Options,
-) -> Option<(Principal, proxy::Forwarded)> {
+) -> Option<(Principal, Forwarded)> {
   let proxy = &options.web.authentication.proxy;
   let proxies = networks::ranges(&options.web.trusted_proxies);
   let forwarded = proxy::forwarded(&presented.headers, presented.peer, proxy, &proxies)?;
