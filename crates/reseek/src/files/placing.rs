@@ -18,7 +18,7 @@ use tracing::{debug, warn};
 use crate::safety::with_suffix;
 
 #[cfg(unix)]
-use super::mode::with_execute_for_each_read;
+use crate::config::mode::with_execute_for_each_read;
 
 /// How many numbered names a move tries before it gives up.
 const NUMBERED_NAMES: u32 = 10_000;

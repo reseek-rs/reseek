@@ -29,12 +29,9 @@ use tracing::{Instrument, info, info_span, warn};
 use reseek_shares::lock;
 pub use run::Shell;
 
-use crate::config::{Options, ScriptRun};
+use crate::config::{Options, ScriptRun, WILDCARDS};
 use crate::events::EventBus;
 use run::{Context, Job};
-
-/// The names in `on` that match every event a script can run for.
-pub const WILDCARDS: [&str; 3] = ["Any", "All", "*"];
 
 /// How many runs of one script may wait their turn; past it the oldest waiting is dropped.
 const WAITING: usize = 256;

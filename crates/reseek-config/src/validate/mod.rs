@@ -4,7 +4,7 @@
 //! map gives up only that entry.
 
 mod analysis;
-pub(crate) mod blacklist;
+pub mod blacklist;
 mod fields;
 mod general;
 mod paths;
@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use cascade::Invalid;
 
 use super::Options;
+pub use web::password_hash;
 
 /// What validation needs to know besides the options.
 pub struct Context {

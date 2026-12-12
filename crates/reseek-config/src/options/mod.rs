@@ -86,7 +86,7 @@ pub struct Options {
     cli = "--shutdown-timeout",
     apply = "restart"
   )]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub shutdown_timeout: Duration,
   /// Operational and development switches.
   #[cascade(apply = "restart")]
@@ -286,6 +286,9 @@ pub struct Integrations {
   pub scripts: BTreeMap<String, Script>,
 }
 
+/// The names in a script's `on` that match every event it can run for.
+pub const WILDCARDS: [&str; 3] = ["Any", "All", "*"];
+
 /// A program run on events. The event is passed as JSON in `RESEEK_SCRIPT_DATA`, and the
 /// outcome of a download in `RESEEK_SCRIPT_RESULT` and the other `RESEEK_SCRIPT_*` variables.
 /// These variables contain text chosen by other users, such as filenames, usernames and
@@ -299,7 +302,7 @@ pub struct Script {
   /// Command the script runs.
   pub run: ScriptRun,
   /// Maximum run time before the script is stopped. `0` for no limit.
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub timeout: Duration,
 }
 
@@ -367,7 +370,7 @@ pub struct Chat {
   pub highlight_words: Vec<String>,
   /// Time with the web UI closed before this account is shown as away. `0` turns this off.
   #[cascade(env = "RESEEK_CHAT_AUTO_AWAY")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub auto_away: Duration,
   /// Sent while this account is away, as an automatic reply to each user's first private message.
   #[cascade(env = "RESEEK_CHAT_AUTO_REPLY")]
@@ -386,6 +389,10 @@ impl Default for Chat {
     }
   }
 }
+
+/// What a peer is told for a file we do not share to them, and by default a user blocked from
+/// uploads.
+pub const NOT_SHARED: &str = "File not shared.";
 
 /// User blocking.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
@@ -407,7 +414,7 @@ impl Default for Blocking {
         .iter()
         .map(ToString::to_string)
         .collect(),
-      refusal_message: crate::transfers::uploads::NOT_SHARED.to_string(),
+      refusal_message: NOT_SHARED.to_string(),
     }
   }
 }

@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 
 use directories::{ProjectDirs, UserDirs};
 
-use crate::config::Options;
-use crate::db::Location;
+use crate::Options;
 use crate::safety::Os;
+use reseek_shares::db::Location;
 
 /// The four base directories and the downloads folder before the options are read.
 #[derive(Clone, Debug)]
@@ -211,6 +211,14 @@ impl Paths {
     }
     Ok(())
   }
+}
+
+/// The folder under the analysis directory that holds files uploaded for one analysis.
+pub const UPLOADS_FOLDER: &str = "uploads";
+
+/// Where files uploaded for one analysis are held under the data directory `data`.
+pub fn uploads_dir(data: &Path) -> PathBuf {
+  data.join("analysis").join(UPLOADS_FOLDER)
 }
 
 fn create(dir: &Path) -> Result<(), PathError> {

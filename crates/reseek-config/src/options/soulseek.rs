@@ -6,7 +6,7 @@ use std::time::Duration;
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
-use crate::config::enums::DiagnosticLevel;
+use crate::enums::DiagnosticLevel;
 
 /// Soulseek network.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
@@ -178,22 +178,22 @@ pub struct ConnectionTimeouts {
     env = "RESEEK_SLSK_CONNECTION_TIMEOUT",
     cli = "--slsk-connection-timeout"
   )]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub connect: Duration,
   /// Idle time after which a peer connection is closed. Minimum: 1 second.
   #[cascade(
     env = "RESEEK_SLSK_INACTIVITY_TIMEOUT",
     cli = "--slsk-inactivity-timeout"
   )]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub inactivity: Duration,
   /// Time a transfer may stall before it fails. Minimum: 30 seconds.
   #[cascade(env = "RESEEK_SLSK_TRANSFER_TIMEOUT", cli = "--slsk-transfer-timeout")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub transfer: Duration,
   /// Time another user has to answer a transfer request, for uploads and for `transfer_request`
   /// downloads. Minimum: 1 second.
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub transfer_response: Duration,
 }
 
@@ -272,11 +272,11 @@ pub struct ServerKeepalive {
   pub enabled: bool,
   /// Idle time before the first probe. Minimum: 1 second.
   #[cascade(env = "RESEEK_SLSK_SERVER_KEEPALIVE_IDLE", apply = "reconnect")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub idle: Duration,
   /// Interval between probes. Minimum: 1 second.
   #[cascade(env = "RESEEK_SLSK_SERVER_KEEPALIVE_INTERVAL", apply = "reconnect")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub interval: Duration,
   /// Number of unanswered probes after which the connection is dropped. Minimum: 1.
   #[cascade(env = "RESEEK_SLSK_SERVER_KEEPALIVE_PROBES", apply = "reconnect")]
@@ -312,7 +312,7 @@ pub struct SoulseekLimits {
   pub user_endpoint_cache_size: u32,
   /// Time a user offering to pass this account searches in the distributed network has to start
   /// doing so. One that doesn't is dropped.
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub distributed_parent_negotiation_timeout: Duration,
 }
 
@@ -349,7 +349,7 @@ impl Default for SoulseekSearch {
 #[serde(default)]
 pub struct SoulseekBrowse {
   /// Time a user has to start sending their file list when browsed. Minimum: 1 second.
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub response_timeout: Duration,
 }
 

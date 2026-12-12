@@ -18,7 +18,7 @@ use tracing::{debug, error, info, warn};
 use super::Downloads;
 use super::destination::{SearchFound, Source, destination_directory, local_name, subdirectory};
 use crate::config::enums::DestinationExists;
-use crate::files::mode::to_unix_file_mode;
+use crate::config::mode::to_unix_file_mode;
 use crate::files::{WriteGuard, move_file};
 use crate::safety::Os;
 use crate::transfers::categories::UNFINISHED;

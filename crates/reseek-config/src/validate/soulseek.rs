@@ -6,7 +6,7 @@ use std::time::Duration;
 use super::Report;
 use super::fields::{at_least, duration_at_least, ip_address, length, range};
 use super::paths::readable_file;
-use crate::config::{Soulseek, SoulseekInterests};
+use crate::{Soulseek, SoulseekInterests};
 
 pub(super) fn check(soulseek: &Soulseek, report: &mut Report) {
   for (key, port) in [

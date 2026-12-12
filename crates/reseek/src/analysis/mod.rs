@@ -49,12 +49,12 @@ use crate::events::EventBus;
 use crate::files::Files;
 use crate::jobs::Jobs;
 use crate::live::Live;
+use crate::paths::uploads_dir;
 use crate::services::{AnalysisService, FileTarget, Piece};
 use crate::sync::Slots;
 use jobs::{Queued, Running};
 use report::modified_text;
 pub use store::SCHEMA;
-pub use uploads::uploads_dir;
 
 /// The analysis service: the queue, the reports and judgments in `analysis.db`, and the
 /// spectrogram and waveform files in the data directory.

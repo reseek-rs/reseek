@@ -16,7 +16,6 @@ mod link;
 mod listing;
 mod local;
 mod logs;
-pub(crate) mod mode;
 mod placing;
 mod prune;
 mod roots;
@@ -129,7 +128,7 @@ impl Files {
       transfers,
       downloads: paths.downloads.clone(),
       incomplete: paths.incomplete.clone(),
-      temporary: crate::analysis::uploads_dir(&paths.data),
+      temporary: crate::paths::uploads_dir(&paths.data),
       logs: paths.logs.clone(),
       auth,
       writing: Writing::default(),

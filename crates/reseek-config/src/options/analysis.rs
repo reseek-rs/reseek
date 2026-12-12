@@ -5,7 +5,7 @@ use std::time::Duration;
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
-use crate::config::enums::SpectrogramScale;
+use crate::enums::SpectrogramScale;
 
 /// Audio analysis of downloaded files.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
@@ -21,7 +21,7 @@ pub struct Analysis {
   /// processor count.
   pub workers: Workers,
   /// Maximum analysis time per file. A longer one stops and keeps its partial results.
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub timeout: Duration,
   /// Maximum length, in minutes, of a file analyzed in full. Longer files are sampled.
   pub max_full_minutes: u32,

@@ -3,6 +3,7 @@
 
 use soulseek_client::soulseek_proto;
 use std::time::Duration;
+use tracing_subscriber::EnvFilter;
 
 use super::blacklist::{UNDETECTED, detect_file};
 use super::fields::{
@@ -11,8 +12,8 @@ use super::fields::{
 };
 use super::paths::{download_directory, not_empty, readable_file};
 use super::{Context, Report};
-use crate::config::enums::LogLevel;
-use crate::config::{Blacklist, Logging, Options, Retention, TransferRetention};
+use crate::enums::LogLevel;
+use crate::{Blacklist, Logging, Options, Retention, TransferRetention};
 
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);
@@ -165,16 +166,21 @@ fn check_logging(logging: &Logging, report: &mut Report) {
       !target.is_empty()
         && !target.contains(char::is_whitespace)
         && LogLevel::parse(level).is_some()
-    }) && crate::logging::is_directive(directive);
+    }) && is_directive(directive);
     if !valid {
       report.add(
         "logging.targets",
         format!(
-          "Log target '{directive}' must be a module and a level, such as reseek::http=debug."
+          "Log target '{directive}' must be a crate or module and a level, such as reseek::http=debug."
         ),
       );
     }
   }
+}
+
+/// Whether `directive` is a single directive the log filter reads.
+fn is_directive(directive: &str) -> bool {
+  !directive.contains(',') && EnvFilter::builder().parse(directive).is_ok()
 }
 
 /// Refuses a metrics path that is the web UI's root or lies under a path the daemon serves

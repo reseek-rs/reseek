@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use super::Report;
 use super::fields::{at_least, duration_at_least, range};
-use crate::config::{Analysis, Workers, processors};
+use crate::{Analysis, Workers, processors};
 
 /// The fewest windows a sampled file is analyzed at: fewer cannot give a reading.
 const MIN_SAMPLED_WINDOWS: u32 = 20;

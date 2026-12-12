@@ -47,7 +47,7 @@ use crate::transfers::shown::ShownSpeeds;
 use crate::users::Directory;
 use governor::Governor;
 use intake::Intake;
-pub use intake::{ENQUEUE_FAILED, NOT_SHARED, NotQueued, OVERWHELMED, QUEUE_FULL};
+pub use intake::{ENQUEUE_FAILED, NotQueued, OVERWHELMED, QUEUE_FULL};
 pub use queue::Forecast;
 use queue::UploadQueue;
 

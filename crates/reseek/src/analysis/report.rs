@@ -57,16 +57,6 @@ pub(super) fn spectrogram_url(root: FileRoot, relative: &str) -> String {
   )
 }
 
-impl From<crate::config::enums::SpectrogramScale> for SpectrogramScale {
-  fn from(scale: crate::config::enums::SpectrogramScale) -> Self {
-    match scale {
-      crate::config::enums::SpectrogramScale::Linear => Self::Linear,
-      crate::config::enums::SpectrogramScale::Log => Self::Log,
-      crate::config::enums::SpectrogramScale::Mel => Self::Mel,
-    }
-  }
-}
-
 /// The encoder cutoffs drawn across a spectrogram, in Hz, with their labels: the commonest of
 /// the cutoffs the analyzer's default profiles hold.
 const ENCODER_GUIDES: [(f64, &str); 4] = [

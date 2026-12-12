@@ -8,8 +8,8 @@ use std::time::Duration;
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
-use crate::config::cidr::ANY;
-use crate::config::enums::{DefaultRole, Role};
+use crate::cidr::ANY;
+use crate::enums::{DefaultRole, Role};
 
 /// Access to the API and the web UI.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
@@ -47,11 +47,11 @@ pub struct Authentication {
   pub trusted_role: Role,
   /// How long a password login lasts.
   #[cascade(env = "RESEEK_SESSION_TTL", cli = "--session-ttl")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub session_ttl: Duration,
   /// Time after which an unused session expires.
   #[cascade(env = "RESEEK_SESSION_IDLE", cli = "--session-idle")]
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub session_idle: Duration,
   /// Password login.
   pub local: Local,
@@ -171,7 +171,7 @@ pub struct Oidc {
   /// Redirects the login page to this provider when it is the only one.
   pub auto_login: bool,
   /// Lifetime of a session from this provider.
-  #[serde(with = "crate::config::duration")]
+  #[serde(with = "crate::duration")]
   pub session_ttl: Duration,
   /// Logout at the provider.
   pub logout: OidcLogout,
