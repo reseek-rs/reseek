@@ -158,37 +158,33 @@ fn token(text: &str, message: &str) -> Result<Uuid, ServiceError> {
 /// body that is not `multipart/form-data` is refused with 415.
 fn form(form: Result<Multipart, MultipartRejection>) -> Result<Form, ServiceError> {
   let mut form = form.map_err(|e| ServiceError::unsupported_media(e.body_text()))?;
-  // a field borrows its form, so one future reads them all and the stream the controller reads
-  // polls it, one piece ahead at most
+  // a field borrows its form, so one future reads them all, polled by the stream the controller
+  // reads. It takes the channel's one slot before it reads, so a piece is read only once the
+  // controller took the one before and asks for another, and nothing is read ahead
   let (sent, mut received) = tokio::sync::mpsc::channel(1);
   let reading = async move {
-    loop {
+    // a slot is refused once the controller stopped reading
+    while let Ok(slot) = sent.reserve().await {
       let mut field = match form.next_field().await {
         Ok(Some(field)) => field,
         Ok(None) => return,
-        Err(e) => {
-          // the controller stops at the error, whether it reads it or has stopped already
-          drop(sent.send(Err(form_error(e))).await);
-          return;
-        }
+        Err(e) => return slot.send(Err(form_error(e))),
       };
-      let part = Part {
+      slot.send(Ok(Piece::Part(Part {
         name: field.name().map(str::to_owned),
         file_name: field.file_name().map(str::to_owned),
-      };
-      if sent.send(Ok(Piece::Part(part))).await.is_err() {
-        return;
-      }
+      })));
       loop {
-        let piece = match field.chunk().await {
-          Ok(Some(bytes)) => Ok(Piece::Bytes(bytes)),
-          Ok(None) => break,
-          Err(e) => Err(form_error(e)),
-        };
-        let failed = piece.is_err();
-        // a send fails once the controller stopped reading
-        if sent.send(piece).await.is_err() || failed {
+        let Ok(slot) = sent.reserve().await else {
           return;
+        };
+        match field.chunk().await {
+          Ok(Some(bytes)) => slot.send(Ok(Piece::Bytes(bytes))),
+          Ok(None) => {
+            slot.send(Ok(Piece::End));
+            break;
+          }
+          Err(e) => return slot.send(Err(form_error(e))),
         }
       }
     }

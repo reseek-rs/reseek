@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::Poll;
 use std::time::Duration;
 
-use api_types::relay::RelayMessage;
+use api_types::relay::{RelayMessage, RelayUploadOutcome};
 use axum::body::{Body, Bytes};
 use axum::http::Request;
 use cascade::Lasts;
@@ -22,7 +22,9 @@ use reseek::testing::{TestApp, agent_index, app, load_agent_host, request, souls
 use reseek::transfers::uploads::NotQueued;
 use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_shares::Shares;
+use reseek_shares::testing::PATIENCE;
 use soulseek_client::soulseek_proto;
+use tokio::io::AsyncReadExt;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
@@ -136,8 +138,10 @@ async fn agent_ready(
   let pieces = [
     part("shares"),
     Piece::Bytes(serde_json::to_vec(&index.shares).unwrap().into()),
+    Piece::End,
     part("database"),
     Piece::Bytes(database.into()),
+    Piece::End,
   ];
   let form = Form::new(futures_util::stream::iter(pieces.map(Ok)));
   controller
@@ -534,6 +538,50 @@ async fn a_share_upload_with_a_broken_form_is_refused() {
     answer.json()["error"],
     "field \"shares\" received with incomplete data"
   );
+}
+
+/// A share list that ends at its part's boundary is read as it is, whatever follows the
+/// boundary: one that is not JSON is refused for that.
+#[tokio::test]
+async fn a_share_list_is_judged_where_its_part_ends() {
+  let (app, controller) = keyed_controller().await;
+  let (to_socket, mut from_socket, _served) =
+    log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
+  let token = share_token(&to_socket, &mut from_socket, 1024).await;
+  let cut = "--x\r\nContent-Disposition: form-data; name=\"shares\"\r\n\r\nnot json\r\n--x";
+  let answer = app
+    .send(agent_upload("shares", token, Purpose::Shares, cut.into()))
+    .await;
+  assert_eq!(answer.status, 400);
+  assert_eq!(answer.json()["error"], "The share list is not valid JSON");
+}
+
+/// A file whose part ends at its boundary has arrived whole, whatever follows the boundary.
+#[tokio::test]
+async fn a_file_that_ends_at_its_boundary_arrives_whole() {
+  let (app, controller) = keyed_controller().await;
+  let (to_socket, mut from_socket, _served) =
+    log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
+  agent_ready(&controller, &to_socket, &mut from_socket).await;
+  let transfer = Uuid::new_v4();
+  let (token, opening) = file_token(&controller, &mut from_socket, transfer).await;
+  let cut = "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.flac\"\r\n\r\n\
+    abcde\r\n--x";
+  let sending = app.send(agent_upload("files", token, Purpose::File, cut.into()));
+  let reading = async {
+    let mut stream = opening.await.unwrap().expect("the file arrives");
+    let mut bytes = Vec::new();
+    let read = stream.read_to_end(&mut bytes).await;
+    controller.finished(transfer, RelayUploadOutcome::Succeeded, 5);
+    (read.map(|_| bytes), ())
+  };
+  let (answer, (read, ())) =
+    tokio::time::timeout(PATIENCE, async { tokio::join!(sending, reading) })
+      .await
+      .expect("the upload ends");
+  assert_eq!(read.unwrap(), b"abcde");
+  assert_eq!(answer.status, 200);
+  assert_eq!(answer.json()["outcome"], "succeeded");
 }
 
 /// A share upload with a token handed out on a socket that is gone is refused before anything
