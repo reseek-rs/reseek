@@ -13,6 +13,7 @@ use axum::body::{Body, HttpBody};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use reseek_core::body::Streamed;
 use tracing::info;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -192,7 +193,7 @@ async fn spectrogram_file(
   Path((name, path)): Path<(String, String)>,
   Query(query): Query<TileQuery>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = file(&name, &path)?;
   app
     .services
@@ -225,7 +226,7 @@ async fn spectrogram_download(
   Id(id): Id<Uuid>,
   Query(query): Query<TileQuery>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = FileTarget::Download { username, id };
   app
     .services
@@ -258,7 +259,7 @@ async fn waveform_file(
   Path((name, path)): Path<(String, String)>,
   Query(query): Query<TileQuery>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = file(&name, &path)?;
   app
     .services
@@ -291,7 +292,7 @@ async fn waveform_download(
   Id(id): Id<Uuid>,
   Query(query): Query<TileQuery>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = FileTarget::Download { username, id };
   app
     .services
@@ -321,7 +322,7 @@ async fn spectra_file(
   _caller: Authorized<AnyRole>,
   Path((name, path)): Path<(String, String)>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = file(&name, &path)?;
   app
     .services
@@ -352,7 +353,7 @@ async fn spectra_download(
   NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   headers: HeaderMap,
-) -> Result<Response, ApiError> {
+) -> Result<Response<Streamed>, ApiError> {
   let target = FileTarget::Download { username, id };
   app
     .services

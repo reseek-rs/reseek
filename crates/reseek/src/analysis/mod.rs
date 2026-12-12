@@ -31,13 +31,13 @@ use api_types::analysis::{
 use api_types::auth::Principal;
 use api_types::files::FileRoot;
 use async_trait::async_trait;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
 use cascade::Watcher;
 use choon::picture;
 use chrono::Utc;
 use futures_util::stream::BoxStream;
+use http::{HeaderMap, HeaderValue, Response, StatusCode, header};
+use reseek_core::body::{self, Streamed};
 use reseek_shares::lock;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -241,7 +241,7 @@ impl AnalysisService for Analysis {
     target: FileTarget,
     piece: Piece,
     headers: &HeaderMap,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     let file = self.files.local_path(&target).await?;
     let stored = self.stored(&file.path).await?;
     let asked = Self::kept_piece(&stored, piece)?;
@@ -272,8 +272,12 @@ impl AnalysisService for Analysis {
       }
     }
     let mut response = match bytes {
-      Some(bytes) => (StatusCode::OK, bytes).into_response(),
-      None => StatusCode::NOT_MODIFIED.into_response(),
+      Some(bytes) => Response::new(body::whole(bytes)),
+      None => {
+        let mut response = Response::new(body::empty());
+        *response.status_mut() = StatusCode::NOT_MODIFIED;
+        response
+      }
     };
     let headers = response.headers_mut();
     headers.insert(

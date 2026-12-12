@@ -7,10 +7,10 @@ use api_types::analysis::{
 };
 use api_types::auth::Principal;
 use async_trait::async_trait;
-use axum::http::HeaderMap;
-use axum::response::Response;
 use bytes::Bytes;
 use futures_util::stream::BoxStream;
+use http::{HeaderMap, Response};
+use reseek_core::body::Streamed;
 use uuid::Uuid;
 
 use super::FileTarget;
@@ -79,7 +79,7 @@ pub trait AnalysisService: Send + Sync {
     target: FileTarget,
     piece: Piece,
     headers: &HeaderMap,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
