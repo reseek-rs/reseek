@@ -133,7 +133,7 @@ mod tests {
   #[tokio::test]
   async fn a_report_gives_the_speed_shown_until_the_transfer_ends() {
     let shown = ShownSpeeds::default();
-    let mut transfer = crate::testing::soulseek::transfer_snapshot();
+    let mut transfer = crate::fixtures::transfer_snapshot();
     transfer.state = soulseek_client::transfer::State::InProgress;
     (transfer.size, transfer.start_offset) = (10_000, 0);
     transfer.start_time = Some(SystemTime::now() - Duration::from_secs(2));

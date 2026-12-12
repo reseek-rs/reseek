@@ -15,7 +15,6 @@ mod relay;
 mod reports;
 mod searches;
 mod shares;
-mod transfers;
 mod users;
 
 use std::sync::Arc;
@@ -28,9 +27,9 @@ pub use messaging::{Joined, MessagingService};
 pub use relay::{AgentCredential, RelayService};
 pub use reports::ReportService;
 pub use reseek_core::events::EventService;
+pub use reseek_transfer_records::TransferService;
 pub use searches::{Canceled, SearchService};
 pub use shares::ShareService;
-pub use transfers::TransferService;
 pub use users::UserService;
 
 /// The service of every domain.

@@ -4,14 +4,14 @@
 
 use std::sync::Arc;
 
+use reseek_config::Options;
+use reseek_shares::db::{Database, DbError};
 use rusqlite::{Connection, OptionalExtension};
 use soulseek_client::transfer::{Chunk, Transfer};
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 use super::bucket::TokenBucket;
-use crate::config::Options;
-use crate::db::{Database, DbError};
 
 /// The global upload and download speed limits: one bucket per direction, which every transfer
 /// going that way asks after its own limits.
@@ -137,7 +137,7 @@ mod tests {
     use tokio::time::Instant;
     use tokio_util::sync::CancellationToken;
 
-    let options: crate::config::Options =
+    let options: reseek_config::Options =
       toml::from_str("[transfers.download]\nspeed_limit = 1\n").unwrap();
     let pace = super::Global::new(&options, false).download_pace();
     let never = CancellationToken::new();

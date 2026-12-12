@@ -6,14 +6,14 @@
 use api_types::live::LiveFrame;
 use api_types::transfers::{TransferDirection, TransferRemoved};
 use chrono::Utc;
+use reseek_core::live::Live;
+use reseek_shares::db::{Database, DbError, timestamp};
 use rusqlite::{Connection, params};
 use tracing::info;
 use uuid::Uuid;
 
 use super::categories::COMPLETED;
 use super::{Record, direction_text};
-use crate::db::{Database, DbError, timestamp};
-use crate::live::Live;
 
 /// A transfer taken out of the listings.
 #[derive(Clone, Debug, PartialEq)]
@@ -209,7 +209,7 @@ pub fn push(live: &Live, direction: TransferDirection, removed: &[Removed]) {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::transfers::fixtures::{Row, insert, transfers};
+  use crate::fixtures::{Row, insert, transfers};
   use api_types::transfers::{TransferOutcome, TransferStates};
 
   #[tokio::test]

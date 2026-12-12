@@ -5,13 +5,13 @@
 
 use api_types::transfers::{Transfer, TransferDirection, TransferOutcome};
 use chrono::{DateTime, Utc};
+use reseek_shares::db::{self, read_timestamp};
 use rusqlite::Row;
 use rusqlite::types::Type;
 use uuid::Uuid;
 
 use super::state::{self, Refused, State};
 use super::{direction_at, text_at};
-use crate::db::{self, read_timestamp};
 
 /// The columns [`Record::read`] reads, in its order, for a `SELECT` of `Transfers`.
 pub const COLUMNS: &str = "Id, JobId, Username, Direction, Filename, Size, State, RequestedAt, \
@@ -379,8 +379,8 @@ pub(super) fn time_text(time: Option<DateTime<Utc>>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-  use super::super::fixtures::{Row as Fixture, insert, transfers};
   use super::*;
+  use crate::fixtures::{Row as Fixture, insert, transfers};
   use api_types::transfers::{TransferOutcome, TransferStates};
 
   #[test]

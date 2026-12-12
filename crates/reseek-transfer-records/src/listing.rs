@@ -8,6 +8,7 @@ use api_types::transfers::{
   TransferStateFilter, UserResponse,
 };
 use chrono::{DateTime, Utc};
+use reseek_shares::db::{Database, DbError, timestamp};
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
 use uuid::Uuid;
@@ -15,7 +16,6 @@ use uuid::Uuid;
 use super::categories::{UNFINISHED, condition};
 use super::state::in_states;
 use super::{ASKED_ORDER, COLUMNS, Record, direction_text, readable, store, transfer};
-use crate::db::{Database, DbError, timestamp};
 
 /// The separator of a remote filename: `/` when it holds one, `\` otherwise.
 fn remote_separator(filename: &str) -> char {
@@ -311,7 +311,7 @@ mod tests {
   use api_types::transfers::{TransferOutcome, TransferStateCategory, TransferStates};
 
   use super::*;
-  use crate::transfers::fixtures::{Row, insert, transfers};
+  use crate::fixtures::{Row, insert, transfers};
 
   #[test]
   fn the_remote_directory_follows_the_separator_the_filename_uses() {
