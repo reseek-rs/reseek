@@ -1,0 +1,437 @@
+//! The relay controller inside the daemon: a start without relay mode deletes the indexes kept
+//! for agents, and a peer asking for an agent's file is answered as the agent answers it, as
+//! its upload's slot comes too.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use api_types::relay::RelayMessage;
+use cascade::Lasts;
+use reseek::peers::enqueue_download;
+use reseek::relay::testing::{file_info, file_info_request, log_in, next, read, text};
+use reseek::relay::{Controller, Form, Frame, Part, Piece, SocketError};
+use reseek::services::AgentCredential;
+use reseek::testing::{TestApp, agent_index, app, load_agent_host, soulseek};
+use reseek::transfers::uploads::NotQueued;
+use reseek_relay_proto::credential::{Key, Purpose};
+use reseek_shares::Shares;
+use soulseek_client::soulseek_proto;
+use tokio::sync::mpsc;
+
+const SECRET: &str = "nas-secret-0123456789";
+
+const CONTROLLER: &str = "[relay]\nenabled = true\nmode = \"controller\"\n\
+  [relay.agents.nas]\ninstance_name = \"nas\"\nsecret = \"nas-secret-0123456789\"\n";
+
+/// The files under `dir` that hold the index of the agent `nas`.
+fn kept_indexes(dir: &Path) -> Vec<PathBuf> {
+  let mut found = Vec::new();
+  for entry in std::fs::read_dir(dir).unwrap() {
+    let path = entry.unwrap().path();
+    if path.is_dir() {
+      found.extend(kept_indexes(&path));
+    } else if path
+      .file_name()
+      .is_some_and(|name| name.to_string_lossy().starts_with("shares.nas."))
+    {
+      found.push(path);
+    }
+  }
+  found
+}
+
+#[tokio::test]
+async fn a_start_without_relay_mode_deletes_the_kept_agent_indexes() {
+  let controller = app(CONTROLLER, &[]).await;
+  load_agent_host(&controller.state.shares, "nas", "Music").await;
+  assert!(controller.state.shares.remove_host("nas"));
+  assert!(!kept_indexes(controller.dir.path()).is_empty());
+
+  let off = CONTROLLER.replace("enabled = true", "enabled = false");
+  std::fs::write(controller.dir.path().join("config.toml"), off).unwrap();
+  let plain = controller.restarted(&[]).await;
+  assert!(plain.state.shares.away_hosts().is_empty());
+  assert_eq!(kept_indexes(plain.dir.path()), Vec::<PathBuf>::new());
+}
+
+/// The configuration of a controller with the agent `nas` configured, which has `file_info` to
+/// say whether it has a file, and loopback trusted for the API.
+fn controller_config(file_info: &str) -> String {
+  format!(
+    "[relay]\nenabled = true\nmode = \"controller\"\n\
+     [relay.controller_timeouts]\nfile_info = \"{file_info}\"\n\
+     [relay.agents.nas]\ninstance_name = \"nas\"\nsecret = \"{SECRET}\"\n\
+     [web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n"
+  )
+}
+
+/// A controller of [`controller_config`], not connected.
+async fn controller_asking_within(file_info: &str) -> (TestApp, Arc<Controller>) {
+  let app = app(&controller_config(file_info), &[]).await;
+  let controller = app.state.relay.controller.clone().unwrap();
+  (app, controller)
+}
+
+/// The file `nas` shares, which its index holds.
+const AGENT_FILE: &str = "Agent\\a.flac";
+
+/// Uploads to `controller`, as `nas` on the socket it logged in on, which `to_socket` and
+/// `from_socket` are the agent's end of, an index that holds [`AGENT_FILE`]; the agent is ready
+/// once the upload is loaded.
+async fn agent_ready(
+  controller: &Controller,
+  to_socket: &mpsc::Sender<Result<Frame, SocketError>>,
+  from_socket: &mut mpsc::Receiver<Frame>,
+) {
+  let index = agent_index("Agent").await;
+  let database = std::fs::read(&index.file).unwrap();
+  let begin = RelayMessage::SharesBegin {
+    schema_version: Shares::schema_version(),
+    shares: index.shares.clone(),
+    file_count: 1,
+    directory_count: 1,
+    database_bytes: database.len() as u64,
+  };
+  to_socket.send(text(begin)).await.unwrap();
+  let token = loop {
+    if let RelayMessage::SharesToken { token, .. } = read(&next(from_socket).await) {
+      break token;
+    }
+  };
+  let caller = AgentCredential {
+    agent: "nas".into(),
+    credential: Key::derive(SECRET, "nas").credential(Purpose::Shares, &token.to_string()),
+    address: [127, 0, 0, 1].into(),
+  };
+  let part = |name: &str| {
+    Piece::Part(Part {
+      name: Some(name.to_string()),
+      file_name: None,
+    })
+  };
+  let pieces = [
+    part("shares"),
+    Piece::Bytes(serde_json::to_vec(&index.shares).unwrap().into()),
+    part("database"),
+    Piece::Bytes(database.into()),
+  ];
+  let form = Form::new(futures_util::stream::iter(pieces.map(Ok)));
+  controller
+    .receive_shares(token, caller, form)
+    .await
+    .unwrap();
+}
+
+/// What a peer asking `app` for [`AGENT_FILE`] is told.
+async fn asked(app: &TestApp) -> Result<(), NotQueued> {
+  enqueue_download(
+    &app.state.peers,
+    "alice",
+    "198.51.100.7:2234".parse().unwrap(),
+    &soulseek_proto::RemoteFilename::from(AGENT_FILE),
+  )
+  .await
+}
+
+/// An agent that is logged in but does not say in time whether it has a file gets the peer
+/// told to ask again; one that says it does not have it gets the file refused as not shared.
+#[tokio::test]
+async fn a_file_its_agent_is_slow_to_find_has_the_peer_ask_again() {
+  let (app, controller) = controller_asking_within("100ms").await;
+  let (to_socket, mut from_socket, _served) =
+    log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
+  agent_ready(&controller, &to_socket, &mut from_socket).await;
+
+  let slow = asked(&app).await;
+  assert!(matches!(slow, Err(NotQueued::Later)), "{slow:?}");
+
+  let patient = BTreeMap::from([(
+    "relay.controller_timeouts.file_info".to_string(),
+    serde_json::json!("10s"),
+  )]);
+  app
+    .state
+    .config
+    .set_overrides(patient, Vec::new(), "test", Lasts::UntilRestart, None)
+    .await
+    .unwrap();
+  // the request the slow ask left unanswered
+  file_info_request(&mut from_socket).await;
+  let refused = {
+    let asking = asked(&app);
+    tokio::pin!(asking);
+    let id = tokio::select! {
+      id = file_info_request(&mut from_socket) => id,
+      answer = &mut asking => panic!("answered before the agent: {answer:?}"),
+    };
+    to_socket.send(file_info(id, false, 0)).await.unwrap();
+    asking.await
+  };
+  assert!(
+    matches!(&refused, Err(NotQueued::Refused(reason)) if reason == "File not shared."),
+    "{refused:?}"
+  );
+}
+
+/// A scripted server where alice is online at a listener of the test's, logged in by `app`;
+/// returns the listener, where the daemon's connections to her are read, and the server.
+async fn alice_online(app: &TestApp) -> (tokio::net::TcpListener, soulseek::Server) {
+  use soulseek_proto::server::{
+    GetPeerAddressResponse, UserStats, UserStatus, WatchUserResponse, WatchedUser,
+  };
+  use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
+
+  let alice = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let port = alice.local_addr().unwrap().port();
+  let server = soulseek::Server::start(move |request| match request {
+    ServerRequest::GetPeerAddress(asked) => {
+      vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
+        username: asked.username.clone(),
+        ip: std::net::Ipv4Addr::LOCALHOST,
+        port: port.into(),
+        obfuscation: None,
+      })]
+    }
+    ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
+      username: asked.username.clone(),
+      presence: UserPresence::Online,
+      is_privileged: false,
+    })],
+    ServerRequest::WatchUser(asked) => vec![ServerResponse::WatchUser(WatchUserResponse {
+      username: asked.username.clone(),
+      user: Some(WatchedUser {
+        status: UserPresence::Online,
+        stats: UserStats::default(),
+        country_code: None,
+      }),
+    })],
+    _ => Vec::new(),
+  })
+  .await;
+  server.login(app).await;
+  (alice, server)
+}
+
+/// The first peer message the daemon sends on its next connection to the listener `alice`.
+async fn first_told(alice: &tokio::net::TcpListener) -> soulseek_proto::PeerMessage {
+  use reseek::testing::soulseek::next_frame;
+  use soulseek_proto::frame::FrameKind;
+  use soulseek_proto::{InitMessage, PeerMessage};
+
+  let within = Duration::from_secs(10);
+  let (mut stream, _) = tokio::time::timeout(within, alice.accept())
+    .await
+    .expect("the daemon connects to alice")
+    .unwrap();
+  let mut buffer = Vec::new();
+  let init = next_frame(&mut stream, &mut buffer, FrameKind::Init).await;
+  assert!(matches!(
+    InitMessage::decode(&init).unwrap(),
+    InitMessage::PeerInit(_)
+  ));
+  let told = tokio::time::timeout(
+    within,
+    next_frame(&mut stream, &mut buffer, FrameKind::Peer),
+  )
+  .await
+  .expect("alice is told");
+  PeerMessage::decode(&told).unwrap()
+}
+
+/// An upload accepted while its agent had the file, whose agent leaves before it answers again
+/// as the upload's slot comes, is not failed as gone: the client offers alice the file, and the
+/// agent is asked for its bytes when she asks for them.
+#[tokio::test]
+async fn an_upload_whose_agent_leaves_as_its_slot_comes_is_offered_to_its_peer() {
+  use soulseek_proto::PeerMessage;
+  use soulseek_proto::peer::TransferRequest;
+
+  let app = soulseek::app(&controller_config("10s")).await;
+  let controller = app.state.relay.controller.clone().unwrap();
+  let (alice, _server) = alice_online(&app).await;
+  let (to_socket, mut from_socket, _served) =
+    log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
+  agent_ready(&controller, &to_socket, &mut from_socket).await;
+
+  let queued = {
+    let asking = asked(&app);
+    tokio::pin!(asking);
+    let id = tokio::select! {
+      id = file_info_request(&mut from_socket) => id,
+      answer = &mut asking => panic!("answered before the agent: {answer:?}"),
+    };
+    to_socket.send(file_info(id, true, 5)).await.unwrap();
+    asking.await
+  };
+  assert!(queued.is_ok(), "{queued:?}");
+  // the agent is asked again as the slot comes, and leaves before it answers
+  file_info_request(&mut from_socket).await;
+  assert!(controller.kick("nas"));
+
+  let offered = first_told(&alice).await;
+  assert!(
+    matches!(
+      &offered,
+      PeerMessage::TransferRequest(TransferRequest::Upload { filename, .. })
+        if filename.as_str() == AGENT_FILE
+    ),
+    "{offered:?}"
+  );
+}
+
+/// An upload accepted while its agent had the file, whose agent says the file is gone when it is
+/// asked again as the upload's slot comes, fails, and alice, who asked for it, is told it is not
+/// shared, the answer her request would get now, so she stops waiting for it.
+#[tokio::test]
+async fn an_upload_whose_agent_lost_the_file_before_its_slot_is_denied_to_its_peer() {
+  use soulseek_proto::PeerMessage;
+  use soulseek_proto::peer::UploadDenied;
+
+  let app = soulseek::app(&controller_config("10s")).await;
+  let controller = app.state.relay.controller.clone().unwrap();
+  let (alice, _server) = alice_online(&app).await;
+  let (to_socket, mut from_socket, _served) =
+    log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
+  agent_ready(&controller, &to_socket, &mut from_socket).await;
+
+  let queued = {
+    let asking = asked(&app);
+    tokio::pin!(asking);
+    let id = tokio::select! {
+      id = file_info_request(&mut from_socket) => id,
+      answer = &mut asking => panic!("answered before the agent: {answer:?}"),
+    };
+    to_socket.send(file_info(id, true, 5)).await.unwrap();
+    asking.await
+  };
+  assert!(queued.is_ok(), "{queued:?}");
+  // the agent is asked again as the slot comes, and no longer has the file
+  let starting = file_info_request(&mut from_socket).await;
+  to_socket.send(file_info(starting, false, 0)).await.unwrap();
+
+  assert_eq!(
+    first_told(&alice).await,
+    PeerMessage::UploadDenied(UploadDenied {
+      filename: AGENT_FILE.into(),
+      reason: "File not shared.".into(),
+    })
+  );
+  ended_as_gone(&app).await;
+}
+
+/// Waits for the upload to alice to end as one whose file is gone.
+async fn ended_as_gone(app: &TestApp) {
+  tokio::time::timeout(Duration::from_secs(10), async {
+    loop {
+      let (_, body) = app
+        .call("GET", "/api/v0/transfers/uploads/alice", None)
+        .await;
+      let user: api_types::transfers::UserResponse = serde_json::from_value(body).unwrap();
+      let ended = user.directories.into_iter().flat_map(|d| d.files).next();
+      if ended.and_then(|t| t.exception).as_deref() == Some("File could not be found") {
+        return;
+      }
+      tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+  })
+  .await
+  .expect("the upload ends as gone");
+}
+
+/// A file we send alice unasked that the agent no longer has when the upload's slot comes fails,
+/// and alice, who never asked for it, is told nothing: what she hears first from the daemon is
+/// the browse it is asked for next.
+#[tokio::test]
+async fn a_file_sent_unasked_that_the_agent_lost_before_its_slot_ends_quietly() {
+  use soulseek_proto::PeerMessage;
+
+  let app = soulseek::app(&controller_config("10s")).await;
+  let controller = app.state.relay.controller.clone().unwrap();
+  let (alice, _server) = alice_online(&app).await;
+  let (to_socket, mut from_socket, _served) =
+    log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
+  agent_ready(&controller, &to_socket, &mut from_socket).await;
+
+  let files = serde_json::json!({ "files": [AGENT_FILE] });
+  let (status, answer) = {
+    let sending = app.call("POST", "/api/v0/transfers/uploads/alice", Some(files));
+    tokio::pin!(sending);
+    let id = tokio::select! {
+      id = file_info_request(&mut from_socket) => id,
+      answer = &mut sending => panic!("answered before the agent: {answer:?}"),
+    };
+    to_socket.send(file_info(id, true, 5)).await.unwrap();
+    sending.await
+  };
+  assert_eq!(
+    (status, &answer["queued"]),
+    (200, &serde_json::json!([AGENT_FILE]))
+  );
+  let starting = file_info_request(&mut from_socket).await;
+  to_socket.send(file_info(starting, false, 0)).await.unwrap();
+  ended_as_gone(&app).await;
+
+  let browse = app.call("GET", "/api/v0/users/alice/browse", None);
+  tokio::pin!(browse);
+  let first = tokio::select! {
+    first = first_told(&alice) => first,
+    answer = &mut browse => panic!("the browse ended before alice heard anything: {answer:?}"),
+  };
+  assert_eq!(first, PeerMessage::BrowseRequest);
+}
+
+/// A file we send alice unasked that she then asks for herself, answered as queued already, is
+/// hers to be told about: when the agent no longer has it as the upload's slot comes, she is
+/// told it is not shared.
+#[tokio::test]
+async fn a_file_sent_unasked_then_asked_for_is_denied_once_the_agent_lost_it() {
+  use soulseek_proto::PeerMessage;
+  use soulseek_proto::peer::UploadDenied;
+
+  let app = soulseek::app(&controller_config("10s")).await;
+  let controller = app.state.relay.controller.clone().unwrap();
+  let (alice, _server) = alice_online(&app).await;
+  let (to_socket, mut from_socket, _served) =
+    log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
+  agent_ready(&controller, &to_socket, &mut from_socket).await;
+
+  let files = serde_json::json!({ "files": [AGENT_FILE] });
+  let (status, answer) = {
+    let sending = app.call("POST", "/api/v0/transfers/uploads/alice", Some(files));
+    tokio::pin!(sending);
+    let id = tokio::select! {
+      id = file_info_request(&mut from_socket) => id,
+      answer = &mut sending => panic!("answered before the agent: {answer:?}"),
+    };
+    to_socket.send(file_info(id, true, 5)).await.unwrap();
+    sending.await
+  };
+  assert_eq!(
+    (status, &answer["queued"]),
+    (200, &serde_json::json!([AGENT_FILE]))
+  );
+  // the slot waits for the agent, and alice asks for the file meanwhile, which the agent has
+  // when her request asks
+  let starting = file_info_request(&mut from_socket).await;
+  let answer = {
+    let asking = asked(&app);
+    tokio::pin!(asking);
+    let id = tokio::select! {
+      id = file_info_request(&mut from_socket) => id,
+      answer = &mut asking => panic!("answered before the agent: {answer:?}"),
+    };
+    to_socket.send(file_info(id, true, 5)).await.unwrap();
+    asking.await
+  };
+  assert!(answer.is_ok(), "alice's request is answered as queued");
+  to_socket.send(file_info(starting, false, 0)).await.unwrap();
+  assert_eq!(
+    first_told(&alice).await,
+    PeerMessage::UploadDenied(UploadDenied {
+      filename: AGENT_FILE.into(),
+      reason: "File not shared.".into(),
+    })
+  );
+}
