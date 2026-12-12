@@ -23,7 +23,6 @@ mod info;
 mod interests;
 mod known;
 mod listing;
-mod network;
 mod profile;
 mod retention;
 mod service;
@@ -35,6 +34,7 @@ mod tests;
 mod touch;
 mod transfers;
 mod user_service;
+mod users;
 
 pub use blocking::reason_fits;
 pub use blocking_service::{BlockImport, BlockingService, Imported};
@@ -63,11 +63,11 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
 pub use group_cache::{StatusReceived, StatusUnread};
-pub use network::{Purge, Users};
 pub use service::{picture_response, picture_tag};
 pub use store::SCHEMA;
 pub use touch::Touch;
 pub use user_service::UserService;
+pub use users::{Purge, Users};
 
 use blocking::Blocks;
 use blocklist::Blocklist;
