@@ -13,9 +13,9 @@ use uuid::Uuid;
 
 use super::enqueue::gate_for;
 use super::{Ask, COMPLETED, Downloads, InFlight, Running};
-use crate::transfers::state::State;
-use crate::transfers::store::Saved;
-use crate::transfers::{Record, store};
+use reseek_transfer_records::state::State;
+use reseek_transfer_records::store::Saved;
+use reseek_transfer_records::{Record, store};
 
 /// Why a pause of a download a cancel has stopped is refused.
 const CANCELING: &str = "the download is being canceled";

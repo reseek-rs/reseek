@@ -16,7 +16,7 @@ use reseek_shares::traverses;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::safety::{
+use reseek_config::safety::{
   Os, combine_safely, creatable, creatable_path, directory_name_safely, file_name_safely,
   is_absolute, sanitize_filename, sanitize_path_segment, soulseek_qt_root_name, too_long,
   with_suffix,
