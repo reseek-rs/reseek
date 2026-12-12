@@ -7,19 +7,27 @@
 //!
 //! [`Messaging`] is the engine. The client's events about messages and rooms reach it through
 //! [`Messaging::take`], in the order the client raised them, and one task handles them. Events
-//! lost on the way are marked in that order by [`Messaging::missed`].
+//! lost on the way are marked in that order by [`Messaging::missed`]. [`MessagingService`] is the
+//! calls the API makes of it.
+
+#![warn(missing_docs)]
 
 mod away;
 mod conversations;
 mod export;
 mod feed;
+#[cfg(test)]
+mod harness;
 mod mentions;
+mod messaging_service;
 mod pins;
 mod retention;
 mod rooms;
 mod search;
 mod service;
 mod sessions;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 mod unread;
 
 use std::collections::HashSet;
@@ -29,7 +37,15 @@ use std::time::Duration;
 use api_types::messaging::NotifyLevel;
 use cascade::Watcher;
 use chrono::{DateTime, Utc};
+use reseek_config::Options;
+use reseek_core::error::ServiceError;
+use reseek_core::events::EventBus;
+use reseek_core::live::Live;
+use reseek_core::state::StateOwner;
+use reseek_network::Network;
+use reseek_shares::db::{self, Database, DbError, Location, Schema};
 use reseek_shares::lock;
+use reseek_users::Directory;
 use soulseek_client::{Client, Event, session};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -38,15 +54,8 @@ use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, info_span, trace, warn};
 
 pub use conversations::store::{figures as message_figures, summary as conversation_summary};
+pub use messaging_service::{Joined, MessagingService};
 
-use crate::config::Options;
-use crate::db::{self, Database, DbError, Location, Schema};
-use crate::error::ServiceError;
-use crate::events::EventBus;
-use crate::live::Live;
-use crate::network::Network;
-use crate::state::StateOwner;
-use crate::users::Directory;
 use rooms::Rooms;
 
 /// `messaging.db`: conversations, private and room messages, room settings, the pinned chats and

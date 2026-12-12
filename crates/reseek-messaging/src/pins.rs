@@ -4,11 +4,11 @@
 
 use api_types::live::LiveFrame;
 use api_types::messaging::{ChatKind, ChatPin, ChatPins};
+use reseek_core::error::ServiceError;
 use rusqlite::{Connection, params};
 use tracing::debug;
 
 use super::Messaging;
-use crate::error::ServiceError;
 
 /// A chat kind as stored.
 fn kind_text(kind: ChatKind) -> &'static str {
@@ -99,10 +99,10 @@ impl Messaging {
 
 #[cfg(test)]
 mod tests {
+  use reseek_shares::db::{Database, Location};
+
   use super::*;
-  use crate::db::{Database, Location};
-  use crate::messaging::SCHEMA;
-  use crate::testing::{app, request};
+  use crate::SCHEMA;
 
   fn room(name: &str) -> ChatPin {
     ChatPin {
@@ -143,46 +143,6 @@ mod tests {
         pins: moved
       },
       "the revision is kept with the list"
-    );
-  }
-
-  #[tokio::test]
-  async fn the_newest_revision_streamed_is_the_list_written_last() {
-    let config = "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n";
-    let app = app(config, &[]).await;
-    let mut stream = app
-      .stream_from(
-        "127.0.0.1:40000",
-        request("GET", "/api/v0/live?topics=rooms", None),
-      )
-      .await;
-    stream.until("hello").await;
-    let snapshot = stream.until("chat.pins").await;
-    assert_eq!(snapshot.last().unwrap().data["revision"], 0);
-
-    let messaging = &app.state.messaging;
-    let (first, second) = tokio::join!(
-      messaging.set_pins(vec![room("jazz")]),
-      messaging.set_pins(vec![user("alice"), room("indie")]),
-    );
-    let mut heard = Vec::new();
-    for _ in 0..2 {
-      let frame = stream.until("chat.pins").await.pop().unwrap();
-      heard.push(serde_json::from_value::<ChatPins>(frame.data).unwrap());
-    }
-    // the frames may come in either order, each with the revision its write committed with
-    heard.sort_by_key(|pins| pins.revision);
-    let mut answered = vec![first.unwrap(), second.unwrap()];
-    answered.sort_by_key(|pins| pins.revision);
-    assert_eq!(heard, answered);
-    assert_eq!(
-      heard.iter().map(|pins| pins.revision).collect::<Vec<_>>(),
-      [1, 2]
-    );
-    assert_eq!(
-      messaging.pins().await.unwrap(),
-      heard[1],
-      "the highest revision is what the database holds"
     );
   }
 }

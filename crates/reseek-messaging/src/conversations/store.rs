@@ -10,12 +10,12 @@ use api_types::messaging::conversations::{
 };
 use api_types::users::MessageCounts;
 use chrono::{DateTime, Utc};
+use reseek_shares::db::{read_timestamp, timestamp};
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Row, named_params, params, params_from_iter};
 pub use soulseek_proto::SERVER_USERNAME as SERVER;
 
-use crate::db::{read_timestamp, timestamp};
-use crate::messaging::{notify_level, notify_text};
+use crate::{notify_level, notify_text};
 
 /// The condition, on a `username` column, that leaves out the conversation holding the
 /// server's own notices, which are never unread; the name is bound as `:server`.
@@ -471,12 +471,13 @@ pub fn active(conn: &Connection) -> rusqlite::Result<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+  use reseek_shares::db::Database;
+
   use super::*;
-  use crate::db::Database;
 
   #[tokio::test]
   async fn the_servers_notices_are_never_unread() {
-    let db = Database::memory(&crate::messaging::SCHEMA).await;
+    let db = Database::memory(&crate::SCHEMA).await;
     let now: DateTime<Utc> = "2026-10-26T10:00:00Z".parse().unwrap();
     db.write(move |conn| {
       for (id, username) in [(1, SERVER), (2, "alice")] {
@@ -526,7 +527,7 @@ mod tests {
 
   #[tokio::test]
   async fn a_message_received_live_stays_live_when_delivered_again() {
-    let db = Database::memory(&crate::messaging::SCHEMA).await;
+    let db = Database::memory(&crate::SCHEMA).await;
     let now: DateTime<Utc> = "2026-10-26T14:00:00Z".parse().unwrap();
     let delivery = move |replayed| Inbound {
       id: 7,
@@ -550,7 +551,7 @@ mod tests {
 
   #[tokio::test]
   async fn a_conversation_carries_its_newest_message_either_way() {
-    let db = Database::memory(&crate::messaging::SCHEMA).await;
+    let db = Database::memory(&crate::SCHEMA).await;
     let at = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
     db.write(move |conn| {
       activate(conn, "alice")?;
@@ -596,7 +597,7 @@ mod tests {
 
   #[tokio::test]
   async fn a_page_after_a_message_holds_the_oldest_past_it_in_order() {
-    let db = Database::memory(&crate::messaging::SCHEMA).await;
+    let db = Database::memory(&crate::SCHEMA).await;
     let (ids, page) = db
       .write(|conn| {
         let now = Utc::now();

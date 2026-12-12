@@ -3,13 +3,13 @@
 //! does not announce in time may still have been made. Giving up ownership it does not answer
 //! at all.
 
+use reseek_core::error::ServiceError;
 use soulseek_client::Error as ClientError;
 use tracing::{debug, warn};
 
 use super::not_in;
-use crate::error::ServiceError;
-use crate::messaging::Messaging;
-use crate::messaging::conversations::unsent;
+use crate::Messaging;
+use crate::conversations::unsent;
 
 /// The answer to a change of a private room that came to no confirmation; `action` names it in
 /// the log.
@@ -35,11 +35,7 @@ impl Messaging {
     }
   }
 
-  pub(in crate::messaging) async fn add_member(
-    &self,
-    room: &str,
-    username: &str,
-  ) -> Result<(), ServiceError> {
+  pub(crate) async fn add_member(&self, room: &str, username: &str) -> Result<(), ServiceError> {
     self.belongs(room)?;
     self
       .client()
@@ -51,11 +47,7 @@ impl Messaging {
     Ok(())
   }
 
-  pub(in crate::messaging) async fn remove_member(
-    &self,
-    room: &str,
-    username: &str,
-  ) -> Result<(), ServiceError> {
+  pub(crate) async fn remove_member(&self, room: &str, username: &str) -> Result<(), ServiceError> {
     self.belongs(room)?;
     self
       .client()
@@ -67,11 +59,7 @@ impl Messaging {
     Ok(())
   }
 
-  pub(in crate::messaging) async fn add_operator(
-    &self,
-    room: &str,
-    username: &str,
-  ) -> Result<(), ServiceError> {
+  pub(crate) async fn add_operator(&self, room: &str, username: &str) -> Result<(), ServiceError> {
     self.belongs(room)?;
     self
       .client()
@@ -83,7 +71,7 @@ impl Messaging {
     Ok(())
   }
 
-  pub(in crate::messaging) async fn remove_operator(
+  pub(crate) async fn remove_operator(
     &self,
     room: &str,
     username: &str,
@@ -99,7 +87,7 @@ impl Messaging {
     Ok(())
   }
 
-  pub(in crate::messaging) async fn drop_membership(&self, room: &str) -> Result<(), ServiceError> {
+  pub(crate) async fn drop_membership(&self, room: &str) -> Result<(), ServiceError> {
     self.belongs(room)?;
     self
       .client()
@@ -115,7 +103,7 @@ impl Messaging {
   /// without an owner and keeps us in a room we no longer own. Only a join says who owns a room,
   /// so one not joined as its owner is refused. It runs to its end, so a request dropped once
   /// the server is told leaves no room we gave up still shown as ours.
-  pub(in crate::messaging) async fn drop_ownership(&self, room: &str) -> Result<(), ServiceError> {
+  pub(crate) async fn drop_ownership(&self, room: &str) -> Result<(), ServiceError> {
     let room = room.to_string();
     self
       .to_the_end(move |this| async move { this.give_up(&room).await })

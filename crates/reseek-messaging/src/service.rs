@@ -12,11 +12,12 @@ use api_types::messaging::{
 };
 use api_types::state::OwnStatus;
 use async_trait::async_trait;
-use axum::response::Response;
+use http::Response;
+use reseek_core::body::Streamed;
+use reseek_core::error::ServiceError;
 
 use super::Messaging;
-use crate::error::ServiceError;
-use crate::services::{Joined, MessagingService};
+use crate::{Joined, MessagingService};
 
 #[async_trait]
 impl MessagingService for Messaging {
@@ -63,7 +64,7 @@ impl MessagingService for Messaging {
     &self,
     username: &str,
     format: ExportFormat,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     Messaging::export_conversation(self, username, format).await
   }
 
@@ -179,7 +180,11 @@ impl MessagingService for Messaging {
     Messaging::delete_history(self, room).await
   }
 
-  async fn export_room(&self, room: &str, format: ExportFormat) -> Result<Response, ServiceError> {
+  async fn export_room(
+    &self,
+    room: &str,
+    format: ExportFormat,
+  ) -> Result<Response<Streamed>, ServiceError> {
     Messaging::export_room(self, room, format).await
   }
 

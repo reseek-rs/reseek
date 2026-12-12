@@ -15,14 +15,14 @@ use api_types::messaging::rooms::{
 use api_types::users::UserPresence;
 use api_types::users::blocking::BlockScope;
 use chrono::Utc;
+use reseek_users::Touch;
 use soulseek_client::room;
 use soulseek_proto::server::UserData;
 use tracing::{debug, info, trace, warn};
 
 use super::history::{self, Arrived};
 use super::tracker::{country_of, room_user};
-use crate::messaging::{Messaging, mentions};
-use crate::users::Touch;
+use crate::{Messaging, mentions};
 
 /// The room a client event about rooms is about, when it is about one.
 pub fn room_of(event: &room::Event) -> Option<&str> {
@@ -49,7 +49,7 @@ pub fn room_of(event: &room::Event) -> Option<&str> {
 
 impl Messaging {
   /// Handles a client event about a room.
-  pub(in crate::messaging) async fn room_event(&self, event: room::Event) {
+  pub(crate) async fn room_event(&self, event: room::Event) {
     match event {
       room::Event::Joined {
         room,
@@ -137,7 +137,7 @@ impl Messaging {
   /// Pushes the rooms whose tickers a block now hides or shows whenever a block is made,
   /// changed or ends, so their walls follow at once. Every room is checked, not only those the
   /// user is in, since a block naming addresses can hide any member.
-  pub(in crate::messaging) fn follow_blocks(&self) {
+  pub(crate) fn follow_blocks(&self) {
     for kind in [EventType::UserBlocked, EventType::UserUnblocked] {
       let messaging = self.this.clone();
       self.events.subscribe("rooms", Some(kind), move |_| {
@@ -325,20 +325,20 @@ impl Messaging {
 
 #[cfg(test)]
 mod tests {
+  use reseek_shares::lock;
   use soulseek_client::soulseek_proto;
   use soulseek_client::{Event, room, session};
   use soulseek_proto::server::RoomData;
 
   use super::history;
-  use crate::testing::app;
-  use reseek_shares::lock;
+  use crate::harness::messaging;
 
   #[tokio::test]
   async fn a_login_handled_after_its_session_ended_names_us() {
     // no username configured and the client logged out: only the login's own name says who we
     // are, not the earlier account's
-    let app = app("", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = messaging("").await;
+    let messaging = &harness.messaging;
     *lock(&messaging.session_user) = Some("old".into());
     messaging
       .handle(Event::Session(session::Event::LoggedIn {
@@ -376,8 +376,8 @@ mod tests {
 
   #[tokio::test]
   async fn a_room_message_with_a_watched_word_is_stored_as_a_mention() {
-    let app = app("[chat]\nhighlight_words = [\"Floyd\"]\n", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = messaging("[chat]\nhighlight_words = [\"Floyd\"]\n").await;
+    let messaging = &harness.messaging;
     messaging
       .handle(Event::Session(session::Event::LoggedIn {
         session: 1,
@@ -408,106 +408,9 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn a_block_and_its_end_reach_an_open_wall_at_once() {
-    let app = app(
-      "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n",
-      &[],
-    )
-    .await;
-    let messaging = &app.state.messaging;
-    let data = RoomData {
-      name: "indie".into(),
-      users: Vec::new(),
-      private: None,
-    };
-    messaging.rooms.tracker().joined(&data, "me");
-    let set = room::Event::TickerAdded {
-      room: "indie".into(),
-      ticker: soulseek_proto::server::RoomTicker {
-        username: "mallory".into(),
-        message: "listening".into(),
-      },
-    };
-    messaging.room_event(set).await;
-    let mut stream = app
-      .stream_from(
-        "127.0.0.1:40000",
-        crate::testing::request("GET", "/api/v0/live?topics=rooms", None),
-      )
-      .await;
-    stream.until("hello").await;
-    // each change of the block pushes the room, its ticker marked as the block now says
-    let mut wall_says = async |hidden: bool| loop {
-      let frame = stream.until("rooms.update").await.pop().unwrap();
-      if frame.data["tickers"][0]["hidden"] == hidden {
-        return;
-      }
-    };
-    let block = serde_json::json!({ "scopes": ["rooms"] });
-    let path = "/api/v0/users/mallory/block";
-    let answer = app
-      .send(crate::testing::request("PUT", path, Some(block)))
-      .await;
-    assert_eq!(answer.status, 200);
-    wall_says(true).await;
-    let answer = app
-      .send(crate::testing::request("DELETE", path, None))
-      .await;
-    assert_eq!(answer.status, 204);
-    wall_says(false).await;
-  }
-
-  #[tokio::test]
-  async fn a_block_that_hides_no_ticker_pushes_no_room() {
-    let app = app(
-      "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n",
-      &[],
-    )
-    .await;
-    let messaging = &app.state.messaging;
-    let data = RoomData {
-      name: "indie".into(),
-      users: Vec::new(),
-      private: None,
-    };
-    messaging.rooms.tracker().joined(&data, "me");
-    let set = room::Event::TickerAdded {
-      room: "indie".into(),
-      ticker: soulseek_proto::server::RoomTicker {
-        username: "mallory".into(),
-        message: "listening".into(),
-      },
-    };
-    messaging.room_event(set).await;
-    let mut stream = app
-      .stream_from(
-        "127.0.0.1:40000",
-        crate::testing::request("GET", "/api/v0/live?topics=rooms", None),
-      )
-      .await;
-    stream.until("hello").await;
-    // eve has no ticker and mallory's block is only for uploads, so neither changes the wall;
-    // the blocks are handled in order, so the first room pushed is the one mallory's hides
-    let blocks = [
-      ("eve", serde_json::json!({ "scopes": ["rooms"] })),
-      ("mallory", serde_json::json!({ "scopes": ["uploads"] })),
-      ("mallory", serde_json::json!({ "scopes": ["rooms"] })),
-    ];
-    for (username, block) in blocks {
-      let path = format!("/api/v0/users/{username}/block");
-      let answer = app
-        .send(crate::testing::request("PUT", &path, Some(block)))
-        .await;
-      assert_eq!(answer.status, 200);
-    }
-    let frame = stream.until("rooms.update").await.pop().unwrap();
-    assert_eq!(frame.data["tickers"][0]["hidden"], true);
-  }
-
-  #[tokio::test]
   async fn a_private_room_we_were_dropped_from_is_not_joined_again() {
-    let app = app("", &[]).await;
-    let messaging = &app.state.messaging;
+    let harness = messaging("").await;
+    let messaging = &harness.messaging;
     messaging
       .db
       .write(|conn| history::joined(conn, "club", chrono::Utc::now(), true, true))

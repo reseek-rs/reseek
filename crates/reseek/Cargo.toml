@@ -15,6 +15,7 @@ reseek-config.workspace = true
 reseek-core.workspace = true
 reseek-files.workspace = true
 reseek-jobs.workspace = true
+reseek-messaging.workspace = true
 reseek-network.workspace = true
 reseek-relay.workspace = true
 reseek-relay-proto.workspace = true
@@ -92,6 +93,7 @@ reseek-analysis = { workspace = true, features = ["testing"] }
 reseek-auth = { workspace = true, features = ["testing"] }
 reseek-core = { workspace = true, features = ["testing"] }
 reseek-files = { workspace = true, features = ["testing"] }
+reseek-messaging = { workspace = true, features = ["testing"] }
 reseek-relay = { workspace = true, features = ["testing"] }
 reseek-searches = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
@@ -116,6 +118,7 @@ testing = [
   "reseek-analysis/testing",
   "reseek-core/testing",
   "reseek-files/testing",
+  "reseek-messaging/testing",
   "reseek-relay/testing",
   "reseek-scripts/testing",
   "reseek-searches/testing",

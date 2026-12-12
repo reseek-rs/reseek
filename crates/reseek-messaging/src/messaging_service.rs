@@ -12,9 +12,9 @@ use api_types::messaging::{
 };
 use api_types::state::OwnStatus;
 use async_trait::async_trait;
-use axum::response::Response;
-
-use crate::error::ServiceError;
+use http::Response;
+use reseek_core::body::Streamed;
+use reseek_core::error::ServiceError;
 
 const DOMAIN: &str = "messaging";
 
@@ -86,7 +86,7 @@ pub trait MessagingService: Send + Sync {
     &self,
     username: &str,
     format: ExportFormat,
-  ) -> Result<Response, ServiceError> {
+  ) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
@@ -231,7 +231,11 @@ pub trait MessagingService: Send + Sync {
   }
 
   /// A room's whole stored history as a file to save, as the whole response.
-  async fn export_room(&self, room: &str, format: ExportFormat) -> Result<Response, ServiceError> {
+  async fn export_room(
+    &self,
+    room: &str,
+    format: ExportFormat,
+  ) -> Result<Response<Streamed>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 

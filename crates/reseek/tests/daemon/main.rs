@@ -4,6 +4,7 @@
 
 mod analysis;
 mod auth;
+mod messaging;
 mod network;
 mod relay;
 mod scripts;

@@ -4,11 +4,11 @@
 use api_types::messaging::rooms::{RoomMessage, RoomMessagesQuery, StoredRoom};
 use api_types::messaging::{NotifyLevel, RoomUnread};
 use chrono::{DateTime, Utc};
+use reseek_shares::db::{read_timestamp, timestamp};
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 
-use crate::db::{read_timestamp, timestamp};
-use crate::messaging::{notify_level, notify_text};
+use crate::{notify_level, notify_text};
 
 /// The columns [`message`] reads, in its order.
 const MESSAGE: &str =
@@ -331,11 +331,12 @@ pub fn set_notify(conn: &Connection, room: &str, notify: NotifyLevel) -> rusqlit
 
 #[cfg(test)]
 mod tests {
+  use reseek_shares::db::Database;
+
   use super::*;
-  use crate::db::Database;
 
   pub async fn db() -> Database {
-    Database::memory(&crate::messaging::SCHEMA).await
+    Database::memory(&crate::SCHEMA).await
   }
 
   fn said(room: &str, username: &str, at: &str) -> Arrived {
