@@ -21,12 +21,12 @@ use uuid::Uuid;
 
 use super::form::Form;
 use super::{Controller, ShareToken};
-use crate::db::remove_database;
 use crate::error::ServiceError;
 use crate::services::AgentCredential;
-use crate::shares::{HostError, Shares};
 use reseek_relay_proto::credential::Purpose;
 use reseek_relay_proto::frames::{self, SHARE_TOKEN_LIFETIME, millis};
+use reseek_shares::db::remove_database;
+use reseek_shares::{HostError, Shares};
 
 /// The largest share list an agent may send.
 const SHARE_LIST_MAX: usize = 16 << 20;

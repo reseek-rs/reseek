@@ -29,10 +29,10 @@ use uuid::Uuid;
 
 use super::{CloseFrame, Controller, Form, Frame, Part, Piece, Registration, SocketError};
 use crate::services::AgentCredential;
-use crate::shares::Shares;
 use crate::testing::app;
 use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_relay_proto::frames;
+use reseek_shares::Shares;
 
 const SECRET: &str = "nas-secret-0123456789";
 

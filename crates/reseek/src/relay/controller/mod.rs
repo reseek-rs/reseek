@@ -42,7 +42,6 @@ use crate::config::{Options, RelayAgent};
 use crate::error::ServiceError;
 use crate::events::EventBus;
 use crate::services::AgentCredential;
-use crate::shares::Shares;
 use crate::state::StateOwner;
 use crate::telemetry::Telemetry;
 use crate::telemetry::catalog::RelayMetrics;
@@ -52,6 +51,7 @@ pub use form::{Form, FormError, Part, Piece};
 use info::FileInfoWait;
 use reseek_relay_proto::credential::{Key, Purpose};
 use reseek_relay_proto::frames::{REDIAL_AT_MOST, close};
+use reseek_shares::Shares;
 pub use socket::{AgentSocket, CloseFrame, Frame, SocketError};
 
 /// How many frames wait to be written to one agent's socket.

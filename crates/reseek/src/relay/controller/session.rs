@@ -26,11 +26,11 @@ use super::socket::{AgentSocket, CloseFrame, Frame};
 use super::{Controller, OUTBOUND, Registration};
 use crate::crypto::{base62, random_bytes};
 use crate::live::Revalidate;
-use crate::shares::Shares;
 use reseek_relay_proto::credential::Key;
 use reseek_relay_proto::frames::{
   self, CLOSE_WITHIN, LOGIN_WITHIN, MAX_FRAME, PING_EVERY, SILENCE, SYNC_WITHIN, close, millis,
 };
+use reseek_shares::Shares;
 
 /// Where a socket is in its life.
 enum Phase {

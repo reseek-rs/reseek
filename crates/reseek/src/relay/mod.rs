@@ -22,9 +22,9 @@ pub use controller::{
 use crate::config::Options;
 use crate::events::EventBus;
 use crate::paths::Paths;
-use crate::shares::Shares;
 use crate::state::StateOwner;
 use crate::telemetry::Telemetry;
+use reseek_shares::Shares;
 
 /// The relay as this daemon started it.
 pub struct Relay {
