@@ -3424,6 +3424,7 @@ dependencies = [
  "reseek-scripts",
  "reseek-shares",
  "reseek-tls",
+ "reseek-transfer-records",
  "rpassword",
  "rsa",
  "rusqlite",
@@ -3658,6 +3659,26 @@ dependencies = [
  "tempfile",
  "tracing",
  "webpki-roots",
+]
+
+[[package]]
+name = "reseek-transfer-records"
+version = "0.1.0"
+dependencies = [
+ "api-types",
+ "async-trait",
+ "chrono",
+ "reseek-config",
+ "reseek-core",
+ "reseek-shares",
+ "rusqlite",
+ "serde_json",
+ "soulseek-client",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

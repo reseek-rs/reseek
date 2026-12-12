@@ -20,6 +20,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
 use super::TestApp;
+pub use reseek_transfer_records::fixtures::transfer_snapshot;
 
 /// The name [`Server::login`] logs in as.
 pub const US: &str = "me";
@@ -327,33 +328,5 @@ pub fn member(username: &str) -> UserData {
     stats: UserStats::default(),
     slots_full: false,
     country_code: String::new(),
-  }
-}
-
-/// A download of `a.flac` from bob as the client reports it while queued here, for a test of
-/// what takes the client's snapshots; the test sets the fields it looks at.
-pub fn transfer_snapshot() -> soulseek_client::transfer::Transfer {
-  use soulseek_client::transfer::{Direction, State, Transfer};
-  Transfer {
-    direction: Direction::Download,
-    username: "bob".into(),
-    filename: "a.flac".into(),
-    token: 1,
-    remote_token: None,
-    state: State::QueuedLocally,
-    size: 100,
-    start_offset: 0,
-    bytes_transferred: 0,
-    bytes_remaining: 100,
-    percent_complete: 0.0,
-    average_speed: 0.0,
-    current_speed: 0.0,
-    start_time: None,
-    end_time: None,
-    elapsed_time: None,
-    remaining_time: None,
-    address: None,
-    closed_by_peer: None,
-    error: None,
   }
 }

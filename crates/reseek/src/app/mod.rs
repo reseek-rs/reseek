@@ -9,8 +9,10 @@ mod restart;
 pub(crate) mod schedules;
 mod service;
 mod signals;
+pub(crate) mod speed;
 mod startup;
 pub(crate) mod tasks;
+mod transfers;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -49,7 +51,6 @@ use crate::shares::Shares;
 use crate::state::StateOwner;
 use crate::telemetry::Telemetry;
 use crate::transfers::downloads::Downloads;
-use crate::transfers::service::Transfers;
 use crate::transfers::uploads::Uploads;
 use crate::ui::{Assets, Ui};
 use crate::users::{Directory, Users};
@@ -57,6 +58,7 @@ use crate::version::{self, RELEASE_FEED, Releases};
 use service::Application;
 use signals::spawn_signals;
 use startup::{check_default_login, config_error, log_startup, warn_about, write_template};
+use transfers::Transfers;
 
 /// The command line could not be understood.
 pub const EXIT_USAGE: u8 = 2;

@@ -7,15 +7,15 @@ use std::time::Duration;
 
 use api_types::transfers::TransferDirection;
 use chrono::Utc;
+use reseek_config::{TransferRetention, TransfersRetention};
+use reseek_core::live::Live;
+use reseek_shares::db::{Database, DbError, shifted, timestamp};
 use rusqlite::params;
 use tracing::debug;
 
 use super::categories::{CANCELLED, Condition, ERRORED, FAILED, SUCCESSFUL};
 use super::removal::{self, Removed};
 use super::{CANCEL_REMEMBERED, UPLOADS_COUNTED, direction_text};
-use crate::config::{TransferRetention, TransfersRetention};
-use crate::db::{Database, DbError, shifted, timestamp};
-use crate::live::Live;
 
 /// The time `age` before now, as the database stores times.
 fn before_now(age: Duration) -> String {
@@ -160,8 +160,8 @@ mod tests {
   use api_types::transfers::{TransferOutcome, TransferStates};
 
   use super::*;
-  use crate::transfers::fixtures::{Row, insert, transfers};
-  use crate::transfers::store;
+  use crate::fixtures::{Row, insert, transfers};
+  use crate::store;
   use tokio_util::sync::CancellationToken;
 
   const HOUR: Duration = Duration::from_secs(3600);

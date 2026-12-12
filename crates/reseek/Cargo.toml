@@ -17,6 +17,7 @@ reseek-relay-proto.workspace = true
 reseek-scripts.workspace = true
 reseek-shares.workspace = true
 reseek-tls.workspace = true
+reseek-transfer-records.workspace = true
 soulseek-client.workspace = true
 
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
@@ -98,6 +99,7 @@ rustix = { workspace = true, features = ["fs"] }
 choon = { workspace = true, features = ["testing"] }
 reseek-core = { workspace = true, features = ["testing"] }
 reseek-shares = { workspace = true, features = ["testing"] }
+reseek-transfer-records = { workspace = true, features = ["testing"] }
 # turns a generated key into the PKCS#1 form the test identity provider signs with
 rsa.workspace = true
 tempfile.workspace = true
@@ -113,6 +115,7 @@ testing = [
   "reseek-core/testing",
   "reseek-scripts/testing",
   "reseek-shares/testing",
+  "reseek-transfer-records/testing",
   "tokio/test-util",
 ]
 

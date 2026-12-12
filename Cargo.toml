@@ -15,6 +15,7 @@ members = [
   "crates/reseek-scripts",
   "crates/reseek-shares",
   "crates/reseek-tls",
+  "crates/reseek-transfer-records",
   "crates/reseek-ui-assets",
 ]
 # cargo-fuzz needs nightly, so the fuzz crate is a separate workspace; `just fuzz` gives it a
@@ -40,6 +41,7 @@ reseek-relay-proto = { path = "crates/reseek-relay-proto" }
 reseek-scripts = { path = "crates/reseek-scripts" }
 reseek-shares = { path = "crates/reseek-shares" }
 reseek-tls = { path = "crates/reseek-tls" }
+reseek-transfer-records = { path = "crates/reseek-transfer-records" }
 reseek-ui-assets = { path = "crates/reseek-ui-assets" }
 
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }

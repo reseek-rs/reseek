@@ -6,13 +6,13 @@
 
 use api_types::transfers::{TransferStateChange, TransferStates};
 use chrono::{DateTime, Utc};
+use reseek_shares::db::{read_timestamp, timestamp};
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
 use super::record::time_text;
 use super::state::{Refused, column, entered_from, in_states, state_at};
 use super::{COLUMNS, Record, direction_text};
-use crate::db::{read_timestamp, timestamp};
 
 /// How many states each transfer's history keeps; the oldest beyond them are dropped.
 pub const HISTORY_KEPT: u32 = 64;
@@ -275,8 +275,8 @@ mod tests {
   use api_types::transfers::TransferOutcome;
 
   use super::*;
-  use crate::transfers::fixtures::transfers;
-  use crate::transfers::state::State;
+  use crate::fixtures::transfers;
+  use crate::state::State;
 
   const SUCCEEDED: State = State::Completed(TransferOutcome::Succeeded);
   const CANCELED: State = State::Completed(TransferOutcome::Cancelled);
@@ -459,7 +459,7 @@ mod tests {
     })
     .await
     .unwrap();
-    let waits = async |db: &crate::db::Database| -> Vec<bool> {
+    let waits = async |db: &reseek_shares::db::Database| -> Vec<bool> {
       db.read(move |conn| {
         ids
           .iter()
@@ -474,9 +474,7 @@ mod tests {
     db.write(move |conn| end_unless_ended(conn, ids[0], cancel, Utc::now(), "canceled"))
       .await
       .unwrap();
-    crate::transfers::cleanup::end_unfinished(&db)
-      .await
-      .unwrap();
+    crate::cleanup::end_unfinished(&db).await.unwrap();
     assert_eq!(waits(&db).await, [false, false]);
   }
 
