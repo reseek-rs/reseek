@@ -1283,7 +1283,7 @@
         },
         {
           "name": "http",
-          "version": "1.5.0",
+          "version": "1.6.0",
           "registry": "crates.io",
           "texts": [
             88
@@ -1347,7 +1347,7 @@
         },
         {
           "name": "hyper",
-          "version": "1.13.0",
+          "version": "1.13.1",
           "registry": "crates.io",
           "texts": [
             94
@@ -1363,7 +1363,7 @@
         },
         {
           "name": "hyper-util",
-          "version": "0.1.21",
+          "version": "0.1.22",
           "registry": "crates.io",
           "texts": [
             96
@@ -1908,7 +1908,7 @@
         },
         {
           "name": "p12-keystore",
-          "version": "0.4.1",
+          "version": "0.4.2",
           "registry": "crates.io",
           "texts": [
             30
@@ -2148,7 +2148,7 @@
         },
         {
           "name": "rand",
-          "version": "0.10.4",
+          "version": "0.10.5",
           "registry": "crates.io",
           "texts": [
             150
@@ -2220,7 +2220,7 @@
         },
         {
           "name": "rcgen",
-          "version": "0.14.10",
+          "version": "0.14.12",
           "registry": "crates.io",
           "texts": [
             154
@@ -2461,7 +2461,7 @@
         },
         {
           "name": "serde",
-          "version": "1.0.229",
+          "version": "1.0.230",
           "registry": "crates.io",
           "texts": [
             9
@@ -2477,7 +2477,7 @@
         },
         {
           "name": "serde_core",
-          "version": "1.0.229",
+          "version": "1.0.230",
           "registry": "crates.io",
           "texts": [
             9
@@ -2493,7 +2493,7 @@
         },
         {
           "name": "serde_json",
-          "version": "1.0.154",
+          "version": "1.0.157",
           "registry": "crates.io",
           "texts": [
             9
