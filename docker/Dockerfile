@@ -1,6 +1,6 @@
 # the build context holds entrypoint.sh, the static binaries as reseek-<arch> and the licenses of
 # the code they hold, which `just docker` puts there
-FROM docker.io/library/alpine:3.25.0
+FROM docker.io/library/alpine:3.25.1
 
 ARG TARGETARCH
 
