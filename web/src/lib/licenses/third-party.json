@@ -658,7 +658,7 @@
         },
         {
           "name": "chrono",
-          "version": "0.4.45",
+          "version": "0.4.46",
           "registry": "crates.io",
           "texts": [
             35
@@ -786,7 +786,7 @@
         },
         {
           "name": "crab_nat",
-          "version": "0.8.1",
+          "version": "0.8.2",
           "registry": "crates.io",
           "texts": [
             30
@@ -1908,7 +1908,7 @@
         },
         {
           "name": "p12-keystore",
-          "version": "0.4.2",
+          "version": "0.4.3",
           "registry": "crates.io",
           "texts": [
             30
@@ -2372,7 +2372,7 @@
         },
         {
           "name": "rustls",
-          "version": "0.23.48",
+          "version": "0.23.49",
           "registry": "crates.io",
           "texts": [
             95
@@ -2829,7 +2829,7 @@
         },
         {
           "name": "tokio",
-          "version": "1.54.1",
+          "version": "1.54.2",
           "registry": "crates.io",
           "texts": [
             192
@@ -2885,7 +2885,7 @@
         },
         {
           "name": "toml_edit",
-          "version": "0.25.21+spec-1.1.0",
+          "version": "0.25.22+spec-1.1.0",
           "registry": "crates.io",
           "texts": [
             169
@@ -2949,7 +2949,7 @@
         },
         {
           "name": "tracing",
-          "version": "0.1.44",
+          "version": "0.1.45",
           "registry": "crates.io",
           "texts": [
             197
@@ -2957,7 +2957,7 @@
         },
         {
           "name": "tracing-appender",
-          "version": "0.2.5",
+          "version": "0.2.6",
           "registry": "crates.io",
           "texts": [
             197
@@ -2973,7 +2973,7 @@
         },
         {
           "name": "tracing-subscriber",
-          "version": "0.3.23",
+          "version": "0.3.24",
           "registry": "crates.io",
           "texts": [
             197
@@ -3697,7 +3697,7 @@
         },
         {
           "name": "bytesize",
-          "version": "2.7.0",
+          "version": "2.9.0",
           "registry": "crates.io",
           "texts": [
             232
