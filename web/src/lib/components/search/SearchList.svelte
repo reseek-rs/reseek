@@ -105,7 +105,9 @@
                   <a
                     href={href(`/searches/${search.id}`)}
                     dir="auto"
-                    class="font-medium wrap-anywhere hover:underline">{search.searchText}</a>
+                    class="font-medium wrap-anywhere hover:underline">
+                    {search.searchText}
+                  </a>
                   {#if scope}
                     <Tooltip text={scope} clipped>
                       {#snippet child({ props })}

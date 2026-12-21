@@ -44,11 +44,14 @@
         <li class="flex min-h-control-sm items-center gap-inline border-b py-1 last:border-b-0">
           <a
             class="min-w-0 flex-1 text-sm wrap-anywhere hover:underline"
-            href={interestHref(interest)}>{interest}</a>
+            href={interestHref(interest)}>
+            {interest}
+          </a>
           <Tooltip text="Score" dense spoken>
             {#snippet child({ props })}
-              <span {...props} class="w-14 shrink-0 text-right text-xs text-fg-muted tabular-nums"
-                >{formatCount(score)}</span>
+              <span {...props} class="w-14 shrink-0 text-right text-xs text-fg-muted tabular-nums">
+                {formatCount(score)}
+              </span>
             {/snippet}
           </Tooltip>
           <span class="flex w-28 shrink-0 items-center justify-end gap-0.5">
@@ -62,7 +65,9 @@
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Like ${interest}`}
-                    onclick={() => onmark("liked", interest)}><ThumbsUpIcon /></Button>
+                    onclick={() => onmark("liked", interest)}>
+                    <ThumbsUpIcon />
+                  </Button>
                 {/snippet}
               </Tooltip>
               <Tooltip text="Dislike">
@@ -72,7 +77,9 @@
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Dislike ${interest}`}
-                    onclick={() => onmark("hated", interest)}><ThumbsDownIcon /></Button>
+                    onclick={() => onmark("hated", interest)}>
+                    <ThumbsDownIcon />
+                  </Button>
                 {/snippet}
               </Tooltip>
             {/if}
@@ -84,7 +91,9 @@
                     variant="ghost"
                     size="icon-sm"
                     href={searchHref(interest)}
-                    aria-label={`Search for ${interest}`}><SearchIcon /></Button>
+                    aria-label={`Search for ${interest}`}>
+                    <SearchIcon />
+                  </Button>
                 {/snippet}
               </Tooltip>
             {/if}

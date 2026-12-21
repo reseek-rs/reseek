@@ -258,9 +258,9 @@
                       {/if}
                       {#if entry.keys}
                         <!-- drawn as signs, read as words -->
-                        <span class="ml-auto shrink-0 text-xs text-fg-muted" aria-hidden="true"
-                          >{keysText(entry.keys)}</span
-                        ><span class="sr-only">{keysSpoken(entry.keys)}</span>
+                        <span class="ml-auto shrink-0 text-xs text-fg-muted" aria-hidden="true">
+                          {keysText(entry.keys)}
+                        </span><span class="sr-only">{keysSpoken(entry.keys)}</span>
                       {:else if entry.hint}
                         <span class="ml-auto shrink-0 text-xs text-fg-muted">{entry.hint}</span>
                       {/if}

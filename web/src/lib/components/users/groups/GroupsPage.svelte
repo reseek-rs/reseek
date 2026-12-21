@@ -291,8 +291,9 @@
 </script>
 
 {#snippet newGroup()}
-  <Button size="sm" variant="outline" onclick={() => (editing = "new")}
-    ><PlusIcon />New group</Button>
+  <Button size="sm" variant="outline" onclick={() => (editing = "new")}>
+    <PlusIcon />New group
+  </Button>
 {/snippet}
 
 <!-- a group's line; the lists' own each blocks hold the <li>, so the ordered one can slide -->
@@ -304,18 +305,21 @@
       tabindex="-1"
       aria-hidden="true"
       class="absolute inset-y-0 left-0 flex w-8 cursor-grab touch-none items-center justify-center text-fg-subtle hover:text-fg-muted active:cursor-grabbing"
-      onpointerdowncapture={(e) => drag.press(e, g.name, names)}
-      ><GripVerticalIcon class="size-4" /></button>
+      onpointerdowncapture={(e) => drag.press(e, g.name, names)}>
+      <GripVerticalIcon class="size-4" />
+    </button>
   {/if}
   <div class="flex min-w-0 flex-1 flex-col gap-0.5">
     <div class="flex min-w-0 items-center gap-2">
       <GroupDot color={g.color} />
-      <span class={["min-w-0 truncate text-sm font-medium", g.name !== DEFAULT && "font-mono"]}
-        >{groupLabel(g.name)}</span>
+      <span class={["min-w-0 truncate text-sm font-medium", g.name !== DEFAULT && "font-mono"]}>
+        {groupLabel(g.name)}
+      </span>
       <a
         href={href(`/users?group=${encodeURIComponent(g.name)}`)}
-        class="shrink-0 text-xs text-accent tabular-nums hover:underline"
-        >{plural(g.members, "member", "members")}</a>
+        class="shrink-0 text-xs text-accent tabular-nums hover:underline">
+        {plural(g.members, "member", "members")}
+      </a>
     </div>
     <p class="text-xs text-fg-muted">
       {[
@@ -336,14 +340,16 @@
         <Menu.Root>
           <Menu.Trigger>
             {#snippet child({ props })}
-              <Button {...props} size="sm" variant="outline"
-                >Move members<ChevronDownIcon /></Button>
+              <Button {...props} size="sm" variant="outline">
+                Move members<ChevronDownIcon />
+              </Button>
             {/snippet}
           </Menu.Trigger>
           <Menu.Content align="end">
             {#each targets as t (t.name)}
-              <Menu.Item onSelect={() => move(g.name, t.name)}
-                ><GroupDot color={t.color} />{t.name}</Menu.Item>
+              <Menu.Item onSelect={() => move(g.name, t.name)}>
+                <GroupDot color={t.color} />{t.name}
+              </Menu.Item>
             {/each}
           </Menu.Content>
         </Menu.Root>
@@ -362,7 +368,9 @@
                 variant="ghost"
                 aria-label={`Move ${g.name} ${dir.label}`}
                 disabled={at + dir.by < 0 || at + dir.by >= names.length}
-                onclick={() => void step(g.name, at, dir.by)}><dir.Icon /></Button>
+                onclick={() => void step(g.name, at, dir.by)}>
+                <dir.Icon />
+              </Button>
             {/snippet}
           </Tooltip>
         {/each}
@@ -386,7 +394,9 @@
                     view.data ? deletePatch(view.data.values, g.name).hidden : []
                   ),
                   () => remove(g.name)
-                )}><Trash2Icon /></Button>
+                )}>
+              <Trash2Icon />
+            </Button>
           {/snippet}
         </Tooltip>
       {/if}

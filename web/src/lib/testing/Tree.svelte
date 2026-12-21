@@ -38,8 +38,9 @@
   idOf={(i) => i.id}
   folderId={folderPicks ? (node) => `folder:${node.key}` : undefined}>
   {#snippet header(all)}
-    <span role="columnheader"
-      >{#if all}<SelectAll {all} />{/if}</span>
+    <span role="columnheader">
+      {#if all}<SelectAll {all} />{/if}
+    </span>
     <span role="columnheader">Name</span>
   {/snippet}
   {#snippet folder(node)}<span>{node.label}</span>{/snippet}

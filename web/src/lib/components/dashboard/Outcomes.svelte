@@ -50,8 +50,9 @@
 <div class="flex flex-col gap-3">
   <div class="flex flex-wrap items-center gap-3 text-xs text-fg-muted" aria-hidden="true">
     {#each SERIES as s (s.key)}
-      <span class="flex items-center gap-1.5"
-        ><span class="rounded-sm size-2.5" style:background-color={s.color}></span>{s.label}</span>
+      <span class="flex items-center gap-1.5">
+        <span class="rounded-sm size-2.5" style:background-color={s.color}></span>{s.label}
+      </span>
     {/each}
   </div>
   {#if total}
@@ -131,9 +132,10 @@
               class="tabular-nums underline-offset-2 hover:underline"
               href={href(
                 `${d.direction === "Downloads" ? "/downloads" : "/uploads"}?state=${s.state}`
-              )}
-              ><span class="whitespace-nowrap">{formatCount(d[s.key])}</span>
-              <span class="text-fg-muted">{s.label.toLowerCase()}</span></a>
+              )}>
+              <span class="whitespace-nowrap">{formatCount(d[s.key])}</span>
+              <span class="text-fg-muted">{s.label.toLowerCase()}</span>
+            </a>
           </dd>
         {/each}
       </div>

@@ -357,8 +357,9 @@
   <Filter.Panel {filters}>
     <Filter.Group label="Show">
       {#each [{ label: "Blocked", on: blocked, set: (v: boolean) => ({ blocked: v }) }, { label: BUDDY.plural, on: buddies, set: (v: boolean) => ({ buddies: v }) }, { label: "Has transfers", on: hasTransfers, set: (v: boolean) => ({ hasTransfers: v }) }] as chip (chip.label)}
-        <Filter.Chip pressed={chip.on} onclick={() => refilter(chip.set(!chip.on))}
-          >{chip.label}</Filter.Chip>
+        <Filter.Chip pressed={chip.on} onclick={() => refilter(chip.set(!chip.on))}>
+          {chip.label}
+        </Filter.Chip>
       {/each}
       <Select
         class={["h-control-sm w-36", presence && Filter.FILTERING]}
@@ -454,8 +455,9 @@
             <Presence presence={u.presence} worded {dormant} />{u.presence ?? "Unknown"}
           </span>
           {#if viewport.xxl}
-            <span role="gridcell" class="min-w-0 px-2"
-              >{#if queue}<GroupBadge group={queue} queue {dormant} />{/if}</span>
+            <span role="gridcell" class="min-w-0 px-2">
+              {#if queue}<GroupBadge group={queue} queue {dormant} />{/if}
+            </span>
           {/if}
           <span role="gridcell" class="flex min-w-0 flex-wrap gap-1 px-2">
             {#each listed.slice(0, SHOWN_GROUPS) as g (g.name)}
@@ -463,8 +465,9 @@
                 type="button"
                 class="max-w-full rounded-badge hover:bg-hover"
                 aria-label={`Show only group ${g.name}`}
-                onclick={() => refilter({ group: g.name })}
-                ><GroupBadge group={g} {dormant} /></button>
+                onclick={() => refilter({ group: g.name })}>
+                <GroupBadge group={g} {dormant} />
+              </button>
             {/each}
             {#if listed.length > SHOWN_GROUPS}
               <Tooltip
@@ -477,8 +480,9 @@
                   <a
                     {...props}
                     href={userHref(u.username)}
-                    class="rounded-badge px-1 text-xs text-fg-muted hover:bg-hover"
-                    >+{formatCount(listed.length - SHOWN_GROUPS)}</a>
+                    class="rounded-badge px-1 text-xs text-fg-muted hover:bg-hover">
+                    +{formatCount(listed.length - SHOWN_GROUPS)}
+                  </a>
                 {/snippet}
               </Tooltip>
             {/if}
@@ -490,10 +494,12 @@
               </span>
             {/snippet}
           </Tooltip>
-          <span role="gridcell" class="truncate px-2 text-right tabular-nums"
-            >{formatCount(u.figures.uploads.succeeded)}</span>
-          <span role="gridcell" class="truncate px-2 text-right tabular-nums"
-            >{formatCount(u.figures.downloads.succeeded)}</span>
+          <span role="gridcell" class="truncate px-2 text-right tabular-nums">
+            {formatCount(u.figures.uploads.succeeded)}
+          </span>
+          <span role="gridcell" class="truncate px-2 text-right tabular-nums">
+            {formatCount(u.figures.downloads.succeeded)}
+          </span>
           <span role="gridcell" class="px-2 text-right tabular-nums">
             {#if u.unreadMessages}<Badge tone="danger">{badgeCount(u.unreadMessages)}</Badge>{/if}
           </span>
@@ -506,7 +512,9 @@
                     variant="ghost"
                     size="icon-sm"
                     href={action.href}
-                    aria-label={action.label}><action.icon /></Button>
+                    aria-label={action.label}>
+                    <action.icon />
+                  </Button>
                 {/snippet}
               </Tooltip>
             {/each}
@@ -551,8 +559,9 @@
               {/snippet}
               <Menu.Content align="end">
                 <UserMenuItems name={u.username} only={["profile", "search"]} />
-                <Menu.Item onSelect={() => void copyText(u.username)}
-                  ><CopyIcon />Copy username</Menu.Item>
+                <Menu.Item onSelect={() => void copyText(u.username)}>
+                  <CopyIcon />Copy username
+                </Menu.Item>
               </Menu.Content>
             </Menu.LazyRoot>
           </span>
@@ -584,8 +593,9 @@
     <span class="text-sm">{formatCount(picked.length)} selected</span>
     {#if blockable.length}
       <Button size="sm" variant="outline" onclick={() => blocking.ask(blockable)}>Block</Button>
-      <Button size="sm" variant="outline" onclick={() => void unblockAll(blockable)}
-        >Unblock</Button>
+      <Button size="sm" variant="outline" onclick={() => void unblockAll(blockable)}>
+        Unblock
+      </Button>
     {/if}
     {#if write && joinable.length}
       <Menu.Root>
@@ -597,8 +607,10 @@
         <Menu.Content align="start">
           {#each joinable as g (g.name)}
             <Menu.Item
-              onSelect={() => void regroup((held) => withGroup(held, g.name), `added to ${g.name}`)}
-              ><GroupDot color={g.color} />{g.name}</Menu.Item>
+              onSelect={() =>
+                void regroup((held) => withGroup(held, g.name), `added to ${g.name}`)}>
+              <GroupDot color={g.color} />{g.name}
+            </Menu.Item>
           {/each}
         </Menu.Content>
       </Menu.Root>
@@ -607,16 +619,18 @@
       <Menu.Root>
         <Menu.Trigger>
           {#snippet child({ props })}
-            <Button {...props} size="sm" variant="outline"
-              >Remove from group<ChevronDownIcon /></Button>
+            <Button {...props} size="sm" variant="outline">
+              Remove from group<ChevronDownIcon />
+            </Button>
           {/snippet}
         </Menu.Trigger>
         <Menu.Content align="start">
           {#each leavable as name (name)}
             <Menu.Item
               onSelect={() =>
-                void regroup((held) => withoutGroup(held, name), `removed from ${name}`)}
-              >{name}</Menu.Item>
+                void regroup((held) => withoutGroup(held, name), `removed from ${name}`)}>
+              {name}
+            </Menu.Item>
           {/each}
         </Menu.Content>
       </Menu.Root>

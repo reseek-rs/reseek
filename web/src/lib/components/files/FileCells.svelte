@@ -69,9 +69,9 @@
 <!-- the name is cut in the middle, where names that share a start keep their ends in view -->
 {#snippet nameText()}
   <Tooltip text={file.filename} dense {dormant}>
-    {#snippet child({ props })}<span {...props} class="flex min-w-0"
-        ><MiddleTruncate text={name} /></span
-      >{/snippet}
+    {#snippet child({ props })}<span {...props} class="flex min-w-0">
+        <MiddleTruncate text={name} />
+      </span>{/snippet}
   </Tooltip>
 {/snippet}
 
@@ -83,8 +83,9 @@
     <!-- a phone gives the name the row's width, with the size under it -->
     <span class="flex min-w-0 flex-col">
       {@render nameText()}
-      <span class="text-xs whitespace-nowrap text-fg-muted tabular-nums"
-        >{formatBytes(file.size)}</span>
+      <span class="text-xs whitespace-nowrap text-fg-muted tabular-nums">
+        {formatBytes(file.size)}
+      </span>
     </span>
   {:else}
     {@render nameText()}
@@ -109,8 +110,9 @@
   {/if}
 </span>
 {#if shows("size")}
-  <span role="gridcell" class="pr-3 text-right font-mono text-xs whitespace-nowrap tabular-nums"
-    >{formatBytes(file.size)}</span>
+  <span role="gridcell" class="pr-3 text-right font-mono text-xs whitespace-nowrap tabular-nums">
+    {formatBytes(file.size)}
+  </span>
 {/if}
 {#if shows("quality")}
   <span role="gridcell" class="flex min-w-0 items-center gap-1 text-fg-muted">
@@ -121,8 +123,9 @@
 {#if shows("length")}
   <span
     role="gridcell"
-    class="pr-3 text-right font-mono text-xs whitespace-nowrap text-fg-muted tabular-nums"
-    >{formatSeconds(file.length)}</span>
+    class="pr-3 text-right font-mono text-xs whitespace-nowrap text-fg-muted tabular-nums">
+    {formatSeconds(file.length)}
+  </span>
 {/if}
 {#if shows("menu")}
   <span role="gridcell" class="flex justify-end pr-1">

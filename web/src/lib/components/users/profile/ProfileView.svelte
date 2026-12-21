@@ -46,8 +46,9 @@
         <Linked text={folded === null ? description : `${folded}…`} />{#if folded !== null}<button
             type="button"
             class="ml-1 text-xs text-accent hover:underline"
-            onclick={() => (unfolded = true)}>Show more</button
-          >{/if}
+            onclick={() => (unfolded = true)}>
+            Show more
+          </button>{/if}
       </p>
     {:else}
       <p class="text-sm text-fg-muted">No profile text</p>

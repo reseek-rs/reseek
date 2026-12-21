@@ -47,7 +47,9 @@
         class={["shrink-0", unlimited && "border-accent/40 bg-accent-soft text-accent-soft-fg"]}
         aria-pressed={unlimited}
         aria-disabled={stuck || undefined}
-        onclick={() => (value = unlimited && !always ? "" : "0")}>{none}</Button>
+        onclick={() => (value = unlimited && !always ? "" : "0")}>
+        {none}
+      </Button>
     {/snippet}
   </Tooltip>
 </div>

@@ -121,6 +121,6 @@
         }
       })}
     {/snippet}
-  </Tooltip.Trigger>{/if}{#if spoken && text !== undefined}<span class="sr-only"
-    >{@render words(text)}</span
-  >{/if}
+  </Tooltip.Trigger>{/if}{#if spoken && text !== undefined}<span class="sr-only">
+    {@render words(text)}
+  </span>{/if}

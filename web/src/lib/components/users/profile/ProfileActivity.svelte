@@ -122,8 +122,9 @@
   });
 </script>
 
-{#each activity.data?.errors ?? [] as { key, error } (key)}<Notice kind="error">{error}</Notice
-  >{/each}
+{#each activity.data?.errors ?? [] as { key, error } (key)}<Notice kind="error">
+    {error}
+  </Notice>{/each}
 
 {#if activity.loading}
   <Skeleton class="h-40" />
@@ -133,14 +134,16 @@
   <ol class="flex flex-col rounded-card border bg-surface">
     {#each entries as entry (entry.key)}
       <li class="flex gap-4 border-b px-4 py-2 text-sm last:border-b-0">
-        <time class="w-40 shrink-0 text-xs text-fg-muted" datetime={entry.at}
-          >{formatDate(entry.at)}</time>
+        <time class="w-40 shrink-0 text-xs text-fg-muted" datetime={entry.at}>
+          {formatDate(entry.at)}
+        </time>
         <span class="min-w-0 wrap-anywhere">{entry.text}</span>
       </li>
     {/each}
   </ol>
   {#if activity.data?.more}
-    <Button variant="outline" class="self-center" onclick={() => (wanted += PAGE)}
-      >Load more</Button>
+    <Button variant="outline" class="self-center" onclick={() => (wanted += PAGE)}>
+      Load more
+    </Button>
   {/if}
 {/if}

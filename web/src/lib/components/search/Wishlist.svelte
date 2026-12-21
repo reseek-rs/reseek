@@ -57,8 +57,9 @@
         maxlength={256}
         wrapperClass="flex-1"
         bind:value={text} />
-      <Button type="submit" variant="outline" disabled={!text.trim() || busy.running}
-        ><PlusIcon />Add</Button>
+      <Button type="submit" variant="outline" disabled={!text.trim() || busy.running}>
+        <PlusIcon />Add
+      </Button>
     </form>
   {/if}
   {#if wishlist.error && !items.length}
@@ -73,8 +74,9 @@
           <div class="flex min-w-0 flex-1 flex-col gap-x-3 gap-y-0.5 md:flex-row md:items-center">
             <Tooltip text={w.searchText} clipped>
               {#snippet child({ props })}
-                <span {...props} dir="auto" class="min-w-0 flex-1 truncate font-medium"
-                  >{w.searchText}</span>
+                <span {...props} dir="auto" class="min-w-0 flex-1 truncate font-medium">
+                  {w.searchText}
+                </span>
               {/snippet}
             </Tooltip>
             {#if w.lastSearchedAt}
@@ -84,8 +86,9 @@
                   <Badge tone="success">{plural(w.lastNewFiles, "new file", "new files")}</Badge>
                 {/if}
                 {#if w.lastSearchId}
-                  <a class="hover:underline" href={href(`/searches/${w.lastSearchId}`)}
-                    >Searched <Time at={w.lastSearchedAt} /></a>
+                  <a class="hover:underline" href={href(`/searches/${w.lastSearchId}`)}>
+                    Searched <Time at={w.lastSearchedAt} />
+                  </a>
                 {:else}
                   <span>Searched <Time at={w.lastSearchedAt} /></span>
                 {/if}
@@ -103,7 +106,9 @@
                   size="icon-sm"
                   aria-label={`Remove ${w.searchText} from wishlist`}
                   disabled={busy.running}
-                  onclick={() => void busy.run(() => wishlist.remove(w.id))}><Trash2Icon /></Button>
+                  onclick={() => void busy.run(() => wishlist.remove(w.id))}>
+                  <Trash2Icon />
+                </Button>
               {/snippet}
             </Tooltip>
           {/if}

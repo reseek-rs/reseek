@@ -162,7 +162,9 @@
       type="button"
       aria-current={tab === t.id ? "page" : undefined}
       class="nav-tab"
-      onclick={() => (tab = t.id as Tab)}>{t.title}</button>
+      onclick={() => (tab = t.id as Tab)}>
+      {t.title}
+    </button>
   {/each}
 </nav>
 

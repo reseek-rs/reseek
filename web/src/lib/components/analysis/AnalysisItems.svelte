@@ -8,9 +8,11 @@
   let { target, name }: { target: Target; name: string } = $props();
 </script>
 
-<Menu.Item onSelect={() => slots.open(target, name)}
-  ><A.openAnalysis.icon />{A.openAnalysis.label}</Menu.Item>
+<Menu.Item onSelect={() => slots.open(target, name)}>
+  <A.openAnalysis.icon />{A.openAnalysis.label}
+</Menu.Item>
 {#if slots.occupied}
-  <Menu.Item onSelect={() => slots.compare(target, name)}
-    ><A.compare.icon />{A.compare.label}</Menu.Item>
+  <Menu.Item onSelect={() => slots.compare(target, name)}>
+    <A.compare.icon />{A.compare.label}
+  </Menu.Item>
 {/if}

@@ -69,8 +69,9 @@
       {#snippet child({ props })}
         <span
           {...props}
-          class={["flex min-w-0 font-mono text-xs", depth === 0 ? "text-fg" : "text-fg-muted"]}
-          ><MiddleTruncate text={node.label} path /></span>
+          class={["flex min-w-0 font-mono text-xs", depth === 0 ? "text-fg" : "text-fg-muted"]}>
+          <MiddleTruncate text={node.label} path />
+        </span>
       {/snippet}
     </Tooltip>
     <span class="text-xs text-fg-muted"><span>{folderCaption(node)}</span></span>

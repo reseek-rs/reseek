@@ -115,7 +115,9 @@
       <button
         type="button"
         class="ml-auto font-medium underline underline-offset-2 hover:no-underline"
-        onclick={() => void clearThen(filters, onclear, refocus)}>Clear filters</button>
+        onclick={() => void clearThen(filters, onclear, refocus)}>
+        Clear filters
+      </button>
     {/if}
   </div>
 {/if}

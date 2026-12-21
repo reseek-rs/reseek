@@ -285,9 +285,9 @@
                 class="size-3.5" />{/if}
             {line.title}
           </button>
-          {#if write && line.key === PINNED}<span class="sr-only"
-              >Move a pin with {keysSpoken(CHAT.movePin)}</span
-            >{/if}
+          {#if write && line.key === PINNED}<span class="sr-only">
+              Move a pin with {keysSpoken(CHAT.movePin)}
+            </span>{/if}
         </div>
       {:else}
         {@const t = line.target}
@@ -353,8 +353,9 @@
                   tabindex="-1"
                   aria-hidden="true"
                   class="absolute inset-y-0 left-0 flex w-4 cursor-grab touch-none items-center justify-center text-fg-subtle opacity-0 hover:text-fg-muted active:cursor-grabbing pointer-coarse:static pointer-coarse:-mx-1 pointer-coarse:w-7 pointer-coarse:shrink-0 pointer-coarse:self-stretch pointer-coarse:opacity-100 row-active:opacity-100"
-                  onpointerdowncapture={(e) => drag.press(e, line.key, line.ids)}
-                  ><GripVerticalIcon class="size-3.5 shrink-0" /></button>
+                  onpointerdowncapture={(e) => drag.press(e, line.key, line.ids)}>
+                  <GripVerticalIcon class="size-3.5 shrink-0" />
+                </button>
               {/snippet}
             </Tooltip>
           {/if}
@@ -363,8 +364,9 @@
           {:else}
             {@const Icon = notices ? ServerIcon : HashIcon}
             <span
-              class="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-muted"
-              ><Icon class="size-4 text-fg-muted" /></span>
+              class="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-muted">
+              <Icon class="size-4 text-fg-muted" />
+            </span>
           {/if}
           <!-- two lines' height on every row, so a row is as tall with a badge or without a preview,
                and a row with one line has it in the middle -->
@@ -374,8 +376,9 @@
                 {#if t.kind === "room"}
                   <Tooltip text={t.name} clipped>
                     {#snippet child({ props })}
-                      <span {...props} class="flex min-w-0 text-sm font-medium"
-                        ><MiddleTruncate text={t.name} /></span>
+                      <span {...props} class="flex min-w-0 text-sm font-medium">
+                        <MiddleTruncate text={t.name} />
+                      </span>
                     {/snippet}
                   </Tooltip>
                 {:else if person}
@@ -389,8 +392,9 @@
                 {#if summary?.block}<Badge tone="danger" class="-my-px py-0">blocked</Badge>{/if}
                 {#if room?.refused}<Badge class="-my-px py-0">not joined</Badge>{/if}
               </span>
-              <span class="row-meta text-right text-xs text-fg-muted"
-                ><span>{at ? ago(at, clock.now) : ""}</span></span>
+              <span class="row-meta text-right text-xs text-fg-muted">
+                <span>{at ? ago(at, clock.now) : ""}</span>
+              </span>
             </span>
             <span class="flex items-center gap-2">
               <!-- a room's preview names who said it, a conversation's only an action, which needs
@@ -409,8 +413,9 @@
               {#if counts?.mentions}
                 <Tooltip text="Mentions" dense spoken>
                   {#snippet child({ props })}
-                    <Badge {...props} tone="accent" class={count}
-                      >@{badgeCount(counts.mentions)}</Badge>
+                    <Badge {...props} tone="accent" class={count}>
+                      @{badgeCount(counts.mentions)}
+                    </Badge>
                   {/snippet}
                 </Tooltip>
               {:else if counts?.unread}
@@ -431,7 +436,9 @@
             onclick={(e) => {
               opener = e.currentTarget;
               lineMenu.open(line, opener);
-            }}><EllipsisIcon /></Button>
+            }}>
+            <EllipsisIcon />
+          </Button>
         </div>
       {/if}
     {:else}
@@ -447,8 +454,9 @@
       <span class="px-1">{formatCount(chosen.length)} selected</span>
       {#if write}
         <Button size="sm" variant="ghost" onclick={() => void markChosen()}>Mark read</Button>
-        <Button size="sm" variant="ghost" onclick={() => pins.set(chosenChats, !chosenPinned)}
-          >{chosenPinned ? "Unpin" : "Pin"}</Button>
+        <Button size="sm" variant="ghost" onclick={() => pins.set(chosenChats, !chosenPinned)}>
+          {chosenPinned ? "Unpin" : "Pin"}
+        </Button>
         <Button size="sm" variant="ghost" onclick={() => void closeChosen()}>Close</Button>
       {/if}
       <Button size="sm" variant="ghost" onclick={() => list.clear()}>Clear</Button>
@@ -458,10 +466,12 @@
   <!-- side by side while they fit, one over the other at a large text size -->
   <div class="flex flex-wrap gap-1">
     {#if write}
-      <Button variant="outline" size="sm" class="flex-auto" onclick={() => onjoin()}
-        ><UsersRoundIcon />Join room</Button>
-      <Button variant="outline" size="sm" class="flex-auto" onclick={() => onnew()}
-        ><MessageSquarePlusIcon />New message</Button>
+      <Button variant="outline" size="sm" class="flex-auto" onclick={() => onjoin()}>
+        <UsersRoundIcon />Join room
+      </Button>
+      <Button variant="outline" size="sm" class="flex-auto" onclick={() => onnew()}>
+        <MessageSquarePlusIcon />New message
+      </Button>
     {/if}
     <Tooltip text="Live messages from every public room">
       {#snippet child({ props })}
@@ -471,7 +481,9 @@
           size="sm"
           class="flex-auto text-fg-muted aria-[current=page]:nav-current"
           href={publicFeedHref()}
-          aria-current={feed ? "page" : undefined}><RadioTowerIcon />All public rooms</Button>
+          aria-current={feed ? "page" : undefined}>
+          <RadioTowerIcon />All public rooms
+        </Button>
       {/snippet}
     </Tooltip>
   </div>

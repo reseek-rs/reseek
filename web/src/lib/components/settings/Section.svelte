@@ -449,13 +449,15 @@
             {#if field.key === "web.authentication.oidc"}
               <OidcTest names={Object.keys(valueAt(view.values, field.key) ?? {})} />
             {:else if field.key === "soulseek.description" || field.key === "soulseek.picture" || field.key.startsWith("soulseek.interests.")}
-              <a href={href("/profile")} class="text-xs text-accent hover:underline"
-                >Edit on the profile page</a>
+              <a href={href("/profile")} class="text-xs text-accent hover:underline">
+                Edit on the profile page
+              </a>
             {:else if field.key === "shares.directories"}
               <AddShare explain={false} />
             {:else if field.key === "search.filter_presets"}
-              <span class="text-xs text-fg-muted"
-                >Presets can also be saved and removed from search results</span>
+              <span class="text-xs text-fg-muted">
+                Presets can also be saved and removed from search results
+              </span>
             {/if}
           {/snippet}
         </FieldRow>

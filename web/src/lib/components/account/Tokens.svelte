@@ -160,8 +160,9 @@
               {#if t.source === "config"}<Badge tone="outline">config</Badge>{/if}
             </span>
             {#if viewport.phone}
-              <span class="truncate text-xs text-fg-muted"
-                >{roleOf(t)}, {t.source === "api" ? expiryText(t) : `from ${t.cidr}`}</span>
+              <span class="truncate text-xs text-fg-muted">
+                {roleOf(t)}, {t.source === "api" ? expiryText(t) : `from ${t.cidr}`}
+              </span>
             {/if}
           </span>
           {#if !viewport.phone}
@@ -178,7 +179,9 @@
                   <span
                     {...props}
                     role="gridcell"
-                    class={["truncate px-2", !t.role && "text-danger"]}>{roleOf(t)}</span>
+                    class={["truncate px-2", !t.role && "text-danger"]}>
+                    {roleOf(t)}
+                  </span>
                 {/snippet}
               </Tooltip>
             {:else}
@@ -193,8 +196,9 @@
                   text={`${dateTime(used)} from ${t.lastUsedIp ?? "an unknown address"}`}
                   dense>
                   {#snippet child({ props })}
-                    <span {...props} role="gridcell" class="truncate px-2"
-                      >{ago(used, clock.now)}</span>
+                    <span {...props} role="gridcell" class="truncate px-2">
+                      {ago(used, clock.now)}
+                    </span>
                   {/snippet}
                 </Tooltip>
               {:else}
@@ -203,8 +207,9 @@
             {:else}
               <Tooltip text={`From ${t.cidr}`} clipped>
                 {#snippet child({ props })}
-                  <span {...props} role="gridcell" class="col-span-3 truncate px-2"
-                    >From {t.cidr}</span>
+                  <span {...props} role="gridcell" class="col-span-3 truncate px-2">
+                    From {t.cidr}
+                  </span>
                 {/snippet}
               </Tooltip>
             {/if}

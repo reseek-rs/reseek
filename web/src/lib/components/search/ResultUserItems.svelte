@@ -22,8 +22,10 @@
 <!-- a result's user: their shares, a search in them, all their files, or out of the results -->
 <UserMenuItems {name} {named} {folder} only={["shares", "search"]} />
 {#if ondownload}
-  <Menu.Item onSelect={ondownload}
-    ><DownloadIcon />{named ? `Download all from ${name}` : "Download all"}</Menu.Item>
+  <Menu.Item onSelect={ondownload}>
+    <DownloadIcon />{named ? `Download all from ${name}` : "Download all"}
+  </Menu.Item>
 {/if}
-<Menu.Item onSelect={ondismiss}
-  ><EyeOffIcon />{named ? `Hide results from ${name}` : "Hide result"}</Menu.Item>
+<Menu.Item onSelect={ondismiss}>
+  <EyeOffIcon />{named ? `Hide results from ${name}` : "Hide result"}
+</Menu.Item>

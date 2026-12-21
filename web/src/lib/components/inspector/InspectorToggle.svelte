@@ -16,7 +16,9 @@
         variant={inspector.open ? "secondary" : "outline"}
         size="sm"
         aria-pressed={inspector.open}
-        onclick={() => inspector.toggle()}><PanelRightIcon />Details</Button>
+        onclick={() => inspector.toggle()}>
+        <PanelRightIcon />Details
+      </Button>
     {/snippet}
   </Tooltip>
 {/if}

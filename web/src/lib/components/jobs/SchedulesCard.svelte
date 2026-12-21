@@ -54,8 +54,9 @@
         <div class="flex min-w-0 flex-col gap-0.5 max-md:col-start-1">
           <span class={[!off && "text-fg"]}>{everyText(s)}</span>
           {#if s.option}
-            <a href={settingHref(s.option)} class="text-xs text-accent hover:underline"
-              >{off ? "Turn on in Settings" : "Change in Settings"}</a>
+            <a href={settingHref(s.option)} class="text-xs text-accent hover:underline">
+              {off ? "Turn on in Settings" : "Change in Settings"}
+            </a>
           {:else}
             <span class="text-xs">{s.note ?? "Fixed"}</span>
           {/if}
@@ -65,9 +66,10 @@
             <span class="flex items-center gap-1.5 text-fg"><Spinner class="size-3" />Running</span>
           {:else if s.lastRunAt}
             <span class="flex flex-wrap items-center gap-1.5">
-              <span
-                >Last run <Time
-                  at={s.lastRunAt} />{#if s.lastEndedAt}{` (took ${tookText(s.lastRunAt, s.lastEndedAt)})`}{/if}</span>
+              <span>
+                Last run <Time
+                  at={s.lastRunAt} />{#if s.lastEndedAt}{` (took ${tookText(s.lastRunAt, s.lastEndedAt)})`}{/if}
+              </span>
               {#if s.lastEnding && s.lastEnding !== "succeeded"}
                 <Badge tone={tone(s)}>{ENDING_LABELS[s.lastEnding]}</Badge>
               {/if}
@@ -89,7 +91,9 @@
               <button
                 type="button"
                 class="w-fit text-accent hover:underline"
-                onclick={() => onshow(s.lastJobId!)}>Show job</button>
+                onclick={() => onshow(s.lastJobId!)}>
+                Show job
+              </button>
             {/if}
           {:else}
             <span>Not run yet</span>
@@ -104,7 +108,9 @@
               size="sm"
               variant="outline"
               disabled={busy.running || s.running}
-              onclick={() => run(s)}><PlayIcon />Run now</Button>
+              onclick={() => run(s)}>
+              <PlayIcon />Run now
+            </Button>
           {/if}
         </div>
       </li>

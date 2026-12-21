@@ -127,6 +127,8 @@
     <Button
       type="submit"
       form="new-message"
-      disabled={!name || refused || !message.trim() || length > max || sending}>Send</Button>
+      disabled={!name || refused || !message.trim() || length > max || sending}>
+      Send
+    </Button>
   {/snippet}
 </Dialog>

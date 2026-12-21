@@ -179,7 +179,9 @@
           variant="outline"
           size="icon"
           aria-label="Refresh room list"
-          onclick={() => void available.load()}><RefreshCwIcon /></Button>
+          onclick={() => void available.load()}>
+          <RefreshCwIcon />
+        </Button>
       {/snippet}
     </Tooltip>
   </div>
@@ -228,8 +230,9 @@
                 {/snippet}
               </Tooltip>
             </span>
-            <span role="gridcell" class="truncate px-2 text-right tabular-nums"
-              >{formatCount(room.userCount)}</span>
+            <span role="gridcell" class="truncate px-2 text-right tabular-nums">
+              {formatCount(room.userCount)}
+            </span>
             <span role="gridcell" class="flex items-center justify-end gap-1 px-2">
               {#if busy.has(room.name)}
                 <Spinner class="size-4" />
@@ -240,9 +243,9 @@
                       {...props}
                       type="button"
                       class="flex items-center gap-1 rounded-badge px-1.5 text-xs text-success-text hover:underline"
-                      onclick={() => enter(room.name)}
-                      ><CheckIcon class="size-3.5" /><span class="max-sm:sr-only">Joined</span
-                      ></button>
+                      onclick={() => enter(room.name)}>
+                      <CheckIcon class="size-3.5" /><span class="max-sm:sr-only">Joined</span>
+                    </button>
                   {/snippet}
                 </Tooltip>
                 <Button
@@ -250,14 +253,18 @@
                   size="sm"
                   class="h-6 px-2 text-xs row-action"
                   aria-label={`Leave ${room.name}`}
-                  onclick={() => void leaveRow(room.name)}>Leave</Button>
+                  onclick={() => void leaveRow(room.name)}>
+                  Leave
+                </Button>
               {:else}
                 <Button
                   variant="outline"
                   size="sm"
                   class="h-6 px-2.5 text-xs"
                   aria-label={`Join ${room.name}`}
-                  onclick={() => void joinRow(room.name)}>Join</Button>
+                  onclick={() => void joinRow(room.name)}>
+                  Join
+                </Button>
               {/if}
             </span>
           </div>
@@ -288,7 +295,9 @@
             size="sm"
             variant="outline"
             disabled={busy.has(existing.name)}
-            onclick={() => void joinRow(existing.name)}>Join</Button>
+            onclick={() => void joinRow(existing.name)}>
+            Join
+          </Button>
         {/if}
       </div>
     {/if}
@@ -297,8 +306,9 @@
         <Switch bind:checked={isPrivate} />
         Private
       </label>
-      <Button type="submit" class="ml-auto" disabled={!name.trim() || !!existing || creating}
-        >Create</Button>
+      <Button type="submit" class="ml-auto" disabled={!name.trim() || !!existing || creating}>
+        Create
+      </Button>
     </div>
     <p class="text-xs text-fg-muted">
       Only added members can join a private room. Invitations to private rooms are
@@ -307,7 +317,9 @@
       <a
         class="text-accent hover:underline"
         href={href("/system/settings?q=accept_private_room_invitations")}
-        onclick={() => (open = false)}>Change</a>
+        onclick={() => (open = false)}>
+        Change
+      </a>
     </p>
   </Form>
   {#snippet footer()}

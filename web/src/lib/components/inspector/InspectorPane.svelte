@@ -35,7 +35,9 @@
             variant="ghost"
             size="icon-sm"
             aria-label="Close details"
-            onclick={() => inspector.close()}><XIcon /></Button>
+            onclick={() => inspector.close()}>
+            <XIcon />
+          </Button>
         {/snippet}
       </Tooltip>
     </div>

@@ -96,16 +96,19 @@
               {/snippet}
             </Tooltip>
             {#if viewport.phone}
-              <span class="truncate text-xs text-fg-muted tabular-nums"
-                >{dateTime(f.modifiedAt)}, {formatBytes(f.length)}</span>
+              <span class="truncate text-xs text-fg-muted tabular-nums">
+                {dateTime(f.modifiedAt)}, {formatBytes(f.length)}
+              </span>
             {/if}
           </span>
         </span>
         {#if !viewport.phone}
-          <span role="gridcell" class="truncate px-2 text-xs text-fg-muted"
-            >{dateTime(f.modifiedAt)}</span>
-          <span role="gridcell" class="truncate px-2 text-right tabular-nums"
-            >{formatBytes(f.length)}</span>
+          <span role="gridcell" class="truncate px-2 text-xs text-fg-muted">
+            {dateTime(f.modifiedAt)}
+          </span>
+          <span role="gridcell" class="truncate px-2 text-right tabular-nums">
+            {formatBytes(f.length)}
+          </span>
         {/if}
         <span role="gridcell" class="flex justify-end px-1">
           {#if f.length <= MAX_VIEW}
@@ -119,7 +122,9 @@
                   target="_blank"
                   rel="noopener"
                   data-open={f.name}
-                  aria-label={`View ${f.name} in a new tab`}><ExternalLinkIcon /></Button>
+                  aria-label={`View ${f.name} in a new tab`}>
+                  <ExternalLinkIcon />
+                </Button>
               {/snippet}
             </Tooltip>
           {/if}
@@ -132,7 +137,9 @@
                 href={url(f)}
                 download={f.name}
                 data-open={f.length > MAX_VIEW ? f.name : undefined}
-                aria-label={`Download ${f.name}`}><DownloadIcon /></Button>
+                aria-label={`Download ${f.name}`}>
+                <DownloadIcon />
+              </Button>
             {/snippet}
           </Tooltip>
         </span>

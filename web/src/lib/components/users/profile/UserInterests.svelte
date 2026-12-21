@@ -36,8 +36,9 @@
             <dd class="flex flex-wrap gap-1">
               {#each list as item (item)}
                 <a href={interestHref(item)} class="inline-flex max-w-full">
-                  <Badge tone="outline" class="max-w-full whitespace-normal hover:text-fg"
-                    ><span class="wrap-anywhere">{item}</span></Badge>
+                  <Badge tone="outline" class="max-w-full whitespace-normal hover:text-fg">
+                    <span class="wrap-anywhere">{item}</span>
+                  </Badge>
                 </a>
               {/each}
             </dd>

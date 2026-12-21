@@ -28,8 +28,9 @@
     <h3 class="flex-1 text-sm font-medium whitespace-nowrap">Analysis queue</h3>
     <!-- each listed file has its own cancel; the backlog has only this -->
     {#if write && (waiting > 1 || jobs.backlog)}
-      <Button variant="ghost" size="sm" onclick={() => void cancelWaiting()}
-        >Cancel {plural(waiting, "waiting file", "waiting files")}</Button>
+      <Button variant="ghost" size="sm" onclick={() => void cancelWaiting()}>
+        Cancel {plural(waiting, "waiting file", "waiting files")}
+      </Button>
     {/if}
   </div>
   {#if jobs.list.length}
@@ -38,8 +39,9 @@
         <li class="flex items-center gap-2 text-sm">
           <Tooltip text={job.path} dense>
             {#snippet child({ props })}
-              <span {...props} class="flex min-w-0 flex-1"
-                ><MiddleTruncate text={getFileName(job.path)} /></span>
+              <span {...props} class="flex min-w-0 flex-1">
+                <MiddleTruncate text={getFileName(job.path)} />
+              </span>
             {/snippet}
           </Tooltip>
           <span class="w-24 shrink-0 text-right text-xs text-fg-muted tabular-nums">
@@ -57,7 +59,9 @@
                   variant="ghost"
                   size="icon-sm"
                   aria-label={`Cancel analysis of ${getFileName(job.path)}`}
-                  onclick={() => void jobs.cancel(job.id)}><XIcon /></Button>
+                  onclick={() => void jobs.cancel(job.id)}>
+                  <XIcon />
+                </Button>
               {/snippet}
             </Tooltip>
           {/if}

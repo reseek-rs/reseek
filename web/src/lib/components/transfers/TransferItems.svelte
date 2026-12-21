@@ -70,8 +70,9 @@
     local />
   <Menu.Item onSelect={() => openFolder([t])}><FolderOpenIcon />Open containing folder</Menu.Item>
 {:else if t.localPath}
-  <Menu.Item onSelect={() => copyPath(t.localPath!)}
-    ><A.copyLocalPath.icon />{A.copyLocalPath.label}</Menu.Item>
+  <Menu.Item onSelect={() => copyPath(t.localPath!)}>
+    <A.copyLocalPath.icon />{A.copyLocalPath.label}
+  </Menu.Item>
 {/if}
 {#if can.open || t.localPath}<Menu.Separator />{/if}
 <RemoteFileItems path={t.filename} username={t.username} />
@@ -90,14 +91,17 @@
   {#if can.pause}
     <Menu.Item onSelect={() => void act(storeOf(t), "pause", [t.id])}><PauseIcon />Pause</Menu.Item>
   {:else if can.resume}
-    <Menu.Item onSelect={() => void act(storeOf(t), "resume", [t.id])}
-      ><PlayIcon />Resume</Menu.Item>
+    <Menu.Item onSelect={() => void act(storeOf(t), "resume", [t.id])}>
+      <PlayIcon />Resume
+    </Menu.Item>
   {/if}
   {#if can.reorder}
-    <Menu.Item onSelect={() => void downloads.move([t.id], firstWaiting())}
-      ><ArrowUpToLineIcon />Start next</Menu.Item>
-    <Menu.Item onSelect={() => void downloads.move([t.id], null)}
-      ><ArrowDownToLineIcon />Start last</Menu.Item>
+    <Menu.Item onSelect={() => void downloads.move([t.id], firstWaiting())}>
+      <ArrowUpToLineIcon />Start next
+    </Menu.Item>
+    <Menu.Item onSelect={() => void downloads.move([t.id], null)}>
+      <ArrowDownToLineIcon />Start last
+    </Menu.Item>
   {/if}
   {#if can.cancel}
     <Menu.Item onSelect={() => void act(storeOf(t), "cancel", [t.id])}><XIcon />Cancel</Menu.Item>
@@ -105,12 +109,14 @@
   <Menu.Item onSelect={onremove}><Trash2Icon />Remove</Menu.Item>
 {/if}
 {#if can.queuePosition}
-  <Menu.Item onSelect={() => void queuePosition(t)}
-    ><ListOrderedIcon />Check queue position</Menu.Item>
+  <Menu.Item onSelect={() => void queuePosition(t)}>
+    <ListOrderedIcon />Check queue position
+  </Menu.Item>
 {/if}
 {#if can.bump && admin}
-  <Menu.Item onSelect={() => void bumpUpload(t)}
-    ><ChevronsUpIcon />Move to front of queue</Menu.Item>
+  <Menu.Item onSelect={() => void bumpUpload(t)}>
+    <ChevronsUpIcon />Move to front of queue
+  </Menu.Item>
 {/if}
 <Menu.Separator />
 <UserMenuItems name={t.username} folder={getFileName(folder.folder)} named />

@@ -99,8 +99,9 @@
 {#snippet tool(label: string, Icon: Component, run: () => void, disabled = false)}
   <Tooltip text={label}>
     {#snippet child({ props })}
-      <Button {...props} variant="ghost" size="icon-sm" aria-label={label} {disabled} onclick={run}
-        ><Icon /></Button>
+      <Button {...props} variant="ghost" size="icon-sm" aria-label={label} {disabled} onclick={run}>
+        <Icon />
+      </Button>
     {/snippet}
   </Tooltip>
 {/snippet}

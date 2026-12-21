@@ -180,8 +180,9 @@
         </Tooltip>
       </span>
       {#if direction === "download"}
-        <span class="flex @max-[10em]:hidden"
-          ><AnalysisMark mark={marks.download(t.id)} {dormant} /></span>
+        <span class="flex @max-[10em]:hidden">
+          <AnalysisMark mark={marks.download(t.id)} {dormant} />
+        </span>
       {/if}
     </span>
   </span>
@@ -213,8 +214,9 @@
             ondragleave={() => (dropping = false)}
             ondrop={drop}>
             <GripVerticalIcon class="size-3.5" />
-            {#if localPlace}<span class="text-xs tabular-nums">#{formatCount(localPlace)} here</span
-              >{/if}
+            {#if localPlace}<span class="text-xs tabular-nums">
+                #{formatCount(localPlace)} here
+              </span>{/if}
           </span>
         {/snippet}
       </Tooltip>
@@ -262,8 +264,9 @@
           <div class="flex min-w-0 items-center gap-1.5 text-xs text-fg-muted">
             <Tooltip text={plural(t.size, "byte", "bytes")} dense {dormant}>
               {#snippet child({ props })}
-                <span {...props} class="shrink-0 whitespace-nowrap tabular-nums"
-                  >{formatBytes(t.size)}</span>
+                <span {...props} class="shrink-0 whitespace-nowrap tabular-nums">
+                  {formatBytes(t.size)}
+                </span>
               {/snippet}
             </Tooltip>
             {@render progress()}
@@ -344,8 +347,9 @@
         column === "requested" ? t.requestedAt : column === "started" ? t.startedAt : t.endedAt}
       {#if at}
         <Tooltip text={ago(at, clock.now)} dense {dormant}>
-          {#snippet child({ props })}<span {...props} class="truncate">{dateTime(at)}</span
-            >{/snippet}
+          {#snippet child({ props })}<span {...props} class="truncate">
+              {dateTime(at)}
+            </span>{/snippet}
         </Tooltip>
       {/if}
     {:else if column === "elapsed"}

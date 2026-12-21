@@ -72,8 +72,9 @@
                   class={sidebar.collapsed
                     ? "absolute top-0.5 right-0.5 px-1 py-0 text-[0.625rem]"
                     : "ml-auto"}
-                  aria-label={`${fresh.succeeded} finished, ${fresh.failed} failed`}
-                  >{fresh.failed || fresh.succeeded}</Badge>
+                  aria-label={`${fresh.succeeded} finished, ${fresh.failed} failed`}>
+                  {fresh.failed || fresh.succeeded}
+                </Badge>
               {/snippet}
             </Tooltip>
           {/if}
@@ -85,7 +86,9 @@
               in:scale={{ start: 0.9, duration: motionFast(), easing: easeOutSoft }}>
               <Badge
                 tone={chat.totalMentions ? "accent" : "danger"}
-                aria-label={`${formatCount(chat.total)} unread`}>{badgeCount(chat.total)}</Badge>
+                aria-label={`${formatCount(chat.total)} unread`}>
+                {badgeCount(chat.total)}
+              </Badge>
             </span>
           {/if}
         </a>
@@ -160,8 +163,9 @@
                   <Rows3Icon class="size-4 shrink-0" />
                 {/if}
                 <span class={["truncate", sidebar.collapsed && "hidden"]}>Density</span>
-                <span class={["ml-auto text-xs text-fg-muted", sidebar.collapsed && "hidden"]}
-                  >{DENSITY_LABELS[settings.density]}</span>
+                <span class={["ml-auto text-xs text-fg-muted", sidebar.collapsed && "hidden"]}>
+                  {DENSITY_LABELS[settings.density]}
+                </span>
               </button>
             {/snippet}
           </Tooltip>

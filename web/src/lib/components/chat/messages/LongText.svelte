@@ -15,5 +15,6 @@
 <ChatText text={folded === null ? text : `${folded}…`} {watch} />{#if folded !== null}<button
     type="button"
     class="ml-1 text-xs text-accent hover:underline"
-    onclick={() => (unfolded = true)}>Show more</button
-  >{/if}
+    onclick={() => (unfolded = true)}>
+    Show more
+  </button>{/if}

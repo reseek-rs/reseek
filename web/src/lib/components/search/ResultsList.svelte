@@ -240,12 +240,14 @@
       <Flag code={row.country} />
     </span>
     {#if shows.has("speed")}
-      <span role="gridcell" class="truncate px-2 text-right tabular-nums"
-        >{formatSpeed(row.speed)}</span>
+      <span role="gridcell" class="truncate px-2 text-right tabular-nums">
+        {formatSpeed(row.speed)}
+      </span>
     {/if}
     {#if shows.has("queue")}
-      <span role="gridcell" class="truncate px-2 text-right tabular-nums"
-        >{queueText(row.queue)}</span>
+      <span role="gridcell" class="truncate px-2 text-right tabular-nums">
+        {queueText(row.queue)}
+      </span>
     {/if}
     {#if shows.has("free")}
       <span role="gridcell" class={["px-2", row.free ? "text-success-soft-fg" : "text-fg-muted"]}>

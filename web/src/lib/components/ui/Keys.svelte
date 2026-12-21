@@ -17,8 +17,9 @@
       <span class="inline-flex gap-0.5">
         {#each caps as cap (cap)}
           <kbd
-            class="min-w-5 rounded-badge border bg-surface px-1 text-center font-sans text-xs text-fg"
-            >{cap}</kbd>
+            class="min-w-5 rounded-badge border bg-surface px-1 text-center font-sans text-xs text-fg">
+            {cap}
+          </kbd>
         {/each}
       </span>
     {/each}

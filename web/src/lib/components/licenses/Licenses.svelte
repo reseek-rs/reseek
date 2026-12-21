@@ -53,13 +53,15 @@
   <InfoList>
     <dt>License</dt>
     <dd>
-      <a href={LICENSE} target="_blank" rel="noreferrer" class="text-accent hover:underline"
-        >AGPL-3.0-only</a>
+      <a href={LICENSE} target="_blank" rel="noreferrer" class="text-accent hover:underline">
+        AGPL-3.0-only
+      </a>
     </dd>
     <dt>Source</dt>
     <dd>
-      <a href={REPOSITORY} target="_blank" rel="noreferrer" class="text-accent hover:underline"
-        >{REPOSITORY}</a>
+      <a href={REPOSITORY} target="_blank" rel="noreferrer" class="text-accent hover:underline">
+        {REPOSITORY}
+      </a>
     </dd>
   </InfoList>
 </Card>
@@ -106,8 +108,9 @@
                     href={page.href}
                     target="_blank"
                     rel="noreferrer"
-                    class="flex w-fit items-center gap-1 text-xs text-accent hover:underline"
-                    ><ExternalLinkIcon class="size-3" />{page.label}</a>
+                    class="flex w-fit items-center gap-1 text-xs text-accent hover:underline">
+                    <ExternalLinkIcon class="size-3" />{page.label}
+                  </a>
                   {#each p.texts as text (text)}
                     <pre
                       class="max-h-[50svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">{notices

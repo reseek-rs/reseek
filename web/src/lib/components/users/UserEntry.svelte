@@ -26,8 +26,9 @@
   link={false}
   class="size-8 text-xs" />
 <span class="flex min-w-0 flex-1 flex-col">
-  <Username plain name={user.name} class="text-sm"
-    ><Marked parts={nameParts(user.name, text)} /></Username>
+  <Username plain name={user.name} class="text-sm">
+    <Marked parts={nameParts(user.name, text)} />
+  </Username>
   {#if summary}
     <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-muted">
       <span class="flex items-center gap-1.5">
