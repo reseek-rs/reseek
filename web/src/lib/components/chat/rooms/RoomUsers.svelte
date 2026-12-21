@@ -152,7 +152,9 @@
               variant="ghost"
               size="icon-sm"
               class="ml-auto"
-              aria-label="Private room menu"><EllipsisIcon /></Button>
+              aria-label="Private room menu">
+              <EllipsisIcon />
+            </Button>
           {/snippet}
         </Menu.Trigger>
         <Menu.Content align="end" class="min-w-52">
@@ -203,7 +205,9 @@
             size="icon-sm"
             variant="outline"
             aria-label="Add"
-            disabled={!adding.trim()}><UserPlusIcon /></Button>
+            disabled={!adding.trim()}>
+            <UserPlusIcon />
+          </Button>
         {/snippet}
       </Tooltip>
     </form>
@@ -247,19 +251,20 @@
               {#if u.username === room?.owner}<CrownIcon
                   class="size-3 shrink-0 text-warning-icon"
                   aria-label="Owner" />{/if}
-              {#if blocked(u.username)}<Tooltip text="Blocked" dense spoken
-                  >{#snippet child({ props })}<span
+              {#if blocked(u.username)}<Tooltip text="Blocked" dense spoken>
+                  {#snippet child({ props })}<span
                       {...props}
                       class="size-2 shrink-0 rounded-full bg-danger"></span
-                    >{/snippet}</Tooltip
-                >{/if}
+                    >{/snippet}
+                </Tooltip>{/if}
               {#if u.self}<span class="text-xs text-accent">you</span>{/if}
             </span>
             <!-- a narrow panel gives the names its width; the card on a name has the figures -->
             <span
               role="gridcell"
-              class="text-right text-xs text-fg-muted tabular-nums @max-[22rem]:hidden"
-              >{formatSpeed(u.averageSpeed)} · {plural(u.fileCount, "file", "files")}</span>
+              class="text-right text-xs text-fg-muted tabular-nums @max-[22rem]:hidden">
+              {formatSpeed(u.averageSpeed)} · {plural(u.fileCount, "file", "files")}
+            </span>
           </span>
           {#if can}
             <Menu.Root
@@ -272,7 +277,9 @@
                     variant="ghost"
                     size="icon-sm"
                     class="shrink-0 row-action"
-                    aria-label={`Manage ${u.username}`}><EllipsisIcon /></Button>
+                    aria-label={`Manage ${u.username}`}>
+                    <EllipsisIcon />
+                  </Button>
                 {/snippet}
               </Menu.Trigger>
               <Menu.Content align="end" class="min-w-48">
@@ -281,20 +288,23 @@
                     onSelect={() =>
                       void members
                         .addOperator(u.username)
-                        .then(report(`${u.username} is now an operator`))}
-                    ><ShieldIcon />Make operator</Menu.Item>
+                        .then(report(`${u.username} is now an operator`))}>
+                    <ShieldIcon />Make operator
+                  </Menu.Item>
                 {/if}
                 {#if can.demote}
                   <Menu.Item
                     onSelect={() =>
                       void members
                         .removeOperator(u.username)
-                        .then(report(`${u.username} is no longer an operator`))}
-                    ><ShieldIcon />Remove as operator</Menu.Item>
+                        .then(report(`${u.username} is no longer an operator`))}>
+                    <ShieldIcon />Remove as operator
+                  </Menu.Item>
                 {/if}
                 {#if can.remove}
-                  <Menu.Item onSelect={() => remove(u.username)}
-                    ><UserMinusIcon />Remove from room</Menu.Item>
+                  <Menu.Item onSelect={() => remove(u.username)}>
+                    <UserMinusIcon />Remove from room
+                  </Menu.Item>
                 {/if}
               </Menu.Content>
             </Menu.Root>

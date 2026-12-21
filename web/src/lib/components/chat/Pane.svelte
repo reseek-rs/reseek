@@ -156,8 +156,9 @@
           class="relative z-1 flex h-control-sm flex-1 items-center justify-center rounded-control text-sm text-fg-muted transition-colors duration-(--motion-fast) hover:text-fg data-[state=active]:text-fg data-[state=inactive]:hover:bg-hover">
           {t.title}
           {#if t.id === "wall" && members.shownWall.length}
-            <span class="ml-1 text-xs text-fg-muted tabular-nums"
-              >{formatCount(members.shownWall.length)}</span>
+            <span class="ml-1 text-xs text-fg-muted tabular-nums">
+              {formatCount(members.shownWall.length)}
+            </span>
           {/if}
         </Tabs.Trigger>
       {/each}
@@ -204,12 +205,11 @@
       {/if}
       <div class="name-count flex-1 gap-2">
         <h2 class="truncate font-medium">{target.name}</h2>
-        <span class="text-xs text-fg-muted"
-          ><span
-            >{room?.refused
-              ? "Not joined"
-              : plural(members?.users.size ?? 0, "user", "users")}</span
-          ></span>
+        <span class="text-xs text-fg-muted">
+          <span>
+            {room?.refused ? "Not joined" : plural(members?.users.size ?? 0, "user", "users")}
+          </span>
+        </span>
       </div>
     {/if}
     <div class="ml-auto flex shrink-0 items-center gap-1">
@@ -226,7 +226,9 @@
                 size="icon-sm"
                 aria-label={layout.users ? "Hide side panel" : "Show side panel"}
                 aria-pressed={layout.users}
-                onclick={() => (layout.users = !layout.users)}><PanelRightIcon /></Button>
+                onclick={() => (layout.users = !layout.users)}>
+                <PanelRightIcon />
+              </Button>
             {/snippet}
           </Tooltip>
         {:else}
@@ -237,7 +239,9 @@
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Show side panel"
-                onclick={() => (sheet = true)}><PanelRightIcon /></Button>
+                onclick={() => (sheet = true)}>
+                <PanelRightIcon />
+              </Button>
             {/snippet}
           </Tooltip>
         {/if}
@@ -253,7 +257,9 @@
                 ? "Room menu"
                 : notices
                   ? "Server notices menu"
-                  : "Conversation menu"}><EllipsisIcon /></Button>
+                  : "Conversation menu"}>
+              <EllipsisIcon />
+            </Button>
           {/snippet}
         </Menu.Trigger>
         <Menu.Content align="end" class="min-w-56"><ChatMenuItems {target} /></Menu.Content>

@@ -143,8 +143,9 @@
       {/snippet}
       {#snippet menu(line)}
         <Menu.Item
-          onSelect={() => void copyText(line.kind === "folder" ? line.node.path : line.item.path)}
-          ><A.copyPath.icon />{A.copyPath.label}</Menu.Item>
+          onSelect={() => void copyText(line.kind === "folder" ? line.node.path : line.item.path)}>
+          <A.copyPath.icon />{A.copyPath.label}
+        </Menu.Item>
       {/snippet}
       {#snippet item(f)}
         <Tooltip text={f.path} dense>
@@ -167,8 +168,9 @@
               {:else}
                 <MiddleTruncate text={getFileName(f.path)} class="flex-1" />
                 <AnalysisMark mark={marks.file(root, f.path)} />
-                <span class="shrink-0 text-xs text-fg-muted tabular-nums"
-                  >{formatBytes(f.size)}</span>
+                <span class="shrink-0 text-xs text-fg-muted tabular-nums">
+                  {formatBytes(f.size)}
+                </span>
               {/if}
             </button>
           {/snippet}

@@ -22,7 +22,8 @@
     <Progress value={running ? percent : null} label="Analysis progress" />
   </div>
   {#if write}
-    <Button variant="outline" size="sm" onclick={() => void jobs.cancel(job.id)}
-      ><XIcon />Cancel</Button>
+    <Button variant="outline" size="sm" onclick={() => void jobs.cancel(job.id)}>
+      <XIcon />Cancel
+    </Button>
   {/if}
 </div>

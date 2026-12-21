@@ -83,8 +83,9 @@
             "size-2 shrink-0 rounded-full",
             !connected ? "bg-danger" : away ? DOTS.warning : DOTS.success
           ]}></span>
-        <span class="truncate font-medium" dir="auto"
-          >{connected && username ? username : "Disconnected"}</span>
+        <span class="truncate font-medium" dir="auto">
+          {connected && username ? username : "Disconnected"}
+        </span>
         {#if away}<span class="shrink-0 text-fg-muted">Away</span>{/if}
       </button>
     {/snippet}
@@ -93,14 +94,16 @@
     <span class="flex shrink-0 items-center gap-1.5">
       <ArrowDownIcon class="size-3.5 text-download" /><span class="sr-only">Downloads</span>
       <span class="font-mono whitespace-pre tabular-nums">{downloads.speed}</span>
-      <span class="text-fg-muted max-md:hidden"
-        >{downloads.active} active · {downloads.queued} queued</span>
+      <span class="text-fg-muted max-md:hidden">
+        {downloads.active} active · {downloads.queued} queued
+      </span>
     </span>
     <span class="flex shrink-0 items-center gap-1.5">
       <ArrowUpIcon class="size-3.5 text-upload" /><span class="sr-only">Uploads</span>
       <span class="font-mono whitespace-pre tabular-nums">{uploads.speed}</span>
-      <span class="text-fg-muted max-md:hidden"
-        >{uploads.active} active · {uploads.queued} queued</span>
+      <span class="text-fg-muted max-md:hidden">
+        {uploads.active} active · {uploads.queued} queued
+      </span>
     </span>
   </SpeedLimits>
   {#if jobsText || failed}
@@ -145,8 +148,9 @@
       class="flex h-control-sm min-w-0 flex-wrap items-center justify-end gap-x-1.5 overflow-hidden text-fg-muted before:h-control-sm hover:text-fg">
       <Logo class="size-[18px] self-center" />
       <span class="leading-(--spacing-control-sm) font-medium">reseek</span>
-      <span class="font-mono leading-(--spacing-control-sm) opacity-70"
-        >{app.state?.version.current ?? ""}</span>
+      <span class="font-mono leading-(--spacing-control-sm) opacity-70">
+        {app.state?.version.current ?? ""}
+      </span>
       <span class="font-mono leading-(--spacing-control-sm) opacity-50">AGPL-3.0</span>
     </a>
   </div>

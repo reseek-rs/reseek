@@ -72,9 +72,10 @@
   </Notice>
 {/if}
 {#if view.loadError}
-  <Notice kind="error"
-    >Could not reload the configuration, so the previous values still apply: <ErrorText
-      text={view.loadError} /></Notice>
+  <Notice kind="error">
+    Could not reload the configuration, so the previous values still apply: <ErrorText
+      text={view.loadError} />
+  </Notice>
 {/if}
 {#each view.warnings as warning (warning)}
   <Notice kind="warning">{warning}</Notice>

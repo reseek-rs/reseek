@@ -20,7 +20,9 @@
       <a
         href={href(`/system/logs?tab=${t.id}`)}
         aria-current={tab === t.id ? "page" : undefined}
-        class="nav-tab">{t.title}</a>
+        class="nav-tab">
+        {t.title}
+      </a>
     {/each}
   </nav>
   {#if tab === "history"}<LogFiles />{:else}<LiveLogs />{/if}

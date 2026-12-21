@@ -42,11 +42,17 @@
 
 {#snippet ways()}
   <div class="flex flex-wrap items-center justify-center gap-inline">
-    <Button variant="outline" size="sm" aria-expanded={picking} onclick={() => (picking = !picking)}
-      ><FolderOpenIcon />Add from Downloads</Button>
+    <Button
+      variant="outline"
+      size="sm"
+      aria-expanded={picking}
+      onclick={() => (picking = !picking)}>
+      <FolderOpenIcon />Add from Downloads
+    </Button>
     {#if write}
-      <Button variant="outline" size="sm" onclick={() => input?.click()}
-        ><UploadIcon />Upload file</Button>
+      <Button variant="outline" size="sm" onclick={() => input?.click()}>
+        <UploadIcon />Upload file
+      </Button>
       <input
         bind:this={input}
         type="file"

@@ -116,8 +116,9 @@
               <Filter.Chip
                 {...props}
                 pressed={searchOptions[h.key]}
-                onclick={() => (searchOptions[h.key] = !searchOptions[h.key])}
-                >{h.chip}</Filter.Chip>
+                onclick={() => (searchOptions[h.key] = !searchOptions[h.key])}>
+                {h.chip}
+              </Filter.Chip>
             {/snippet}
           </Tooltip>
         {/each}

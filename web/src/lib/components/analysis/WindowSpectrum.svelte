@@ -97,7 +97,9 @@
                 text-anchor="middle"
                 dominant-baseline="hanging"
                 class={tickLabel.class}
-                style={tickLabel.style}>{formatHz(tick.hz)}</text>
+                style={tickLabel.style}>
+                {formatHz(tick.hz)}
+              </text>
             </g>
           {/each}
           <Spline class="stroke-accent" strokeWidth={1.5} curve={chartCurve} />

@@ -33,23 +33,27 @@
       href={part.url}
       target="_blank"
       rel="noopener noreferrer"
-      class="text-accent underline-offset-2 hover:underline">{part.text}</a
-    >{:else if part.kind === "slsk"}{#snippet where()}{opens(part.link)} in <Username
+      class="text-accent underline-offset-2 hover:underline">
+      {part.text}
+    </a>{:else if part.kind === "slsk"}{#snippet where()}{opens(part.link)} in <Username
         name={part.link.username}
-        plain />'s shares{/snippet}<Tooltip text={where}
-      >{#snippet child({ props })}<a
+        plain />'s shares{/snippet}<Tooltip text={where}>
+      {#snippet child({ props })}<a
           {...props}
           href={slskBrowse(part.link)}
-          class="text-accent underline-offset-2 hover:underline">{slskText(part.link)}</a
-        >{/snippet}</Tooltip
-    >{#if write && !part.link.folder}<Tooltip text="Download"
-        >{#snippet child({ props })}<button
+          class="text-accent underline-offset-2 hover:underline">
+          {slskText(part.link)}
+        </a>{/snippet}
+    </Tooltip>{#if write && !part.link.folder}<Tooltip text="Download">
+        {#snippet child({ props })}<button
             {...props}
             type="button"
             class="mx-0.5 inline-flex translate-y-0.5 items-center rounded-badge p-0.5 text-fg-muted hover:bg-hover hover:text-fg"
             aria-label={`Download ${part.link.path}`}
-            onclick={() => void download(part.link)}><DownloadIcon class="size-3.5" /></button
-          >{/snippet}</Tooltip
-      >{/if}{:else if part.kind === "mark"}<mark
-      class="rounded-[3px] bg-warning-soft px-0.5 text-warning-soft-fg">{part.text}</mark
-    >{:else}{part.text}{/if}{/each}
+            onclick={() => void download(part.link)}>
+            <DownloadIcon class="size-3.5" />
+          </button>{/snippet}
+      </Tooltip>{/if}{:else if part.kind === "mark"}<mark
+      class="rounded-[3px] bg-warning-soft px-0.5 text-warning-soft-fg">
+      {part.text}
+    </mark>{:else}{part.text}{/if}{/each}

@@ -71,8 +71,9 @@
         <span class="sr-only">Speed limits:</span>
         {@render children()}
         {#if alternative}
-          <span class="rounded-badge bg-warning-soft px-1.5 text-warning-soft-fg max-md:sr-only"
-            >Alternative limits</span>
+          <span class="rounded-badge bg-warning-soft px-1.5 text-warning-soft-fg max-md:sr-only">
+            Alternative limits
+          </span>
         {/if}
       </Popover.Trigger>
     {/snippet}
@@ -100,7 +101,9 @@
       {#if session.can("Administrator")}
         <a
           class="text-xs text-accent hover:underline"
-          href={href("/system/settings?section=transfers")}>Change in Settings</a>
+          href={href("/system/settings?section=transfers")}>
+          Change in Settings
+        </a>
       {/if}
     </Popover.Content>
   </Popover.Portal>

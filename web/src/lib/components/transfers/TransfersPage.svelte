@@ -425,19 +425,24 @@
           size="sm"
           variant="outline"
           disabled={working}
-          onclick={() => void runBulk("retry", chosen)}>Retry</Button>
+          onclick={() => void runBulk("retry", chosen)}>
+          Retry
+        </Button>
       {/if}
-      <Button size="sm" variant="outline" disabled={working} onclick={() => cancel(chosen)}
-        >Cancel</Button>
-      <Button size="sm" variant="outline" disabled={working} onclick={() => remove(chosen)}
-        >Remove</Button>
+      <Button size="sm" variant="outline" disabled={working} onclick={() => cancel(chosen)}>
+        Cancel
+      </Button>
+      <Button size="sm" variant="outline" disabled={working} onclick={() => remove(chosen)}>
+        Remove
+      </Button>
     {/if}
     {#if write && direction === "download" && analyzerOffered() && chosen.some(analyzableDownload)}
       <Button
         size="sm"
         variant="outline"
-        onclick={() => void analyzeBatch(chosen.map(downloadCandidate), "No downloads selected")}
-        >Analyze</Button>
+        onclick={() => void analyzeBatch(chosen.map(downloadCandidate), "No downloads selected")}>
+        Analyze
+      </Button>
     {/if}
     {#if direction === "download" && oneFolder}
       <Button size="sm" variant="outline" onclick={() => openFolder(chosen)}>Open folder</Button>

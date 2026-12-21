@@ -59,8 +59,9 @@
         bind:value={text} />
       <div class="flex justify-end gap-1">
         {#if mine}
-          <Button size="sm" variant="ghost" disabled={saving} onclick={() => void save("")}
-            >Remove</Button>
+          <Button size="sm" variant="ghost" disabled={saving} onclick={() => void save("")}>
+            Remove
+          </Button>
         {/if}
         <Button size="sm" type="submit" disabled={saving || text.trim() === mine}>Set</Button>
       </div>
@@ -79,9 +80,9 @@
         <div role="gridcell">
           <div class="flex items-baseline gap-2">
             <Username name={line.username} card class="text-xs" />
-            {#if line.at}<span class="ml-auto shrink-0 text-xs text-fg-muted"
-                >{ago(new Date(line.at).toISOString(), clock.now)}</span
-              >{/if}
+            {#if line.at}<span class="ml-auto shrink-0 text-xs text-fg-muted">
+                {ago(new Date(line.at).toISOString(), clock.now)}
+              </span>{/if}
           </div>
           <p class="cursor-text text-sm wrap-anywhere" dir="auto">{line.ticker}</p>
         </div>

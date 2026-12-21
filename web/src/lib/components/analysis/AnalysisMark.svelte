@@ -26,8 +26,9 @@
   <Tooltip text={hint} dense spoken {dormant}>
     {#snippet child({ props })}
       {#if judgment}
-        <Badge {...props} tone={judgment === "fake" ? "danger" : "success"}
-          ><UserIcon aria-hidden="true" />{JUDGMENTS[judgment]}</Badge>
+        <Badge {...props} tone={judgment === "fake" ? "danger" : "success"}>
+          <UserIcon aria-hidden="true" />{JUDGMENTS[judgment]}
+        </Badge>
       {:else}
         <Badge {...props}>Analyzed</Badge>
       {/if}

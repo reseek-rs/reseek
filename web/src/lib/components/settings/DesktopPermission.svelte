@@ -22,8 +22,9 @@
   <!-- the text keeps the line's width and the button goes under it when both don't fit -->
   <div
     class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-control border border-warning/40 bg-warning-soft px-3 py-2 text-sm">
-    <span class="flex min-w-[min(100%,16rem)] flex-1 items-center gap-2"
-      ><BellOffIcon class="size-3.5 shrink-0" />{blocked}</span>
+    <span class="flex min-w-[min(100%,16rem)] flex-1 items-center gap-2">
+      <BellOffIcon class="size-3.5 shrink-0" />{blocked}
+    </span>
     {#if notifier.permission === "default"}
       <Button variant="link" onclick={() => void notifier.ask()}>{TURN_ON_NOTIFICATIONS}</Button>
     {/if}

@@ -108,7 +108,8 @@
         <span class="text-fg-muted">
           · {Math.round(report.confidence * 100)}% confidence{grid
             ? ` · ${grid}`
-            : ""}{report.encoderGuess ? ` · ${report.encoderGuess.profile}` : ""}</span>
+            : ""}{report.encoderGuess ? ` · ${report.encoderGuess.profile}` : ""}
+        </span>
       </p>
       <p>{report.summary}</p>
       {#if report.flags.length}
@@ -124,12 +125,14 @@
             aria-label="Cutoffs by share of windows">
             {#each cutoffs as { from, to, count } (from)}
               <li class="col-span-3 grid grid-cols-subgrid items-center">
-                <span class="tabular-nums"
-                  >{from === to ? kHz(from) : `${(from / 1000).toFixed(1)}-${kHz(to)}`}</span>
+                <span class="tabular-nums">
+                  {from === to ? kHz(from) : `${(from / 1000).toFixed(1)}-${kHz(to)}`}
+                </span>
                 <span class="rounded-sm h-2 bg-accent" style:width={`${(count / tallest) * 100}%`}
                 ></span>
-                <span class="text-right text-fg-muted tabular-nums"
-                  >{percentOf(count, counted)}</span>
+                <span class="text-right text-fg-muted tabular-nums">
+                  {percentOf(count, counted)}
+                </span>
               </li>
             {/each}
           </ul>

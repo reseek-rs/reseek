@@ -30,8 +30,9 @@
         {#if row.directory}
           <Tooltip text={row.directory} dense>
             {#snippet child({ props })}
-              <td {...props} class="font-mono text-xs wrap-anywhere whitespace-normal"
-                >{shortDirectory(row.directory)}</td>
+              <td {...props} class="font-mono text-xs wrap-anywhere whitespace-normal">
+                {shortDirectory(row.directory)}
+              </td>
             {/snippet}
           </Tooltip>
         {:else}

@@ -167,10 +167,9 @@
   <Menu.Root>
     <Menu.Trigger>
       {#snippet child({ props })}
-        <Button {...props} variant="outline" size="sm" class={[types.length && Filter.FILTERING]}
-          >{types.length
-            ? plural(types.length, "type", "types")
-            : "All types"}<ChevronDownIcon /></Button>
+        <Button {...props} variant="outline" size="sm" class={[types.length && Filter.FILTERING]}>
+          {types.length ? plural(types.length, "type", "types") : "All types"}<ChevronDownIcon />
+        </Button>
       {/snippet}
     </Menu.Trigger>
     <Menu.Content align="start" class="max-h-80 overflow-y-auto">
@@ -178,7 +177,9 @@
         <Menu.CheckboxItem
           closeOnSelect={false}
           checked={types.includes(type)}
-          onCheckedChange={() => toggle(type)}>{type}</Menu.CheckboxItem>
+          onCheckedChange={() => toggle(type)}>
+          {type}
+        </Menu.CheckboxItem>
       {/each}
     </Menu.Content>
   </Menu.Root>
@@ -256,15 +257,17 @@
               </span>
             {/if}
             <span class="flex min-w-0 items-center gap-2">
-              {#if summary.user}<span class="flex max-w-1/2 min-w-0 shrink-0 font-sans"
-                  ><Username name={summary.user} /></span
-                >{/if}
+              {#if summary.user}<span class="flex max-w-1/2 min-w-0 shrink-0 font-sans">
+                  <Username name={summary.user} />
+                </span>{/if}
               <Tooltip text={summary.text} clipped>
                 {#snippet child({ props })}
                   <span
                     {...props}
                     class="min-w-0 flex-1 truncate font-sans text-fg-muted"
-                    dir="auto">{summary.text}</span>
+                    dir="auto">
+                    {summary.text}
+                  </span>
                 {/snippet}
               </Tooltip>
             </span>
@@ -277,7 +280,9 @@
                 size="icon-sm"
                 class="shrink-0"
                 aria-label="Show full payload"
-                onclick={() => (shown = e)}><Maximize2Icon /></Button>
+                onclick={() => (shown = e)}>
+                <Maximize2Icon />
+              </Button>
             {/snippet}
           </Tooltip>
         </span>

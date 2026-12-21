@@ -145,7 +145,9 @@
           variant="ghost"
           size="icon-sm"
           aria-label="Chats"
-          onclick={() => (sheet = true)}><PanelLeftIcon /></Button>
+          onclick={() => (sheet = true)}>
+          <PanelLeftIcon />
+        </Button>
       {/snippet}
     </Tooltip>
   {/if}
@@ -177,11 +179,13 @@
       <!-- the text keeps the line's width and the button goes under it when both don't fit -->
       <div
         class="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-1.5 text-xs text-fg-muted">
-        <span class="flex min-w-[min(100%,16rem)] flex-1 items-center gap-2"
-          ><BellRingIcon class="size-3.5 shrink-0" />Get a desktop notification for new messages
-          while this tab is in the background</span>
-        <Button variant="link" class="text-xs" onclick={() => void notifier.ask()}
-          >{TURN_ON_NOTIFICATIONS}</Button>
+        <span class="flex min-w-[min(100%,16rem)] flex-1 items-center gap-2">
+          <BellRingIcon class="size-3.5 shrink-0" />Get a desktop notification for new messages
+          while this tab is in the background
+        </span>
+        <Button variant="link" class="text-xs" onclick={() => void notifier.ask()}>
+          {TURN_ON_NOTIFICATIONS}
+        </Button>
       </div>
     {/if}
     {#if insecure}

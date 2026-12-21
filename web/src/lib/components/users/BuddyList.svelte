@@ -218,18 +218,23 @@
         size="sm"
         variant="outline"
         class="shrink-0"
-        disabled={!adding.trim() || busy}><UserPlusIcon />{BUDDY.add}</Button>
+        disabled={!adding.trim() || busy}>
+        <UserPlusIcon />{BUDDY.add}
+      </Button>
     </form>
   {/if}
   {#if shown.length}
-    <span class="ml-auto text-sm text-fg-muted"
-      >{formatCount(online.length)} of {plural(shown.length, "buddy", "buddies")} online</span>
+    <span class="ml-auto text-sm text-fg-muted">
+      {formatCount(online.length)} of {plural(shown.length, "buddy", "buddies")} online
+    </span>
     {#if write}
       <Button
         size="sm"
         variant="outline"
         disabled={!online.length}
-        onclick={() => (messaging = true)}><MessageSquareIcon />Message online</Button>
+        onclick={() => (messaging = true)}>
+        <MessageSquareIcon />Message online
+      </Button>
     {/if}
   {/if}
 </div>
@@ -299,14 +304,17 @@
               </span>
             {/snippet}
           </Tooltip>
-          <span role="gridcell" class="truncate px-2 text-right tabular-nums"
-            >{u.statistics ? formatSpeed(u.statistics.averageSpeed) : ""}</span>
-          <span role="gridcell" class="truncate px-2 text-right tabular-nums"
-            >{u.statistics ? formatCount(u.statistics.fileCount) : ""}</span>
+          <span role="gridcell" class="truncate px-2 text-right tabular-nums">
+            {u.statistics ? formatSpeed(u.statistics.averageSpeed) : ""}
+          </span>
+          <span role="gridcell" class="truncate px-2 text-right tabular-nums">
+            {u.statistics ? formatCount(u.statistics.fileCount) : ""}
+          </span>
           <Tooltip text={u.notes ?? undefined} clipped>
             {#snippet child({ props })}
-              <span {...props} role="gridcell" class="truncate px-2 text-xs text-fg-muted"
-                >{u.notes ?? ""}</span>
+              <span {...props} role="gridcell" class="truncate px-2 text-xs text-fg-muted">
+                {u.notes ?? ""}
+              </span>
             {/snippet}
           </Tooltip>
           <span role="gridcell" class="px-2">
@@ -326,7 +334,9 @@
                     variant="ghost"
                     size="icon-sm"
                     href={action.href}
-                    aria-label={action.of(u.username)}><action.icon /></Button>
+                    aria-label={action.of(u.username)}>
+                    <action.icon />
+                  </Button>
                 {/snippet}
               </Tooltip>
             {/each}
@@ -338,8 +348,9 @@
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`${BUDDY.remove}: ${u.username}`}
-                    onclick={() => void drop(u.username, buddy.notifyPresence)}
-                    ><UserMinusIcon /></Button>
+                    onclick={() => void drop(u.username, buddy.notifyPresence)}>
+                    <UserMinusIcon />
+                  </Button>
                 {/snippet}
               </Tooltip>
             {/if}

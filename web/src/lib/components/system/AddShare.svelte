@@ -230,8 +230,9 @@
         {#snippet item()}{/snippet}
         {#snippet menu(line)}
           {#if line.kind === "folder"}
-            <Menu.Item onSelect={() => void copyText(line.node.path)}
-              ><A.copyPath.icon />{A.copyPath.label}</Menu.Item>
+            <Menu.Item onSelect={() => void copyText(line.node.path)}>
+              <A.copyPath.icon />{A.copyPath.label}
+            </Menu.Item>
           {/if}
         {/snippet}
       </FileTree>
@@ -283,8 +284,9 @@
     {/if}
     {#snippet footer()}
       {#if added}
-        <Button variant="ghost" disabled={scanning.running} onclick={() => (open = false)}
-          >Not now</Button>
+        <Button variant="ghost" disabled={scanning.running} onclick={() => (open = false)}>
+          Not now
+        </Button>
         <Button disabled={scanning.running} onclick={() => void rescan()}>Rescan now</Button>
       {:else}
         <Button variant="ghost" disabled={saving} onclick={() => (open = false)}>Cancel</Button>

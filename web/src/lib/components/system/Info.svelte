@@ -112,15 +112,18 @@
 
 <div class="flex flex-wrap items-center gap-inline">
   {#if write}
-    <Button variant="outline" disabled={busy.running || !s} onclick={() => void checkVersion()}
-      ><RefreshCwIcon />Check for updates</Button>
+    <Button variant="outline" disabled={busy.running || !s} onclick={() => void checkVersion()}>
+      <RefreshCwIcon />Check for updates
+    </Button>
   {/if}
   {#if s?.user.username}
     <Button
       variant="outline"
       href={`https://www.slsknet.org/qtlogin.php?username=${encodeURIComponent(s.user.username)}`}
       target="_blank"
-      rel="noopener"><StarIcon class="text-warning-icon" />Get privileges</Button>
+      rel="noopener">
+      <StarIcon class="text-warning-icon" />Get privileges
+    </Button>
   {/if}
   <Button variant="outline" disabled={!s} onclick={() => void copyDiagnostics()}>
     {#if copying.copied}<CheckIcon />Copied{:else}<ClipboardListIcon />Copy diagnostics{/if}
@@ -131,16 +134,21 @@
         variant={s?.pendingReconnect ? "secondary" : "outline"}
         class={s?.pendingReconnect ? "text-warning-text" : undefined}
         disabled={busy.running || !s}
-        onclick={reconnect}><UnplugIcon />Reconnect</Button>
+        onclick={reconnect}>
+        <UnplugIcon />Reconnect
+      </Button>
     {/if}
     {#if control}
       <Button
         variant="outline"
         class={s?.pendingRestart ? "text-warning-text" : undefined}
         disabled={busy.running || !s}
-        onclick={restart}><RotateCwIcon />Restart</Button>
-      <Button variant="danger" disabled={busy.running || !s} onclick={shutDown}
-        ><PowerIcon />Shut down</Button>
+        onclick={restart}>
+        <RotateCwIcon />Restart
+      </Button>
+      <Button variant="danger" disabled={busy.running || !s} onclick={shutDown}>
+        <PowerIcon />Shut down
+      </Button>
     {/if}
   </div>
 </div>
@@ -156,18 +164,23 @@
         <dt>Latest</dt>
         <dd>
           {s.version.latest ?? "Not checked"}
-          {#if s.version.isUpdateAvailable}<span class="text-warning-text">(update available)</span
-            >{/if}
+          {#if s.version.isUpdateAvailable}<span class="text-warning-text">
+              (update available)
+            </span>{/if}
         </dd>
         <dt>Source</dt>
         <dd>
-          <a href={REPOSITORY} target="_blank" rel="noreferrer" class="text-accent hover:underline"
-            >{REPOSITORY}</a>
+          <a href={REPOSITORY} target="_blank" rel="noreferrer" class="text-accent hover:underline">
+            {REPOSITORY}
+          </a>
         </dd>
         <dt>License</dt>
         <dd>
-          AGPL-3.0-only, <a href={href("/system/info/licenses")} class="text-accent hover:underline"
-            >third-party licenses</a>
+          AGPL-3.0-only, <a
+            href={href("/system/info/licenses")}
+            class="text-accent hover:underline">
+            third-party licenses
+          </a>
         </dd>
         {#if s.pendingRestart || s.pendingReconnect}
           <dt>Pending</dt>
@@ -285,10 +298,9 @@
             <!-- a name keeps its comma, so no line starts with one -->
             <span class="block">
               {#each s.distributedNetwork.children as child, i (child)}{#if i}{" "}{/if}<span
-                  class="inline-flex max-w-full"
-                  ><Username
-                    name={child} />{#if i < s.distributedNetwork.children.length - 1},{/if}</span
-                >{/each}
+                  class="inline-flex max-w-full">
+                  <Username name={child} />{#if i < s.distributedNetwork.children.length - 1},{/if}
+                </span>{/each}
             </span>
           {/if}
         </dd>
@@ -318,7 +330,9 @@
                     variant="ghost"
                     size="sm"
                     disabled={busy.running}
-                    onclick={() => void disconnectAgent(agent.name)}>Disconnect</Button>
+                    onclick={() => void disconnectAgent(agent.name)}>
+                    Disconnect
+                  </Button>
                 {/if}
               </span>
             {:else}None connected{/each}
@@ -330,8 +344,9 @@
 
   <Card title="State">
     {#snippet action()}
-      <Button variant="ghost" size="sm" onclick={() => void copyText(dump)}
-        ><CopyIcon />Copy</Button>
+      <Button variant="ghost" size="sm" onclick={() => void copyText(dump)}>
+        <CopyIcon />Copy
+      </Button>
     {/snippet}
     <pre
       class="max-h-[50svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs">{dump}</pre>

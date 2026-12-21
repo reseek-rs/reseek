@@ -27,7 +27,9 @@
       <Menu.CheckboxItem
         checked={column.visible}
         closeOnSelect={false}
-        onCheckedChange={(on) => ontoggle(column.id, on)}>{column.label}</Menu.CheckboxItem>
+        onCheckedChange={(on) => ontoggle(column.id, on)}>
+        {column.label}
+      </Menu.CheckboxItem>
     {/each}
     <Menu.Separator />
     <Menu.Item onSelect={onreset}>Reset view</Menu.Item>

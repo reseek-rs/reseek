@@ -31,11 +31,13 @@
 {#if ondownload}
   <Menu.Item onSelect={ondownload}><A.download.icon />{A.download.label}</Menu.Item>
 {/if}
-<Menu.Item onSelect={() => goto(remoteFolder(username, path).browse)}
-  ><A.browseFolder.icon />{A.browseFolder.label}</Menu.Item>
+<Menu.Item onSelect={() => goto(remoteFolder(username, path).browse)}>
+  <A.browseFolder.icon />{A.browseFolder.label}
+</Menu.Item>
 <Menu.Item onSelect={() => void copyText(path)}><A.copyPath.icon />{A.copyPath.label}</Menu.Item>
-<Menu.Item onSelect={() => void copyText(slskLink(username, path))}
-  ><A.copyLink.icon />{A.copyLink.label}</Menu.Item>
+<Menu.Item onSelect={() => void copyText(slskLink(username, path))}>
+  <A.copyLink.icon />{A.copyLink.label}
+</Menu.Item>
 {#if ours}
   <Menu.Item onSelect={() => sending.ask([path])}><SendIcon />Send to user...</Menu.Item>
 {/if}

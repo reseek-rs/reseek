@@ -311,8 +311,9 @@
       {/each}
       {#if word?.kind === "emoji"}
         <li class="mt-1 border-t px-2 pt-1 text-xs text-fg-muted">
-          <button type="button" class="hover:text-fg" onclick={() => (chatLayout.emoji = false)}
-            >Turn off emoji suggestions</button>
+          <button type="button" class="hover:text-fg" onclick={() => (chatLayout.emoji = false)}>
+            Turn off emoji suggestions
+          </button>
         </li>
       {/if}
     </ul>
@@ -331,7 +332,9 @@
               variant="ghost"
               size="icon-sm"
               aria-label="Close"
-              onclick={() => (said = null)}><XIcon /></Button>
+              onclick={() => (said = null)}>
+              <XIcon />
+            </Button>
           {/snippet}
         </Tooltip>
       </div>
@@ -370,7 +373,9 @@
           size="icon"
           aria-label="Send"
           disabled={!!disabled || !text.trim() || length > max}
-          onclick={() => void send()}><SendIcon /></Button>
+          onclick={() => void send()}>
+          <SendIcon />
+        </Button>
       {/snippet}
     </Tooltip>
   </div>

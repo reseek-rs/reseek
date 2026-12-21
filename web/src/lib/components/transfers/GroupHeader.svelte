@@ -117,18 +117,20 @@
       </Tooltip>
     {:else if group.job}
       {@const { names, others } = namedOf(group.job.from)}
-      <span class="truncate font-medium"
-        >{`${group.job.name} from `}{#each names as name, i (name)}{#if i}{" and "}{/if}<Username
-            {name} />{/each}{others}</span>
+      <span class="truncate font-medium">
+        {`${group.job.name} from `}{#each names as name, i (name)}{#if i}{" and "}{/if}<Username
+            {name} />{/each}{others}
+      </span>
     {:else}
       <span class="truncate font-medium">{group.label}</span>
     {/if}
-    <span class="text-xs text-fg-muted"
-      ><span
-        >{plural(list.length, "file", "files")} · {formatBytes(bytes)}{group.kind === "job"
+    <span class="text-xs text-fg-muted">
+      <span>
+        {plural(list.length, "file", "files")} · {formatBytes(bytes)}{group.kind === "job"
           ? ` · ${ended}`
-          : ""}</span
-      ></span>
+          : ""}
+      </span>
+    </span>
   </div>
   <!-- a phone leaves the progress to the file rows, which show it too -->
   {#if !viewport.phone && (progress.running || (progress.moved > 0 && progress.moved < progress.size))}
@@ -160,7 +162,9 @@
           class={[
             "min-w-0 flex-1 basis-0 truncate text-xs",
             usage.exhausted ? "text-danger" : "text-fg-muted"
-          ]}>{usage.text}</span>
+          ]}>
+          {usage.text}
+        </span>
       {/snippet}
     </Tooltip>
   {/if}

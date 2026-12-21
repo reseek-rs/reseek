@@ -139,7 +139,9 @@
         variant="link"
         class="self-start text-xs"
         disabled={chatOnly}
-        onclick={() => (scopes = [...CHAT_SCOPES])}>Only hide their messages</Button>
+        onclick={() => (scopes = [...CHAT_SCOPES])}>
+        Only hide their messages
+      </Button>
     </fieldset>
     <fieldset class="flex flex-col gap-1.5">
       <legend class="mb-1 text-sm font-medium">Also</legend>
@@ -163,7 +165,9 @@
         variant="link"
         class="-mt-2 self-start text-xs"
         disabled={finding}
-        onclick={() => void addTheirs()}>Add their current address</Button>
+        onclick={() => void addTheirs()}>
+        Add their current address
+      </Button>
     {/if}
     {#if !scopes.length}
       <p class="text-xs text-danger">Select at least one item to block</p>
@@ -171,9 +175,11 @@
     {#if error}<Notice kind="error">{error}</Notice>{/if}
   </Form>
   {#snippet footer()}
-    <Button variant="ghost" disabled={sending} onclick={() => (blocking.open = false)}
-      >Cancel</Button>
-    <Button type="submit" form="block-form" variant="danger" disabled={!valid || sending}
-      >Block</Button>
+    <Button variant="ghost" disabled={sending} onclick={() => (blocking.open = false)}>
+      Cancel
+    </Button>
+    <Button type="submit" form="block-form" variant="danger" disabled={!valid || sending}>
+      Block
+    </Button>
   {/snippet}
 </Dialog>

@@ -162,13 +162,15 @@
               </span>
               <Tooltip text={dateTime(hit.timestamp)} dense>
                 {#snippet child({ props })}
-                  <time {...props} class="ml-auto shrink-0" datetime={hit.timestamp}
-                    >{ago(hit.timestamp, clock.now)}</time>
+                  <time {...props} class="ml-auto shrink-0" datetime={hit.timestamp}>
+                    {ago(hit.timestamp, clock.now)}
+                  </time>
                 {/snippet}
               </Tooltip>
             </span>
-            <span class="line-clamp-2 wrap-anywhere" dir="auto"
-              ><Marked parts={snippetParts(hit.snippet)} /></span>
+            <span class="line-clamp-2 wrap-anywhere" dir="auto">
+              <Marked parts={snippetParts(hit.snippet)} />
+            </span>
           </span>
         </Suggest.Item>
       {/each}
