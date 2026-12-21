@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "api-client"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "base64 0.23.1",
@@ -98,7 +98,7 @@ dependencies = [
 
 [[package]]
 name = "api-types"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bitflags",
  "chrono",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "cascade"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytesize",
  "cascade-derive",
@@ -431,7 +431,7 @@ dependencies = [
 
 [[package]]
 name = "cascade-derive"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3381,7 +3381,7 @@ dependencies = [
 
 [[package]]
 name = "reseek"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3457,7 +3457,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-agent"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "base64 0.23.1",
@@ -3486,7 +3486,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-analysis"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3518,7 +3518,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-auth"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes-gcm",
  "api-types",
@@ -3548,7 +3548,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-bin"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-client",
  "api-types",
@@ -3575,7 +3575,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-config"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "argon2",
@@ -3601,7 +3601,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3628,7 +3628,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-downloads"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3663,7 +3663,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-files"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3700,7 +3700,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-jobs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "chrono",
@@ -3717,7 +3717,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-messaging"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3742,7 +3742,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-network"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3766,7 +3766,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-peers"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "cascade",
@@ -3790,7 +3790,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-relay"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3815,7 +3815,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-relay-proto"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "hmac 0.13.0",
@@ -3827,7 +3827,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-scripts"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "cascade",
@@ -3848,7 +3848,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-searches"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3873,7 +3873,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-shares"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "cascade",
@@ -3903,7 +3903,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-telemetry"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3924,7 +3924,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-tls"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rcgen",
  "rustls",
@@ -3936,7 +3936,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-transfer-records"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3956,14 +3956,14 @@ dependencies = [
 
 [[package]]
 name = "reseek-ui-assets"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rust-embed",
 ]
 
 [[package]]
 name = "reseek-uploads"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
@@ -3990,7 +3990,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-users"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "api-types",
  "async-trait",
