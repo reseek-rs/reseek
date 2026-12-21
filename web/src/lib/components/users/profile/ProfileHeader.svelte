@@ -100,8 +100,9 @@
 
 <!-- figures joined by dots, the line breaking only between them -->
 {#snippet facts(list: string[])}{#each list as fact, i (i)}{#if i}{" "}{/if}<span
-      class="whitespace-nowrap">{fact}{i < list.length - 1 ? " ·" : ""}</span
-    >{/each}{/snippet}
+      class="whitespace-nowrap">
+      {fact}{i < list.length - 1 ? " ·" : ""}
+    </span>{/each}{/snippet}
 
 <section class="flex flex-col gap-4">
   <div class="flex flex-wrap items-start gap-4">
@@ -126,7 +127,9 @@
               variant="ghost"
               size="icon-sm"
               aria-label="Copy username"
-              onclick={() => void copyText(name)}><CopyIcon /></Button>
+              onclick={() => void copyText(name)}>
+              <CopyIcon />
+            </Button>
           {/snippet}
         </Tooltip>
         {#if !p.known}<Badge tone="outline">Not seen before</Badge>{/if}
@@ -160,8 +163,9 @@
         {#if refreshing}
           <Spinner class="size-3.5" label="Refreshing" />
         {:else if stats}
-          <span class="text-xs whitespace-nowrap text-fg-muted"
-            >{ago(stats.fetchedAt, clock.now)}</span>
+          <span class="text-xs whitespace-nowrap text-fg-muted">
+            {ago(stats.fetchedAt, clock.now)}
+          </span>
         {/if}
       </p>
       {#if p.known}
@@ -188,8 +192,9 @@
     {#each reach(name, { only: ["message", "shares", "search"] }) as action (action.id)}
       <Button variant="outline" size="sm" href={action.href}><action.icon />{action.label}</Button>
     {/each}
-    <Button variant="outline" size="sm" disabled={refreshing} onclick={onrefresh}
-      ><RefreshCwIcon />Refresh</Button>
+    <Button variant="outline" size="sm" disabled={refreshing} onclick={onrefresh}>
+      <RefreshCwIcon />Refresh
+    </Button>
     {#if write && p.known}
       {#if canManage(name)}
         {#if p.block}
@@ -200,21 +205,24 @@
                 variant="outline"
                 size="sm"
                 aria-disabled={configBlocked(p.block) || undefined}
-                onclick={() => void unblock(name).then(onchanged)}
-                ><ShieldCheckIcon />Unblock</Button>
+                onclick={() => void unblock(name).then(onchanged)}>
+                <ShieldCheckIcon />Unblock
+              </Button>
             {/snippet}
           </Tooltip>
         {:else}
-          <Button variant="outline" size="sm" onclick={() => blocking.ask(name)}
-            ><BanIcon />Block</Button>
+          <Button variant="outline" size="sm" onclick={() => blocking.ask(name)}>
+            <BanIcon />Block
+          </Button>
         {/if}
         {#if p.buddy}
           {@const buddy = p.buddy}
           <Menu.Root>
             <Menu.Trigger>
               {#snippet child({ props })}
-                <Button {...props} variant="outline" size="sm"
-                  ><UserCheckIcon />{BUDDY.noun}<ChevronDownIcon /></Button>
+                <Button {...props} variant="outline" size="sm">
+                  <UserCheckIcon />{BUDDY.noun}<ChevronDownIcon />
+                </Button>
               {/snippet}
             </Menu.Trigger>
             <Menu.Content align="start">
@@ -223,18 +231,22 @@
                   <Menu.CheckboxItem
                     {...props}
                     checked={buddy.notifyPresence}
-                    onCheckedChange={(on) => void run(() => befriend(name, { notifyPresence: on }))}
-                    >{BUDDY.notify}</Menu.CheckboxItem>
+                    onCheckedChange={(on) =>
+                      void run(() => befriend(name, { notifyPresence: on }))}>
+                    {BUDDY.notify}
+                  </Menu.CheckboxItem>
                 {/snippet}
               </Tooltip>
               <Menu.Separator />
-              <Menu.Item onSelect={() => void run(() => setBuddy(name, false))}
-                ><UserMinusIcon />{BUDDY.remove}</Menu.Item>
+              <Menu.Item onSelect={() => void run(() => setBuddy(name, false))}>
+                <UserMinusIcon />{BUDDY.remove}
+              </Menu.Item>
             </Menu.Content>
           </Menu.Root>
         {:else}
-          <Button variant="outline" size="sm" onclick={() => void run(() => setBuddy(name, true))}
-            ><UserPlusIcon />{BUDDY.add}</Button>
+          <Button variant="outline" size="sm" onclick={() => void run(() => setBuddy(name, true))}>
+            <UserPlusIcon />{BUDDY.add}
+          </Button>
         {/if}
       {/if}
       <Button variant="outline" size="sm" onclick={() => void run(() => mute(!p.muted))}>
@@ -244,14 +256,16 @@
     <Menu.Root>
       <Menu.Trigger>
         {#snippet child({ props })}
-          <Button {...props} variant="ghost" size="icon-sm" aria-label="More"
-            ><EllipsisIcon /></Button>
+          <Button {...props} variant="ghost" size="icon-sm" aria-label="More">
+            <EllipsisIcon />
+          </Button>
         {/snippet}
       </Menu.Trigger>
       <Menu.Content align="start">
         <Menu.Item onSelect={() => void copyText(name)}><CopyIcon />Copy username</Menu.Item>
-        <Menu.Item onSelect={() => window.open(userHref(name), "_blank", "noopener")}
-          ><ExternalLinkIcon />Open in new tab</Menu.Item>
+        <Menu.Item onSelect={() => window.open(userHref(name), "_blank", "noopener")}>
+          <ExternalLinkIcon />Open in new tab
+        </Menu.Item>
         {#if admin && other}
           <Menu.Item onSelect={() => (giving = true)}><GiftIcon />Give privileges</Menu.Item>
         {/if}
@@ -276,9 +290,11 @@
     Also remove the transfers and messages with this user
   </label>
   {#snippet footer()}
-    <Button variant="ghost" disabled={forgetting.running} onclick={() => (deleting = false)}
-      >Cancel</Button>
-    <Button variant="danger" disabled={forgetting.running} onclick={() => void remove()}
-      >Forget</Button>
+    <Button variant="ghost" disabled={forgetting.running} onclick={() => (deleting = false)}>
+      Cancel
+    </Button>
+    <Button variant="danger" disabled={forgetting.running} onclick={() => void remove()}>
+      Forget
+    </Button>
   {/snippet}
 </Dialog>

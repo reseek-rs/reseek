@@ -90,7 +90,9 @@
       <!-- a group of radios or a table is no element a label can name; it carries the name itself -->
       <label
         for={labelable ? field.key : undefined}
-        class="min-w-0 text-sm font-medium wrap-anywhere">{field.label}</label>
+        class="min-w-0 text-sm font-medium wrap-anywhere">
+        {field.label}
+      </label>
       {#if changed}
         <Tooltip text="Not saved yet" dense>
           {#snippet child({ props })}
@@ -108,9 +110,10 @@
       {#if info.apply !== "live"}<Badge tone="warning">Applies on {info.apply}</Badge>{/if}
     </div>
     <p id={help} class="text-xs text-pretty wrap-anywhere text-fg-muted">
-      {#each helpParts(info.doc) as part, i (i)}{#if part.code}<code class="font-mono wrap-anywhere"
-            >{part.text}</code
-          >{:else}{part.text}{/if}{/each}
+      {#each helpParts(info.doc) as part, i (i)}{#if part.code}<code
+            class="font-mono wrap-anywhere">
+            {part.text}
+          </code>{:else}{part.text}{/if}{/each}
       {#if !tabular && info.default !== null && info.default !== undefined && !(Array.isArray(info.default) && !info.default.length)}
         Default <code class="font-mono wrap-anywhere">{shown(info.default)}</code>
       {/if}

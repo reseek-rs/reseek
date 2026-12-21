@@ -66,8 +66,9 @@
         {#each lines as line (line.name)}
           <span class="flex items-center gap-2">
             <code
-              class="min-w-0 flex-1 rounded-badge bg-surface-muted px-1.5 py-0.5 font-mono wrap-anywhere"
-              >{line.text}</code>
+              class="min-w-0 flex-1 rounded-badge bg-surface-muted px-1.5 py-0.5 font-mono wrap-anywhere">
+              {line.text}
+            </code>
             <Tooltip text={`Copy ${line.name}`}>
               {#snippet child({ props })}
                 <Button
@@ -75,7 +76,9 @@
                   variant="ghost"
                   size="icon-sm"
                   aria-label={`Copy ${line.name}`}
-                  onclick={() => void copyText(line.name)}><CopyIcon /></Button>
+                  onclick={() => void copyText(line.name)}>
+                  <CopyIcon />
+                </Button>
               {/snippet}
             </Tooltip>
           </span>

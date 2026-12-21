@@ -110,8 +110,9 @@
           <span class="truncate">Uploading {sending.name}: {percent}%</span>
           <Progress value={percent} label={`Uploading ${sending.name}`} />
         </div>
-        <Button variant="outline" size="sm" onclick={() => slots.cancel(id)}
-          ><XIcon />Cancel</Button>
+        <Button variant="outline" size="sm" onclick={() => slots.cancel(id)}>
+          <XIcon />Cancel
+        </Button>
       </div>
     </div>
   {:else if !loaded}
@@ -145,7 +146,9 @@
         size="sm"
         class="ml-auto shrink-0"
         aria-label={`Clear slot ${letter}`}
-        onclick={clear}><XIcon />Clear</Button>
+        onclick={clear}>
+        <XIcon />Clear
+      </Button>
     </header>
     <div class="flex flex-col gap-2 px-3 py-2 md:min-h-0 md:flex-1 md:overflow-y-auto">
       {#if job}<AnalysisProgress {job} />{/if}
@@ -166,8 +169,9 @@
               variant="outline"
               size="sm"
               class="self-start"
-              onclick={() => void analyzed.analyze(false)}
-              ><A.analyze.icon />{A.analyze.label}</Button>
+              onclick={() => void analyzed.analyze(false)}>
+              <A.analyze.icon />{A.analyze.label}
+            </Button>
           {/if}
         {/if}
       {:else if report.stale}
@@ -178,7 +182,9 @@
               variant="outline"
               size="sm"
               class="self-start"
-              onclick={() => void analyzed.analyze(true)}><RefreshCwIcon />Analyze again</Button>
+              onclick={() => void analyzed.analyze(true)}>
+              <RefreshCwIcon />Analyze again
+            </Button>
           {/if}
         {/if}
         {#if !local}
@@ -195,7 +201,9 @@
               variant="ghost"
               size="sm"
               class="self-start"
-              onclick={() => void analyzed.analyze(true)}><RefreshCwIcon />Analyze again</Button>
+              onclick={() => void analyzed.analyze(true)}>
+              <RefreshCwIcon />Analyze again
+            </Button>
           {/if}
         {/snippet}
         {#if scope}

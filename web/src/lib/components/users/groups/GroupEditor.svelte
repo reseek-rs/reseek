@@ -294,8 +294,9 @@
         {/each}
       </div>
       <details class="group/limits" open={UPLOAD_COUNTS.some((f) => f.limit && start.draft[f.key])}>
-        <summary class="cursor-pointer text-sm text-fg-muted hover:text-fg"
-          >Per-user limits</summary>
+        <summary class="cursor-pointer text-sm text-fg-muted hover:text-fg">
+          Per-user limits
+        </summary>
         <div class="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
           {#each UPLOAD_COUNTS.filter((f) => f.limit) as field (field.key)}
             <Field
@@ -365,7 +366,8 @@
   {#if error}<Notice kind="error">{error}</Notice>{/if}
   {#snippet footer()}
     <Button variant="ghost" disabled={saving} onclick={onclose}>Cancel</Button>
-    <Button type="submit" form="group-form" disabled={saving || !!problem}
-      >{start.name ? "Save" : "Create"}</Button>
+    <Button type="submit" form="group-form" disabled={saving || !!problem}>
+      {start.name ? "Save" : "Create"}
+    </Button>
   {/snippet}
 </Dialog>

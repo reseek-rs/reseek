@@ -24,7 +24,8 @@
 
 <EmptyState icon={FunnelXIcon} title={hiding(total, noun)} class={className}>
   {#snippet action()}
-    <Button variant="outline" onclick={() => void clearThen(filters, onclear, refocus)}
-      >Clear filters</Button>
+    <Button variant="outline" onclick={() => void clearThen(filters, onclear, refocus)}>
+      Clear filters
+    </Button>
   {/snippet}
 </EmptyState>

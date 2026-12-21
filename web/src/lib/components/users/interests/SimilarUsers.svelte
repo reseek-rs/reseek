@@ -17,8 +17,9 @@
       {#if rating !== null}
         <Tooltip text="Similarity" dense spoken>
           {#snippet child({ props })}
-            <span {...props} class="shrink-0 text-xs text-fg-muted tabular-nums"
-              >{formatCount(rating)}</span>
+            <span {...props} class="shrink-0 text-xs text-fg-muted tabular-nums">
+              {formatCount(rating)}
+            </span>
           {/snippet}
         </Tooltip>
       {/if}

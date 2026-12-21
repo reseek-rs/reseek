@@ -156,8 +156,9 @@
                       {...props}
                       type="button"
                       class="text-left hover:underline"
-                      onclick={() => (exception = exception === message ? null : message)}
-                      >{truncate(message, CUT)}</button>
+                      onclick={() => (exception = exception === message ? null : message)}>
+                      {truncate(message, CUT)}
+                    </button>
                   {/snippet}
                 </Tooltip>
               {/if}
@@ -226,8 +227,9 @@
                     {...props}
                     type="button"
                     class="flex max-w-full text-left hover:underline"
-                    onclick={() => (detail = row)}
-                    ><MiddleTruncate text={getFileName(row.filename)} /></button>
+                    onclick={() => (detail = row)}>
+                    <MiddleTruncate text={getFileName(row.filename)} />
+                  </button>
                 {/snippet}
               </Tooltip>
             </td>

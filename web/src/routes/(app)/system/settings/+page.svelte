@@ -181,8 +181,9 @@
   {@const data = view.data}
   <nav aria-label="Settings views" class="flex gap-1">
     {#each [{ id: false, title: "Settings", to: "/system/settings" }, { id: true, title: "Raw file", to: "/system/settings?tab=raw" }] as t (t.title)}
-      <a href={href(t.to)} aria-current={raw === t.id ? "page" : undefined} class="nav-tab"
-        >{t.title}</a>
+      <a href={href(t.to)} aria-current={raw === t.id ? "page" : undefined} class="nav-tab">
+        {t.title}
+      </a>
     {/each}
   </nav>
   <LoadError loader={view} />
@@ -277,9 +278,9 @@
         <span class="flex flex-wrap gap-1 text-sm text-fg-muted">
           in
           {#each changedSections as s, i (s.id)}
-            <button type="button" class="text-accent hover:underline" onclick={() => jump(s.id)}
-              >{s.title}</button
-            >{i < changedSections.length - 1 ? "," : ""}
+            <button type="button" class="text-accent hover:underline" onclick={() => jump(s.id)}>
+              {s.title}
+            </button>{i < changedSections.length - 1 ? "," : ""}
           {/each}
         </span>
         <div class="ml-auto flex gap-inline">
@@ -287,7 +288,9 @@
             variant="ghost"
             onclick={() => {
               for (const s of changedSections) forms[s.id]?.reset();
-            }}>Discard all</Button>
+            }}>
+            Discard all
+          </Button>
           {#if canSaveAll}
             <Button onclick={() => void saveAll()}>Save all</Button>
           {:else}

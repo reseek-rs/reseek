@@ -203,8 +203,9 @@
       <Button
         variant="danger"
         disabled={busy.running}
-        onclick={() => void busy.run(() => call(() => api.DELETE("/api/v0/shares")))}
-        ><XIcon />Cancel scan</Button>
+        onclick={() => void busy.run(() => call(() => api.DELETE("/api/v0/shares")))}>
+        <XIcon />Cancel scan
+      </Button>
     {:else}
       <Button
         variant={scan.scanPending ? "secondary" : "primary"}
@@ -237,12 +238,10 @@
       <span class="ml-auto text-sm font-medium tabular-nums">{percent}%</span>
     </div>
     <Progress value={percent} label="Scan progress" />
-    <span class="text-xs text-fg-muted tabular-nums"
-      >Found {plural(scan.files, "file", "files")} in {plural(
-        scan.directories,
-        "folder",
-        "folders"
-      )} so far</span>
+    <span class="text-xs text-fg-muted tabular-nums">
+      Found {plural(scan.files, "file", "files")} in {plural(scan.directories, "folder", "folders")} so
+      far
+    </span>
   </div>
 {/if}
 {#if shares.loading && !rows.size}
@@ -297,8 +296,9 @@
               {@const text = count == null ? "?" : formatCount(count)}
               <Tooltip {text} clipped>
                 {#snippet child({ props })}
-                  <span {...props} role="gridcell" class="truncate px-2 text-right tabular-nums"
-                    >{text}</span>
+                  <span {...props} role="gridcell" class="truncate px-2 text-right tabular-nums">
+                    {text}
+                  </span>
                 {/snippet}
               </Tooltip>
             {/each}
@@ -351,8 +351,9 @@
             {...excludedList.line(r, i)}
             class="flex items-center gap-2 list-row px-4 py-1.5">
             <XIcon class="size-4 shrink-0 text-danger" />
-            <span role="gridcell" class="min-w-0 font-mono text-xs wrap-anywhere"
-              >{r.localPath}</span>
+            <span role="gridcell" class="min-w-0 font-mono text-xs wrap-anywhere">
+              {r.localPath}
+            </span>
           </div>
         {:else}
           <EmptyRow text="No exclusions" />
@@ -375,8 +376,9 @@
       class="max-h-[60svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs">{contents}</pre>
   {/if}
   {#snippet footer()}
-    <Button variant="outline" disabled={!contents} onclick={() => void copyText(contents ?? "")}
-      ><CopyIcon />Copy</Button>
+    <Button variant="outline" disabled={!contents} onclick={() => void copyText(contents ?? "")}>
+      <CopyIcon />Copy
+    </Button>
     <Button variant="ghost" onclick={() => (open = null)}>Close</Button>
   {/snippet}
 </Dialog>

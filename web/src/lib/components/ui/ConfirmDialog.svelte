@@ -57,7 +57,9 @@
               onclick={() => {
                 open = false;
                 onconfirm();
-              }}>{confirm}</Button>
+              }}>
+              {confirm}
+            </Button>
           {/snippet}
         </AlertDialog.Action>
       </div>

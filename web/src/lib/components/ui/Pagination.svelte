@@ -24,7 +24,9 @@
         size="icon-sm"
         aria-label="Previous page"
         disabled={page <= 1}
-        onclick={() => onpage(page - 1)}><ChevronLeftIcon /></Button>
+        onclick={() => onpage(page - 1)}>
+        <ChevronLeftIcon />
+      </Button>
     {/snippet}
   </Tooltip>
   {#each items as item, i (item === "gap" ? `gap ${i}` : item)}
@@ -37,7 +39,9 @@
         class="tabular-nums"
         aria-label={`Page ${item}`}
         aria-current={item === page ? "page" : undefined}
-        onclick={() => onpage(item)}>{formatCount(item)}</Button>
+        onclick={() => onpage(item)}>
+        {formatCount(item)}
+      </Button>
     {/if}
   {/each}
   <Tooltip text="Next page">
@@ -48,7 +52,9 @@
         size="icon-sm"
         aria-label="Next page"
         disabled={page >= pages}
-        onclick={() => onpage(page + 1)}><ChevronRightIcon /></Button>
+        onclick={() => onpage(page + 1)}>
+        <ChevronRightIcon />
+      </Button>
     {/snippet}
   </Tooltip>
 </nav>

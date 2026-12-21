@@ -30,9 +30,11 @@
   <Menu.Item onSelect={onallfiles}><A.allFiles.icon />{A.allFiles.label}</Menu.Item>
 {/if}
 {#if browse}
-  <Menu.Item onSelect={() => goto(folderLinks(username, folder).browse)}
-    ><A.browseFolder.icon />{A.browseFolder.label}</Menu.Item>
+  <Menu.Item onSelect={() => goto(folderLinks(username, folder).browse)}>
+    <A.browseFolder.icon />{A.browseFolder.label}
+  </Menu.Item>
 {/if}
 <Menu.Item onSelect={() => void copyText(folder)}><A.copyPath.icon />{A.copyPath.label}</Menu.Item>
-<Menu.Item onSelect={() => void copyText(slskLink(username, folder, true))}
-  ><A.copyLink.icon />{A.copyLink.label}</Menu.Item>
+<Menu.Item onSelect={() => void copyText(slskLink(username, folder, true))}>
+  <A.copyLink.icon />{A.copyLink.label}
+</Menu.Item>

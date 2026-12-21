@@ -286,8 +286,9 @@
             disabled={!canText} />
           <p class="flex justify-between gap-inline text-xs text-fg-muted">
             <span>{textEdit?.notice ?? ""}</span>
-            <span class="shrink-0 tabular-nums"
-              >{plural([...text].length, "character", "characters")}</span>
+            <span class="shrink-0 tabular-nums">
+              {plural([...text].length, "character", "characters")}
+            </span>
           </p>
         </div>
         {#if error}<Notice kind="error">{error}</Notice>{/if}
@@ -295,7 +296,9 @@
           <Button variant="ghost" disabled={!dirty || saving} onclick={discard}>Discard</Button>
           <Button
             disabled={!dirty || saving || (!canText && !canPicture)}
-            onclick={() => void save()}>Save</Button>
+            onclick={() => void save()}>
+            Save
+          </Button>
         </div>
       </Card>
 

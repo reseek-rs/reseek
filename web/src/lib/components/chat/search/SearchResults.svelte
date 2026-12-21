@@ -160,11 +160,13 @@
         {#if write}
           <div class="flex flex-wrap justify-center gap-1">
             {#if takesMessages(q)}
-              <Button variant="outline" size="sm" onclick={() => onnew(q)}
-                ><MessageSquarePlusIcon />Message {q}</Button>
+              <Button variant="outline" size="sm" onclick={() => onnew(q)}>
+                <MessageSquarePlusIcon />Message {q}
+              </Button>
             {/if}
-            <Button variant="outline" size="sm" onclick={() => onjoin(q)}
-              ><UsersRoundIcon />Join {q}</Button>
+            <Button variant="outline" size="sm" onclick={() => onjoin(q)}>
+              <UsersRoundIcon />Join {q}
+            </Button>
           </div>
         {/if}
       {/snippet}
@@ -198,11 +200,13 @@
             class="flex items-center gap-1.5 px-2 pt-2 text-xs font-medium text-fg-muted">
             <span role="gridcell" class="flex min-w-0 items-center gap-1.5">
               {#if line.target.kind === "room"}
-                <HashIcon class="size-3.5 shrink-0" /><span class="truncate"
-                  >{line.target.name}</span>
+                <HashIcon class="size-3.5 shrink-0" /><span class="truncate">
+                  {line.target.name}
+                </span>
               {:else if isNotices(line.target)}
-                <ServerIcon class="size-3.5 shrink-0" /><span class="truncate"
-                  >{chatName(line.target)}</span>
+                <ServerIcon class="size-3.5 shrink-0" /><span class="truncate">
+                  {chatName(line.target)}
+                </span>
               {:else}
                 <Username name={line.target.name} />
               {/if}
@@ -210,23 +214,27 @@
           </div>
         {:else if line.kind === "room"}
           <div role="row" {...list.line(line, i)} class={row}>
-            <span role="gridcell" class="flex min-w-0 flex-1 items-center gap-2"
-              ><RoomFound room={line.room} text={q} /></span>
+            <span role="gridcell" class="flex min-w-0 flex-1 items-center gap-2">
+              <RoomFound room={line.room} text={q} />
+            </span>
           </div>
         {:else if line.kind === "user"}
           <div role="row" {...list.line(line, i)} class={row}>
-            <span role="gridcell" class="flex min-w-0 flex-1 items-center gap-2"
-              ><UserEntry user={line.user} text={q} /></span>
+            <span role="gridcell" class="flex min-w-0 flex-1 items-center gap-2">
+              <UserEntry user={line.user} text={q} />
+            </span>
           </div>
         {:else}
           {@const hit = line.hit}
           <div role="row" {...list.line(line, i)} class={[row, "flex-wrap items-baseline"]}>
             <span role="gridcell" class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-              <time class="text-xs text-fg-muted" datetime={hit.timestamp}
-                >{formatDate(hit.timestamp)}</time>
+              <time class="text-xs text-fg-muted" datetime={hit.timestamp}>
+                {formatDate(hit.timestamp)}
+              </time>
               {#if hit.room}<Username name={hit.username} class="text-xs" />{/if}
-              <span class="min-w-0 flex-1 basis-48 text-sm wrap-anywhere" dir="auto"
-                ><Marked parts={snippetParts(hit.snippet)} /></span>
+              <span class="min-w-0 flex-1 basis-48 text-sm wrap-anywhere" dir="auto">
+                <Marked parts={snippetParts(hit.snippet)} />
+              </span>
             </span>
           </div>
         {/if}

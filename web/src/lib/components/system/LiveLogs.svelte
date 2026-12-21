@@ -164,8 +164,9 @@
 
 <div class="flex flex-wrap items-center gap-inline">
   {#if paused}
-    <Button size="sm" onclick={resume}
-      ><PlayIcon />Resume{waiting.length ? ` (${formatCount(waiting.length)} new)` : ""}</Button>
+    <Button size="sm" onclick={resume}>
+      <PlayIcon />Resume{waiting.length ? ` (${formatCount(waiting.length)} new)` : ""}
+    </Button>
   {:else}
     <Button size="sm" variant="outline" onclick={() => (paused = true)}><PauseIcon />Pause</Button>
   {/if}
@@ -186,7 +187,9 @@
                 ? [l.level]
                 : on
                   ? levels.filter((x) => x !== l.level)
-                  : [...levels, l.level])}>{l.short}</Filter.Chip>
+                  : [...levels, l.level])}>
+            {l.short}
+          </Filter.Chip>
         {/snippet}
       </Tooltip>
     {/each}
@@ -200,14 +203,16 @@
     bind:value={text} />
   <div class="ml-auto flex gap-inline">
     {#if chosen.length}
-      <Button size="sm" variant="outline" onclick={copyChosen}
-        ><CopyIcon />Copy {formatCount(chosen.length)}</Button>
+      <Button size="sm" variant="outline" onclick={copyChosen}>
+        <CopyIcon />Copy {formatCount(chosen.length)}
+      </Button>
     {/if}
     <Menu.Root>
       <Menu.Trigger disabled={!shown.length}>
         {#snippet child({ props })}
-          <Button {...props} size="sm" variant="outline"
-            ><CopyIcon />Copy last<ChevronDownIcon /></Button>
+          <Button {...props} size="sm" variant="outline">
+            <CopyIcon />Copy last<ChevronDownIcon />
+          </Button>
         {/snippet}
       </Menu.Trigger>
       <Menu.Content align="end">
@@ -224,7 +229,9 @@
         lines = [];
         waiting = [];
         list.clear();
-      }}><EraserIcon />Clear</Button>
+      }}>
+      <EraserIcon />Clear
+    </Button>
   </div>
 </div>
 
@@ -256,26 +263,30 @@
       role="row"
       {...list.line(l, i)}
       class={["col-span-3 grid grid-cols-subgrid list-row px-2 py-0.5", level?.row]}>
-      <span role="gridcell" class="whitespace-nowrap text-fg-muted"
-        >{logTime(l.record.timestamp, clock.now)}</span>
+      <span role="gridcell" class="whitespace-nowrap text-fg-muted">
+        {logTime(l.record.timestamp, clock.now)}
+      </span>
       <span role="gridcell">{level?.short ?? l.record.level}</span>
       <span role="gridcell" class="flex min-w-0 flex-col items-start">
         <span
           class={["max-w-full wrap-anywhere whitespace-pre-wrap", !whole && "line-clamp-6"]}
           {@attach !whole && clamp(l.seq)}>
-          <Tooltip text={l.record.context} dense
-            >{#snippet child({ props })}<span {...props} class="text-fg-muted"
-                >{l.record.context.split("::").pop()}{l.record.subContext
+          <Tooltip text={l.record.context} dense>
+            {#snippet child({ props })}<span {...props} class="text-fg-muted">
+                {l.record.context.split("::").pop()}{l.record.subContext
                   ? `[${l.record.subContext}]`
-                  : ""}</span
-              >{/snippet}</Tooltip>
+                  : ""}
+              </span>{/snippet}
+          </Tooltip>
           <span dir="auto">{l.record.message}</span>
         </span>
         {#if !whole && cut.has(l.seq)}
           <button
             type="button"
             class="font-sans text-accent hover:underline"
-            onclick={() => opened.add(l.seq)}>Show all</button>
+            onclick={() => opened.add(l.seq)}>
+            Show all
+          </button>
         {/if}
       </span>
     </div>

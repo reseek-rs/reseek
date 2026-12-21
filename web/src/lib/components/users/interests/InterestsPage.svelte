@@ -88,8 +88,9 @@
     {#snippet action()}
       <div class="flex flex-wrap items-center gap-inline">
         {#if interest}
-          <Button variant="outline" size="sm" href={href("/users?tab=interests")}
-            ><ArrowLeftIcon />Your recommendations</Button>
+          <Button variant="outline" size="sm" href={href("/users?tab=interests")}>
+            <ArrowLeftIcon />Your recommendations
+          </Button>
         {:else}
           <Segmented
             size="sm"
@@ -102,8 +103,14 @@
         {/if}
         <Tooltip text="Refresh">
           {#snippet child({ props })}
-            <Button {...props} variant="ghost" size="icon-sm" aria-label="Refresh" onclick={refresh}
-              ><RefreshCwIcon /></Button>
+            <Button
+              {...props}
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Refresh"
+              onclick={refresh}>
+              <RefreshCwIcon />
+            </Button>
           {/snippet}
         </Tooltip>
       </div>

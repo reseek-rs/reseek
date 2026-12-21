@@ -49,7 +49,9 @@
               class={[
                 "whitespace-normal",
                 first !== second && "bg-accent-soft text-accent-soft-fg"
-              ]}>{cell}</td>
+              ]}>
+              {cell}
+            </td>
           {/each}
         </tr>
       {/each}

@@ -177,7 +177,9 @@
                   class={[
                     "text-right tabular-nums @max-[19rem]:hidden",
                     c.phone === false && "max-md:hidden"
-                  ]}>{c.value(entry)}</td>
+                  ]}>
+                  {c.value(entry)}
+                </td>
               {/each}
               <td class="py-0.5 max-md:hidden">
                 {#each reach(entry.username, { only: ["shares"] }) as action (action.id)}
@@ -188,17 +190,20 @@
                         variant="ghost"
                         size="icon-sm"
                         href={action.href}
-                        aria-label={action.of(entry.username)}><action.icon /></Button>
+                        aria-label={action.of(entry.username)}>
+                        <action.icon />
+                      </Button>
                     {/snippet}
                   </Tooltip>
                 {/each}
               </td>
             </tr>
           {:else}
-            <tr
-              ><td colspan="6" class="py-6 text-center text-fg-muted"
-                >No {table.title.toLowerCase()} in this range</td
-              ></tr>
+            <tr>
+              <td colspan="6" class="py-6 text-center text-fg-muted">
+                No {table.title.toLowerCase()} in this range
+              </td>
+            </tr>
           {/each}
         </tbody>
       </table>

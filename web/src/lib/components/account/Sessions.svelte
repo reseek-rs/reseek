@@ -134,8 +134,9 @@
               {#if s.current}<Badge tone="accent">this browser</Badge>{/if}
             </span>
             {#if viewport.phone}
-              <span class="truncate text-xs text-fg-muted"
-                >{s.role}, last used {ago(s.lastSeenAt, clock.now)}</span>
+              <span class="truncate text-xs text-fg-muted">
+                {s.role}, last used {ago(s.lastSeenAt, clock.now)}
+              </span>
             {/if}
           </span>
           {#if !viewport.phone}
@@ -143,8 +144,9 @@
             <span role="gridcell" class="truncate px-2">{dateTime(s.createdAt)}</span>
             <Tooltip text={dateTime(s.lastSeenAt)} dense>
               {#snippet child({ props })}
-                <span {...props} role="gridcell" class="truncate px-2"
-                  >{ago(s.lastSeenAt, clock.now)}</span>
+                <span {...props} role="gridcell" class="truncate px-2">
+                  {ago(s.lastSeenAt, clock.now)}
+                </span>
               {/snippet}
             </Tooltip>
             <Tooltip text={fromText(s)} dense>

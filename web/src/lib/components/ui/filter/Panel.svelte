@@ -40,8 +40,9 @@
   <Dialog bind:open title="Filters">
     {@render children()}
     {#snippet footer()}
-      <Button variant="outline" disabled={!filters.length} onclick={() => clearAll(filters)}
-        >Clear filters</Button>
+      <Button variant="outline" disabled={!filters.length} onclick={() => clearAll(filters)}>
+        Clear filters
+      </Button>
       <Button onclick={() => (open = false)}>Done</Button>
     {/snippet}
   </Dialog>

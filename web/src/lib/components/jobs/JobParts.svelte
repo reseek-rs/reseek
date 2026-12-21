@@ -81,7 +81,9 @@
                 <a
                   {...props}
                   class="truncate hover:underline"
-                  href={href(`/downloads?job=${job.id}&transfer=${p.transferId}`)}>{p.name}</a>
+                  href={href(`/downloads?job=${job.id}&transfer=${p.transferId}`)}>
+                  {p.name}
+                </a>
               {/snippet}
             </Tooltip>
           {:else}

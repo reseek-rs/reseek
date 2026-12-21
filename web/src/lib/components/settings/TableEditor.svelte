@@ -292,9 +292,9 @@
               {/snippet}
             </Tooltip>
           {/each}
-          {#if !disabled}<th scope="col" class="box-content w-control-sm p-0 pr-3"
-              ><span class="sr-only">Remove</span></th
-            >{/if}
+          {#if !disabled}<th scope="col" class="box-content w-control-sm p-0 pr-3">
+              <span class="sr-only">Remove</span>
+            </th>{/if}
         </tr>
       </thead>
       <tbody>
@@ -322,8 +322,9 @@
             {/if}
           </tr>
           {#if trouble(row)}
-            <tr
-              ><td colspan={columns.length + 2} class={UNDER_ROW}>{@render complaint(row)}</td></tr>
+            <tr>
+              <td colspan={columns.length + 2} class={UNDER_ROW}>{@render complaint(row)}</td>
+            </tr>
           {/if}
           {#if noteOf(row)}
             <tr><td colspan={columns.length + 2} class={UNDER_ROW}>{@render note(row)}</td></tr>
@@ -360,8 +361,9 @@
                     {@render cell(row, i, column)}
                     <span class="text-xs text-pretty text-fg-muted">
                       {#each helpParts(column.doc) as part, at (at)}{#if part.code}<code
-                            class="font-mono wrap-anywhere">{part.text}</code
-                          >{:else}{part.text}{/if}{/each}
+                            class="font-mono wrap-anywhere">
+                            {part.text}
+                          </code>{:else}{part.text}{/if}{/each}
                     </span>
                   </div>
                 {/each}

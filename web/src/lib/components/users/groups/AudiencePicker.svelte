@@ -48,17 +48,23 @@
       checked={value === null}
       onCheckedChange={(on) => {
         if (on) onchange(null);
-      }}>Everyone</Menu.CheckboxItem>
+      }}>
+      Everyone
+    </Menu.CheckboxItem>
     <Menu.CheckboxItem
       checked={value?.length === 0}
       onCheckedChange={(on) => {
         if (on) onchange([]);
-      }}>No one</Menu.CheckboxItem>
+      }}>
+      No one
+    </Menu.CheckboxItem>
     <Menu.Separator />
     {#each choices as group (group)}
       <Menu.CheckboxItem
         checked={!!value?.includes(group)}
-        onCheckedChange={(on) => toggle(group, on)}>{group}</Menu.CheckboxItem>
+        onCheckedChange={(on) => toggle(group, on)}>
+        {group}
+      </Menu.CheckboxItem>
     {/each}
   </Menu.Content>
 </Menu.Root>

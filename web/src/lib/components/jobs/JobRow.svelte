@@ -126,10 +126,11 @@
     </div>
     <div class="flex min-w-0 flex-col gap-1 max-md:col-start-2">
       <span class="flex flex-wrap items-center gap-1.5">
-        <Badge tone={toneOf(job)}
-          >{#if job.state === "running"}<Spinner class="size-3" label="Running" />{/if}{stateText(
+        <Badge tone={toneOf(job)}>
+          {#if job.state === "running"}<Spinner class="size-3" label="Running" />{/if}{stateText(
             job
-          )}</Badge>
+          )}
+        </Badge>
         {#if counted}<span class="text-xs text-fg-muted tabular-nums">{counted}</span>{/if}
       </span>
       {#if !ended && done !== null}
@@ -154,9 +155,10 @@
     </div>
     <div class="flex flex-col gap-0.5 text-xs text-fg-muted max-md:col-start-2">
       {#if job.endedAt}
-        <span
-          >Ended <Time
-            at={job.endedAt} />{#if job.startedAt}{` (took ${tookText(job.startedAt, job.endedAt)})`}{/if}</span>
+        <span>
+          Ended <Time
+            at={job.endedAt} />{#if job.startedAt}{` (took ${tookText(job.startedAt, job.endedAt)})`}{/if}
+        </span>
       {:else if job.startedAt}
         <span>Started <Time at={job.startedAt} /></span>
       {:else}
@@ -165,8 +167,9 @@
     </div>
     <div class="flex items-center gap-1 row-action max-md:col-start-2 md:justify-end">
       {#if job.kind === "download"}
-        <Button variant="ghost" size="sm" href={href(`/downloads?job=${job.id}`)}
-          >Show in Downloads</Button>
+        <Button variant="ghost" size="sm" href={href(`/downloads?job=${job.id}`)}>
+          Show in Downloads
+        </Button>
       {/if}
       {#if write}
         {#if job.pausable && job.state === "paused"}
@@ -178,8 +181,9 @@
                 size="icon-sm"
                 aria-label="Resume"
                 disabled={busy.running}
-                onclick={() => void busy.run(() => jobs.control(job.id, "resume"))}
-                ><PlayIcon /></Button>
+                onclick={() => void busy.run(() => jobs.control(job.id, "resume"))}>
+                <PlayIcon />
+              </Button>
             {/snippet}
           </Tooltip>
         {:else if job.pausable}
@@ -191,7 +195,9 @@
                 size="icon-sm"
                 aria-label="Pause"
                 disabled={busy.running}
-                onclick={pause}><PauseIcon /></Button>
+                onclick={pause}>
+                <PauseIcon />
+              </Button>
             {/snippet}
           </Tooltip>
         {/if}
@@ -204,7 +210,9 @@
                 size="icon-sm"
                 aria-label="Cancel"
                 disabled={busy.running}
-                onclick={cancel}><XIcon /></Button>
+                onclick={cancel}>
+                <XIcon />
+              </Button>
             {/snippet}
           </Tooltip>
         {:else}
@@ -222,8 +230,9 @@
                   size="icon-sm"
                   aria-label="Run again"
                   disabled={busy.running}
-                  onclick={() => void busy.run(() => jobs.runAgain(job.id), "Started again")}
-                  ><RotateCwIcon /></Button>
+                  onclick={() => void busy.run(() => jobs.runAgain(job.id), "Started again")}>
+                  <RotateCwIcon />
+                </Button>
               {/snippet}
             </Tooltip>
           {/if}
@@ -235,7 +244,9 @@
                 size="icon-sm"
                 aria-label="Remove from list"
                 disabled={busy.running}
-                onclick={() => void busy.run(() => jobs.remove(job.id))}><Trash2Icon /></Button>
+                onclick={() => void busy.run(() => jobs.remove(job.id))}>
+                <Trash2Icon />
+              </Button>
             {/snippet}
           </Tooltip>
         {/if}

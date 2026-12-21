@@ -129,7 +129,9 @@
               pressed={!hidden.has(k.type)}
               hides
               class="h-6 pr-2 pl-1.5 text-xs"
-              onclick={() => toggle(k.type)}>{k.label}</Filter.Chip>
+              onclick={() => toggle(k.type)}>
+              {k.label}
+            </Filter.Chip>
           {/each}
         </Filter.Group>
       </Filter.Panel>
@@ -140,7 +142,9 @@
             variant="ghost"
             size="icon-sm"
             aria-label="Clear list"
-            onclick={() => activity.clearView()}><EraserIcon /></Button>
+            onclick={() => activity.clearView()}>
+            <EraserIcon />
+          </Button>
         {/snippet}
       </Tooltip>
       <Tooltip text="Close activity log">
@@ -150,7 +154,9 @@
             variant="ghost"
             size="icon-sm"
             aria-label="Close activity log"
-            onclick={() => (activityPrefs.open = false)}><XIcon /></Button>
+            onclick={() => (activityPrefs.open = false)}>
+            <XIcon />
+          </Button>
         {/snippet}
       </Tooltip>
     </div>
@@ -204,18 +210,21 @@
         <!-- up to two lines, so a long file name hides less of what follows it -->
         <span role="gridcell" class="line-clamp-2 min-w-0 wrap-anywhere">
           {#each activityParts(e, formatBytes) as part, n (n)}{#if part.kind === "user"}<Username
-                name={part.name} />{:else if part.kind === "file"}<Tooltip text={part.path} dense
-                >{#snippet child({ props })}<span {...props} class="font-medium"
-                    >{getFileName(part.path)}</span
-                  >{/snippet}</Tooltip
-              >{:else if part.kind === "room"}<a
+                name={part.name} />{:else if part.kind === "file"}<Tooltip text={part.path} dense>
+                {#snippet child({ props })}<span {...props} class="font-medium">
+                    {getFileName(part.path)}
+                  </span>{/snippet}
+              </Tooltip>{:else if part.kind === "room"}<a
                 class="font-medium text-accent hover:underline"
-                href={roomHref(part.name)}>{part.name}</a
-              >{:else if part.kind === "strong"}<span class="font-medium tabular-nums"
-                >{part.text}</span
-              >{:else if part.kind === "failed"}<span class="text-danger">{part.text}</span
-              >{:else if part.kind === "muted"}<span class="text-fg-muted">{part.text}</span
-              >{:else}{part.text}{/if}{/each}
+                href={roomHref(part.name)}>
+                {part.name}
+              </a>{:else if part.kind === "strong"}<span class="font-medium tabular-nums">
+                {part.text}
+              </span>{:else if part.kind === "failed"}<span class="text-danger">
+                {part.text}
+              </span>{:else if part.kind === "muted"}<span class="text-fg-muted">
+                {part.text}
+              </span>{:else}{part.text}{/if}{/each}
         </span>
       </div>
     {:else}

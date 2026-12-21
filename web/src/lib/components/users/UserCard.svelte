@@ -100,8 +100,9 @@
       {#if draft}
         <Username plain {name} wrap />
       {:else}
-        <a href={userHref(name)} class="group" aria-label={name}
-          ><Username plain {name} wrap class="underline-offset-2 group-hover:underline" /></a>
+        <a href={userHref(name)} class="group" aria-label={name}>
+          <Username plain {name} wrap class="underline-offset-2 group-hover:underline" />
+        </a>
       {/if}
       <span class="flex items-center gap-1.5 text-xs text-fg-muted">
         <span class={["size-2 rounded-full", presence.dot]}></span>
@@ -147,8 +148,9 @@
         {plural(stats.fileCount, "file", "files")} ·
         {plural(stats.directoryCount, "folder", "folders")} ·
         {formatSpeed(stats.averageSpeed)}
-        {#if stats.fetchedAt}<span class="text-fg-muted">· {ago(stats.fetchedAt, clock.now)}</span
-          >{/if}
+        {#if stats.fetchedAt}<span class="text-fg-muted">
+            · {ago(stats.fetchedAt, clock.now)}
+          </span>{/if}
       {:else}
         <span class="text-fg-muted">{SHARES_UNKNOWN}</span>
       {/if}
@@ -174,8 +176,12 @@
 
   <div class="flex flex-wrap items-center gap-1 border-t pt-2">
     {#each reach(name, { only: ["message", "shares"] }) as action (action.id)}
-      <Button size="sm" variant={action.id === "message" ? "primary" : "outline"} href={action.href}
-        ><action.icon />{action.label}</Button>
+      <Button
+        size="sm"
+        variant={action.id === "message" ? "primary" : "outline"}
+        href={action.href}>
+        <action.icon />{action.label}
+      </Button>
     {/each}
     {#if manageable}
       <Button

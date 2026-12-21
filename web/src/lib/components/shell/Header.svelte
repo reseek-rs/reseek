@@ -168,22 +168,25 @@
                       href={crumb.href}
                       onclick={crumb.onclick}
                       data-text={crumb.label}
-                      class="weight-steady max-w-48 truncate rounded-badge px-1 text-fg-muted hover:bg-hover hover:text-fg"
-                      >{crumb.label}</a>
+                      class="weight-steady max-w-48 truncate rounded-badge px-1 text-fg-muted hover:bg-hover hover:text-fg">
+                      {crumb.label}
+                    </a>
                   {:else if crumb.onclick}
                     <button
                       {...props}
                       type="button"
                       onclick={crumb.onclick}
                       data-text={crumb.label}
-                      class="weight-steady max-w-48 truncate rounded-badge px-1 text-fg-muted hover:bg-hover hover:text-fg"
-                      >{crumb.label}</button>
+                      class="weight-steady max-w-48 truncate rounded-badge px-1 text-fg-muted hover:bg-hover hover:text-fg">
+                      {crumb.label}
+                    </button>
                   {:else}
                     <span
                       {...props}
                       data-text={crumb.label}
-                      class="weight-steady max-w-48 truncate px-1 text-fg-muted"
-                      >{crumb.label}</span>
+                      class="weight-steady max-w-48 truncate px-1 text-fg-muted">
+                      {crumb.label}
+                    </span>
                   {/if}
                 {/snippet}
               </Tooltip>
@@ -217,8 +220,9 @@
       onclick={() => palette.show()}>
       <SearchIcon class="size-4" />
       <span class="hidden md:inline">Go to</span>
-      <kbd class="hidden rounded-badge border px-1 font-sans text-xs md:inline"
-        >{keysText(APP.palette)}</kbd>
+      <kbd class="hidden rounded-badge border px-1 font-sans text-xs md:inline">
+        {keysText(APP.palette)}
+      </kbd>
     </button>
   </div>
 </header>

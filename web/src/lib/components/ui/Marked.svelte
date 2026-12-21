@@ -7,5 +7,6 @@
 
 <!-- the mark's padding is taken back by its margin, so a mark in a word doesn't split it -->
 {#each parts as part (part.at)}{#if part.hit}<mark
-      class="rounded-sm -mx-px bg-warning-soft px-px text-fg">{part.text}</mark
-    >{:else}{part.text}{/if}{/each}
+      class="rounded-sm -mx-px bg-warning-soft px-px text-fg">
+      {part.text}
+    </mark>{:else}{part.text}{/if}{/each}

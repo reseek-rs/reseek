@@ -75,10 +75,12 @@
                 onclick={() => slots.open(target(report), name)}>
                 <MiddleTruncate text={name} class="flex-1" />
                 <AnalysisMark mark={mark?.judgment ? mark : undefined} />
-                <span class="shrink-0 text-xs text-fg-muted max-sm:hidden"
-                  >{report.stale ? "Analyzed by an older version" : VERDICTS[report.verdict]}</span>
-                <span class="shrink-0 text-xs text-fg-muted max-md:hidden"
-                  ><Time at={report.analyzedAt} /></span>
+                <span class="shrink-0 text-xs text-fg-muted max-sm:hidden">
+                  {report.stale ? "Analyzed by an older version" : VERDICTS[report.verdict]}
+                </span>
+                <span class="shrink-0 text-xs text-fg-muted max-md:hidden">
+                  <Time at={report.analyzedAt} />
+                </span>
               </button>
             {/snippet}
           </Tooltip>

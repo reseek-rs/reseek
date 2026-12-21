@@ -64,8 +64,9 @@
   class="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-0.5 border-y px-2 py-0.5"
   role="toolbar"
   aria-label="Both files">
-  <Button variant="ghost" size="sm" disabled={!both} onclick={() => slots.swap()}
-    ><ArrowUpDownIcon />Swap</Button>
+  <Button variant="ghost" size="sm" disabled={!both} onclick={() => slots.swap()}>
+    <ArrowUpDownIcon />Swap
+  </Button>
   <label class={["flex items-center gap-2 text-sm", !both && "text-fg-muted"]}>
     <Switch bind:checked={spectrogramView.linked} disabled={!both} />
     Link zoom and scroll

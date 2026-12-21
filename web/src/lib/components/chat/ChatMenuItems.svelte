@@ -104,13 +104,15 @@
   <Menu.Separator />
 {/if}
 {#if !user && row && admin}
-  <Menu.Item onSelect={() => goto(href("/system/settings?q=highlight_words"))}
-    ><HighlighterIcon />Watched words</Menu.Item>
+  <Menu.Item onSelect={() => goto(href("/system/settings?q=highlight_words"))}>
+    <HighlighterIcon />Watched words
+  </Menu.Item>
   <Menu.Separator />
 {/if}
 {#if !notices}
-  <Menu.CheckboxItem checked={chatLayout.emoji} onCheckedChange={(on) => (chatLayout.emoji = on)}
-    >Suggest emoji after a colon</Menu.CheckboxItem>
+  <Menu.CheckboxItem checked={chatLayout.emoji} onCheckedChange={(on) => (chatLayout.emoji = on)}>
+    Suggest emoji after a colon
+  </Menu.CheckboxItem>
   <Menu.Separator />
 {/if}
 {#if user && !notices}

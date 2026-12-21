@@ -173,11 +173,11 @@
 
 <!-- a name as text, written with nothing between its tags, so text around it, as in a tooltip,
      reads on from the name without a space -->
-{#snippet text(boxClass?: string)}<span class={cn(box, boxClass)}
-    ><span {...look}
-      >{#if children}{@render children()}{:else}<NameText {name} />{/if}</span
-    ></span
-  >{/snippet}
+{#snippet text(boxClass?: string)}<span class={cn(box, boxClass)}>
+    <span {...look}>
+      {#if children}{@render children()}{:else}<NameText {name} />{/if}
+    </span>
+  </span>{/snippet}
 
 <!-- a plain name, or where the name the server's notices come from turns up, as in the events,
      which is no user -->
@@ -217,7 +217,9 @@
         e.preventDefault();
         show("menu");
       }}
-      onkeydown={keydown}><NameText {name} /></a>
+      onkeydown={keydown}>
+      <NameText {name} />
+    </a>
 
     <!-- the card and the menu render elsewhere through portals; kept inside the flex box, whose
        whitespace between children is not drawn, the name has no space after it -->

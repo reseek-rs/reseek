@@ -48,7 +48,9 @@
           onclick={() => {
             action.run();
             dismiss(t.id);
-          }}>{action.label}</Button>
+          }}>
+          {action.label}
+        </Button>
       {/if}
       <Tooltip text="Dismiss">
         {#snippet child({ props })}

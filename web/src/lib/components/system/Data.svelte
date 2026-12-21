@@ -95,8 +95,9 @@
 <Card title="Databases">
   {#snippet action()}
     {#if admin && chosen.length}
-      <Button size="sm" variant="outline" disabled={busy.running} onclick={() => vacuum(chosen)}
-        >Vacuum selected</Button>
+      <Button size="sm" variant="outline" disabled={busy.running} onclick={() => vacuum(chosen)}>
+        Vacuum selected
+      </Button>
     {/if}
   {/snippet}
   <LoadError loader={databases} />
@@ -138,15 +139,18 @@
             {/snippet}
           </Tooltip>
           <span role="gridcell" class="text-right tabular-nums">{formatBytes(d.sizeBytes)}</span>
-          <span role="gridcell" class="text-right text-xs text-fg-muted tabular-nums max-md:hidden"
-            >{d.walSizeBytes ? `+${formatBytes(d.walSizeBytes)} log` : ""}</span>
+          <span role="gridcell" class="text-right text-xs text-fg-muted tabular-nums max-md:hidden">
+            {d.walSizeBytes ? `+${formatBytes(d.walSizeBytes)} log` : ""}
+          </span>
           <span role="gridcell" class="flex justify-end">
             {#if admin}
               <Button
                 size="sm"
                 variant="ghost"
                 disabled={busy.running}
-                onclick={() => vacuum([d.name])}>Vacuum</Button>
+                onclick={() => vacuum([d.name])}>
+                Vacuum
+              </Button>
             {/if}
           </span>
         </div>
@@ -164,8 +168,9 @@
       <dd>{retentionText(r.value)}</dd>
     {/each}
   </InfoList>
-  <a href={href("/system/settings")} class="text-sm text-accent hover:underline"
-    >Edit in Settings</a>
+  <a href={href("/system/settings")} class="text-sm text-accent hover:underline">
+    Edit in Settings
+  </a>
 </Card>
 
 <Card title="Finished transfers">
@@ -174,10 +179,12 @@
   </p>
   {#if write}
     <div class="flex flex-wrap gap-inline">
-      <Button disabled={busy.running} onclick={() => clearCompleted("uploads")}
-        ><Trash2Icon />Clear finished uploads</Button>
-      <Button disabled={busy.running} onclick={() => clearCompleted("downloads")}
-        ><Trash2Icon />Clear finished downloads</Button>
+      <Button disabled={busy.running} onclick={() => clearCompleted("uploads")}>
+        <Trash2Icon />Clear finished uploads
+      </Button>
+      <Button disabled={busy.running} onclick={() => clearCompleted("downloads")}>
+        <Trash2Icon />Clear finished downloads
+      </Button>
     </div>
   {/if}
 </Card>

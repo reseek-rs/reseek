@@ -116,18 +116,23 @@
                 <time
                   {...props}
                   class="shrink-0 text-xs text-fg-muted tabular-nums"
-                  datetime={line.receivedAt}>{shortTime(line.receivedAt)}</time>
+                  datetime={line.receivedAt}>
+                  {shortTime(line.receivedAt)}
+                </time>
               {/snippet}
             </Tooltip>
             <p class="min-w-0 wrap-anywhere">
               <a
                 href={roomHref(line.roomName)}
-                class="font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline"
-                >#{line.roomName}</a>
+                class="font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline">
+                #{line.roomName}
+              </a>
               <Username name={line.username} card class="ml-1" />
               <span
                 class={["ml-1 whitespace-pre-wrap", action && "text-fg-muted italic"]}
-                dir="auto"><LongText text={action ?? line.message} watch={[]} /></span>
+                dir="auto">
+                <LongText text={action ?? line.message} watch={[]} />
+              </span>
             </p>
           </div>
         {/each}

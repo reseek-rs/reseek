@@ -83,8 +83,9 @@
     <Menu.Root>
       <Menu.Trigger>
         {#snippet child({ props })}
-          <Button {...props} variant="ghost" size="icon-sm" aria-label="More actions"
-            ><EllipsisIcon /></Button>
+          <Button {...props} variant="ghost" size="icon-sm" aria-label="More actions">
+            <EllipsisIcon />
+          </Button>
         {/snippet}
       </Menu.Trigger>
       {@render menu()}
@@ -94,7 +95,9 @@
     variant="ghost"
     size="icon-sm"
     aria-label="Close details"
-    onclick={() => inspector.close()}><XIcon /></Button>
+    onclick={() => inspector.close()}>
+    <XIcon />
+  </Button>
 </header>
 <div class="flex flex-col gap-2 px-4 pt-1 pb-3 text-sm">
   {#if chips}
@@ -108,11 +111,13 @@
   <div class="flex flex-wrap gap-inline empty:hidden" {@attach keepsFocus}>
     {@render actions?.()}
     {#if analysis}
-      <Button variant="outline" size="sm" onclick={() => slots.open(analysis, name)}
-        ><A.openAnalysis.icon />{A.openAnalysis.label}</Button>
+      <Button variant="outline" size="sm" onclick={() => slots.open(analysis, name)}>
+        <A.openAnalysis.icon />{A.openAnalysis.label}
+      </Button>
       {#if slots.occupied}
-        <Button variant="outline" size="sm" onclick={() => slots.compare(analysis, name)}
-          ><A.compare.icon />{A.compare.label}</Button>
+        <Button variant="outline" size="sm" onclick={() => slots.compare(analysis, name)}>
+          <A.compare.icon />{A.compare.label}
+        </Button>
       {/if}
     {/if}
   </div>

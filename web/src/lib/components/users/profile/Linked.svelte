@@ -11,5 +11,6 @@
       href={part.url}
       target="_blank"
       rel="noopener noreferrer"
-      class="text-accent underline-offset-2 hover:underline">{part.text}</a
-    >{:else}{part.text}{/if}{/each}
+      class="text-accent underline-offset-2 hover:underline">
+      {part.text}
+    </a>{:else}{part.text}{/if}{/each}

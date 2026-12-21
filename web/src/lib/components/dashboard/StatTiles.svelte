@@ -58,15 +58,16 @@
         {...props}
         href={href(to)}
         class="group flex min-w-0 flex-col gap-1.5 p-4 transition-colors duration-(--motion-fast) hover:bg-hover">
-        <span class="flex items-center gap-1.5 text-xs text-fg-muted group-hover:text-fg"
-          ><Icon class={["size-3.5", stat.icon]} />{stat.label}</span>
+        <span class="flex items-center gap-1.5 text-xs text-fg-muted group-hover:text-fg">
+          <Icon class={["size-3.5", stat.icon]} />{stat.label}
+        </span>
         <span
           class={[
             "flex items-baseline gap-1 text-3xl font-semibold tracking-tight tabular-nums",
             stat.tone
-          ]}
-          >{stat.value}{#if stat.unit}<span class="text-sm text-fg-muted">{stat.unit}</span
-            >{/if}</span>
+          ]}>
+          {stat.value}{#if stat.unit}<span class="text-sm text-fg-muted">{stat.unit}</span>{/if}
+        </span>
         {#if stat.note}<span class="truncate text-xs text-fg-muted">{stat.note}</span>{/if}
       </a>
     {/snippet}

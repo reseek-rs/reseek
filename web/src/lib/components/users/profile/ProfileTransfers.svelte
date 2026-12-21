@@ -210,8 +210,9 @@
     </div>
   </div>
   {#if shown.length < total}
-    <Button variant="outline" class="self-center" onclick={() => (wanted += PAGE)}
-      >Load more</Button>
+    <Button variant="outline" class="self-center" onclick={() => (wanted += PAGE)}>
+      Load more
+    </Button>
   {/if}
 {/if}
 

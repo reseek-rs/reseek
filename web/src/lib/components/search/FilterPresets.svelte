@@ -102,7 +102,9 @@
             type="button"
             class="py-0.5 pl-2.5 hover:text-fg"
             aria-pressed={on}
-            onclick={() => (filter = on ? "" : preset.filter)}>{preset.name}</button>
+            onclick={() => (filter = on ? "" : preset.filter)}>
+            {preset.name}
+          </button>
         {/snippet}
       </Tooltip>
       {#if !why}

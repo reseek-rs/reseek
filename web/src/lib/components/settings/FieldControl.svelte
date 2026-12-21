@@ -101,8 +101,13 @@
         oninput={(e) => (draft = e.currentTarget.value || kept)}
         {disabled} />
       {#if kept === REDACTED}
-        <Button variant="outline" size="sm" {disabled} onclick={() => (draft = cleared ? kept : "")}
-          >{cleared ? "Keep" : "Clear"}</Button>
+        <Button
+          variant="outline"
+          size="sm"
+          {disabled}
+          onclick={() => (draft = cleared ? kept : "")}>
+          {cleared ? "Keep" : "Clear"}
+        </Button>
       {/if}
     </div>
   {:else}
@@ -116,7 +121,9 @@
         onclick={() => {
           kept = draft;
           changing = true;
-        }}>Change</Button>
+        }}>
+        Change
+      </Button>
     </div>
   {/if}
 {:else if control === "groups"}

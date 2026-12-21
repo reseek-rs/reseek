@@ -72,8 +72,9 @@
       <div bind:this={head} class="flex flex-col gap-1 py-4 pr-14 pl-5">
         <Dialog.Title class="text-base font-medium wrap-anywhere">{title}</Dialog.Title>
         {#if description}
-          <Dialog.Description class="text-sm text-fg-muted"
-            >{#if typeof description === "string"}{description}{:else}{@render description()}{/if}</Dialog.Description>
+          <Dialog.Description class="text-sm text-fg-muted">
+            {#if typeof description === "string"}{description}{:else}{@render description()}{/if}
+          </Dialog.Description>
         {/if}
       </div>
       <div

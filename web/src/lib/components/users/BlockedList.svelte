@@ -228,8 +228,9 @@
               <!-- the addresses take what the name leaves -->
               <Tooltip text={`Also blocked from ${b.addresses.join(", ")}`} dense>
                 {#snippet child({ props })}
-                  <span {...props} class="grow basis-0 truncate font-mono text-xs text-fg-muted"
-                    >{b.addresses.join(", ")}</span>
+                  <span {...props} class="grow basis-0 truncate font-mono text-xs text-fg-muted">
+                    {b.addresses.join(", ")}
+                  </span>
                 {/snippet}
               </Tooltip>
             {/if}
@@ -241,8 +242,9 @@
           </Tooltip>
           <Tooltip text={b.scopes.join(", ")} clipped>
             {#snippet child({ props })}
-              <span {...props} role="gridcell" class="truncate px-2 text-xs text-fg-muted"
-                >{b.scopes.join(", ")}</span>
+              <span {...props} role="gridcell" class="truncate px-2 text-xs text-fg-muted">
+                {b.scopes.join(", ")}
+              </span>
             {/snippet}
           </Tooltip>
           <Tooltip text={b.expiresAt ? dateTime(b.expiresAt) : undefined} dense>

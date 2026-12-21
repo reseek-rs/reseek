@@ -315,31 +315,36 @@
 {#snippet hiddenLine()}
   <p class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-fg-muted">
     {#if filteredCount}
-      <span
-        >{plural(filteredCount, "result", "results")} hidden by filters
-        <Button variant="link" onclick={() => void clearThen(filters, undefined, refocus)}
-          >Clear filters</Button
-        ></span>
+      <span>
+        {plural(filteredCount, "result", "results")} hidden by filters
+        <Button variant="link" onclick={() => void clearThen(filters, undefined, refocus)}>
+          Clear filters
+        </Button>
+      </span>
     {/if}
     {#if dismissedCount}
-      <span
-        >{formatCount(dismissedCount)} dismissed
-        <Button variant="link" onclick={() => dismissed.clear()}>Show again</Button></span>
+      <span>
+        {formatCount(dismissedCount)} dismissed
+        <Button variant="link" onclick={() => dismissed.clear()}>Show again</Button>
+      </span>
     {/if}
     {#if byDefaults}
-      <span
-        >{plural(byDefaults, "result", "results")} hidden by {listText(defaults.map((h) => h.chip))}
+      <span>
+        {plural(byDefaults, "result", "results")} hidden by {listText(defaults.map((h) => h.chip))}
         <Button
           variant="link"
           onclick={() => {
             for (const h of defaults) searchOptions[h.key] = false;
-          }}>Show</Button
-        ></span>
+          }}>
+          Show
+        </Button>
+      </span>
     {/if}
     {#if fromBlocked}
-      <span
-        >{formatCount(fromBlocked)} from blocked users
-        <Button variant="link" onclick={() => (showBlocked = true)}>Show</Button></span>
+      <span>
+        {formatCount(fromBlocked)} from blocked users
+        <Button variant="link" onclick={() => (showBlocked = true)}>Show</Button>
+      </span>
     {/if}
   </p>
 {/snippet}

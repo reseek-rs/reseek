@@ -140,14 +140,16 @@
       <Menu.Root>
         <Menu.Trigger>
           {#snippet child({ props })}
-            <Button {...props} variant="outline" size="sm" class={[count && Filter.FILTERING]}
-              >{label}{count ? ` (${count})` : ""}<ChevronDownIcon /></Button>
+            <Button {...props} variant="outline" size="sm" class={[count && Filter.FILTERING]}>
+              {label}{count ? ` (${count})` : ""}<ChevronDownIcon />
+            </Button>
           {/snippet}
         </Menu.Trigger>
         <Menu.Content align="start">
           {#each items as item (item.id)}
-            <Menu.CheckboxItem closeOnSelect={false} checked={item.on} onCheckedChange={item.flip}
-              >{item.label}</Menu.CheckboxItem>
+            <Menu.CheckboxItem closeOnSelect={false} checked={item.on} onCheckedChange={item.flip}>
+              {item.label}
+            </Menu.CheckboxItem>
           {/each}
         </Menu.Content>
       </Menu.Root>
@@ -188,7 +190,9 @@
         size="sm"
         variant="outline"
         disabled={busy.running}
-        onclick={clearEnded}><Trash2Icon />Clear finished</Button>
+        onclick={clearEnded}>
+        <Trash2Icon />Clear finished
+      </Button>
     {/if}
   </div>
 

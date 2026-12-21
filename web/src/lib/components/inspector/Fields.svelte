@@ -22,8 +22,9 @@
       <div>
         <dt class="text-xs text-fg-muted">{field.label}</dt>
         <dd class="flex items-start gap-1">
-          <span class="min-w-0 flex-1 cursor-text font-mono text-xs break-all whitespace-pre-wrap"
-            >{field.value}</span>
+          <span class="min-w-0 flex-1 cursor-text font-mono text-xs break-all whitespace-pre-wrap">
+            {field.value}
+          </span>
           <Tooltip text={`Copy ${field.label.toLowerCase()}`}>
             {#snippet child({ props })}
               <Button

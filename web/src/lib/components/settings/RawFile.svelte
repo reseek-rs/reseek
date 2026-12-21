@@ -174,8 +174,9 @@
   {#if file}<span class="font-mono text-xs text-fg-muted">{file.path}</span>{/if}
   <div class="ml-auto flex gap-inline">
     {#if debug && remote}
-      <Button variant="outline" size="sm" onclick={() => void openDebug()}
-        ><BugIcon />Debug view</Button>
+      <Button variant="outline" size="sm" onclick={() => void openDebug()}>
+        <BugIcon />Debug view
+      </Button>
     {/if}
   </div>
 </div>
@@ -188,8 +189,9 @@
     <code>remote_configuration</code> to edit the file here.
   </Notice>
 {:else if !writable}
-  <Notice kind="warning"
-    >{info?.name} is not writable{info?.readOnlyReason ? ` (${info.readOnlyReason})` : ""}</Notice>
+  <Notice kind="warning">
+    {info?.name} is not writable{info?.readOnlyReason ? ` (${info.readOnlyReason})` : ""}
+  </Notice>
 {:else if file}
   <Notice kind="warning">Editing {file.path}</Notice>
 {/if}
@@ -207,8 +209,9 @@
     onchange={(t) => (text = t)} />
   <div class="flex flex-wrap items-center gap-inline text-sm">
     {#if validating}
-      <span class="flex items-center gap-1 text-fg-muted"
-        ><Spinner class="size-3.5" />Checking...</span>
+      <span class="flex items-center gap-1 text-fg-muted">
+        <Spinner class="size-3.5" />Checking...
+      </span>
     {:else if validation?.valid && dirty}
       <span class="text-success-text">Valid</span>
     {/if}
@@ -217,7 +220,9 @@
         <Button variant="ghost" disabled={!dirty || running} onclick={discard}>Discard</Button>
         <Button
           disabled={!dirty || running || validating || validation?.valid === false}
-          onclick={() => void save()}>Save</Button>
+          onclick={() => void save()}>
+          Save
+        </Button>
       </div>
     {/if}
   </div>
@@ -267,8 +272,9 @@
         )}.
       {/if}
       {#snippet action()}
-        <Button variant="ghost" size="sm" onclick={() => (lastSave = { kind: "idle" })}
-          >Dismiss</Button>
+        <Button variant="ghost" size="sm" onclick={() => (lastSave = { kind: "idle" })}>
+          Dismiss
+        </Button>
       {/snippet}
     </Notice>
   {/if}

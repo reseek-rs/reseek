@@ -38,8 +38,9 @@
       <Menu.CheckboxItem
         {...props}
         checked={buddy.notifyPresence}
-        onCheckedChange={(on) => write(() => befriend(name, { notifyPresence: on }))}
-        >{BUDDY.notify}</Menu.CheckboxItem>
+        onCheckedChange={(on) => write(() => befriend(name, { notifyPresence: on }))}>
+        {BUDDY.notify}
+      </Menu.CheckboxItem>
     {/snippet}
   </Tooltip>
 {/if}

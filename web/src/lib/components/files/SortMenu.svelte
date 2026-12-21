@@ -62,10 +62,12 @@
             if (sort) onsort({ id: sort.id, dir: dir as Dir });
           }
         }>
-        <Menu.RadioItem value="asc" closeOnSelect={false} disabled={!sort}
-          >Ascending</Menu.RadioItem>
-        <Menu.RadioItem value="desc" closeOnSelect={false} disabled={!sort}
-          >Descending</Menu.RadioItem>
+        <Menu.RadioItem value="asc" closeOnSelect={false} disabled={!sort}>
+          Ascending
+        </Menu.RadioItem>
+        <Menu.RadioItem value="desc" closeOnSelect={false} disabled={!sort}>
+          Descending
+        </Menu.RadioItem>
       </Menu.RadioGroup>
     {/if}
     {#if children}

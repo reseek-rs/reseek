@@ -18,6 +18,7 @@
 </script>
 
 {#each reach(name, { only, folder }) as action (action.id)}
-  <Menu.Item onSelect={() => goto(action.href)}
-    ><action.icon />{named ? action.of(name) : action.label}</Menu.Item>
+  <Menu.Item onSelect={() => goto(action.href)}>
+    <action.icon />{named ? action.of(name) : action.label}
+  </Menu.Item>
 {/each}

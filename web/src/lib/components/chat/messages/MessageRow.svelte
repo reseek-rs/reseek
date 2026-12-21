@@ -178,7 +178,9 @@
                 ? "text-xs"
                 : "invisible text-[0.625rem] group-focus-within/message:visible group-hover/message:visible"
             ]}
-            datetime={m.timestamp}>{shortTime(m.timestamp)}</time>
+            datetime={m.timestamp}>
+            {shortTime(m.timestamp)}
+          </time>
         {/snippet}
       </Tooltip>
     {/if}
@@ -193,22 +195,26 @@
             <time
               {...props}
               class="shrink-0 text-xs whitespace-nowrap text-fg-muted"
-              datetime={m.timestamp}>{chatTime(m.timestamp, clock.now)}</time>
+              datetime={m.timestamp}>
+              {chatTime(m.timestamp, clock.now)}
+            </time>
           {/snippet}
         </Tooltip>
         {#if m.replayed}
           <Tooltip text="Held by the server until you connected" dense dormant={!awake}>
             {#snippet child({ props })}
-              <span {...props} class="min-w-0 truncate text-xs text-fg-muted italic"
-                >sent while offline</span>
+              <span {...props} class="min-w-0 truncate text-xs text-fg-muted italic">
+                sent while offline
+              </span>
             {/snippet}
           </Tooltip>
         {/if}
         {#if m.automatic}
           <Tooltip text="Your away reply" dense dormant={!awake}>
             {#snippet child({ props })}
-              <span {...props} class="min-w-0 truncate text-xs text-fg-muted italic"
-                >sent automatically</span>
+              <span {...props} class="min-w-0 truncate text-xs text-fg-muted italic">
+                sent automatically
+              </span>
             {/snippet}
           </Tooltip>
         {/if}
@@ -218,7 +224,9 @@
       <button
         type="button"
         class="text-xs text-fg-muted italic hover:underline"
-        onclick={() => (shownHidden = true)}>1 hidden message from a blocked user</button>
+        onclick={() => (shownHidden = true)}>
+        1 hidden message from a blocked user
+      </button>
     {:else if action}
       <!-- an action reads as a sentence: the name starts it unless the header above shows it -->
       <p
@@ -232,8 +240,9 @@
       </p>
     {/if}
     {#if m.sending === "sending"}
-      <span class="flex items-center gap-1 text-xs text-fg-muted"
-        ><ClockIcon class="size-3" />Sending</span>
+      <span class="flex items-center gap-1 text-xs text-fg-muted">
+        <ClockIcon class="size-3" />Sending
+      </span>
     {:else if m.sending === "failed"}
       <span class="flex items-center gap-1 text-xs text-danger">
         Not sent
@@ -265,7 +274,9 @@
               size="icon-sm"
               href={action.href}
               aria-label={action.label}
-              onclick={action.run}><action.icon /></Button>
+              onclick={action.run}>
+              <action.icon />
+            </Button>
           {/snippet}
         </Tooltip>
       {/each}

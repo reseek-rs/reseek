@@ -53,7 +53,9 @@
           class="-mr-0.5 shrink-0 rounded-badge hover:bg-hover"
           aria-label={`Remove from ${group.name}`}
           disabled={saving}
-          onclick={() => void remove(group.name)}><XIcon class="size-3" /></button>
+          onclick={() => void remove(group.name)}>
+          <XIcon class="size-3" />
+        </button>
       {/if}
     </GroupBadge>
   {/each}

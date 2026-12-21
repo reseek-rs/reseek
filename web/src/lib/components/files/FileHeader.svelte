@@ -19,8 +19,9 @@
       <SelectAll {all} />
     {:else}
       <!-- the tick and the menu are named for assistive technology only -->
-      <span class={[(column === "tick" || column === "menu") && "sr-only"]}
-        >{FILE_COLUMNS[column].label}</span>
+      <span class={[(column === "tick" || column === "menu") && "sr-only"]}>
+        {FILE_COLUMNS[column].label}
+      </span>
     {/if}
   </span>
 {/each}

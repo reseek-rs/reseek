@@ -120,7 +120,9 @@
           <Filter.Chip
             pressed={view.filters.states.includes(chip.id)}
             count={counts[chip.id]}
-            onclick={() => toggleChip(chip.id)}>{chip.label}</Filter.Chip>
+            onclick={() => toggleChip(chip.id)}>
+            {chip.label}
+          </Filter.Chip>
         {/each}
       </Filter.Group>
       {#if markCounts && analyzerOffered()}
@@ -130,7 +132,9 @@
             <Filter.Chip
               pressed={on}
               count={markCounts[f.id]}
-              onclick={() => (view.filters.analysis = on ? null : f.id)}>{f.label}</Filter.Chip>
+              onclick={() => (view.filters.analysis = on ? null : f.id)}>
+              {f.label}
+            </Filter.Chip>
           {/each}
         </Filter.Group>
       {/if}

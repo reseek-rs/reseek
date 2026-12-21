@@ -365,7 +365,9 @@
     <a
       href={href(`/system/files?root=${t.id}`)}
       aria-current={root === t.id ? "page" : undefined}
-      class="nav-tab">{t.title}</a>
+      class="nav-tab">
+      {t.title}
+    </a>
   {/each}
 </nav>
 
@@ -385,7 +387,9 @@
         <a
           href={href(`/system/files?root=${root}&path=${encodeURIComponent(joinPath(step.to))}`)}
           class="min-w-0 wrap-anywhere hover:underline"
-          dir="auto">{step.part}</a>
+          dir="auto">
+          {step.part}
+        </a>
       {:else if step === folded[0]}
         <span class="text-fg-subtle">/</span>
         <Menu.Root>
@@ -396,13 +400,16 @@
                 variant="ghost"
                 size="icon-sm"
                 class="size-6"
-                aria-label={`${folded.length} more folders`}><EllipsisIcon /></Button>
+                aria-label={`${folded.length} more folders`}>
+                <EllipsisIcon />
+              </Button>
             {/snippet}
           </Menu.Trigger>
           <Menu.Content align="start" class="max-w-[min(32rem,calc(100vw-1rem))]">
             {#each folded as f (f.to.length)}
-              <Menu.Item onSelect={() => go(f.to)}
-                ><span class="truncate">{f.part}</span></Menu.Item>
+              <Menu.Item onSelect={() => go(f.to)}>
+                <span class="truncate">{f.part}</span>
+              </Menu.Item>
             {/each}
           </Menu.Content>
         </Menu.Root>
@@ -420,8 +427,9 @@
           ...FILE_FILTERS.map((f) => ({ value: f.id, label: f.label }))
         ]} />
     {/if}
-    <Button variant="outline" size="sm" disabled={loading} onclick={load}
-      ><RefreshCwIcon />Refresh</Button>
+    <Button variant="outline" size="sm" disabled={loading} onclick={load}>
+      <RefreshCwIcon />Refresh
+    </Button>
     <SortMenu
       options={SORTS}
       sort={{ id: sort.by, dir: sort.dir }}
@@ -454,17 +462,22 @@
       onSelect={() => {
         shownKey = e.key;
         inspector.show();
-      }}><InfoIcon />Details</Menu.Item>
+      }}>
+      <InfoIcon />Details
+    </Menu.Item>
   {:else}
     <Menu.Item onSelect={() => void open(e)}><FolderOpenIcon />Open</Menu.Item>
-    <Menu.Item onSelect={() => saveUrl(archiveUrl(root, e.path))}
-      ><FileArchiveIcon />Download as zip</Menu.Item>
+    <Menu.Item onSelect={() => saveUrl(archiveUrl(root, e.path))}>
+      <FileArchiveIcon />Download as zip
+    </Menu.Item>
     {#if write && analyzerOffered()}
-      <Menu.Item onSelect={() => void analyzeFolder(e)}
-        ><A.analyze.icon />{A.analyze.label}</Menu.Item>
+      <Menu.Item onSelect={() => void analyzeFolder(e)}>
+        <A.analyze.icon />{A.analyze.label}
+      </Menu.Item>
     {/if}
-    <Menu.Item onSelect={() => void copyText(e.path)}
-      ><A.copyPath.icon />{A.copyPath.label}</Menu.Item>
+    <Menu.Item onSelect={() => void copyText(e.path)}>
+      <A.copyPath.icon />{A.copyPath.label}
+    </Menu.Item>
   {/if}
   {#if canDelete}
     <Menu.Separator />
@@ -476,8 +489,9 @@
   <Menu.Root>
     <Menu.Trigger>
       {#snippet child({ props })}
-        <Button {...props} variant="ghost" size="icon-sm" aria-label={`More for ${e.name}`}
-          ><EllipsisIcon /></Button>
+        <Button {...props} variant="ghost" size="icon-sm" aria-label={`More for ${e.name}`}>
+          <EllipsisIcon />
+        </Button>
       {/snippet}
     </Menu.Trigger>
     <Menu.Content align="end">
@@ -552,8 +566,9 @@
           for (const at of keys) if (!listings.has(at)) void read(at);
         }}>
         {#snippet header(all)}
-          <span role="columnheader" class="flex"
-            >{#if all}<SelectAll {all} />{/if}</span>
+          <span role="columnheader" class="flex">
+            {#if all}<SelectAll {all} />{/if}
+          </span>
           <span role="columnheader">{@render sortable("name")}</span>
           {#if layout === "wide"}<span role="columnheader">{@render sortable("date")}</span>{/if}
           {#if layout !== "phone"}<span role="columnheader" class="pr-3 text-right">Size</span>{/if}
@@ -573,7 +588,9 @@
                 {...props}
                 type="button"
                 class="min-w-0 truncate text-left hover:underline"
-                onclick={() => go(node.path.split("/"))}>{node.label}</button>
+                onclick={() => go(node.path.split("/"))}>
+                {node.label}
+              </button>
             {/snippet}
           </Tooltip>
           {#if listings.has(node.path)}
@@ -588,8 +605,9 @@
             <span class={["w-28 shrink-0", layout === "narrow" && "ml-auto"]}></span>
           {/if}
           <!-- the width that leaves the columns above under the file lines' columns -->
-          {#if e}<span class={["flex w-8 justify-end row-action", layout === "phone" && "ml-auto"]}
-              >{@render entryMenu(e)}</span>
+          {#if e}<span class={["flex w-8 justify-end row-action", layout === "phone" && "ml-auto"]}>
+              {@render entryMenu(e)}
+            </span>
           {/if}
         {/snippet}
         {#snippet item(e)}
@@ -602,8 +620,9 @@
               {#if layout === "phone"}
                 <span class="flex min-w-0 flex-col py-1">
                   {@render entryName(e)}
-                  <span class="text-xs whitespace-nowrap text-fg-muted tabular-nums"
-                    >{e.size == null ? "" : formatBytes(e.size)}</span>
+                  <span class="text-xs whitespace-nowrap text-fg-muted tabular-nums">
+                    {e.size == null ? "" : formatBytes(e.size)}
+                  </span>
                 </span>
               {:else}
                 {@render entryName(e)}
@@ -614,19 +633,24 @@
               <button
                 type="button"
                 class="truncate text-left hover:underline"
-                onclick={() => void open(e)}>{e.name}</button>
+                onclick={() => void open(e)}>
+                {e.name}
+              </button>
             {/if}
           </span>
           {#if layout === "wide"}
-            <span role="gridcell" class="text-xs text-fg-muted"
-              >{e.modifiedAt ? dateTime(e.modifiedAt) : ""}</span>
+            <span role="gridcell" class="text-xs text-fg-muted">
+              {e.modifiedAt ? dateTime(e.modifiedAt) : ""}
+            </span>
           {/if}
           {#if layout !== "phone"}
-            <span role="gridcell" class="pr-3 text-right tabular-nums"
-              >{e.size == null ? "" : formatBytes(e.size)}</span>
+            <span role="gridcell" class="pr-3 text-right tabular-nums">
+              {e.size == null ? "" : formatBytes(e.size)}
+            </span>
           {/if}
-          <span role="gridcell" class="flex justify-end pr-1"
-            >{#if e.kind !== "up"}{@render entryMenu(e)}{/if}</span>
+          <span role="gridcell" class="flex justify-end pr-1">
+            {#if e.kind !== "up"}{@render entryMenu(e)}{/if}
+          </span>
         {/snippet}
       </FileTree>
     </div>
@@ -635,8 +659,9 @@
     <SelectionBar files={chosen} noun={["item", "items"]} onclear={() => selected.clear()}>
       {#snippet actions()}
         {#if canDelete}
-          <Button variant="danger" size="sm" onclick={() => askRemove(chosen)}
-            ><Trash2Icon />Delete</Button>
+          <Button variant="danger" size="sm" onclick={() => askRemove(chosen)}>
+            <Trash2Icon />Delete
+          </Button>
         {/if}
       {/snippet}
     </SelectionBar>

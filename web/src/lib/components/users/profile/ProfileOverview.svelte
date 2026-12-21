@@ -73,7 +73,9 @@
               variant="ghost"
               size="icon-sm"
               aria-label="Copy address"
-              onclick={() => void copyText(endpoint)}><CopyIcon /></Button>
+              onclick={() => void copyText(endpoint)}>
+              <CopyIcon />
+            </Button>
           {/snippet}
         </Tooltip>
       </p>
@@ -85,8 +87,9 @@
   {#each tiles as tile (tile.label)}
     <div class="flex flex-col gap-0.5 p-4">
       <span class="text-xs text-fg-muted">{tile.label}</span>
-      <span class="text-3xl font-semibold tracking-tight tabular-nums"
-        >{formatCount(tile.value)}</span>
+      <span class="text-3xl font-semibold tracking-tight tabular-nums">
+        {formatCount(tile.value)}
+      </span>
       <span class="text-xs text-fg-muted">{tile.sub}</span>
     </div>
   {/each}
