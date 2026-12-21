@@ -554,7 +554,7 @@
         },
         {
           "name": "bits-ui",
-          "version": "2.24.1",
+          "version": "2.24.2",
           "registry": "npm",
           "texts": [
             26
