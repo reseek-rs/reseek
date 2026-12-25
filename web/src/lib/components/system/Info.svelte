@@ -293,29 +293,34 @@
         <dd>{s.relay.enabled ? "Controller" : "Off"}</dd>
         {#if s.relay.enabled}
           <dt>Agents</dt>
-          <dd>
+          <dd class="flex flex-col gap-3">
             {#each s.relay.agents as agent (agent.name)}
-              <span class="flex flex-wrap items-center gap-inline">
-                <Tooltip
-                  text={`${agent.ipAddress}, version ${agent.version}${agent.device ? `, device ${agent.device}` : ""}`}>
-                  {#snippet child({ props })}<span {...props}>{agent.name}</span>{/snippet}
-                </Tooltip>
-                <span class="text-fg-muted">
-                  {agent.ipAddress}, connected {ago(agent.connectedAt, clock.now)},
-                  {agent.ready
-                    ? `shares from ${agent.sharesUpdatedAt ? ago(agent.sharesUpdatedAt, clock.now) : "?"}`
-                    : "sending shares"}
-                </span>
+              <div class="flex items-start justify-between gap-inline">
+                <div class="flex min-w-0 flex-col">
+                  <Tooltip
+                    text={`${agent.ipAddress}, version ${agent.version}${agent.device ? `, device ${agent.device}` : ""}`}>
+                    {#snippet child({ props })}<span {...props} class="w-fit">
+                        {agent.name}
+                      </span>{/snippet}
+                  </Tooltip>
+                  <span class="text-fg-muted">
+                    {agent.ipAddress}, connected {ago(agent.connectedAt, clock.now)},
+                    {agent.ready
+                      ? `shares from ${agent.sharesUpdatedAt ? ago(agent.sharesUpdatedAt, clock.now) : "?"}`
+                      : "sending shares"}
+                  </span>
+                </div>
                 {#if admin}
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
+                    class="shrink-0"
                     disabled={busy.running}
                     onclick={() => void disconnectAgent(agent.name)}>
                     Disconnect
                   </Button>
                 {/if}
-              </span>
+              </div>
             {:else}None connected{/each}
           </dd>
         {/if}
