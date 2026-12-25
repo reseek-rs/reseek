@@ -25,6 +25,5 @@
   class={cn("h-1.5 overflow-hidden rounded-full bg-surface-muted", className)}>
   <div
     class="size-full rounded-full bg-accent transition-[translate] duration-(--motion-slow) ease-(--ease-out-soft)"
-    style:translate={`${(percent ?? 0) - 100}% 0`}>
-  </div>
+    style:translate={`${(percent ?? 0) - 100}% 0`}></div>
 </Progress.Root>

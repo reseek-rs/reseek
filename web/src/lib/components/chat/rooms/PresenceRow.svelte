@@ -39,14 +39,16 @@
 </span>
 <!-- a comma goes in its name's box, so a line never starts with one -->
 <span role="gridcell" class="min-w-0 wrap-anywhere">
-  {#each line.shown as name, i (name)}{#if i > 0}{" "}{/if}{#if andBefore(i)}and{" "}{/if}<span
+  {#each line.shown as name, i (name)}
+    {#if i > 0}{" "}{/if}{#if andBefore(i)}and{" "}{/if}<span
       class="inline-flex max-w-full min-w-0 align-baseline">
       <Username {name} card />{#if commaAfter(i)}<span class="shrink-0">,</span>{/if}
-    </span>{/each}{#if line.others}{" "}and <Tooltip
-      text={burst.names.slice(line.shown.length).join(", ")}
-      dense
-      spoken>
+    </span>
+  {/each}{#if line.others}
+    {" "}and
+    <Tooltip text={burst.names.slice(line.shown.length).join(", ")} dense spoken>
       {#snippet child({ props })}<span {...props}>{formatCount(line.others)} others</span>{/snippet}
-    </Tooltip>{/if}
+    </Tooltip>
+  {/if}
   <span class="text-fg-muted">{line.verb}</span>
 </span>

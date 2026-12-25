@@ -102,7 +102,7 @@
   ondragleave={left}
   ondrop={dropped}>
   {#if sending}
-    {@const percent = Math.round(sending.sent * 100)}
+    {const percent = $derived(Math.round(sending.sent * 100))}
     <div class="flex flex-1 items-center justify-center p-3">
       <div class="flex w-full max-w-2xl items-center gap-3 text-sm">
         <span class="font-medium">{letter}</span>

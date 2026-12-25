@@ -45,7 +45,7 @@
 
 <div class="flex flex-wrap items-center gap-1">
   {#each groups as group (group.name)}
-    {@const ours = chosen.includes(group.name)}
+    {const ours = $derived(chosen.includes(group.name))}
     <GroupBadge {group} href={href(`/users?group=${encodeURIComponent(group.name)}`)}>
       {#if ours && !disabled}
         <button

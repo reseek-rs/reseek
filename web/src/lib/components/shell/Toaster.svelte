@@ -41,7 +41,7 @@
       transition:fly={{ ...motion(), y: 8 }}>
       <span class="flex-1 wrap-anywhere">{t.text}</span>
       {#if t.action}
-        {@const action = t.action}
+        {const action = $derived(t.action)}
         <Button
           size="sm"
           variant="outline"
@@ -76,8 +76,7 @@
             ]}
             style:animation-duration="{t.ms}ms"
             style:animation-play-state={t.held ? "paused" : "running"}
-            aria-hidden="true">
-          </div>
+            aria-hidden="true"></div>
         {/key}
       {/if}
     </div>

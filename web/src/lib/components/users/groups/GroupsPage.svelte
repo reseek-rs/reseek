@@ -298,7 +298,7 @@
 
 <!-- a group's line; the lists' own each blocks hold the <li>, so the ordered one can slide -->
 {#snippet row(g: GroupSummary, at: number | null)}
-  {@const movable = at !== null && orderable}
+  {const movable = $derived(at !== null && orderable)}
   {#if movable}
     <button
       type="button"
@@ -361,7 +361,7 @@
         <Button size="sm" variant="outline" onclick={() => letGo(g.name)}>Remove members</Button>
       {/if}
     {:else}
-      {#if movable}
+      {#if at !== null && orderable}
         {#each STEPS as dir (dir.label)}
           <Tooltip text={`Move ${dir.label}`}>
             {#snippet child({ props })}
@@ -397,7 +397,8 @@
                     view.data ? deletePatch(view.data.values, g.name).hidden : []
                   ),
                   () => remove(g.name)
-                )}>
+                )
+              }>
               <Trash2Icon />
             </Button>
           {/snippet}

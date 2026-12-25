@@ -42,7 +42,7 @@
 
 <ul class="tree text-sm">
   {#each rows as row, depth (depth)}
-    <li class="node" class:chained={depth > 0} style:--depth={depth}>
+    <li class={["node", depth > 0 && "chained"]} style:--depth={depth}>
       {#if row.kind === "user"}
         <Username name={row.name} />
       {:else if row.kind === "unknown"}
@@ -57,8 +57,7 @@
   {/each}
   {#each branch.children as child, i (child)}
     <li
-      class="node chained"
-      class:sibling={i < branch.children.length - 1}
+      class={["node chained", i < branch.children.length - 1 && "sibling"]}
       style:--depth={rows.length}>
       <Username name={child} />
     </li>

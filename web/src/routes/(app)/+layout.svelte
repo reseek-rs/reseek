@@ -156,11 +156,9 @@
 </script>
 
 <svelte:head>
-  <title
-    >{chat.total ? `(${chat.total}) ` : ""}{titleOf([
-      ...baseCrumbs(at.path),
-      ...trail.page
-    ])}</title>
+  <title>
+    {chat.total ? `(${chat.total}) ` : ""}{titleOf([...baseCrumbs(at.path), ...trail.page])}
+  </title>
 </svelte:head>
 
 <svelte:document onvisibilitychange={() => session.visibility(document.hidden)} />

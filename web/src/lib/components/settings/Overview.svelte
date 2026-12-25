@@ -67,14 +67,14 @@
   </Notice>
 {:else if manager}
   <Notice>
-    {manager} manages the configuration files, so changes made here are temporary. Copy as Nix gives you
-    the lines to add to your configuration.
+    {manager} manages the configuration files, so changes made here are temporary. Copy as Nix gives
+    you the lines to add to your configuration.
   </Notice>
 {/if}
 {#if view.loadError}
   <Notice kind="error">
-    Could not reload the configuration, so the previous values still apply: <ErrorText
-      text={view.loadError} />
+    Could not reload the configuration, so the previous values still apply:
+    <ErrorText text={view.loadError} />
   </Notice>
 {/if}
 {#each view.warnings as warning (warning)}
@@ -118,7 +118,7 @@
           <Badge tone="warning">{file.readOnlyReason ?? "read-only"}</Badge>
         {/if}
         {#if file.revision}
-          {@const revision = file.revision}
+          {const revision = $derived(file.revision)}
           <Tooltip text={revision}>
             {#snippet child({ props })}
               <code {...props} class="text-xs text-fg-muted">{revision.slice(0, 15)}</code>

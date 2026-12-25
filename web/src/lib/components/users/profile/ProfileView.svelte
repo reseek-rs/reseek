@@ -43,12 +43,14 @@
   <div class="flex min-w-0 flex-1 flex-col gap-3">
     {#if description}
       <p class="cursor-text text-sm wrap-anywhere whitespace-pre-wrap">
-        <Linked text={folded === null ? description : `${folded}…`} />{#if folded !== null}<button
+        <Linked text={folded === null ? description : `${folded}…`} />{#if folded !== null}
+          <button
             type="button"
             class="ml-1 text-xs text-accent hover:underline"
             onclick={() => (unfolded = true)}>
             Show more
-          </button>{/if}
+          </button>
+        {/if}
       </p>
     {:else}
       <p class="text-sm text-fg-muted">No profile text</p>

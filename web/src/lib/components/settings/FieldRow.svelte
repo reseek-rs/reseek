@@ -110,11 +110,21 @@
       {#if info.apply !== "live"}<Badge tone="warning">Applies on {info.apply}</Badge>{/if}
     </div>
     <p id={help} class="text-xs text-pretty wrap-anywhere text-fg-muted">
-      {#each helpParts(info.doc) as part, i (i)}{#if part.code}<code
-            class="font-mono wrap-anywhere">
+      {#each helpParts(info.doc) as part, i (i)}
+        {#if part.code}
+          <code class="font-mono wrap-anywhere">
             {part.text}
-          </code>{:else}{part.text}{/if}{/each}
-      {#if !tabular && info.default !== null && info.default !== undefined && !(Array.isArray(info.default) && !info.default.length)}
+          </code>
+        {:else}
+          {part.text}
+        {/if}
+      {/each}
+      {#if
+        !tabular &&
+        info.default !== null &&
+        info.default !== undefined &&
+        !(Array.isArray(info.default) && !info.default.length)
+      }
         Default <code class="font-mono wrap-anywhere">{shown(info.default)}</code>
       {/if}
     </p>
@@ -140,9 +150,11 @@
       <p class="font-mono text-xs wrap-anywhere text-fg-muted">{entry}</p>
       <p class="text-xs text-fg-muted">{field.derived?.note}</p>
     {/if}
-    {#if error && !tabular}<p class="text-xs text-danger" role="alert">
+    {#if error && !tabular}
+      <p class="text-xs text-danger" role="alert">
         <ErrorText text={error} />
-      </p>{/if}
+      </p>
+    {/if}
     {#if edit.notice}<p class="text-xs text-fg-muted">{edit.notice}</p>{/if}
     {#if notApplied}
       <p class="text-xs text-danger">

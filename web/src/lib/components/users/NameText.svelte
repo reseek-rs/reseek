@@ -8,8 +8,12 @@
   const edges = $derived(/^(\s*)(.*?)(\s*)$/s.exec(name)!);
 </script>
 
-{#if edges[1]}<span class="opacity-40" aria-hidden="true">
+{#if edges[1]}
+  <span class="opacity-40" aria-hidden="true">
     {"·".repeat(edges[1].length)}
-  </span>{/if}{edges[2]}{#if edges[3]}<span class="opacity-40" aria-hidden="true">
+  </span>
+{/if}{edges[2]}{#if edges[3]}
+  <span class="opacity-40" aria-hidden="true">
     {"·".repeat(edges[3].length)}
-  </span>{/if}
+  </span>
+{/if}

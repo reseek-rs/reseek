@@ -30,7 +30,9 @@
 
 <div class="overflow-x-auto">
   <table class="data-table dense w-full text-sm tabular-nums">
-    <caption class="sr-only">Figures of the files in slots A and B; differences are marked</caption>
+    <caption class="sr-only">
+      Figures of the files in slots A and B; differences are marked
+    </caption>
     <thead>
       <tr>
         <th scope="col">Figure</th>
@@ -40,7 +42,7 @@
     </thead>
     <tbody>
       {#each ROWS as [label, value] (label)}
-        {@const [first, second] = [value(a), value(b)]}
+        {const [first, second] = $derived([value(a), value(b)])}
         <tr data-differs={first !== second || undefined}>
           <!-- labels and values wrap, so both columns fit a phone's popover -->
           <th scope="row" class="text-sm font-normal whitespace-normal">{label}</th>

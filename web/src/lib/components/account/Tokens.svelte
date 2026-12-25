@@ -171,9 +171,11 @@
             </span>
             {#if t.source === "api" && t.role !== t.grantedRole}
               <Tooltip
-                text={t.role
-                  ? `Made as ${t.grantedRole}, held to its owner's role`
-                  : "Refused, its owner has no role now"}
+                text={
+                  t.role
+                    ? `Made as ${t.grantedRole}, held to its owner's role`
+                    : "Refused, its owner has no role now"
+                }
                 dense>
                 {#snippet child({ props })}
                   <span
@@ -191,7 +193,7 @@
               <span role="gridcell" class="truncate px-2">{dateTime(t.createdAt)}</span>
               <span role="gridcell" class="truncate px-2">{@render expiry(t)}</span>
               {#if t.lastUsedAt}
-                {@const used = t.lastUsedAt}
+                {const used = $derived(t.lastUsedAt)}
                 <Tooltip
                   text={`${dateTime(used)} from ${t.lastUsedIp ?? "an unknown address"}`}
                   dense>

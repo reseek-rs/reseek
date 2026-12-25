@@ -159,8 +159,13 @@
         </Menu.Trigger>
         <Menu.Content align="end" class="min-w-52">
           <Menu.Label>
-            {#if role === "owner"}Owner of this room{:else if role === "operator"}Operator of this
-              room{:else}Member of this room{/if}
+            {#if role === "owner"}
+              Owner of this room
+            {:else if role === "operator"}
+              Operator of this room
+            {:else}
+              Member of this room
+            {/if}
           </Menu.Label>
           {#if role === "owner"}
             <Menu.Item onSelect={giveUp}><CrownIcon />Give up ownership</Menu.Item>
@@ -231,8 +236,8 @@
           <span role="columnheader">{line.title}</span>
         </div>
       {:else}
-        {@const u = line.user}
-        {@const can = powers(u.username)}
+        {const u = $derived(line.user)}
+        {const can = $derived(powers(u.username))}
         <div
           role="row"
           {...list.line(line, i)}
@@ -248,15 +253,16 @@
               <span class={["min-w-0 truncate", blocked(u.username) && "line-through"]}>
                 <Username name={u.username} card />
               </span>
-              {#if u.username === room?.owner}<CrownIcon
-                  class="size-3 shrink-0 text-warning-icon"
-                  aria-label="Owner" />{/if}
-              {#if blocked(u.username)}<Tooltip text="Blocked" dense spoken>
-                  {#snippet child({ props })}<span
-                      {...props}
-                      class="size-2 shrink-0 rounded-full bg-danger"></span
-                    >{/snippet}
-                </Tooltip>{/if}
+              {#if u.username === room?.owner}
+                <CrownIcon class="size-3 shrink-0 text-warning-icon" aria-label="Owner" />
+              {/if}
+              {#if blocked(u.username)}
+                <Tooltip text="Blocked" dense spoken>
+                  {#snippet child({ props })}
+                    <span {...props} class="size-2 shrink-0 rounded-full bg-danger"></span>
+                  {/snippet}
+                </Tooltip>
+              {/if}
               {#if u.self}<span class="text-xs text-accent">you</span>{/if}
             </span>
             <!-- a narrow panel gives the names its width; the card on a name has the figures -->
@@ -288,7 +294,8 @@
                     onSelect={() =>
                       void members
                         .addOperator(u.username)
-                        .then(report(`${u.username} is now an operator`))}>
+                        .then(report(`${u.username} is now an operator`))
+                    }>
                     <ShieldIcon />Make operator
                   </Menu.Item>
                 {/if}
@@ -297,7 +304,8 @@
                     onSelect={() =>
                       void members
                         .removeOperator(u.username)
-                        .then(report(`${u.username} is no longer an operator`))}>
+                        .then(report(`${u.username} is no longer an operator`))
+                    }>
                     <ShieldIcon />Remove as operator
                   </Menu.Item>
                 {/if}

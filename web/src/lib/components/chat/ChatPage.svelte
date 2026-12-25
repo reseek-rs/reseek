@@ -160,7 +160,7 @@
   data-chat
   bind:clientWidth={columns.total}>
   {#if viewport.lg}
-    {@const { width, min, max, initial } = columns.listColumn}
+    {const { width, min, max, initial } = $derived(columns.listColumn)}
     <div class="relative flex shrink-0 flex-col border-r" style:width={`${width}px`}>
       {@render list()}
       <ResizeHandle

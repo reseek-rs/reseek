@@ -76,7 +76,7 @@
         {padding}
         tooltipContext={{ mode: "band" }}>
         {#snippet children({ context })}
-          {@const hovered = context.tooltipState.data as Row | null}
+          {const hovered = $derived(context.tooltipState.data as Row | null)}
           <!-- the marks tween to a new size, the box does not, so they are cut at its edge -->
           <Svg clip>
             <Grid x class="stroke-border" />

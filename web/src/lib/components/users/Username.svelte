@@ -194,11 +194,13 @@
 
 <!-- a name as text, written with nothing between its tags, so text around it, as in a tooltip,
      reads on from the name without a space -->
-{#snippet text(boxClass?: string)}<span class={cn(box, boxClass)}>
+{#snippet text(boxClass?: string)}
+  <span class={cn(box, boxClass)}>
     <span {...look}>
       {#if children}{@render children()}{:else}<NameText {name} />{/if}
     </span>
-  </span>{/snippet}
+  </span>
+{/snippet}
 
 {#snippet copyItem()}
   <Menu.Item onSelect={() => void copyText(name)}><CopyIcon />Copy username</Menu.Item>
@@ -300,7 +302,9 @@
           <div class="flex items-center gap-2 px-2 py-1.5 text-xs">
             <span class={["size-2 rounded-full", presenceDot(user?.presence)]}></span>
             {@render text()}
-            {#if queue}<span class="ml-auto"><GroupBadge group={queue} queue /></span>{/if}
+            {#if queue}
+              <span class="ml-auto"><GroupBadge group={queue} queue /></span>
+            {/if}
           </div>
           <Menu.Separator />
           <UserMenuItems {name} {folder} />

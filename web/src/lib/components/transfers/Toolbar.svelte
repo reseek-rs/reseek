@@ -129,7 +129,7 @@
       {#if markCounts && analyzerOffered()}
         <Filter.Group label="Analysis">
           {#each MARK_FILTERS as f (f.id)}
-            {@const on = view.filters.analysis === f.id}
+            {const on = $derived(view.filters.analysis === f.id)}
             <Filter.Chip
               pressed={on}
               count={markCounts[f.id]}
@@ -251,11 +251,10 @@
   </div>
   {#if metrics}
     <p class="text-xs text-fg-muted tabular-nums">
-      {formatCount(metrics.inProgress.files)} active · {formatSpeed(metrics.inProgress.totalSpeed)} ·
-      {formatCount(metrics.queued.files)} queued · {formatBytes(metrics.completed.bytes)}
-      {direction === "download" ? "downloaded" : "uploaded"}, {formatCount(
-        metrics.completed.failed
-      )}
+      {formatCount(metrics.inProgress.files)} active ·
+      {formatSpeed(metrics.inProgress.totalSpeed)} · {formatCount(metrics.queued.files)} queued ·
+      {formatBytes(metrics.completed.bytes)} {direction === "download" ? "downloaded" : "uploaded"},
+      {formatCount(metrics.completed.failed)}
       failed since reseek started
     </p>
   {/if}

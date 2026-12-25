@@ -190,9 +190,11 @@
     name={row.username}
     named
     folder={row.folder}
-    ondownload={canDownload
-      ? () => void downloadNow(rows.filter((r) => r.username === row.username))
-      : undefined}
+    ondownload={
+      canDownload
+        ? () => void downloadNow(rows.filter((r) => r.username === row.username))
+        : undefined
+    }
     ondismiss={() => ondismiss(row.username)} />
 {/snippet}
 
@@ -212,9 +214,11 @@
   oneLine
   framed={false}
   class="tabular-nums"
-  onopen={canDownload
-    ? (r) => void (chosen.length > 1 ? downloadTicked().then(tell) : downloadNow([r]))
-    : undefined}
+  onopen={
+    canDownload
+      ? (r) => void (chosen.length > 1 ? downloadTicked().then(tell) : downloadNow([r]))
+      : undefined
+  }
   onmiddleclick={canDownload ? (r) => void downloadNow([r]) : undefined}
   inspect={(r) => inspect(pick(r))}>
   {#snippet header(all)}
@@ -230,8 +234,8 @@
   {/snippet}
   {#snippet folder()}{/snippet}
   {#snippet item(row, _depth, tick)}
-    {@const fileName = getFileName(row.file.filename)}
-    {@const folder = folderOf(row)}
+    {const fileName = $derived(getFileName(row.file.filename))}
+    {const folder = $derived(folderOf(row))}
     <span role="gridcell" class="flex px-2">
       <Checkbox aria-label={`Select ${fileName}`} checked={selected.has(row.key)} ontick={tick} />
     </span>

@@ -12,9 +12,11 @@
 </script>
 
 <!-- no space before the button: callers wrap the text in a pre-wrap box, which keeps one -->
-<ChatText text={folded === null ? text : `${folded}…`} {watch} />{#if folded !== null}<button
+<ChatText text={folded === null ? text : `${folded}…`} {watch} />{#if folded !== null}
+  <button
     type="button"
     class="ml-1 text-xs text-accent hover:underline"
     onclick={() => (unfolded = true)}>
     Show more
-  </button>{/if}
+  </button>
+{/if}

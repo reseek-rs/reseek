@@ -23,9 +23,7 @@
 {:else if source.layer === "runtime"}
   <Tooltip text={`Applied at runtime by ${source.setBy}`} dense spoken>
     {#snippet child({ props })}
-      <Badge {...props} tone="accent">
-        runtime {lasting(source)}
-      </Badge>
+      <Badge {...props} tone="accent">runtime {lasting(source)}</Badge>
     {/snippet}
   </Tooltip>
 {:else if source.layer === "file"}

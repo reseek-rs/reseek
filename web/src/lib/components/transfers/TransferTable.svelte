@@ -190,7 +190,8 @@
     onopen={(t) => ondetails(t)}
     onkey={actOnKey}
     lineClass={(line) =>
-      line.kind === "item" && store.list.removed.has(line.item.id) ? "opacity-40" : []}>
+      line.kind === "item" && store.list.removed.has(line.item.id) ? "opacity-40" : []
+    }>
     {#snippet header(all)}
       <GridHeader
         {grid}
@@ -199,7 +200,7 @@
         class="h-9 border-b bg-surface-muted text-sm text-fg-muted" />
     {/snippet}
     {#snippet folder(node)}
-      {@const group = tree.groups.get(node.key)}
+      {const group = $derived(tree.groups.get(node.key))}
       {#if group}
         <GroupHeader
           {group}
@@ -237,9 +238,9 @@
           {...rowHandlers(line.item)}
           analysis={rowAnalysis(line.item, direction)} />
       {:else}
-        {@const group = tree.groups.get(line.node.key)}
+        {const group = $derived(tree.groups.get(line.node.key))}
         {#if group}
-          {@const actions = actionsOf(group)}
+          {const actions = $derived(actionsOf(group))}
           <GroupItems {actions} />
           {#if group.kind !== "job"}
             {#if actions.length}<Menu.Separator />{/if}

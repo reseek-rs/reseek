@@ -382,9 +382,11 @@
   <EmptyState
     icon={direction === "download" ? DownloadIcon : UploadIcon}
     title={direction === "download" ? "No downloads yet" : "No uploads yet"}
-    description={direction === "download"
-      ? "Download from search results or a user's shares, or use Add"
-      : undefined} />
+    description={
+      direction === "download"
+        ? "Download from search results or a user's shares, or use Add"
+        : undefined
+    } />
 {:else if !filtered.length}
   <Filter.Empty
     {filters}
@@ -459,7 +461,7 @@
 
 <AddDownload bind:open={adding} />
 {#if direction === "upload"}
-  {@const usernames = [...new Set(filtered.map((t) => t.username))]}
+  {const usernames = $derived([...new Set(filtered.map((t) => t.username))])}
   <MessageAll
     bind:open={messaging}
     {usernames}

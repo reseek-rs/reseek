@@ -337,7 +337,7 @@
 
 {#snippet inspected()}
   {#if shown}
-    {@const e = shown}
+    {const e = $derived(shown)}
     <LocalFileInspector
       entry={e}
       {root}
@@ -354,14 +354,22 @@
     onclick={() => sortBy(by)}>
     {SORTS.find((s) => s.id === by)!.label}
     {#if sort.by === by}
-      {#if sort.dir === "asc"}<ArrowUpIcon class="size-3" />{:else}<ArrowDownIcon
-          class="size-3" />{/if}
+      {#if sort.dir === "asc"}
+        <ArrowUpIcon class="size-3" />
+      {:else}
+        <ArrowDownIcon class="size-3" />
+      {/if}
     {/if}
   </button>
 {/snippet}
 
 <nav aria-label="Location" class="flex gap-1">
-  {#each [{ id: "downloads", title: "Downloads" }, { id: "incomplete", title: "Incomplete" }] as t (t.id)}
+  {#each
+    [
+      { id: "downloads", title: "Downloads" },
+      { id: "incomplete", title: "Incomplete" }
+    ] as t (t.id)
+  }
     <a
       href={href(`/system/files?root=${t.id}`)}
       aria-current={root === t.id ? "page" : undefined}
@@ -372,9 +380,7 @@
 </nav>
 
 {#if !managed}
-  <Notice kind="info">
-    Turn on <code>remote_file_management</code> to delete files here
-  </Notice>
+  <Notice kind="info">Turn on <code>remote_file_management</code> to delete files here</Notice>
 {/if}
 
 <div class="flex flex-wrap items-center gap-inline">
@@ -453,9 +459,9 @@
   {#if e.kind === "file"}
     <LocalFileItems
       onopen={() => void open(e)}
-      analysis={analyzable(e.name)
-        ? { target: { kind: "file", root, path: e.path }, name: e.name }
-        : null}
+      analysis={
+        analyzable(e.name) ? { target: { kind: "file", root, path: e.path }, name: e.name } : null
+      }
       onsave={() => void save(e)}
       path={e.path} />
     <Menu.Item
@@ -533,9 +539,9 @@
   {#if empty}
     <div class="rounded-card border bg-surface">
       <EmptyRow
-        text={root === "downloads" && !path
-          ? "No finished downloads yet"
-          : "This folder is empty"} />
+        text={
+          root === "downloads" && !path ? "No finished downloads yet" : "This folder is empty"
+        } />
     </div>
   {:else}
     <div class="min-w-0" bind:clientWidth={paneWidth}>
@@ -551,7 +557,8 @@
         idOf={(e) => e.key}
         tickable={(e) => e.kind !== "up"}
         menuable={(line) =>
-          line.kind === "folder" ? !!dirEntry(line.node) : line.item.kind !== "up"}
+          line.kind === "folder" ? !!dirEntry(line.node) : line.item.kind !== "up"
+        }
         folderId={(node) => `d:${node.path}`}
         onopen={(e) => void open(e)}
         onopenfolder={(node) => go(node.path.split("/"))}
@@ -575,11 +582,11 @@
           <span role="columnheader" class="sr-only">Actions</span>
         {/snippet}
         {#snippet menu(line)}
-          {@const e = line.kind === "folder" ? dirEntry(line.node) : line.item}
+          {const e = $derived(line.kind === "folder" ? dirEntry(line.node) : line.item)}
           {#if e}{@render entryItems(e)}{/if}
         {/snippet}
         {#snippet folder(node)}
-          {@const e = dirEntry(node)}
+          {const e = $derived(dirEntry(node))}
           {#if e}{@render tick(e)}{/if}
           <FolderIcon class="size-4 shrink-0 text-fg-muted" />
           <Tooltip text={node.path} dense>
@@ -605,7 +612,8 @@
             <span class={["w-28 shrink-0", layout === "narrow" && "ml-auto"]}></span>
           {/if}
           <!-- the width that leaves the columns above under the file lines' columns -->
-          {#if e}<span class={["flex w-8 justify-end row-action", layout === "phone" && "ml-auto"]}>
+          {#if e}
+            <span class={["flex w-8 justify-end row-action", layout === "phone" && "ml-auto"]}>
               {@render entryMenu(e)}
             </span>
           {/if}

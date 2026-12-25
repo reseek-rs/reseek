@@ -187,9 +187,10 @@
     {@attach list.attach}
     {@attach freezesWhileUsed(activity.entries.freeze)}>
     {#each shown as e, i (e.id)}
-      {@const k = e.kind}
-      {@const Icon =
-        k.type === "uploadEnded" && !isSucceeded(k.state) ? CircleXIcon : ICONS[k.type]}
+      {const k = $derived(e.kind)}
+      {const Icon = $derived(
+        k.type === "uploadEnded" && !isSucceeded(k.state) ? CircleXIcon : ICONS[k.type]
+      )}
       <div
         role="row"
         {...list.line(e, i)}
@@ -209,22 +210,37 @@
         </span>
         <!-- up to two lines, so a long file name hides less of what follows it -->
         <span role="gridcell" class="line-clamp-2 min-w-0 wrap-anywhere">
-          {#each activityParts(e, formatBytes) as part, n (n)}{#if part.kind === "user"}<Username
-                name={part.name} />{:else if part.kind === "file"}<Tooltip text={part.path} dense>
-                {#snippet child({ props })}<span {...props} class="font-medium">
+          {#each activityParts(e, formatBytes) as part, n (n)}
+            {#if part.kind === "user"}
+              <Username name={part.name} />
+            {:else if part.kind === "file"}
+              <Tooltip text={part.path} dense>
+                {#snippet child({ props })}
+                  <span {...props} class="font-medium">
                     {getFileName(part.path)}
-                  </span>{/snippet}
-              </Tooltip>{:else if part.kind === "room"}<a
-                class="font-medium text-accent hover:underline"
-                href={roomHref(part.name)}>
+                  </span>
+                {/snippet}
+              </Tooltip>
+            {:else if part.kind === "room"}
+              <a class="font-medium text-accent hover:underline" href={roomHref(part.name)}>
                 {part.name}
-              </a>{:else if part.kind === "strong"}<span class="font-medium tabular-nums">
+              </a>
+            {:else if part.kind === "strong"}
+              <span class="font-medium tabular-nums">
                 {part.text}
-              </span>{:else if part.kind === "failed"}<span class="text-danger">
+              </span>
+            {:else if part.kind === "failed"}
+              <span class="text-danger">
                 {part.text}
-              </span>{:else if part.kind === "muted"}<span class="text-fg-muted">
+              </span>
+            {:else if part.kind === "muted"}
+              <span class="text-fg-muted">
                 {part.text}
-              </span>{:else}{part.text}{/if}{/each}
+              </span>
+            {:else}
+              {part.text}
+            {/if}
+          {/each}
         </span>
       </div>
     {:else}

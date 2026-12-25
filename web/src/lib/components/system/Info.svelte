@@ -172,9 +172,9 @@
         <dt>Latest</dt>
         <dd>
           {s.version.latest ?? "Not checked"}
-          {#if s.version.isUpdateAvailable}<span class="text-warning-text">
-              (update available)
-            </span>{/if}
+          {#if s.version.isUpdateAvailable}
+            <span class="text-warning-text">(update available)</span>
+          {/if}
         </dd>
         <dt>Source</dt>
         <dd>
@@ -184,9 +184,8 @@
         </dd>
         <dt>License</dt>
         <dd>
-          AGPL-3.0-only, <a
-            href={href("/system/info/licenses")}
-            class="text-accent hover:underline">
+          AGPL-3.0-only,
+          <a href={href("/system/info/licenses")} class="text-accent hover:underline">
             third-party licenses
           </a>
         </dd>
@@ -248,10 +247,9 @@
         <dt>Auto-reconnect</dt>
         <dd>
           {s.connectionWatchdog.isEnabled ? "On" : "Off"}
-          {#if s.connectionWatchdog.nextAttemptAt}, next {ago(
-              s.connectionWatchdog.nextAttemptAt,
-              clock.now
-            )}{/if}
+          {#if s.connectionWatchdog.nextAttemptAt}
+            , next {ago(s.connectionWatchdog.nextAttemptAt, clock.now)}
+          {/if}
         </dd>
       </InfoList>
     </Card>
@@ -259,24 +257,19 @@
       <InfoList>
         <dt>Shares</dt>
         <dd>
-          {plural(s.shares.files, "file", "files")} in {plural(
-            s.shares.directories,
-            "folder",
-            "folders"
-          )}
+          {plural(s.shares.files, "file", "files")} in
+          {plural(s.shares.directories, "folder", "folders")}
         </dd>
         <dt>Seen by others</dt>
         <dd>
-          {plural(s.user.statistics.fileCount, "file", "files")}, {formatSpeed(
-            s.user.statistics.averageSpeed
-          )},
+          {plural(s.user.statistics.fileCount, "file", "files")},
+          {formatSpeed(s.user.statistics.averageSpeed)},
           {plural(s.user.statistics.uploadCount, "upload", "uploads")}
         </dd>
         <dt>Incoming searches</dt>
         <dd>
-          {formatCount(s.health.search.incoming.queueDepth)} queued, {formatCount(
-            Math.round(s.health.search.incoming.latency)
-          )} ms response time,
+          {formatCount(s.health.search.incoming.queueDepth)} queued,
+          {formatCount(Math.round(s.health.search.incoming.latency))} ms response time,
           {formatCount(s.health.search.incoming.dropRate)} dropped this minute
         </dd>
       </InfoList>
@@ -287,9 +280,9 @@
         <dd>{s.distributedNetwork.branchLevel}</dd>
         <dt>Children</dt>
         <dd>
-          {formatCount(s.distributedNetwork.children.length)} of {formatCount(
-            s.distributedNetwork.childLimit
-          )}, {s.distributedNetwork.canAcceptChildren ? "accepting more" : "not accepting more"}
+          {formatCount(s.distributedNetwork.children.length)} of
+          {formatCount(s.distributedNetwork.childLimit)},
+          {s.distributedNetwork.canAcceptChildren ? "accepting more" : "not accepting more"}
         </dd>
       </InfoList>
       <BranchTree branch={s.distributedNetwork} me={s.user.username} />
@@ -306,9 +299,11 @@
                 <div class="flex min-w-0 flex-col">
                   <Tooltip
                     text={`${agent.ipAddress}, version ${agent.version}${agent.device ? `, device ${agent.device}` : ""}`}>
-                    {#snippet child({ props })}<span {...props} class="w-fit">
+                    {#snippet child({ props })}
+                      <span {...props} class="w-fit">
                         {agent.name}
-                      </span>{/snippet}
+                      </span>
+                    {/snippet}
                   </Tooltip>
                   <span class="text-fg-muted">
                     {agent.ipAddress}, connected {ago(agent.connectedAt, clock.now)},
@@ -328,7 +323,9 @@
                   </Button>
                 {/if}
               </div>
-            {:else}None connected{/each}
+            {:else}
+              None connected
+            {/each}
           </dd>
         {/if}
       </InfoList>
@@ -342,6 +339,7 @@
       </Button>
     {/snippet}
     <pre
-      class="max-h-[50svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs">{dump}</pre>
+      class="max-h-[50svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs"
+      >{dump}</pre>
   </Card>
 {/if}

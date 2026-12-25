@@ -156,8 +156,9 @@
     <div class="flex flex-col gap-0.5 text-xs text-fg-muted max-md:col-start-2">
       {#if job.endedAt}
         <span>
-          Ended <Time
-            at={job.endedAt} />{#if job.startedAt}{` (took ${tookText(job.startedAt, job.endedAt)})`}{/if}
+          Ended <Time at={job.endedAt} />{#if job.startedAt}
+            {` (took ${tookText(job.startedAt, job.endedAt)})`}
+          {/if}
         </span>
       {:else if job.startedAt}
         <span>Started <Time at={job.startedAt} /></span>
@@ -218,11 +219,13 @@
         {:else}
           {#if endedBadly(job)}
             <Tooltip
-              text={job.kind === "download"
-                ? "Queue missing files again"
-                : job.kind === "analysis"
-                  ? "Analyze failed files again"
-                  : "Run again"}>
+              text={
+                job.kind === "download"
+                  ? "Queue missing files again"
+                  : job.kind === "analysis"
+                    ? "Analyze failed files again"
+                    : "Run again"
+              }>
               {#snippet child({ props })}
                 <Button
                   {...props}

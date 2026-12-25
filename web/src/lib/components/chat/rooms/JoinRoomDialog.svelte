@@ -215,15 +215,15 @@
             style:height={`${size}px`}
             class="group absolute inset-x-0 top-0 grid items-center line-tint">
             <span role="gridcell" class="flex min-w-0 items-center gap-1.5 px-2">
-              {#if room.isPrivate}<LockIcon
-                  class="size-3.5 shrink-0 text-fg-muted"
-                  aria-label="Private" />{/if}
-              {#if room.isOwned}<CrownIcon
-                  class="size-3.5 shrink-0 text-warning-icon"
-                  aria-label="Owned" />{/if}
-              {#if room.isModerated}<GavelIcon
-                  class="size-3.5 shrink-0 text-fg-muted"
-                  aria-label="Operator" />{/if}
+              {#if room.isPrivate}
+                <LockIcon class="size-3.5 shrink-0 text-fg-muted" aria-label="Private" />
+              {/if}
+              {#if room.isOwned}
+                <CrownIcon class="size-3.5 shrink-0 text-warning-icon" aria-label="Owned" />
+              {/if}
+              {#if room.isModerated}
+                <GavelIcon class="size-3.5 shrink-0 text-fg-muted" aria-label="Operator" />
+              {/if}
               <Tooltip text={room.name} clipped>
                 {#snippet child({ props })}
                   <span {...props} class="flex min-w-0"><MiddleTruncate text={room.name} /></span>

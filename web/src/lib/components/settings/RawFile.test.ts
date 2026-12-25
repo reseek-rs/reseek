@@ -64,7 +64,9 @@ describe("the raw configuration file", () => {
     expect(document.body.textContent?.replace(/\s+/g, " ")).toContain(
       "Saved. 1 setting applied live."
     );
-    expect(document.body.textContent).toContain("Restart reseek to apply: web.port.");
+    expect(document.body.textContent?.replace(/\s+/g, " ")).toContain(
+      "Restart reseek to apply: web.port."
+    );
   });
 
   it("asks to reload a file changed on disk, and clears the refusal once it is read again", async () => {

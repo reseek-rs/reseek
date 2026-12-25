@@ -87,8 +87,8 @@
   <nav aria-label="Breadcrumb" class="min-w-0 flex-1">
     <ol class="flex min-w-0 items-center gap-1 text-sm">
       {#each crumbs as crumb, i (keyOf(crumb, i))}
-        {@const last = i === crumbs.length - 1}
-        {@const hidden = folded.includes(crumb)}
+        {const last = $derived(i === crumbs.length - 1)}
+        {const hidden = $derived(folded.includes(crumb))}
         {#if hidden && crumb === folded[0]}
           <li class="flex shrink-0 items-center gap-1 max-sm:hidden">
             <ChevronRightIcon class="size-3.5 shrink-0 text-fg-subtle" />
@@ -129,8 +129,9 @@
             ]}
             in:fly={step(moving())}>
             <!-- a phone shows only the last step, so it has no step before it to point from -->
-            {#if i > 0}<ChevronRightIcon
-                class="size-3.5 shrink-0 text-fg-subtle max-sm:hidden" />{/if}
+            {#if i > 0}
+              <ChevronRightIcon class="size-3.5 shrink-0 text-fg-subtle max-sm:hidden" />
+            {/if}
             {#if last}
               <Tooltip text={crumb.copy} clipped={crumb.copy === crumb.label}>
                 {#snippet child({ props })}
@@ -144,7 +145,7 @@
                 {/snippet}
               </Tooltip>
               {#if crumb.copy}
-                {@const text = crumb.copy}
+                {const text = $derived(crumb.copy)}
                 <Tooltip text="Copy path">
                   {#snippet child({ props })}
                     <Button

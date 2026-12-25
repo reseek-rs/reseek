@@ -162,8 +162,8 @@
     </div>
     <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Guide lines">
       {#each layout.guides as guide (guideKey(guide))}
-        {@const key = guideKey(guide)}
-        {@const color = guideColor(guide, layout.guides)}
+        {const key = $derived(guideKey(guide))}
+        {const color = $derived(guideColor(guide, layout.guides))}
         <button
           type="button"
           aria-pressed={!scope.hidden.has(key)}
@@ -172,12 +172,15 @@
             scope.hidden.has(key) && "opacity-40"
           ]}
           onclick={() =>
-            scope.hidden.has(key) ? scope.hidden.delete(key) : scope.hidden.add(key)}>
+            scope.hidden.has(key) ? scope.hidden.delete(key) : scope.hidden.add(key)
+          }>
           <span
             class="h-0.5 w-3 ring-1 ring-border"
-            style:background={guide.kind === "cutoff"
-              ? `repeating-linear-gradient(90deg, ${color} 0 3px, transparent 3px 5px)`
-              : color}></span>
+            style:background={
+              guide.kind === "cutoff"
+                ? `repeating-linear-gradient(90deg, ${color} 0 3px, transparent 3px 5px)`
+                : color
+            }></span>
           {guide.label}
         </button>
       {/each}
@@ -212,9 +215,8 @@
     {/if}
     {#if layout.sampled}
       <p class="text-xs text-fg-muted">
-        Only {formatCount(scope.starts.length)} one-second samples of this {formatDuration(
-          layout.durationSeconds
-        )} file were analyzed; the hatched stretches were not
+        Only {formatCount(scope.starts.length)} one-second samples of this
+        {formatDuration(layout.durationSeconds)} file were analyzed; the hatched stretches were not
       </p>
     {/if}
   </div>

@@ -179,8 +179,8 @@
 {/snippet}
 
 {#snippet cell(row: Row, i: number, column: Column, inline: boolean)}
-  {@const held = cellOf(row, column.key)}
-  {@const label = `${column.label} of ${nameOf(row, i)}`}
+  {const held = $derived(cellOf(row, column.key))}
+  {const label = $derived(`${column.label} of ${nameOf(row, i)}`)}
   {#if column.kind === "bool"}
     <Switch
       class={inline ? "mx-2 mt-2" : "my-1.5"}
@@ -223,11 +223,9 @@
   {:else}
     <Input
       class={[inline && INLINE, isNumeric(column) ? "tabular-nums" : "font-mono"]}
-      inputmode={column.kind === "integer"
-        ? "numeric"
-        : column.kind === "number"
-          ? "decimal"
-          : undefined}
+      inputmode={
+        column.kind === "integer" ? "numeric" : column.kind === "number" ? "decimal" : undefined
+      }
       aria-label={label}
       placeholder={defaultText(column)}
       value={String(held ?? "")}
@@ -262,7 +260,7 @@
 {/snippet}
 
 {#snippet note(row: Row)}
-  {@const said = noteOf(row)}
+  {const said = $derived(noteOf(row))}
   {#if said}
     <Tooltip text={said.detail}>
       {#snippet child({ props })}
@@ -304,9 +302,11 @@
               {/snippet}
             </Tooltip>
           {/each}
-          {#if !disabled}<th scope="col" class="box-content w-control-sm p-0 pr-3">
+          {#if !disabled}
+            <th scope="col" class="box-content w-control-sm p-0 pr-3">
               <span class="sr-only">Remove</span>
-            </th>{/if}
+            </th>
+          {/if}
         </tr>
       </thead>
       <tbody>
@@ -339,7 +339,9 @@
             </tr>
           {/if}
           {#if noteOf(row)}
-            <tr><td colspan={columns.length + 2} class={UNDER_ROW}>{@render note(row)}</td></tr>
+            <tr>
+              <td colspan={columns.length + 2} class={UNDER_ROW}>{@render note(row)}</td>
+            </tr>
           {/if}
         {/each}
       </tbody>
@@ -389,16 +391,21 @@
                       </div>
                     {/if}
                     {#each group.columns as column (column.key)}
-                      {@const help = helpParts(column.doc)}
+                      {const help = $derived(helpParts(column.doc))}
                       <div class={FIELD}>
                         {#if viewport.phone}
                           <!-- no pointer to hover with, and room for the words -->
                           <span class={FIELD_LABEL}>{column.label}</span>
                           <p class="text-xs text-pretty wrap-anywhere text-fg-muted">
-                            {#each help as part, n (n)}{#if part.code}<code
-                                  class="font-mono wrap-anywhere">
+                            {#each help as part, n (n)}
+                              {#if part.code}
+                                <code class="font-mono wrap-anywhere">
                                   {part.text}
-                                </code>{:else}{part.text}{/if}{/each}
+                                </code>
+                              {:else}
+                                {part.text}
+                              {/if}
+                            {/each}
                           </p>
                         {:else}
                           <Tooltip text={help.map((part) => part.text).join("")} dense spoken>

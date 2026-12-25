@@ -89,7 +89,7 @@
 <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter presets">
   <span class="text-xs text-fg-muted">Presets</span>
   {#each shown as preset (preset.name)}
-    {@const on = filter.trim() === preset.filter}
+    {const on = $derived(filter.trim() === preset.filter)}
     <span
       class={[
         "group flex items-center rounded-full border text-xs",

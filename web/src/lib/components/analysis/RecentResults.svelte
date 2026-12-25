@@ -62,8 +62,8 @@
   {:else}
     <ul class="flex min-h-0 flex-col overflow-y-auto">
       {#each reports as report (report.path)}
-        {@const name = getFileName(report.relativePath)}
-        {@const mark = marks.file(report.root, report.relativePath)}
+        {const name = $derived(getFileName(report.relativePath))}
+        {const mark = $derived(marks.file(report.root, report.relativePath))}
         <li class="pick-row">
           <Tooltip text={report.relativePath} dense>
             {#snippet child({ props })}

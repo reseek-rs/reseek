@@ -37,9 +37,10 @@
 </script>
 
 {#snippet link(item: NavItem)}
-  {@const direction =
-    item.path === "/downloads" ? "download" : item.path === "/uploads" ? "upload" : null}
-  {@const fresh = direction && current !== item.path ? unseen.of(direction) : null}
+  {const direction = $derived(
+    item.path === "/downloads" ? "download" : item.path === "/uploads" ? "upload" : null
+  )}
+  {const fresh = $derived(direction && current !== item.path ? unseen.of(direction) : null)}
   <li>
     <Tooltip text={sidebar.collapsed ? item.title : undefined} side="right">
       {#snippet child({ props })}
@@ -69,9 +70,11 @@
                 <Badge
                   {...badge}
                   tone={fresh.failed ? "danger" : "success"}
-                  class={sidebar.collapsed
-                    ? "absolute top-0.5 right-0.5 px-1 py-0 text-[0.625rem]"
-                    : "ml-auto"}
+                  class={
+                    sidebar.collapsed
+                      ? "absolute top-0.5 right-0.5 px-1 py-0 text-[0.625rem]"
+                      : "ml-auto"
+                  }
                   aria-label={`${fresh.succeeded} finished, ${fresh.failed} failed`}>
                   {fresh.failed || fresh.succeeded}
                 </Badge>
@@ -140,7 +143,8 @@
                   void crossFade(async () => {
                     toggleMode();
                     await tick();
-                  })}>
+                  })
+                }>
                 <SunMoonIcon class="size-4 shrink-0" />
                 <span class={["truncate", sidebar.collapsed && "hidden"]}>Theme</span>
               </button>
@@ -156,7 +160,8 @@
                 class="nav-item"
                 aria-label={density}
                 onclick={() =>
-                  (settings.density = settings.density === "compact" ? "comfortable" : "compact")}>
+                  (settings.density = settings.density === "compact" ? "comfortable" : "compact")
+                }>
                 {#if settings.density === "compact"}
                   <Rows4Icon class="size-4 shrink-0" />
                 {:else}

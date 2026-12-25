@@ -101,8 +101,11 @@
     name={group.label}
     {dormant} />
   {#if group.kind === "folder"}
-    {#if folded}<FolderIcon class="size-4 shrink-0 text-fg-muted" />{:else}<FolderOpenIcon
-        class="size-4 shrink-0 text-fg-muted" />{/if}
+    {#if folded}
+      <FolderIcon class="size-4 shrink-0 text-fg-muted" />
+    {:else}
+      <FolderOpenIcon class="size-4 shrink-0 text-fg-muted" />
+    {/if}
   {/if}
   <div class="name-count gap-2">
     {#if group.kind === "user"}
@@ -116,10 +119,11 @@
         {/snippet}
       </Tooltip>
     {:else if group.job}
-      {@const { names, others } = namedOf(group.job.from)}
+      {const { names, others } = $derived(namedOf(group.job.from))}
       <span class="truncate font-medium">
-        {`${group.job.name} from `}{#each names as name, i (name)}{#if i}{" and "}{/if}<Username
-            {name} />{/each}{others}
+        {`${group.job.name} from `}{#each names as name, i (name)}
+          {#if i}{" and "}{/if}<Username {name} />
+        {/each}{others}
       </span>
     {:else}
       <span class="truncate font-medium">{group.label}</span>
@@ -133,7 +137,9 @@
     </span>
   </div>
   <!-- a phone leaves the progress to the file rows, which show it too -->
-  {#if !viewport.phone && (progress.running || (progress.moved > 0 && progress.moved < progress.size))}
+  {#if
+    !viewport.phone && (progress.running || (progress.moved > 0 && progress.moved < progress.size))
+  }
     <Tooltip
       text={`${formatBytes(progress.moved)} of ${formatBytes(progress.size)}`}
       dense

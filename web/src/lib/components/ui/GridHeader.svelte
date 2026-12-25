@@ -48,7 +48,7 @@
   class={["group/head grid items-center", className]}
   style={grid.row}>
   {#each grid.columns as column (column.id)}
-    {@const sort = grid.sortOf(column)}
+    {const sort = $derived(grid.sortOf(column))}
     <div
       role="columnheader"
       aria-sort={sort === "asc" ? "ascending" : sort === "desc" ? "descending" : undefined}
@@ -67,9 +67,11 @@
           class="flex min-w-0 items-center gap-1 self-stretch hover:text-fg"
           onclick={() => grid.toggle(column)}>
           {@render label(column)}
-          {#if sort === "asc"}<ArrowUpIcon
-              class="size-3 shrink-0" />{:else if sort === "desc"}<ArrowDownIcon
-              class="size-3 shrink-0" />{/if}
+          {#if sort === "asc"}
+            <ArrowUpIcon class="size-3 shrink-0" />
+          {:else if sort === "desc"}
+            <ArrowDownIcon class="size-3 shrink-0" />
+          {/if}
         </button>
       {:else}
         {@render label(column)}

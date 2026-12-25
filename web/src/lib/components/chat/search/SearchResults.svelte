@@ -149,7 +149,9 @@
     <EmptyState
       icon={SearchIcon}
       title="Search rooms, users and messages"
-      description={'Use the box above the chat list. Messages match a "quoted phrase" or one word OR another.'} />
+      description={
+        'Use the box above the chat list. Messages match a "quoted phrase" or one word OR another.'
+      } />
   {:else if !search.current}
     <div class="flex flex-col gap-3 p-3" aria-hidden="true">
       {#each [0, 1, 2] as n (n)}<Skeleton class="h-9 w-full" />{/each}
@@ -225,7 +227,7 @@
             </span>
           </div>
         {:else}
-          {@const hit = line.hit}
+          {const hit = $derived(line.hit)}
           <div role="row" {...list.line(line, i)} class={[row, "flex-wrap items-baseline"]}>
             <span role="gridcell" class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
               <time class="text-xs text-fg-muted" datetime={hit.timestamp}>

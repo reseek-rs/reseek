@@ -16,7 +16,12 @@
 {:else}
   <Crumbs steps={[{ label: tab === "history" ? "History" : "Live" }]} />
   <nav aria-label="Logs" class="flex gap-1">
-    {#each [{ id: "live", title: "Live" }, { id: "history", title: "History" }] as t (t.id)}
+    {#each
+      [
+        { id: "live", title: "Live" },
+        { id: "history", title: "History" }
+      ] as t (t.id)
+    }
       <a
         href={href(`/system/logs?tab=${t.id}`)}
         aria-current={tab === t.id ? "page" : undefined}

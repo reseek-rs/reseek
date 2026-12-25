@@ -122,9 +122,11 @@
   });
 </script>
 
-{#each activity.data?.errors ?? [] as { key, error } (key)}<Notice kind="error">
+{#each activity.data?.errors ?? [] as { key, error } (key)}
+  <Notice kind="error">
     {error}
-  </Notice>{/each}
+  </Notice>
+{/each}
 
 {#if activity.loading}
   <Skeleton class="h-40" />

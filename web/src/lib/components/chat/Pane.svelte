@@ -253,11 +253,13 @@
               {...props}
               variant="ghost"
               size="icon-sm"
-              aria-label={target.kind === "room"
-                ? "Room menu"
-                : notices
-                  ? "Server notices menu"
-                  : "Conversation menu"}>
+              aria-label={
+                target.kind === "room"
+                  ? "Room menu"
+                  : notices
+                    ? "Server notices menu"
+                    : "Conversation menu"
+              }>
               <EllipsisIcon />
             </Button>
           {/snippet}
@@ -310,7 +312,7 @@
     </div>
     {#if members && sideShown}
       <!-- the side panel scrolls inside its own column, never past the pane -->
-      {@const { width, min, max, initial } = columns.sideColumn}
+      {const { width, min, max, initial } = $derived(columns.sideColumn)}
       <div class="relative flex min-h-0 shrink-0 flex-col border-l" style:width={`${width}px`}>
         <ResizeHandle
           bind:value={() => width, (w) => (columns.side = w)}

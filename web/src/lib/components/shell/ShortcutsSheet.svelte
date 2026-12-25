@@ -61,7 +61,7 @@
   {#if shown.length}
     <div class="gap-section md:columns-2">
       {#each shown as g (g.title)}
-        {@const id = `keys-${g.title.toLowerCase().replaceAll(" ", "-")}`}
+        {const id = $derived(`keys-${g.title.toLowerCase().replaceAll(" ", "-")}`)}
         <section class="mb-group break-inside-avoid" aria-labelledby={id}>
           <h3 {id} class="pb-1 text-xs font-medium text-fg-muted">{g.title}</h3>
           <dl class="flex flex-col">

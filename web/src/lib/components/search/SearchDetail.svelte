@@ -294,14 +294,14 @@
 
 {#snippet inspected()}
   {#if shown}
-    {@const offer = shown}
+    {const offer = $derived(shown)}
     <RemoteFileInspector
       file={offer.file}
       username={offer.username}
       facts={offer.facts}
-      ondownload={canWrite && connected && !offer.file.locked
-        ? () => void downloadPicked(offer)
-        : undefined} />
+      ondownload={
+        canWrite && connected && !offer.file.locked ? () => void downloadPicked(offer) : undefined
+      } />
   {/if}
 {/snippet}
 
@@ -379,7 +379,7 @@
       {/snippet}
     </Tooltip>
     {#if scopeLabel(search.scope)}
-      {@const scope = scopeLabel(search.scope)}
+      {const scope = $derived(scopeLabel(search.scope))}
       <Tooltip text={scope ?? undefined} clipped>
         {#snippet child({ props })}
           <Badge {...props} tone="accent">{scope}</Badge>
@@ -402,7 +402,7 @@
       </Tooltip>
       {#if canWrite}
         <!-- between sm and lg these show only their icons, with the words in a tooltip -->
-        {@const iconsOnly = viewport.sm && !viewport.lg}
+        {const iconsOnly = $derived(viewport.sm && !viewport.lg)}
         <Tooltip text={iconsOnly ? "Search again" : undefined}>
           {#snippet child({ props })}
             <Button
