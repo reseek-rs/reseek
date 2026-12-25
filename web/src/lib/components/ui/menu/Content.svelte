@@ -8,6 +8,7 @@
   import { switchOnPress } from "./switch";
 
   let {
+    ref = $bindable(null),
     sideOffset = 4,
     class: className,
     onCloseAutoFocus,
@@ -24,6 +25,7 @@
 
 <DropdownMenu.Portal>
   <DropdownMenu.Content
+    bind:ref
     {sideOffset}
     collisionPadding={safeArea.padding(0)}
     class={cn(

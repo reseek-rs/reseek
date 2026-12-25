@@ -17,7 +17,6 @@
   import { isPressed } from "#lib/ui/keys.js";
   import { safeArea } from "#lib/ui/safearea.svelte.js";
   import { canManage, links } from "#lib/users/actions.js";
-  import { toggleBlock } from "#lib/users/block.svelte.js";
   import { nameColor } from "#lib/users/colors.js";
   import { queueOf } from "#lib/users/groups.js";
   import { CLOSE_DELAY_MS, LONG_PRESS_MS, OPEN_DELAY_MS, open } from "#lib/users/hover.svelte.js";
@@ -71,6 +70,12 @@
   let pressed = false;
   /** the card was opened by a click, which keeps it open when the pointer leaves */
   let clicked = false;
+  let menuBox = $state<HTMLElement | null>(null);
+  /**
+   * where the pointer is among the parts of the hover card: the name, the card and the card's
+   * menu, which renders outside the card. The card closes when it is in none of them
+   */
+  const over = { name: false, card: false, menu: false };
 
   const user = $derived(users.get(name));
   const queue = $derived(user ? queueOf(user) : null);
@@ -87,7 +92,9 @@
   $effect(() => {
     if (active !== "card") return;
     const close = (e: Event) => {
-      if (!(e.target instanceof Node && cardBox?.contains(e.target))) hide();
+      const inside =
+        e.target instanceof Node && (cardBox?.contains(e.target) || menuBox?.contains(e.target));
+      if (!inside) hide();
     };
     const options = { capture: true, passive: true };
     window.addEventListener("wheel", close, options);
@@ -98,10 +105,15 @@
     };
   });
 
+  // a name that goes away takes its wait with it: one removed under the pointer never sees the
+  // pointer leave, and its card opening late would close the one that is open
+  $effect(() => () => clearTimeout(timer));
+
   const show = (what: "card" | "menu", byKeyboard = false, byClick = false) => {
     clearTimeout(timer);
     clicked = byClick;
     keyboard = byKeyboard;
+    over.card = over.menu = false;
     open.owner = me;
     shown = what;
     void users.load(name);
@@ -113,6 +125,7 @@
     shown = null;
     keyboard = false;
     clicked = false;
+    over.card = over.menu = false;
   };
 
   const later = (run: () => void, ms: number) => {
@@ -124,14 +137,27 @@
     // touch has no hover card: a tap is a click, which opens the card on a name with `card` and
     // follows the link elsewhere, and a long press opens the menu
     if (e.pointerType === "touch") return;
-    if (active === "card") clearTimeout(timer);
+    over.name = true;
+    if (active === "card") settle();
     else if (!active) later(() => show("card"), OPEN_DELAY_MS);
   };
 
   const leave = (e: PointerEvent) => {
-    if (e.pointerType === "touch" || clicked) return;
-    if (active === "card") later(hide, CLOSE_DELAY_MS);
+    if (e.pointerType === "touch") return;
+    over.name = false;
+    if (active === "card") settle();
     else if (!active) clearTimeout(timer);
+  };
+
+  /** keeps the open card while the pointer is on one of its parts, else closes it after a while */
+  const settle = () => {
+    if (clicked || keyboard) return;
+    if (over.name || over.card || over.menu) clearTimeout(timer);
+    else later(hide, CLOSE_DELAY_MS);
+  };
+  const point = (part: "card" | "menu", inside: boolean) => {
+    over[part] = inside;
+    settle();
   };
 
   const down = (e: PointerEvent) => {
@@ -164,11 +190,6 @@
     class: wrap ? "wrap-anywhere" : "truncate",
     style: name === SERVER ? undefined : `color: ${nameColor(name)}`
   });
-
-  const blockOrAsk = () => {
-    shown = null;
-    toggleBlock(name, !!user?.block);
-  };
 </script>
 
 <!-- a name as text, written with nothing between its tags, so text around it, as in a tooltip,
@@ -179,13 +200,27 @@
     </span>
   </span>{/snippet}
 
+{#snippet copyItem()}
+  <Menu.Item onSelect={() => void copyText(name)}><CopyIcon />Copy username</Menu.Item>
+{/snippet}
+
+<!-- the card's More menu: what the name's menu has beside the card's own buttons and links -->
+{#snippet cardItems()}
+  <UserMenuItems {name} {folder} only={["search"]} />
+  {#if canManage(name)}
+    <UserManageItems {name} />
+    <Menu.Separator />
+  {/if}
+  {@render copyItem()}
+{/snippet}
+
 <!-- a plain name, or where the name the server's notices come from turns up, as in the events,
      which is no user -->
 {#if plain || name === SERVER}
   {@render text(className)}
 {:else}
   <!-- a name takes only its text's width: its menu opens from a right-click, a long press,
-       Shift+F10 or the card's More button, never from a control beside it -->
+       or Shift+F10, never from a control beside it -->
   <span class={cn(box, className)}>
     <a
       bind:this={link}
@@ -237,9 +272,8 @@
             trapFocus={keyboard}
             onOpenAutoFocus={(e) => !keyboard && e.preventDefault()}
             onCloseAutoFocus={(e) => e.preventDefault()}
-            onpointerenter={() => clearTimeout(timer)}
-            onpointerleave={(e: PointerEvent) =>
-              e.pointerType !== "touch" && !clicked && later(hide, CLOSE_DELAY_MS)}
+            onpointerenter={(e: PointerEvent) => e.pointerType !== "touch" && point("card", true)}
+            onpointerleave={(e: PointerEvent) => e.pointerType !== "touch" && point("card", false)}
             onclick={(e: MouseEvent) => {
               // following a link in the card closes it, opening one in another tab does not
               const followed = e.target instanceof Element && e.target.closest("a[href]");
@@ -248,7 +282,13 @@
             role="dialog"
             aria-label={`Profile of ${name}`}
             class="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-card border bg-overlay p-3 text-fg shadow-raised outline-none motion-safe:animate-popover-in">
-            <UserCard {name} {user} onblock={blockOrAsk} onmenu={() => show("menu", keyboard)} />
+            <UserCard
+              {name}
+              {user}
+              menu={cardItems}
+              bind:menuBox
+              onmenupointer={(inside) => point("menu", inside)}
+              onmenuchange={(opened) => !opened && point("menu", false)} />
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
@@ -269,7 +309,7 @@
             <UserManageItems {name} />
           {/if}
           <Menu.Separator />
-          <Menu.Item onSelect={() => void copyText(name)}><CopyIcon />Copy username</Menu.Item>
+          {@render copyItem()}
         </Menu.Content>
       </DropdownMenu.Root>
     {/if}

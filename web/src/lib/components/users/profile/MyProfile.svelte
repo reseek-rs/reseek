@@ -254,7 +254,6 @@
           <UserCard
             {name}
             user={me}
-            onblock={() => {}}
             draft={{ description: text, src: pickedUrl, pictureUrl: shownPicture }} />
         </div>
       </Card>

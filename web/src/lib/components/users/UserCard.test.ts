@@ -13,7 +13,7 @@ it("shows the first three lines of a draft's description, and follows the draft"
     src: null,
     pictureUrl: null
   };
-  const props = box({ name: "alice", user: undefined, onblock: () => {}, draft }).value;
+  const props = box({ name: "alice", user: undefined, draft }).value;
   const card = mount(UserCard, { target: document.body, props });
   flushSync();
   expect(document.querySelector("p")?.textContent).toBe("one\ntwo\nthree");
