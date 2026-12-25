@@ -23,8 +23,8 @@
   </Button>
   <Dialog bind:open title="Update available">
     <p class="text-sm">
-      reseek <strong class="whitespace-nowrap">{version.latest}</strong> is available. The current
-      version is <strong class="whitespace-nowrap">{version.current}</strong>.
+      reseek <strong class="whitespace-nowrap">{version.latest}</strong> is available. You are
+      running version <strong class="whitespace-nowrap">{version.current}</strong>.
     </p>
     <a
       href={RELEASES}
