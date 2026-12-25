@@ -56,6 +56,8 @@ export type Field = {
   heading?: string;
   /** for a table, the label of each field of a row, by the field's key */
   columns?: Record<string, string>;
+  /** for a table whose rows open as forms, the fields that go together, in the form's order */
+  columnGroups?: { title: string; keys: string[] }[];
   /** for a map, the label of the column that holds each row's name; Name by default */
   rowName?: string;
   /** for a map, what the daemon says now of the row named `name`, shown under it */
@@ -120,6 +122,27 @@ const OIDC_COLUMNS: Record<string, string> = {
   "ca_certificate": "Certificate authority file",
   "require_https": "Require HTTPS"
 };
+
+const OIDC_GROUPS = [
+  {
+    title: "Provider",
+    keys: ["issuer", "client_id", "client_secret", "ca_certificate", "require_https"]
+  },
+  { title: "Login", keys: ["display_name", "scopes", "username_claim", "auto_login"] },
+  {
+    title: "Access",
+    keys: [
+      "role_mapping.claim",
+      "role_mapping.default",
+      "role_mapping.administrator",
+      "role_mapping.readwrite",
+      "role_mapping.readonly",
+      "allowed_subjects",
+      "allowed_emails"
+    ]
+  },
+  { title: "Sessions", keys: ["session_ttl", "logout.rp_initiated", "logout.back_channel"] }
+];
 
 /** The four outcome ages of one transfer direction's retention, by the option key's outcome */
 const transferRetention = (direction: "upload" | "download"): Field[] =>
@@ -663,7 +686,8 @@ export const sections: Section[] = [
         {
           key: "web.authentication.oidc",
           label: "OpenID Connect providers",
-          columns: OIDC_COLUMNS
+          columns: OIDC_COLUMNS,
+          columnGroups: OIDC_GROUPS
         }
       ]),
       ...under("Reverse proxy", [

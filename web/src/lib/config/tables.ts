@@ -54,6 +54,26 @@ export const columnsOf = (field: Field, entries: Schemas["EntryView"][]): Column
   }));
 };
 
+/** Fields of a row that go together on its form; no title when the option names no groups */
+export type ColumnGroup = { title: string | null; columns: Column[] };
+
+/**
+ * `columns` in the groups the option names. A field no group names, as one the daemon gained
+ * since, goes in a last group of its own, so it still shows
+ */
+export const groupsOf = (field: Field, columns: Column[]): ColumnGroup[] => {
+  if (!field.columnGroups) return [{ title: null, columns }];
+  const byKey = new Map(columns.map((column) => [column.key, column]));
+  const groups: ColumnGroup[] = field.columnGroups.map(({ title, keys }) => ({
+    title,
+    columns: keys.flatMap((key) => byKey.get(key) ?? [])
+  }));
+  const placed = new Set(groups.flatMap((group) => group.columns));
+  const rest = columns.filter((column) => !placed.has(column));
+  if (rest.length) groups.push({ title: "Other", columns: rest });
+  return groups.filter((group) => group.columns.length);
+};
+
 /** A column's default as a cell shows it while empty */
 export const defaultText = (column: Column): string => {
   const held = column.default;
