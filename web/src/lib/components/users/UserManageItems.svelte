@@ -32,7 +32,7 @@
   {#if user?.buddy}<UserCheckIcon />{BUDDY.remove}{:else}<UserPlusIcon />{BUDDY.add}{/if}
 </Menu.Item>
 {#if user?.buddy}
-  {@const buddy = user.buddy}
+  {const buddy = $derived(user.buddy)}
   <Tooltip text={BUDDY.notifyHint} side="right">
     {#snippet child({ props })}
       <Menu.CheckboxItem

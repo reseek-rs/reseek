@@ -178,9 +178,14 @@
   <Skeleton class="h-40" />
   <Skeleton class="h-96" />
 {:else if view.data}
-  {@const data = view.data}
+  {const data = $derived(view.data)}
   <nav aria-label="Settings views" class="flex gap-1">
-    {#each [{ id: false, title: "Settings", to: "/system/settings" }, { id: true, title: "Raw file", to: "/system/settings?tab=raw" }] as t (t.title)}
+    {#each
+      [
+        { id: false, title: "Settings", to: "/system/settings" },
+        { id: true, title: "Raw file", to: "/system/settings?tab=raw" }
+      ] as t (t.title)
+    }
       <a href={href(t.to)} aria-current={raw === t.id ? "page" : undefined} class="nav-tab">
         {t.title}
       </a>
@@ -216,8 +221,8 @@
                 {group}
               </p>
               {#each members as section (section.id)}
-                {@const n = hits.get(section.id) ?? 0}
-                {@const pending = changes.get(section.id) ?? 0}
+                {const n = $derived(hits.get(section.id) ?? 0)}
+                {const pending = $derived(changes.get(section.id) ?? 0)}
                 <a
                   href={href(`/system/settings?section=${section.id}`)}
                   aria-current={current === section.id ? "location" : undefined}
@@ -233,8 +238,9 @@
                       dense
                       spoken>
                       {#snippet child({ props })}
-                        <span {...props} class="ml-auto size-1.5 shrink-0 rounded-full bg-accent"
-                        ></span>
+                        <span
+                          {...props}
+                          class="ml-auto size-1.5 shrink-0 rounded-full bg-accent"></span>
                       {/snippet}
                     </Tooltip>
                   {:else if q}

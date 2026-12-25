@@ -26,7 +26,7 @@
 <!-- the tabs wrap onto a second line on a narrow screen, so every one stays in view -->
 <nav aria-label="System" class="flex flex-wrap gap-1">
   {#each systemTabs as { tab, title } (tab)}
-    {@const current = path === `/system/${tab}` || path.startsWith(`/system/${tab}/`)}
+    {const current = $derived(path === `/system/${tab}` || path.startsWith(`/system/${tab}/`))}
     <a href={href(`/system/${tab}`)} aria-current={current ? "page" : undefined} class="nav-tab">
       {#if flagged(tab)}
         <CircleAlertIcon class="size-4 text-warning-icon" aria-label="Needs attention" />

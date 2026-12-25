@@ -5,5 +5,6 @@
   let { class: className }: { class?: string } = $props();
 </script>
 
-<div class={cn("animate-pulse rounded-control bg-surface-muted", className)} aria-hidden="true">
-</div>
+<div
+  class={cn("animate-pulse rounded-control bg-surface-muted", className)}
+  aria-hidden="true"></div>

@@ -68,9 +68,7 @@
   <Avatar {name} {pictureUrl} {src} {alt} link={false} class="size-24 text-3xl" />
   <div class="flex min-w-48 flex-1 flex-col gap-2">
     <p class="text-sm">{over ? "Drop to use this picture" : "Drag a picture here"}</p>
-    <p class="text-xs text-fg-muted">
-      {FORMATS} up to {MAX_SIZE}, scaled down to fit 512 pixels
-    </p>
+    <p class="text-xs text-fg-muted">{FORMATS} up to {MAX_SIZE}, scaled down to fit 512 pixels</p>
     <input
       bind:this={input}
       type="file"

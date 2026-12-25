@@ -72,9 +72,7 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-1">
-  <p class="text-sm">
-    Spectrum at <span class="tabular-nums">{at}</span>
-  </p>
+  <p class="text-sm">Spectrum at <span class="tabular-nums">{at}</span></p>
   {#if points.length}
     <div
       class="h-40"

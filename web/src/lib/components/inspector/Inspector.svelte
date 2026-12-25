@@ -107,7 +107,9 @@
   {#if percent !== null}
     <Progress value={percent} label="Progress" class="h-2" />
   {/if}
-  {#if username}<p class="min-w-0 truncate"><Username name={username} /></p>{/if}
+  {#if username}
+    <p class="min-w-0 truncate"><Username name={username} /></p>
+  {/if}
   <div class="flex flex-wrap gap-inline empty:hidden" {@attach keepsFocus}>
     {@render actions?.()}
     {#if analysis}

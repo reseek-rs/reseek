@@ -288,11 +288,9 @@
   {#if suggestions.length}
     <ul
       role="listbox"
-      aria-label={word?.kind === "command"
-        ? "Commands"
-        : word?.kind === "emoji"
-          ? "Emoji"
-          : "Usernames"}
+      aria-label={
+        word?.kind === "command" ? "Commands" : word?.kind === "emoji" ? "Emoji" : "Usernames"
+      }
       class="absolute bottom-full left-2 z-20 mb-1 min-w-48 rounded-control border bg-overlay p-1 text-sm shadow-raised">
       {#each suggestions as s, i (s.key)}
         <li role="option" aria-selected={i === choice} class="rounded-badge aria-selected:bg-hover">
@@ -351,8 +349,9 @@
     <Textarea
       bind:ref={field}
       class="field-sizing-content max-h-48 min-h-10 flex-1 text-sm"
-      placeholder={disabled ??
-        `Message ${target.kind === "room" ? `#${target.name}` : target.name}`}
+      placeholder={
+        disabled ?? `Message ${target.kind === "room" ? `#${target.name}` : target.name}`
+      }
       aria-label="Message"
       bind:value={text}
       disabled={!!disabled}
@@ -386,11 +385,8 @@
       {:else if pasted}
         <span class="flex items-center gap-1 text-fg-muted">
           <ClipboardPasteIcon class="size-3.5" />
-          Pasted {plural(pasted.chars, "character", "characters")} on {plural(
-            pasted.lines,
-            "line",
-            "lines"
-          )}
+          Pasted {plural(pasted.chars, "character", "characters")} on
+          {plural(pasted.lines, "line", "lines")}
         </span>
       {/if}
       {#if flattened}

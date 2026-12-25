@@ -344,7 +344,7 @@
       <section class="flex flex-col gap-2">
         <h4 class="text-sm font-medium">Shares</h4>
         {#each aliases as alias (alias)}
-          {@const audience = audienceOf(start.visibleTo, alias)}
+          {const audience = $derived(audienceOf(start.visibleTo, alias))}
           <label class="flex items-center gap-2 text-sm">
             <Checkbox
               checked={seen.includes(alias)}

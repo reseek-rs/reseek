@@ -278,7 +278,7 @@
 
 {#snippet inspected()}
   {#if shown}
-    {@const file = shown.file}
+    {const file = $derived(shown.file)}
     <RemoteFileInspector
       {file}
       username={shown.username}
@@ -288,7 +288,7 @@
 
 <div class="flex flex-col gap-section" role="region" aria-label="Shares">
   {#if browser.phase === "pending"}
-    {@const percent = Math.round(browser.progress?.percentComplete ?? 0)}
+    {const percent = $derived(Math.round(browser.progress?.percentComplete ?? 0))}
     <div class="flex flex-col items-center gap-3 py-10" role="status">
       <p class="text-lg">Loading shares... {percent}%</p>
       <Progress value={percent} label="Browse progress" class="w-64 ring-1 ring-border" />
@@ -325,11 +325,9 @@
       <header class="flex items-center gap-3 px-4 pt-3">
         {#if info}
           <span class="min-w-0 flex-1 text-sm text-fg-muted">
-            {plural(info.files + info.lockedFiles, "file", "files")} in {plural(
-              info.directories + info.lockedDirectories,
-              "folder",
-              "folders"
-            )}, {formatBytes(info.bytes)}{info.lockedFiles
+            {plural(info.files + info.lockedFiles, "file", "files")} in
+            {plural(info.directories + info.lockedDirectories, "folder", "folders")},
+            {formatBytes(info.bytes)}{info.lockedFiles
               ? ` (${plural(info.lockedFiles, "file", "files")} in ${plural(info.lockedDirectories, "folder", "folders")} ${info.lockedFiles === 1 ? "is" : "are"} locked)`
               : ""}
           </span>
@@ -368,7 +366,8 @@
       idOf={(f) => f.filename}
       tickable={(f) => !f.locked}
       nameOf={(line) =>
-        line.kind === "folder" ? line.node.label : getFileName(line.item.filename)}
+        line.kind === "folder" ? line.node.label : getFileName(line.item.filename)
+      }
       onopen={write ? (f) => void download([f]) : undefined}
       onmiddleclick={write ? (f) => void download([f]) : undefined}
       {inspect}>
@@ -387,23 +386,25 @@
         {/if}
       {/snippet}
       {#snippet folder(node, depth)}
-        {@const state = tickOf(node)}
+        {const state = $derived(tickOf(node))}
         <FolderLine
           {node}
           open={!!filter || expansion.isOpen(node.path)}
           {depth}
-          tick={state.of
-            ? {
-                checked: tickedWhole(state),
-                indeterminate: state.on > 0 && state.on < state.of,
-                ontick: (on) =>
-                  browser.tickLine(
-                    node.path,
-                    state.files().map((f) => f.filename),
-                    on
-                  )
-              }
-            : undefined}
+          tick={
+            state.of
+              ? {
+                  checked: tickedWhole(state),
+                  indeterminate: state.on > 0 && state.on < state.of,
+                  ontick: (on) =>
+                    browser.tickLine(
+                      node.path,
+                      state.files().map((f) => f.filename),
+                      on
+                    )
+                }
+              : undefined
+          }
           ondownload={write && node.unlocked ? () => void downloadFolder(node) : undefined}>
           {#snippet menu()}
             {@render folderItems(node)}
@@ -424,14 +425,16 @@
     {#if chosen.length}
       <SelectionBar
         files={chosen}
-        ondownload={write
-          ? () =>
-              download(
-                chosen,
-                (path) => lineTicked(browser.tree.byPath, tickOf, path),
-                (path) => browser.linesTicked.has(path)
-              )
-          : undefined}
+        ondownload={
+          write
+            ? () =>
+                download(
+                  chosen,
+                  (path) => lineTicked(browser.tree.byPath, tickOf, path),
+                  (path) => browser.linesTicked.has(path)
+                )
+            : undefined
+        }
         onclear={() => browser.selected.clear()} />
     {/if}
   {/if}

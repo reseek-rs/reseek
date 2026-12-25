@@ -118,7 +118,7 @@
   aria-label="Search chats">
   <!-- a new first entry takes the highlight: entries made anew move it to the first -->
   {#if listed.hard}
-    {@const hard = listed.hard}
+    {const hard = $derived(listed.hard)}
     {#key first}
       <Suggest.Item value={first}>
         {#if hard.kind === "room"}
@@ -148,17 +148,19 @@
   {#if listed.hits.length}
     <Suggest.Group heading="Messages">
       {#each listed.hits as hit (hitValue(hit))}
-        {@const chat = hitTarget(hit)}
+        {const chat = $derived(hitTarget(hit))}
         <Suggest.Item value={hitValue(hit)}>
           <span class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="flex items-baseline gap-2 text-xs text-fg-muted">
               <!-- a name in an option, which a click picks, is not a link -->
               <span class="min-w-0 truncate font-medium">
-                {#if chat.kind === "room"}#{chat.name}, <Username
-                    name={hit.username}
-                    plain />{:else if isNotices(chat)}{chatName(chat)}{:else}<Username
-                    name={chat.name}
-                    plain />{/if}
+                {#if chat.kind === "room"}
+                  #{chat.name}, <Username name={hit.username} plain />
+                {:else if isNotices(chat)}
+                  {chatName(chat)}
+                {:else}
+                  <Username name={chat.name} plain />
+                {/if}
               </span>
               <Tooltip text={dateTime(hit.timestamp)} dense>
                 {#snippet child({ props })}

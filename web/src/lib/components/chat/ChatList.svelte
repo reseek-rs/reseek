@@ -282,42 +282,47 @@
             ]}
             aria-expanded={!folded.has(line.key)}
             onclick={() => (folded.has(line.key) ? folded.delete(line.key) : folded.add(line.key))}>
-            {#if folded.has(line.key)}<ChevronRightIcon class="size-3.5" />{:else}<ChevronDownIcon
-                class="size-3.5" />{/if}
+            {#if folded.has(line.key)}
+              <ChevronRightIcon class="size-3.5" />
+            {:else}
+              <ChevronDownIcon class="size-3.5" />
+            {/if}
             {line.title}
           </button>
-          {#if write && line.key === PINNED}<span class="sr-only">
-              Move a pin with {keysSpoken(CHAT.movePin)}
-            </span>{/if}
+          {#if write && line.key === PINNED}
+            <span class="sr-only">Move a pin with {keysSpoken(CHAT.movePin)}</span>
+          {/if}
         </div>
       {:else}
-        {@const t = line.target}
-        {@const notices = isNotices(t)}
-        {@const person = t.kind === "user" && !notices}
-        {@const room = t.kind === "room" ? chat.rooms.get(t.name) : undefined}
-        {@const conversation = person ? chat.conversations.get(t.name) : undefined}
-        {@const last = notices ? chat.latestNotice : conversation?.lastMessage}
-        {@const preview = last
-          ? {
-              author: last.direction === "Out" ? (app.state?.user.username ?? "") : t.name,
-              text: last.message,
-              at: last.timestamp
-            }
-          : room?.lastMessage
+        {const t = $derived(line.target)}
+        {const notices = $derived(isNotices(t))}
+        {const person = $derived(t.kind === "user" && !notices)}
+        {const room = $derived(t.kind === "room" ? chat.rooms.get(t.name) : undefined)}
+        {const conversation = $derived(person ? chat.conversations.get(t.name) : undefined)}
+        {const last = $derived(notices ? chat.latestNotice : conversation?.lastMessage)}
+        {const preview = $derived(
+          last
             ? {
-                author: room.lastMessage.username,
-                text: room.lastMessage.message,
-                at: room.lastMessage.timestamp
+                author: last.direction === "Out" ? (app.state?.user.username ?? "") : t.name,
+                text: last.message,
+                at: last.timestamp
               }
-            : undefined}
-        {@const action = preview ? actionOf(preview.text) : null}
-        {@const author = t.kind === "room" || (person && action) ? preview?.author : ""}
-        {@const counts = t.kind === "room" ? chat.roomUnread(t.name) : null}
-        {@const unread = person ? chat.unreadOf(t.name) : 0}
-        {@const notify = (room ?? conversation)?.notify}
-        {@const summary = person ? users.get(t.name) : undefined}
-        {@const at = preview?.at ?? room?.lastMessageAt}
-        {@const movable = write && line.pinned}
+            : room?.lastMessage
+              ? {
+                  author: room.lastMessage.username,
+                  text: room.lastMessage.message,
+                  at: room.lastMessage.timestamp
+                }
+              : undefined
+        )}
+        {const action = $derived(preview ? actionOf(preview.text) : null)}
+        {const author = $derived(t.kind === "room" || (person && action) ? preview?.author : "")}
+        {const counts = $derived(t.kind === "room" ? chat.roomUnread(t.name) : null)}
+        {const unread = $derived(person ? chat.unreadOf(t.name) : 0)}
+        {const notify = $derived((room ?? conversation)?.notify)}
+        {const summary = $derived(person ? users.get(t.name) : undefined)}
+        {const at = $derived(preview?.at ?? room?.lastMessageAt)}
+        {const movable = $derived(write && line.pinned)}
         <div
           role="row"
           {...list.line(line, i)}
@@ -363,7 +368,7 @@
           {#if person}
             <Avatar name={t.name} pictureUrl={pictureOf(t.name)} class="size-8 text-xs" />
           {:else}
-            {@const Icon = notices ? ServerIcon : HashIcon}
+            {const Icon = $derived(notices ? ServerIcon : HashIcon)}
             <span
               class="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-muted">
               <Icon class="size-4 text-fg-muted" />
@@ -387,9 +392,9 @@
                 {:else}
                   <span class="truncate text-sm font-medium">{chatName(t)}</span>
                 {/if}
-                {#if notify === "none" || summary?.muted}<BellOffIcon
-                    class="size-3 shrink-0 text-fg-subtle"
-                    aria-label="Muted" />{/if}
+                {#if notify === "none" || summary?.muted}
+                  <BellOffIcon class="size-3 shrink-0 text-fg-subtle" aria-label="Muted" />
+                {/if}
                 {#if summary?.block}<Badge tone="danger" class="-my-px py-0">blocked</Badge>{/if}
                 {#if room?.refused}<Badge class="-my-px py-0">not joined</Badge>{/if}
               </span>

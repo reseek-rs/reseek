@@ -36,7 +36,8 @@
     aria-haspopup="dialog"
     onclick={() => (open = true)}>
     <SlidersHorizontalIcon />Filters{#if filters.length}
-      <span class="tabular-nums">({filters.length})</span>{/if}
+      <span class="tabular-nums">({filters.length})</span>
+    {/if}
   </Button>
   <Dialog bind:open title="Filters">
     {@render children()}

@@ -41,7 +41,7 @@
     data-edge
     class="-mx-5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 divide-y border-y text-sm md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
     {#each jobs.schedules as s (s.name)}
-      {@const off = !s.every}
+      {const off = $derived(!s.every)}
       <li
         class={[
           "col-span-full grid grid-cols-subgrid items-start gap-y-1 px-5 py-2.5",
@@ -67,8 +67,9 @@
           {:else if s.lastRunAt}
             <span class="flex flex-wrap items-center gap-1.5">
               <span>
-                Last run <Time
-                  at={s.lastRunAt} />{#if s.lastEndedAt}{` (took ${tookText(s.lastRunAt, s.lastEndedAt)})`}{/if}
+                Last run <Time at={s.lastRunAt} />{#if s.lastEndedAt}
+                  {` (took ${tookText(s.lastRunAt, s.lastEndedAt)})`}
+                {/if}
               </span>
               {#if s.lastEnding && s.lastEnding !== "succeeded"}
                 <Badge tone={tone(s)}>{ENDING_LABELS[s.lastEnding]}</Badge>

@@ -19,7 +19,8 @@
 
 <Tooltip text={worded ? undefined : (text ?? presence ?? "Unknown")} dense spoken {dormant}>
   {#snippet child({ props })}
-    <span {...props} class={["inline-block size-2 shrink-0 rounded-full", presenceDot(presence)]}
-    ></span>
+    <span
+      {...props}
+      class={["inline-block size-2 shrink-0 rounded-full", presenceDot(presence)]}></span>
   {/snippet}
 </Tooltip>

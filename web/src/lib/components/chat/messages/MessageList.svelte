@@ -447,8 +447,8 @@
             <GapRow gap={line.gap} />
           {:else if line.kind === "unread"}
             <div class="flex items-center gap-3 px-3 py-1 text-xs text-accent" role="separator">
-              <span class="h-px flex-1 bg-accent"></span>New<span class="h-px flex-1 bg-accent"
-              ></span>
+              <span class="h-px flex-1 bg-accent"></span>New<span
+                class="h-px flex-1 bg-accent"></span>
             </div>
           {:else}
             <MessageRow

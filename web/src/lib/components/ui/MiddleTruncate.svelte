@@ -23,15 +23,27 @@
      spans, which keep it, so the text reads as the name it shows. The parts are boxes of their
      own, which a control named by its text would read with spaces between, so the label says the
      text whole -->
-{#snippet run(text: string)}{#if isolated}{#each pathParts(text) as part, i (i)}<bdi>
+{#snippet run(text: string)}
+  {#if isolated}
+    {#each pathParts(text) as part, i (i)}
+      <bdi>
         {part}
-      </bdi>{/each}{:else}{text}{/if}{/snippet}
+      </bdi>
+    {/each}
+  {:else}
+    {text}
+  {/if}
+{/snippet}
 <span class={cn("flex min-w-0", className)} dir={path ? "ltr" : "auto"} aria-label={text}>
-  {#if head}<span class="min-w-0 overflow-hidden text-ellipsis whitespace-pre">
+  {#if head}
+    <span class="min-w-0 overflow-hidden text-ellipsis whitespace-pre">
       {@render run(head)}
-    </span>{/if}<span class="flex max-w-full shrink-0 overflow-hidden">
-    {#if kept}<span class="min-w-0 overflow-hidden text-ellipsis whitespace-pre">
+    </span>
+  {/if}<span class="flex max-w-full shrink-0 overflow-hidden">
+    {#if kept}
+      <span class="min-w-0 overflow-hidden text-ellipsis whitespace-pre">
         {@render run(kept)}
-      </span>{/if}{#if ext}<span class="shrink-0 whitespace-pre">{@render run(ext)}</span>{/if}
+      </span>
+    {/if}{#if ext}<span class="shrink-0 whitespace-pre">{@render run(ext)}</span>{/if}
   </span>
 </span>

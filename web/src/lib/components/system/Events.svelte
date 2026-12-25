@@ -230,7 +230,7 @@
     {@attach freezesWhileUsed(rows.freeze)}>
     <GridHeader {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
     {#each events as e, i (e.id)}
-      {@const summary = eventSummary(e)}
+      {const summary = $derived(eventSummary(e))}
       <div
         role="row"
         {...list.line(e, i)}
@@ -264,9 +264,11 @@
               </span>
             {/if}
             <span class="flex min-w-0 items-center gap-2">
-              {#if summary.user}<span class="flex max-w-1/2 min-w-0 shrink-0 font-sans">
+              {#if summary.user}
+                <span class="flex max-w-1/2 min-w-0 shrink-0 font-sans">
                   <Username name={summary.user} />
-                </span>{/if}
+                </span>
+              {/if}
               <Tooltip text={summary.text} clipped>
                 {#snippet child({ props })}
                   <span
@@ -301,12 +303,11 @@
 <Dialog
   bind:open={() => shown !== null, (o) => !o && (shown = null)}
   title={payload.current?.type ?? ""}
-  description={payload.current
-    ? `${payload.current.id} at ${payload.current.timestamp}`
-    : undefined}
+  description={
+    payload.current ? `${payload.current.id} at ${payload.current.timestamp}` : undefined
+  }
   class="w-[min(40rem,calc(100vw-2rem))]">
   <pre
-    class="max-h-[60svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">{payload.current
-      ? payloadText(payload.current.data)
-      : ""}</pre>
+    class="max-h-[60svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap"
+    >{payload.current ? payloadText(payload.current.data) : ""}</pre>
 </Dialog>

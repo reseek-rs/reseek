@@ -358,7 +358,13 @@
   <UserSearch onsearch={search} bind:typed />
   <Filter.Panel {filters}>
     <Filter.Group label="Show">
-      {#each [{ label: "Blocked", on: blocked, set: (v: boolean) => ({ blocked: v }) }, { label: BUDDY.plural, on: buddies, set: (v: boolean) => ({ buddies: v }) }, { label: "Has transfers", on: hasTransfers, set: (v: boolean) => ({ hasTransfers: v }) }] as chip (chip.label)}
+      {#each
+        [
+          { label: "Blocked", on: blocked, set: (v: boolean) => ({ blocked: v }) },
+          { label: BUDDY.plural, on: buddies, set: (v: boolean) => ({ buddies: v }) },
+          { label: "Has transfers", on: hasTransfers, set: (v: boolean) => ({ hasTransfers: v }) }
+        ] as chip (chip.label)
+      }
         <Filter.Chip pressed={chip.on} onclick={() => refilter(chip.set(!chip.on))}>
           {chip.label}
         </Filter.Chip>
@@ -424,9 +430,9 @@
       class="h-9 border-b bg-surface-muted text-fg-muted" />
     <div role="rowgroup" {@attach freezesWhileUsed(rows.freeze)}>
       {#each shown as u, i (u.username)}
-        {@const listed = u.groups.filter((g) => g.name !== BUDDIES)}
-        {@const queue = queueOf(u)}
-        {@const dormant = !awake.has(u.username)}
+        {const listed = $derived(u.groups.filter((g) => g.name !== BUDDIES))}
+        {const queue = $derived(queueOf(u))}
+        {const dormant = $derived(!awake.has(u.username))}
         <div
           role="row"
           {...list.line(u, i)}
@@ -534,7 +540,7 @@
                   </Button>
                 {/snippet}
               </Tooltip>
-              {@const byConfig = configBlocked(u.block)}
+              {const byConfig = $derived(configBlocked(u.block))}
               <Tooltip text={byConfig ? CONFIG_BLOCKED : u.block ? "Unblock" : "Block"} {dormant}>
                 {#snippet child({ props })}
                   <Button
@@ -612,7 +618,8 @@
           {#each joinable as g (g.name)}
             <Menu.Item
               onSelect={() =>
-                void regroup((held) => withGroup(held, g.name), `added to ${g.name}`)}>
+                void regroup((held) => withGroup(held, g.name), `added to ${g.name}`)
+              }>
               <GroupDot color={g.color} />{g.name}
             </Menu.Item>
           {/each}
@@ -632,7 +639,8 @@
           {#each leavable as name (name)}
             <Menu.Item
               onSelect={() =>
-                void regroup((held) => withoutGroup(held, name), `removed from ${name}`)}>
+                void regroup((held) => withoutGroup(held, name), `removed from ${name}`)
+              }>
               {name}
             </Menu.Item>
           {/each}

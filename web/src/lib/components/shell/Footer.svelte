@@ -62,15 +62,17 @@
   class="relative z-20 flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 bg-page px-gutter py-1.5 text-xs max-md:border-t md:gap-x-4 md:pl-6">
   <!-- our name, and whether others see us online or away, which a click changes -->
   <Tooltip
-    text={!canSet
-      ? undefined
-      : !connected
-        ? away
-          ? "Show as online once connected"
-          : "Show as away once connected"
-        : away
-          ? "Show as online"
-          : "Show as away"}>
+    text={
+      !canSet
+        ? undefined
+        : !connected
+          ? away
+            ? "Show as online once connected"
+            : "Show as away once connected"
+          : away
+            ? "Show as online"
+            : "Show as away"
+    }>
     {#snippet child({ props })}
       <button
         {...props}
@@ -117,9 +119,9 @@
           <ListChecksIcon class="size-3.5" />
           <span class="max-md:hidden">{jobsText ?? "A job failed"}</span>
           <span class="md:hidden">{jobsShort ?? "A job failed"}</span>
-          {#if failed}<span class="size-2 shrink-0 rounded-full bg-danger" aria-label="A job failed"
-            ></span
-            >{/if}
+          {#if failed}
+            <span class="size-2 shrink-0 rounded-full bg-danger" aria-label="A job failed"></span>
+          {/if}
         </a>
       {/snippet}
     </Tooltip>

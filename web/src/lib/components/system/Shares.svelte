@@ -216,7 +216,8 @@
         class={scan.scanPending ? "text-warning-text" : undefined}
         disabled={busy.running}
         onclick={() =>
-          void busy.run(() => call(() => api.PUT("/api/v0/shares", { params: { query: {} } })))}>
+          void busy.run(() => call(() => api.PUT("/api/v0/shares", { params: { query: {} } })))
+        }>
         {#if busy.running}<Spinner class="size-4" />{:else}<RefreshCwIcon />{/if}Rescan now
       </Button>
     {/if}
@@ -232,7 +233,7 @@
 <LoadError loader={shares} />
 
 {#if scan?.scanning}
-  {@const percent = Math.round(scan.scanProgress * 100)}
+  {const percent = $derived(Math.round(scan.scanProgress * 100))}
   <div
     class="flex flex-col gap-2 rounded-card border bg-surface p-4"
     role="status"
@@ -243,8 +244,8 @@
     </div>
     <Progress value={percent} label="Scan progress" />
     <span class="text-xs text-fg-muted tabular-nums">
-      Found {plural(scan.files, "file", "files")} in {plural(scan.directories, "folder", "folders")} so
-      far
+      Found {plural(scan.files, "file", "files")} in
+      {plural(scan.directories, "folder", "folders")} so far
     </span>
   </div>
 {/if}
@@ -297,7 +298,7 @@
               {/if}
             </span>
             {#each [r.directories, r.files] as count, at (at)}
-              {@const text = count == null ? "?" : formatCount(count)}
+              {const text = $derived(count == null ? "?" : formatCount(count))}
               <Tooltip {text} clipped>
                 {#snippet child({ props })}
                   <span {...props} role="gridcell" class="truncate px-2 text-right tabular-nums">
@@ -377,7 +378,8 @@
     <Skeleton class="h-64" />
   {:else}
     <pre
-      class="max-h-[60svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs">{contents}</pre>
+      class="max-h-[60svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs"
+      >{contents}</pre>
   {/if}
   {#snippet footer()}
     <Button

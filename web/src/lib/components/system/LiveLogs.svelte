@@ -174,7 +174,7 @@
   {/if}
   <Filter.Group label="Levels">
     {#each LEVELS as l (l.level)}
-      {@const on = levels.includes(l.level)}
+      {const on = $derived(levels.includes(l.level))}
       <Tooltip
         text={on ? `Hide ${l.level} lines. Alt-click to show only these` : `Show ${l.level} lines`}>
         {#snippet child({ props })}
@@ -189,7 +189,8 @@
                 ? [l.level]
                 : on
                   ? levels.filter((x) => x !== l.level)
-                  : [...levels, l.level])}>
+                  : [...levels, l.level])
+            }>
             {l.short}
           </Filter.Chip>
         {/snippet}
@@ -260,8 +261,8 @@
   {@attach list.attach}
   {@attach freezesWhileUsed(freeze)}>
   {#each shown as l, i (l.seq)}
-    {@const level = LEVELS.find((x) => x.level === l.record.level)}
-    {@const whole = opened.has(l.seq)}
+    {const level = $derived(LEVELS.find((x) => x.level === l.record.level))}
+    {const whole = $derived(opened.has(l.seq))}
     <div
       role="row"
       {...list.line(l, i)}
@@ -275,11 +276,13 @@
           class={["max-w-full wrap-anywhere whitespace-pre-wrap", !whole && "line-clamp-6"]}
           {@attach !whole && clamp(l.seq)}>
           <Tooltip text={l.record.context} dense>
-            {#snippet child({ props })}<span {...props} class="text-fg-muted">
+            {#snippet child({ props })}
+              <span {...props} class="text-fg-muted">
                 {l.record.context.split("::").pop()}{l.record.subContext
                   ? `[${l.record.subContext}]`
                   : ""}
-              </span>{/snippet}
+              </span>
+            {/snippet}
           </Tooltip>
           <span dir="auto">{l.record.message}</span>
         </span>

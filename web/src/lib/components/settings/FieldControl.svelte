@@ -168,12 +168,14 @@
     id={field.key}
     class={control === "number" ? "tabular-nums" : "font-mono"}
     inputmode={control === "number" ? "decimal" : undefined}
-    placeholder={field.placeholder ??
+    placeholder={
+      field.placeholder ??
       (control === "duration"
         ? "For example 15m or 2h"
         : control === "size"
           ? "For example 10 MiB"
-          : undefined)}
+          : undefined)
+    }
     aria-describedby={described}
     aria-invalid={invalid || undefined}
     bind:value={draft}

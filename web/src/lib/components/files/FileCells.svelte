@@ -69,9 +69,11 @@
 <!-- the name is cut in the middle, where names that share a start keep their ends in view -->
 {#snippet nameText()}
   <Tooltip text={file.filename} dense {dormant}>
-    {#snippet child({ props })}<span {...props} class="flex min-w-0">
+    {#snippet child({ props })}
+      <span {...props} class="flex min-w-0">
         <MiddleTruncate text={name} />
-      </span>{/snippet}
+      </span>
+    {/snippet}
   </Tooltip>
 {/snippet}
 

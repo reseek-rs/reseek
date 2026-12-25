@@ -109,7 +109,7 @@
         onscroll={seen}
         {@attach heldBy(freeze)}>
         {#each shown as line (line.id)}
-          {@const action = actionOf(line.message)}
+          {const action = $derived(actionOf(line.message))}
           <div class="flex items-baseline gap-2 px-3 py-0.5 text-sm leading-5">
             <Tooltip text={formatDate(line.receivedAt)} dense>
               {#snippet child({ props })}

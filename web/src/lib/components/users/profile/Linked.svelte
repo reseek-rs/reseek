@@ -7,10 +7,16 @@
   const parts = $derived(linkify(text));
 </script>
 
-{#each parts as part (part.at)}{#if part.url}<a
+{#each parts as part (part.at)}
+  {#if part.url}
+    <a
       href={part.url}
       target="_blank"
       rel="noopener noreferrer"
       class="text-accent underline-offset-2 hover:underline">
       {part.text}
-    </a>{:else}{part.text}{/if}{/each}
+    </a>
+  {:else}
+    {part.text}
+  {/if}
+{/each}

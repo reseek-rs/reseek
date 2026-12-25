@@ -25,7 +25,7 @@
 </script>
 
 {#if url}
-  {@const name = NAMES.of(country)}
+  {const name = $derived(NAMES.of(country))}
   <Tooltip text={name} dense>
     {#snippet child({ props })}
       <img

@@ -143,7 +143,7 @@
       <FileHeader {columns} {all} />
     {/snippet}
     {#snippet folder(node, depth)}
-      {@const state = tickOf(node)}
+      {const state = $derived(tickOf(node))}
       <FolderLine
         {node}
         open={expansion.isOpen(node.key)}

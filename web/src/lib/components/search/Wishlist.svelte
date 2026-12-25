@@ -44,11 +44,13 @@
 
 <Card
   title="Wishlist"
-  description={schedule?.every
-    ? "Searched again regularly for new files"
-    : app.isServerConnected
-      ? "Waiting for the Soulseek server"
-      : "Searched only while connected"}>
+  description={
+    schedule?.every
+      ? "Searched again regularly for new files"
+      : app.isServerConnected
+        ? "Waiting for the Soulseek server"
+        : "Searched only while connected"
+  }>
   {#if write}
     <form class="flex gap-inline px-5" onsubmit={add}>
       <Input

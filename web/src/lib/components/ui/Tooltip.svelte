@@ -98,20 +98,23 @@
 
 <!-- a trigger once awake, disabled without text, so the element isn't remounted when a tooltip
      comes and goes. The spoken text follows it without a line break, which would render as a space -->
-{#if dormant && !woken}{@render render({ props: { ...stop, ...waking } })}{:else}<Tooltip.Trigger
+{#if dormant && !woken}
+  {@render render({ props: { ...stop, ...waking } })}
+{:else}
+  <Tooltip.Trigger
     {tether}
     payload={{ text: text ?? "", side, keys }}
     disabled={text === undefined || (clipped && !cut)}>
     {#snippet child({ props })}
       <!-- type is for bits-ui's own button, disabled only means there's nothing to show, and the
            tab stop is the one a dormant element has -->
-      {@const {
+      {const {
         "type": _type,
         "disabled": _disabled,
         "data-disabled": _dataDisabled,
         "tabindex": _tabindex,
         ...own
-      } = props}
+      } = $derived(props)}
       {@render render({
         props: {
           ...own,
@@ -121,6 +124,9 @@
         }
       })}
     {/snippet}
-  </Tooltip.Trigger>{/if}{#if spoken && text !== undefined}<span class="sr-only">
+  </Tooltip.Trigger>
+{/if}{#if spoken && text !== undefined}
+  <span class="sr-only">
     {@render words(text)}
-  </span>{/if}
+  </span>
+{/if}

@@ -188,8 +188,11 @@
             <Tooltip text={t.direction} dense spoken>
               {#snippet child({ props })}
                 <span {...props} class="inline-flex">
-                  {#if t.direction === "Upload"}<ArrowUpIcon class="size-4 text-upload" />{:else}
-                    <ArrowDownIcon class="size-4 text-download" />{/if}
+                  {#if t.direction === "Upload"}
+                    <ArrowUpIcon class="size-4 text-upload" />
+                  {:else}
+                    <ArrowDownIcon class="size-4 text-download" />
+                  {/if}
                 </span>
               {/snippet}
             </Tooltip>

@@ -125,9 +125,9 @@
     <h3 class="text-sm font-medium">Errors by type</h3>
     {@render which(paretoWhich, (w) => (paretoWhich = w), "Direction of the error counts")}
   </div>
-  {#if paretoError}<p class="text-sm text-danger">
-      Could not load errors by type: {paretoError}
-    </p>{/if}
+  {#if paretoError}
+    <p class="text-sm text-danger">Could not load errors by type: {paretoError}</p>
+  {/if}
   <!-- a phone scrolls the table sideways, so the messages keep their width -->
   <div class="overflow-x-auto">
     <table class="data-table dense w-full min-w-[36rem] text-sm">
@@ -150,7 +150,7 @@
               {#if typeof row.exception !== "string"}
                 <span class="text-fg-muted">(no message)</span>
               {:else}
-                {@const message = row.exception}
+                {const message = $derived(row.exception)}
                 <!-- the whole message where it is cut, which a click also shows in recent errors -->
                 <Tooltip
                   text={message.length > CUT ? message : "Show only this error in recent errors"}>
@@ -170,8 +170,7 @@
               <div class="h-1.5 rounded-full bg-surface-muted">
                 <div
                   class="h-full rounded-full bg-danger/60"
-                  style:width={`${Math.round((row.count / top) * 100)}%`}>
-                </div>
+                  style:width={`${Math.round((row.count / top) * 100)}%`}></div>
               </div>
             </td>
             <td class="text-right font-medium tabular-nums">{formatCount(row.count)}</td>
@@ -193,9 +192,9 @@
       <Button size="sm" variant="ghost" onclick={() => (exception = null)}>Show all errors</Button>
     {/if}
   </div>
-  {#if recentError}<p class="text-sm text-danger">
-      Could not load recent errors: {recentError}
-    </p>{/if}
+  {#if recentError}
+    <p class="text-sm text-danger">Could not load recent errors: {recentError}</p>
+  {/if}
   <div class="overflow-x-auto">
     <!-- the user and the file take set shares and cut their text, the error has the rest and
          wraps, which on a phone is room for a few words; the widths are set here, where the
@@ -260,7 +259,7 @@
   title={opened.current ? getFileName(opened.current.filename) : ""}
   class="w-[min(40rem,calc(100vw-2rem))]">
   {#if opened.current}
-    {@const d = opened.current}
+    {const d = $derived(opened.current)}
     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
       <dt class="text-fg-muted">User</dt>
       <dd><Username name={d.username} /></dd>
@@ -274,16 +273,22 @@
       <dd>{d.state}</dd>
       <dt class="text-fg-muted">Requested</dt>
       <dd>{formatDate(d.requestedAt)}</dd>
-      {#if d.enqueuedAt}<dt class="text-fg-muted">Queued</dt>
-        <dd>{formatDate(d.enqueuedAt)}</dd>{/if}
-      {#if d.startedAt}<dt class="text-fg-muted">Started</dt>
-        <dd>{formatDate(d.startedAt)}</dd>{/if}
+      {#if d.enqueuedAt}
+        <dt class="text-fg-muted">Queued</dt>
+        <dd>{formatDate(d.enqueuedAt)}</dd>
+      {/if}
+      {#if d.startedAt}
+        <dt class="text-fg-muted">Started</dt>
+        <dd>{formatDate(d.startedAt)}</dd>
+      {/if}
       <dt class="text-fg-muted">Ended</dt>
       <dd>{formatDate(d.endedAt)}</dd>
       <dt class="text-fg-muted">Speed</dt>
       <dd>{formatSpeed(d.averageSpeed)}</dd>
-      {#if d.exception}<dt class="text-fg-muted">Error</dt>
-        <dd class="cursor-text font-mono text-xs wrap-anywhere">{d.exception}</dd>{/if}
+      {#if d.exception}
+        <dt class="text-fg-muted">Error</dt>
+        <dd class="cursor-text font-mono text-xs wrap-anywhere">{d.exception}</dd>
+      {/if}
     </dl>
   {/if}
 </Dialog>

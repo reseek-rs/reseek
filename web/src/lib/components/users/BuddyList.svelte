@@ -277,7 +277,7 @@
       style:height={`${lines.total}px`}
       {@attach freezesWhileUsed(rows.freeze)}>
       {#each lines.drawn as { line: u, index, start } (u.username)}
-        {@const buddy = u.buddy ?? { notifyPresence: false }}
+        {const buddy = $derived(u.buddy ?? { notifyPresence: false })}
         <div
           role="row"
           {...list.line(u, index)}
@@ -325,7 +325,8 @@
               checked={buddy.notifyPresence}
               disabled={!write}
               onCheckedChange={(on) =>
-                void change(() => befriend(u.username, { notifyPresence: on }))} />
+                void change(() => befriend(u.username, { notifyPresence: on }))
+              } />
           </span>
           <span role="gridcell" class="flex justify-end px-1">
             {#each reach(u.username, { only: ["message", "shares"] }) as action (action.id)}

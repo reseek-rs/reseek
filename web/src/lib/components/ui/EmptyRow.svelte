@@ -16,7 +16,9 @@
 </script>
 
 {#if colspan}
-  <tr><td {colspan} class={style}>{text}</td></tr>
+  <tr>
+    <td {colspan} class={style}>{text}</td>
+  </tr>
 {:else}
   <p class={style}>{text}</p>
 {/if}

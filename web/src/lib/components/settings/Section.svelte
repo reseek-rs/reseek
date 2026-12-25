@@ -406,9 +406,7 @@
     </div>
   {/snippet}
   {#if skipped.length}
-    <p class="text-xs text-warning-soft-fg">
-      Left out as not valid: {listText(skipped)}
-    </p>
+    <p class="text-xs text-warning-soft-fg">Left out as not valid: {listText(skipped)}</p>
   {/if}
   {#if section.extra}<section.extra />{/if}
   {#if wantsDesktop}<DesktopPermission />{/if}
@@ -449,7 +447,11 @@
           {#snippet extra()}
             {#if field.key === "web.authentication.oidc"}
               <OidcTest names={Object.keys(valueAt(view.values, field.key) ?? {})} />
-            {:else if field.key === "soulseek.description" || field.key === "soulseek.picture" || field.key.startsWith("soulseek.interests.")}
+            {:else if
+              field.key === "soulseek.description" ||
+              field.key === "soulseek.picture" ||
+              field.key.startsWith("soulseek.interests.")
+            }
               <a href={href("/profile")} class="text-xs text-accent hover:underline">
                 Edit on the profile page
               </a>

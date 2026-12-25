@@ -36,11 +36,13 @@
     <!-- a block list: in a flex column of capped height, the lines would shrink below their text -->
     <ul class="max-h-[32rem] overflow-y-auto">
       {#each items as { interest, score } (interest)}
-        {@const mine = ours.liked.includes(interest)
-          ? "Liked"
-          : ours.hated.includes(interest)
-            ? "Disliked"
-            : null}
+        {const mine = $derived(
+          ours.liked.includes(interest)
+            ? "Liked"
+            : ours.hated.includes(interest)
+              ? "Disliked"
+              : null
+        )}
         <li class="flex min-h-control-sm items-center gap-inline border-b py-1 last:border-b-0">
           <a
             class="min-w-0 flex-1 text-sm wrap-anywhere hover:underline"

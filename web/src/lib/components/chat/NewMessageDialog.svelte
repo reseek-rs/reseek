@@ -118,7 +118,9 @@
             e.currentTarget.form?.requestSubmit();
           } else if (isPressed(COMPOSER.newLine, e)) e.preventDefault();
         }} />
-      {#if nearMax(length, max)}<p class="flex text-xs"><LengthCount {length} {max} /></p>{/if}
+      {#if nearMax(length, max)}
+        <p class="flex text-xs"><LengthCount {length} {max} /></p>
+      {/if}
     </Field>
     {#if problem}<Notice kind="error">{problem}</Notice>{/if}
   </Form>

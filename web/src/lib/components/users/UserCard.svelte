@@ -127,10 +127,11 @@
       <div class="flex flex-wrap gap-1">
         {#if queue}<GroupBadge group={queue} queue />{/if}
         {#if user.block}
-          {@const block = user.block}
+          {const block = $derived(user.block)}
           <Tooltip
-            text={[block.reason, blockEnd(block, clock.now)].filter(Boolean).join(", ") ||
-              undefined}
+            text={
+              [block.reason, blockEnd(block, clock.now)].filter(Boolean).join(", ") || undefined
+            }
             spoken>
             {#snippet child({ props })}
               <Badge {...props} tone="danger">blocked</Badge>
@@ -151,9 +152,9 @@
         {plural(stats.fileCount, "file", "files")} ·
         {plural(stats.directoryCount, "folder", "folders")} ·
         {formatSpeed(stats.averageSpeed)}
-        {#if stats.fetchedAt}<span class="text-fg-muted">
-            · {ago(stats.fetchedAt, clock.now)}
-          </span>{/if}
+        {#if stats.fetchedAt}
+          <span class="text-fg-muted">· {ago(stats.fetchedAt, clock.now)}</span>
+        {/if}
       {:else}
         <span class="text-fg-muted">{SHARES_UNKNOWN}</span>
       {/if}
@@ -203,7 +204,8 @@
             class="min-w-48"
             onpointerenter={(e: PointerEvent) => e.pointerType !== "touch" && onmenupointer?.(true)}
             onpointerleave={(e: PointerEvent) =>
-              e.pointerType !== "touch" && onmenupointer?.(false)}>
+              e.pointerType !== "touch" && onmenupointer?.(false)
+            }>
             {@render menu()}
           </Menu.Content>
         </Menu.Root>

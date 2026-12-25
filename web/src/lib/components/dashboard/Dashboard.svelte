@@ -136,9 +136,9 @@
         label="What the chart measures"
         class="flex-wrap max-sm:grid max-sm:w-full max-sm:grid-cols-3" />
     {/snippet}
-    {#if histogramError}<p class="text-sm text-danger">
-        Could not load history: {histogramError}
-      </p>{/if}
+    {#if histogramError}
+      <p class="text-sm text-danger">Could not load history: {histogramError}</p>
+    {/if}
     {#if histogram}
       <AreaChart {data} {view} bind:hidden={dashboardPrefs.hidden} label="Transfers over time" />
     {:else if !histogramError}
@@ -157,7 +157,13 @@
 </div>
 
 <nav aria-label="Statistics" class="flex gap-1">
-  {#each [{ id: "users", title: "Users" }, { id: "content", title: "Folders" }, { id: "errors", title: "Errors" }] as t (t.id)}
+  {#each
+    [
+      { id: "users", title: "Users" },
+      { id: "content", title: "Folders" },
+      { id: "errors", title: "Errors" }
+    ] as t (t.id)
+  }
     <button
       type="button"
       aria-current={tab === t.id ? "page" : undefined}
@@ -172,9 +178,9 @@
   {#if tab === "users"}
     <Leaderboard {span} range={dashboardPrefs.range} />
   {:else if tab === "content"}
-    {#if directoriesError}<p class="text-sm text-danger">
-        Could not load top folders: {directoriesError}
-      </p>{/if}
+    {#if directoriesError}
+      <p class="text-sm text-danger">Could not load top folders: {directoriesError}</p>
+    {/if}
     <TopDirectories rows={directories} />
   {:else}
     <Errors {span} {data} />

@@ -231,7 +231,7 @@
 {/snippet}
 
 {#snippet folderItems(node: FolderNode<Item>)}
-  {@const owner = ownerOf(node)}
+  {const owner = $derived(ownerOf(node))}
   <RemoteFolderItems
     folder={node.path}
     username={owner}
@@ -240,13 +240,13 @@
 {/snippet}
 
 {#snippet userLine(node: FolderNode<Item>, result: Result)}
-  {@const response = result.response}
-  {@const name = response.username}
-  {@const user = users.get(name)}
-  {@const queue = user ? queueOf(user) : null}
-  {@const on = tickedOf.get(result.key) ?? 0}
+  {const response = $derived(result.response)}
+  {const name = $derived(response.username)}
+  {const user = $derived(users.get(name))}
+  {const queue = $derived(user ? queueOf(user) : null)}
+  {const on = $derived(tickedOf.get(result.key) ?? 0)}
   {#if node.unlocked}
-    {@const state = tickState(node, on)}
+    {const state = $derived(tickState(node, on))}
     <Checkbox
       aria-label={`Select every file from ${name}`}
       checked={state.checked}
@@ -356,11 +356,11 @@
     {/if}
   {/snippet}
   {#snippet folder(node, depth)}
-    {@const result = depth === 0 ? results.get(node.key) : undefined}
+    {const result = $derived(depth === 0 ? results.get(node.key) : undefined)}
     {#if result}
       {@render userLine(node, result)}
     {:else}
-      {@const owner = ownerOf(node)}
+      {const owner = $derived(ownerOf(node))}
       <FolderLine
         {node}
         open={expansion.isOpen(node.key)}
@@ -377,8 +377,11 @@
                 aria-label={A.allFiles.label}
                 disabled={allFiles.asking !== null}
                 onclick={() => void allFiles.show(owner, node.path)}>
-                {#if allFiles.isAsking(owner, node.path)}<Spinner
-                    class="size-4" />{:else}<A.allFiles.icon />{/if}
+                {#if allFiles.isAsking(owner, node.path)}
+                  <Spinner class="size-4" />
+                {:else}
+                  <A.allFiles.icon />
+                {/if}
               </Button>
             {/snippet}
           </Tooltip>

@@ -248,7 +248,7 @@
     </Notice>
   {/if}
   {#if lastSave.kind === "failed"}
-    {@const failed = lastSave}
+    {const failed = $derived(lastSave)}
     <Notice kind="error">
       {failed.stale
         ? `${name} changed on disk. Reload it, then make the changes again.`
@@ -259,20 +259,18 @@
     </Notice>
   {/if}
   {#if lastSave.kind === "written"}
-    {@const s = lastSave.written}
+    {const s = $derived(lastSave.written)}
     <Notice kind="info">
       <!-- alone it is one sentence, which takes no period -->
       Saved{s.applied.length || s.reconnectRequired.length || s.restartRequired.length ? "." : ""}
       {#if s.applied.length}{plural(s.applied.length, "setting", "settings")} applied live.{/if}
       {#if s.reconnectRequired.length}
-        <Badge tone="warning">reconnect</Badge> Reconnect to the Soulseek server to apply: {s.reconnectRequired.join(
-          ", "
-        )}.
+        <Badge tone="warning">reconnect</Badge> Reconnect to the Soulseek server to apply:
+        {s.reconnectRequired.join(", ")}.
       {/if}
       {#if s.restartRequired.length}
-        <Badge tone="warning">restart</Badge> Restart reseek to apply: {s.restartRequired.join(
-          ", "
-        )}.
+        <Badge tone="warning">restart</Badge> Restart reseek to apply:
+        {s.restartRequired.join(", ")}.
       {/if}
       {#snippet action()}
         <Button variant="ghost" size="sm" onclick={() => (lastSave = { kind: "idle" })}>

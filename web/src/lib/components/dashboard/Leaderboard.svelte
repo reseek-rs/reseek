@@ -105,7 +105,12 @@
 <!-- the two tables sit side by side only where each gets 28rem, room for its figures and a
      name; in rem, so a larger text size needs a wider screen before they do -->
 <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] gap-section">
-  {#each [{ direction: "Download" as const, title: "Downloads", Icon: DownloadIcon }, { direction: "Upload" as const, title: "Uploads", Icon: UploadIcon }] as table (table.direction)}
+  {#each
+    [
+      { direction: "Download" as const, title: "Downloads", Icon: DownloadIcon },
+      { direction: "Upload" as const, title: "Uploads", Icon: UploadIcon }
+    ] as table (table.direction)
+  }
     <!-- below 19rem, about a name's room beside the figures, the figures go under the name and
          the header's sorting moves into a switch by the title; in rem so it follows the text -->
     <section class="@container flex flex-col gap-2">

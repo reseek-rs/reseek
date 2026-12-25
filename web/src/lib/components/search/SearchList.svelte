@@ -96,8 +96,8 @@
           </thead>
           <tbody {@attach freezesWhileUsed(searches.list.freeze)}>
             {#each rows.slice(0, shown) as search (search.id)}
-              {@const done = isDone(search.state)}
-              {@const scope = scopeLabel(search.scope)}
+              {const done = $derived(isDone(search.state))}
+              {const scope = $derived(scopeLabel(search.scope))}
               <tr
                 class={["group", working.has(search.id) && "cursor-wait opacity-60"]}
                 data-id={search.id}>
@@ -118,8 +118,9 @@
                   {/if}
                   <!-- a phone has no room for the figures' columns -->
                   <span class="block text-xs text-fg-muted md:hidden">
-                    {plural(search.fileCount, "file", "files")}{#if search.endedAt}{" · "}<Time
-                        at={search.endedAt} />{/if}
+                    {plural(search.fileCount, "file", "files")}{#if search.endedAt}
+                      {" · "}<Time at={search.endedAt} />
+                    {/if}
                   </span>
                 </td>
                 <td class="text-right tabular-nums max-md:hidden">
@@ -162,7 +163,8 @@
                             class="text-danger"
                             aria-label={done ? "Delete" : "Stop"}
                             onclick={() =>
-                              done ? searches.removeLater([search.id]) : void stop(search.id)}>
+                              done ? searches.removeLater([search.id]) : void stop(search.id)
+                            }>
                             {#if done}<Trash2Icon />{:else}<CircleStopIcon />{/if}
                           </Button>
                         {/snippet}
@@ -180,7 +182,8 @@
           <Button variant="outline" onclick={() => (shown += PAGE)}>
             Show {formatCount(Math.min(PAGE, rows.length - shown))} more ({formatCount(
               rows.length - shown
-            )} not shown)
+            )}
+            not shown)
           </Button>
           <Button variant="outline" onclick={() => (shown = rows.length)}>Show all</Button>
         </div>

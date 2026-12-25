@@ -21,7 +21,7 @@
 </script>
 
 {#each names as name (name)}
-  {@const result = results[name]}
+  {const result = $derived(results[name])}
   <div class="flex flex-col gap-1 text-xs">
     <div class="flex flex-wrap items-center gap-inline">
       <Button
@@ -40,11 +40,11 @@
         </span>
       {/if}
     </div>
-    {#if result?.issuer}<p class="wrap-anywhere text-fg-muted">
-        Issuer <code>{result.issuer}</code>
-      </p>{/if}
+    {#if result?.issuer}
+      <p class="wrap-anywhere text-fg-muted">Issuer <code>{result.issuer}</code></p>
+    {/if}
     {#if result?.endpoints}
-      {@const e = result.endpoints}
+      {const e = $derived(result.endpoints)}
       <ul class="font-mono wrap-anywhere text-fg-muted">
         <li>authorization {e.authorization}</li>
         <li>token {e.token}</li>

@@ -87,8 +87,8 @@
     <Card title={group.id} description={plural(group.packages.length, "package", "packages")}>
       <ul data-edge class="-mx-5 divide-y border-y">
         {#each group.packages as p (keyOf(group.id, p))}
-          {@const key = keyOf(group.id, p)}
-          {@const page = pageOf(p)}
+          {const key = $derived(keyOf(group.id, p))}
+          {const page = $derived(pageOf(p))}
           <li>
             <details
               class="group"
@@ -113,8 +113,8 @@
                   </a>
                   {#each p.texts as text (text)}
                     <pre
-                      class="max-h-[50svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">{notices
-                        .texts[text]}</pre>
+                      class="max-h-[50svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap"
+                      >{notices.texts[text]}</pre>
                   {/each}
                 </div>
               {/if}

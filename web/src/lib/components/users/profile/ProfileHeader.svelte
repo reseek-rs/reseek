@@ -99,10 +99,11 @@
 </script>
 
 <!-- figures joined by dots, the line breaking only between them -->
-{#snippet facts(list: string[])}{#each list as fact, i (i)}{#if i}{" "}{/if}<span
-      class="whitespace-nowrap">
-      {fact}{i < list.length - 1 ? " ·" : ""}
-    </span>{/each}{/snippet}
+{#snippet facts(list: string[])}
+  {#each list as fact, i (i)}
+    {#if i}{" "}{/if}<span class="whitespace-nowrap">{fact}{i < list.length - 1 ? " ·" : ""}</span>
+  {/each}
+{/snippet}
 
 <section class="flex flex-col gap-4">
   <div class="flex flex-wrap items-start gap-4">
@@ -113,9 +114,11 @@
         <span class="flex min-w-0 items-center gap-2">
           <Presence
             presence={p.presence}
-            text={p.presence && p.presenceAt
-              ? `${p.presence} since ${chatTime(p.presenceAt, clock.now)}`
-              : undefined} />
+            text={
+              p.presence && p.presenceAt
+                ? `${p.presence} since ${chatTime(p.presenceAt, clock.now)}`
+                : undefined
+            } />
           <h1 class="min-w-0 font-mono text-2xl tracking-tight" aria-label={name}>
             <Username plain {name} wrap class="font-semibold" />
           </h1>
@@ -137,7 +140,7 @@
         <Flag code={p.countryCode} />
         {#if queue}<GroupBadge group={queue} queue />{/if}
         {#if p.block}
-          {@const b = p.block}
+          {const b = $derived(p.block)}
           <Tooltip
             text={[b.reason, blockEnd(b, clock.now)].filter(Boolean).join(", ") || undefined}
             spoken>
@@ -219,7 +222,7 @@
           </Button>
         {/if}
         {#if p.buddy}
-          {@const buddy = p.buddy}
+          {const buddy = $derived(p.buddy)}
           <Menu.Root>
             <Menu.Trigger>
               {#snippet child({ props })}
@@ -235,7 +238,8 @@
                     {...props}
                     checked={buddy.notifyPresence}
                     onCheckedChange={(on) =>
-                      void run(() => befriend(name, { notifyPresence: on }))}>
+                      void run(() => befriend(name, { notifyPresence: on }))
+                    }>
                     {BUDDY.notify}
                   </Menu.CheckboxItem>
                 {/snippet}

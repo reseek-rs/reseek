@@ -153,8 +153,15 @@
   {#if folder}<MiddleTruncate text={folder} path class="text-fg-muted" />{/if}
 {/snippet}
 
-{#snippet why()}{#if wait}{whyText(wait)}{:else if waits.asking(t.id)}<Spinner
-      class="size-3.5" />{:else}Reason unknown{/if}{/snippet}
+{#snippet why()}
+  {#if wait}
+    {whyText(wait)}
+  {:else if waits.asking(t.id)}
+    <Spinner class="size-3.5" />
+  {:else}
+    Reason unknown
+  {/if}
+{/snippet}
 
 {#snippet name()}
   <!-- the analysis mark keeps its word and the name gives way; in a cell too narrow for an icon,
@@ -214,9 +221,9 @@
             ondragleave={() => (dropping = false)}
             ondrop={drop}>
             <GripVerticalIcon class="size-3.5" />
-            {#if localPlace}<span class="text-xs tabular-nums">
-                #{formatCount(localPlace)} here
-              </span>{/if}
+            {#if localPlace}
+              <span class="text-xs tabular-nums">#{formatCount(localPlace)} here</span>
+            {/if}
           </span>
         {/snippet}
       </Tooltip>
@@ -276,13 +283,15 @@
         {@render name()}
       {/if}
     {:else if column === "user"}
-      {@const queue = direction === "upload" && user ? queueOf(user) : null}
-      {@const dot = groupColor(queue?.color)}
+      {const queue = $derived(direction === "upload" && user ? queueOf(user) : null)}
+      {const dot = $derived(groupColor(queue?.color))}
       {#if queue && dot}
         <Tooltip text={`Queue: ${queue.name}`} dense spoken {dormant}>
           {#snippet child({ props })}
-            <span {...props} class="size-2 shrink-0 rounded-full" style:background-color={dot}
-            ></span>
+            <span
+              {...props}
+              class="size-2 shrink-0 rounded-full"
+              style:background-color={dot}></span>
           {/snippet}
         </Tooltip>
       {/if}
@@ -307,10 +316,10 @@
       {formatBytesTransferred(t.size, t.bytesTransferred)}
     {:else if column === "queue"}
       {#if direction === "download"}
-        {@const place = placeOf(t)}
+        {const place = $derived(placeOf(t))}
         {#if place !== null}<span class="tabular-nums">#{formatCount(place)}</span>{/if}
         {#if can.queuePosition}
-          {@const failed = storeOf(t).queueErrors.get(t.id)}
+          {const failed = $derived(storeOf(t).queueErrors.get(t.id))}
           <Tooltip
             text={failed === undefined ? "Check queue position" : queueFailure(failed)}
             {dormant}>
@@ -343,13 +352,16 @@
         </Tooltip>
       {/if}
     {:else if column === "requested" || column === "started" || column === "ended"}
-      {@const at =
-        column === "requested" ? t.requestedAt : column === "started" ? t.startedAt : t.endedAt}
+      {const at = $derived(
+        column === "requested" ? t.requestedAt : column === "started" ? t.startedAt : t.endedAt
+      )}
       {#if at}
         <Tooltip text={ago(at, clock.now)} dense {dormant}>
-          {#snippet child({ props })}<span {...props} class="truncate">
+          {#snippet child({ props })}
+            <span {...props} class="truncate">
               {dateTime(at)}
-            </span>{/snippet}
+            </span>
+          {/snippet}
         </Tooltip>
       {/if}
     {:else if column === "elapsed"}
@@ -360,7 +372,7 @@
       {formatCount(t.attempts)}
     {:else if column === "job"}
       {#if t.jobId}
-        {@const job = t.jobId}
+        {const job = $derived(t.jobId)}
         <Tooltip text={job} dense {dormant}>
           {#snippet child({ props })}
             <span {...props} class="font-mono text-xs">{job.slice(0, 8)}</span>

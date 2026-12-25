@@ -75,7 +75,7 @@
 <div class="flex flex-col gap-2">
   <div class="flex flex-wrap gap-1" role="group" aria-label={`${label} series`}>
     {#each view.series as s (s.key)}
-      {@const direction = s.direction}
+      {const direction = $derived(s.direction)}
       {#if direction}
         <!-- a disabled button takes no focus, so the reason is on a span around it -->
         <Hint text={direction === lastOn ? "One direction always stays on" : undefined}>
@@ -114,12 +114,15 @@
       <Svg clip>
         <Grid y yTicks={ticks} class="stroke-border" style="stroke-dasharray: 3 3" />
         <Axis placement="left" {format} {ticks} tickLabelProps={tickLabel} />
-        <Axis
-          placement="bottom"
-          format={(t: Date) => xLabel(t.getTime())}
-          tickSpacing={rem.px * 6}
-          tickOcclusion
-          tickLabelProps={tickLabel} />
+        <!-- with no points the chart has no times to scale by, and its ticks are plain numbers -->
+        {#if rows.length}
+          <Axis
+            placement="bottom"
+            format={(t: Date) => xLabel(t.getTime())}
+            tickSpacing={rem.px * 6}
+            tickOcclusion
+            tickLabelProps={tickLabel} />
+        {/if}
         <!-- a mark takes its motion as it mounts, so the marks start again when it changes -->
         {#key motion}
           {#each shown as s (s.key)}
