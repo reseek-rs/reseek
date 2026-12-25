@@ -12,6 +12,7 @@
   <Tooltip text="File details (I or Space)">
     {#snippet child({ props })}
       <Button
+        icon="start"
         {...props}
         variant={inspector.open ? "secondary" : "outline"}
         size="sm"

@@ -14,6 +14,7 @@
   import { folderCaption } from "#lib/files/summary.js";
   import { wakeOnPointer } from "#lib/lists/wake.js";
   import type { FolderNode } from "#lib/tree/folders.js";
+  import { viewport } from "#lib/ui/viewport.svelte.js";
 
   type Props = {
     node: FolderNode<T>;
@@ -80,6 +81,7 @@
 <div class="flex shrink-0 items-center gap-0.5 row-action">
   {#if ondownload && !node.locked}
     <Button
+      icon={viewport.phone ? undefined : "start"}
       variant="ghost"
       size="sm"
       class="h-7"

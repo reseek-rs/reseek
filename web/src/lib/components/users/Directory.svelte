@@ -601,7 +601,9 @@
       <Menu.Root>
         <Menu.Trigger>
           {#snippet child({ props })}
-            <Button {...props} size="sm" variant="outline">Add to group<ChevronDownIcon /></Button>
+            <Button icon="end" {...props} size="sm" variant="outline">
+              Add to group<ChevronDownIcon />
+            </Button>
           {/snippet}
         </Menu.Trigger>
         <Menu.Content align="start">
@@ -619,7 +621,7 @@
       <Menu.Root>
         <Menu.Trigger>
           {#snippet child({ props })}
-            <Button {...props} size="sm" variant="outline">
+            <Button icon="end" {...props} size="sm" variant="outline">
               Remove from group<ChevronDownIcon />
             </Button>
           {/snippet}

@@ -164,7 +164,7 @@
       <Menu.Root>
         <Menu.Trigger>
           {#snippet child({ props })}
-            <Button {...props} variant="outline" size="sm">
+            <Button icon="start" {...props} variant="outline" size="sm">
               <GroupIcon />Group: {GROUPINGS.find((g) => g.id === view.groupBy)?.label}
             </Button>
           {/snippet}
@@ -230,6 +230,7 @@
           {disabled}
           onclick={(id) => scoped("remove", id)} />
         <Button
+          icon="start"
           variant="outline"
           size="sm"
           disabled={disabled || !counts.completed}
@@ -237,12 +238,12 @@
           <BrushCleaningIcon />Clear succeeded
         </Button>
         {#if direction === "upload"}
-          <Button variant="outline" size="sm" {disabled} onclick={onmessage}>
+          <Button icon="start" variant="outline" size="sm" {disabled} onclick={onmessage}>
             <MessageSquareIcon />Message all
           </Button>
         {/if}
         {#if direction === "download"}
-          <Button size="sm" onclick={onadd}><PlusIcon />Add</Button>
+          <Button icon="start" size="sm" onclick={onadd}><PlusIcon />Add</Button>
         {/if}
       </div>
     {/if}

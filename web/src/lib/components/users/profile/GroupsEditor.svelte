@@ -63,7 +63,9 @@
     <Menu.Root>
       <Menu.Trigger disabled={saving}>
         {#snippet child({ props })}
-          <Button {...props} variant="ghost" size="sm"><PlusIcon />Add to group</Button>
+          <Button icon="start" {...props} variant="ghost" size="sm">
+            <PlusIcon />Add to group
+          </Button>
         {/snippet}
       </Menu.Trigger>
       <Menu.Content align="start">

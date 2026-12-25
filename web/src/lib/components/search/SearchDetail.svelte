@@ -306,7 +306,7 @@
 {/snippet}
 
 {#snippet searchAgain()}
-  <Button variant="outline" disabled={!connected} onclick={again}>
+  <Button icon="start" variant="outline" disabled={!connected} onclick={again}>
     <RefreshCwIcon />Search again
   </Button>
 {/snippet}
@@ -405,7 +405,12 @@
         {@const iconsOnly = viewport.sm && !viewport.lg}
         <Tooltip text={iconsOnly ? "Search again" : undefined}>
           {#snippet child({ props })}
-            <Button {...props} variant="outline" disabled={!connected || working} onclick={again}>
+            <Button
+              {...props}
+              icon={iconsOnly ? undefined : "start"}
+              variant="outline"
+              disabled={!connected || working}
+              onclick={again}>
               <RefreshCwIcon />
               <span class="sm:max-lg:sr-only">Search again</span>
             </Button>
@@ -414,7 +419,12 @@
         {#if complete}
           <Tooltip text={iconsOnly ? "Delete" : undefined}>
             {#snippet child({ props })}
-              <Button {...props} variant="danger" disabled={working} onclick={remove}>
+              <Button
+                {...props}
+                icon={iconsOnly ? undefined : "start"}
+                variant="danger"
+                disabled={working}
+                onclick={remove}>
                 <Trash2Icon /><span class="sm:max-lg:sr-only">Delete</span>
               </Button>
             {/snippet}
@@ -422,7 +432,12 @@
         {:else}
           <Tooltip text={iconsOnly ? "Stop" : undefined}>
             {#snippet child({ props })}
-              <Button {...props} variant="danger" disabled={working} onclick={() => void stop()}>
+              <Button
+                {...props}
+                icon={iconsOnly ? undefined : "start"}
+                variant="danger"
+                disabled={working}
+                onclick={() => void stop()}>
                 <CircleStopIcon /><span class="sm:max-lg:sr-only">Stop</span>
               </Button>
             {/snippet}

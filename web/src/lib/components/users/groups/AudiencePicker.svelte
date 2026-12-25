@@ -34,6 +34,7 @@
   <Menu.Trigger {id} {disabled}>
     {#snippet child({ props })}
       <Button
+        icon="end"
         {...props}
         variant="outline"
         size="sm"

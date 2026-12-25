@@ -293,10 +293,16 @@
       </Menu.LazyRoot>
     {:else}
       {#each reach(name, { only: ["shares", "search"] }) as action (action.id)}
-        <Button variant="ghost" size="sm" href={action.href}><action.icon />{action.label}</Button>
+        <Button icon="start" variant="ghost" size="sm" href={action.href}>
+          <action.icon />{action.label}
+        </Button>
       {/each}
       {#if write}
-        <Button variant="ghost" size="sm" onclick={() => void downloadNow(itemsUnder(node))}>
+        <Button
+          icon="start"
+          variant="ghost"
+          size="sm"
+          onclick={() => void downloadNow(itemsUnder(node))}>
           <DownloadIcon />Download all
         </Button>
       {/if}

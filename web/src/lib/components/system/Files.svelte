@@ -427,7 +427,7 @@
           ...FILE_FILTERS.map((f) => ({ value: f.id, label: f.label }))
         ]} />
     {/if}
-    <Button variant="outline" size="sm" disabled={loading} onclick={load}>
+    <Button icon="start" variant="outline" size="sm" disabled={loading} onclick={load}>
       <RefreshCwIcon />Refresh
     </Button>
     <SortMenu
@@ -659,7 +659,7 @@
     <SelectionBar files={chosen} noun={["item", "items"]} onclear={() => selected.clear()}>
       {#snippet actions()}
         {#if canDelete}
-          <Button variant="danger" size="sm" onclick={() => askRemove(chosen)}>
+          <Button icon="start" variant="danger" size="sm" onclick={() => askRemove(chosen)}>
             <Trash2Icon />Delete
           </Button>
         {/if}

@@ -88,7 +88,7 @@
     {#snippet action()}
       <div class="flex flex-wrap items-center gap-inline">
         {#if interest}
-          <Button variant="outline" size="sm" href={href("/users?tab=interests")}>
+          <Button icon="start" variant="outline" size="sm" href={href("/users?tab=interests")}>
             <ArrowLeftIcon />Your recommendations
           </Button>
         {:else}

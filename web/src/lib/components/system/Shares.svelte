@@ -201,6 +201,7 @@
   {#if write && scan}
     {#if scan.scanning}
       <Button
+        icon="start"
         variant="danger"
         disabled={busy.running}
         onclick={() => void busy.run(() => call(() => api.DELETE("/api/v0/shares")))}>
@@ -208,6 +209,7 @@
       </Button>
     {:else}
       <Button
+        icon="start"
         variant={scan.scanPending ? "secondary" : "primary"}
         class={scan.scanPending ? "text-warning-text" : undefined}
         disabled={busy.running}
@@ -376,7 +378,11 @@
       class="max-h-[60svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs">{contents}</pre>
   {/if}
   {#snippet footer()}
-    <Button variant="outline" disabled={!contents} onclick={() => void copyText(contents ?? "")}>
+    <Button
+      icon="start"
+      variant="outline"
+      disabled={!contents}
+      onclick={() => void copyText(contents ?? "")}>
       <CopyIcon />Copy
     </Button>
     <Button variant="ghost" onclick={() => (open = null)}>Close</Button>

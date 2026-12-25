@@ -105,6 +105,7 @@
         <div class="row-start-1 flex justify-end max-md:col-start-2 md:row-start-auto">
           {#if write && s.runnable}
             <Button
+              icon="start"
               size="sm"
               variant="outline"
               disabled={busy.running || s.running}

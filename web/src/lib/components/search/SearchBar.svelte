@@ -141,6 +141,7 @@
     <!-- below 16rem, a phone at a large text size, the word gives its room to the box and stays
          for a screen reader -->
     <Button
+      icon="start"
       type="submit"
       class="h-11 px-4 @max-[16rem]:w-11 @max-[16rem]:px-0"
       disabled={!connected}>

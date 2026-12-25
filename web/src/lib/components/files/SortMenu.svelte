@@ -41,7 +41,7 @@
 <Menu.Root>
   <Menu.Trigger {disabled}>
     {#snippet child({ props })}
-      <Button {...props} variant="outline" size="sm">
+      <Button icon="start" {...props} variant="outline" size="sm">
         <Icon />{label ? `Sort: ${label}` : "Sort"}
       </Button>
     {/snippet}

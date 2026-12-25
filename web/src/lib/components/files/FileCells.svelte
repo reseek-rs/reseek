@@ -98,6 +98,7 @@
     <Tooltip text={download.exception ?? undefined} {dormant}>
       {#snippet child({ props })}
         <Button
+          icon="start"
           {...props}
           variant="ghost"
           size="sm"

@@ -155,11 +155,12 @@
   <!-- the buttons wrap onto a second line where large text leaves no room for all three -->
   <div class="ml-auto flex flex-wrap justify-end gap-inline">
     {#if admin}
-      <Button variant="outline" size="sm" onclick={() => (importing = true)}>
+      <Button icon="start" variant="outline" size="sm" onclick={() => (importing = true)}>
         <UploadIcon />Import
       </Button>
     {/if}
     <Button
+      icon="start"
       variant="outline"
       size="sm"
       href={`${root()}/api/v0/users/blocked/export?format=text`}
@@ -167,6 +168,7 @@
       <DownloadIcon />Export
     </Button>
     <Button
+      icon="start"
       variant="outline"
       size="sm"
       href={`${root()}/api/v0/users/blocked/export?format=json`}

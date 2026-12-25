@@ -172,7 +172,7 @@
 
 {#if admin}
   <div class="flex flex-col items-start gap-1">
-    <Button variant="outline" disabled={!addable} onclick={start}>
+    <Button icon="start" variant="outline" disabled={!addable} onclick={start}>
       <FolderPlusIcon />
       {manager ? `Shares are managed by ${manager}` : "Add share"}
     </Button>

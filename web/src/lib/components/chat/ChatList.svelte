@@ -240,6 +240,7 @@
   <SearchBox {q} {kind} {onjoin} {onnew} />
   {#if write && unreadChats.length}
     <Button
+      icon="start"
       variant="ghost"
       size="sm"
       class="self-end text-xs text-fg-muted"
@@ -466,16 +467,17 @@
   <!-- side by side while they fit, one over the other at a large text size -->
   <div class="flex flex-wrap gap-1">
     {#if write}
-      <Button variant="outline" size="sm" class="flex-auto" onclick={() => onjoin()}>
+      <Button icon="start" variant="outline" size="sm" class="flex-auto" onclick={() => onjoin()}>
         <UsersRoundIcon />Join room
       </Button>
-      <Button variant="outline" size="sm" class="flex-auto" onclick={() => onnew()}>
+      <Button icon="start" variant="outline" size="sm" class="flex-auto" onclick={() => onnew()}>
         <MessageSquarePlusIcon />New message
       </Button>
     {/if}
     <Tooltip text="Live messages from every public room">
       {#snippet child({ props })}
         <Button
+          icon="start"
           {...props}
           variant="ghost"
           size="sm"

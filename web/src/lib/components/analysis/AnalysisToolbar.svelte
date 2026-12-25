@@ -37,7 +37,7 @@
   <Popover.Root>
     <Popover.Trigger {disabled}>
       {#snippet child({ props })}
-        <Button {...props} variant="ghost" size="sm">
+        <Button icon="start" {...props} variant="ghost" size="sm">
           <Icon />{label}
           {#if count}<Badge class="tabular-nums">{formatCount(count)}</Badge>{/if}
         </Button>
@@ -64,7 +64,7 @@
   class="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-0.5 border-y px-2 py-0.5"
   role="toolbar"
   aria-label="Both files">
-  <Button variant="ghost" size="sm" disabled={!both} onclick={() => slots.swap()}>
+  <Button icon="start" variant="ghost" size="sm" disabled={!both} onclick={() => slots.swap()}>
     <ArrowUpDownIcon />Swap
   </Button>
   <label class={["flex items-center gap-2 text-sm", !both && "text-fg-muted"]}>

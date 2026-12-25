@@ -72,7 +72,12 @@
           aria-label={adding}
           maxlength={100}
           bind:value={typed[side]} />
-        <Button type="submit" variant="outline" size="sm" disabled={!typed[side].trim()}>
+        <Button
+          icon="start"
+          type="submit"
+          variant="outline"
+          size="sm"
+          disabled={!typed[side].trim()}>
           <PlusIcon />Add
         </Button>
       </form>

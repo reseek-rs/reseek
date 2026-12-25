@@ -111,11 +111,15 @@
   <div class="flex flex-wrap gap-inline empty:hidden" {@attach keepsFocus}>
     {@render actions?.()}
     {#if analysis}
-      <Button variant="outline" size="sm" onclick={() => slots.open(analysis, name)}>
+      <Button icon="start" variant="outline" size="sm" onclick={() => slots.open(analysis, name)}>
         <A.openAnalysis.icon />{A.openAnalysis.label}
       </Button>
       {#if slots.occupied}
-        <Button variant="outline" size="sm" onclick={() => slots.compare(analysis, name)}>
+        <Button
+          icon="start"
+          variant="outline"
+          size="sm"
+          onclick={() => slots.compare(analysis, name)}>
           <A.compare.icon />{A.compare.label}
         </Button>
       {/if}

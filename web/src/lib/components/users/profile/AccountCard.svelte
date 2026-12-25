@@ -70,7 +70,7 @@
   </dl>
   <div class="flex flex-wrap gap-inline">
     {#if allowed}
-      <Button variant="outline" size="sm" disabled={!online} onclick={start}>
+      <Button icon="start" variant="outline" size="sm" disabled={!online} onclick={start}>
         <KeyRoundIcon />Change password
       </Button>
     {/if}

@@ -167,7 +167,12 @@
   <Menu.Root>
     <Menu.Trigger>
       {#snippet child({ props })}
-        <Button {...props} variant="outline" size="sm" class={[types.length && Filter.FILTERING]}>
+        <Button
+          icon="end"
+          {...props}
+          variant="outline"
+          size="sm"
+          class={[types.length && Filter.FILTERING]}>
           {types.length ? plural(types.length, "type", "types") : "All types"}<ChevronDownIcon />
         </Button>
       {/snippet}

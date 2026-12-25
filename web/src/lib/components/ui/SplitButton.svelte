@@ -29,6 +29,7 @@
     {#snippet child({ props })}
       <Button
         {...props}
+        icon={viewport.lg ? "start" : undefined}
         variant="outline"
         size="sm"
         class="rounded-r-none"

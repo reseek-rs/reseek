@@ -140,7 +140,12 @@
       <Menu.Root>
         <Menu.Trigger>
           {#snippet child({ props })}
-            <Button {...props} variant="outline" size="sm" class={[count && Filter.FILTERING]}>
+            <Button
+              icon="end"
+              {...props}
+              variant="outline"
+              size="sm"
+              class={[count && Filter.FILTERING]}>
               {label}{count ? ` (${count})` : ""}<ChevronDownIcon />
             </Button>
           {/snippet}
@@ -186,6 +191,7 @@
     )}
     {#if write && ended}
       <Button
+        icon="start"
         class="ml-auto"
         size="sm"
         variant="outline"

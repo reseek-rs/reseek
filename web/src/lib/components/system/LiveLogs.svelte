@@ -164,11 +164,13 @@
 
 <div class="flex flex-wrap items-center gap-inline">
   {#if paused}
-    <Button size="sm" onclick={resume}>
+    <Button icon="start" size="sm" onclick={resume}>
       <PlayIcon />Resume{waiting.length ? ` (${formatCount(waiting.length)} new)` : ""}
     </Button>
   {:else}
-    <Button size="sm" variant="outline" onclick={() => (paused = true)}><PauseIcon />Pause</Button>
+    <Button icon="start" size="sm" variant="outline" onclick={() => (paused = true)}>
+      <PauseIcon />Pause
+    </Button>
   {/if}
   <Filter.Group label="Levels">
     {#each LEVELS as l (l.level)}
@@ -203,14 +205,14 @@
     bind:value={text} />
   <div class="ml-auto flex gap-inline">
     {#if chosen.length}
-      <Button size="sm" variant="outline" onclick={copyChosen}>
+      <Button icon="start" size="sm" variant="outline" onclick={copyChosen}>
         <CopyIcon />Copy {formatCount(chosen.length)}
       </Button>
     {/if}
     <Menu.Root>
       <Menu.Trigger disabled={!shown.length}>
         {#snippet child({ props })}
-          <Button {...props} size="sm" variant="outline">
+          <Button icon="both" {...props} size="sm" variant="outline">
             <CopyIcon />Copy last<ChevronDownIcon />
           </Button>
         {/snippet}
@@ -222,6 +224,7 @@
       </Menu.Content>
     </Menu.Root>
     <Button
+      icon="start"
       size="sm"
       variant="ghost"
       onclick={() => {

@@ -214,6 +214,7 @@
         spellcheck="false"
         bind:value={adding} />
       <Button
+        icon="start"
         type="submit"
         size="sm"
         variant="outline"
@@ -229,6 +230,7 @@
     </span>
     {#if write}
       <Button
+        icon="start"
         size="sm"
         variant="outline"
         disabled={!online.length}

@@ -370,6 +370,7 @@
               </div>
               {#if !disabled}
                 <Button
+                  icon="start"
                   variant="ghost"
                   size="sm"
                   class="max-w-full self-start"
@@ -385,6 +386,7 @@
   {/if}
   {#if !disabled}
     <Button
+      icon="start"
       data-add
       variant="outline"
       size="sm"

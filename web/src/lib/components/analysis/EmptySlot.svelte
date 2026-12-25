@@ -43,6 +43,7 @@
 {#snippet ways()}
   <div class="flex flex-wrap items-center justify-center gap-inline">
     <Button
+      icon="start"
       variant="outline"
       size="sm"
       aria-expanded={picking}
@@ -50,7 +51,7 @@
       <FolderOpenIcon />Add from Downloads
     </Button>
     {#if write}
-      <Button variant="outline" size="sm" onclick={() => input?.click()}>
+      <Button icon="start" variant="outline" size="sm" onclick={() => input?.click()}>
         <UploadIcon />Upload file
       </Button>
       <input

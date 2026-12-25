@@ -182,6 +182,7 @@
     <div class="flex items-center gap-2 border-t pt-2">
       {#each actions as action (action.id)}
         <Button
+          icon="start"
           size="sm"
           variant={action.id === "message" ? "primary" : "outline"}
           href={action.href}>

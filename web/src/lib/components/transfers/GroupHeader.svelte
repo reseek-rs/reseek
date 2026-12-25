@@ -190,7 +190,9 @@
     {:else}
       {#each actions as a (a.label)}
         {#if a.text}
-          <Button variant="ghost" size="sm" onclick={a.run}><a.icon />{a.label}</Button>
+          <Button icon="start" variant="ghost" size="sm" onclick={a.run}>
+            <a.icon />{a.label}
+          </Button>
         {:else}
           <Tooltip text={a.label} {dormant}>
             {#snippet child({ props })}
