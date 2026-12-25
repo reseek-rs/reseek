@@ -20,7 +20,7 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import GroupDot from "#lib/components/users/GroupDot.svelte";
   import { pageNotice } from "#lib/config/editability.js";
-  import { valueAt } from "#lib/config/sections.js";
+  import { valueAt } from "#lib/config/values.js";
   import { adminView } from "#lib/config/view.svelte.js";
   import { editabilityOf, writeFromPage } from "#lib/config/write.js";
   import { toast } from "#lib/feedback/toast.svelte.js";

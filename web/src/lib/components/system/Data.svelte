@@ -11,7 +11,8 @@
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
-  import { sections, valueAt } from "#lib/config/sections.js";
+  import { sections } from "#lib/config/sections.js";
+  import { valueAt } from "#lib/config/values.js";
   import { Busy } from "#lib/feedback/busy.svelte.js";
   import { confirmation } from "#lib/feedback/confirm.svelte.js";
   import { formatBytes, formatCount, parseDuration, plural, sayDuration } from "#lib/format.js";

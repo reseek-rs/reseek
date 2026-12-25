@@ -5,7 +5,8 @@ import { call, type Outcome } from "#lib/request.js";
 
 import { clearing, type Editability, editability, fileOf } from "./editability";
 import type { ConfigView } from "./fields";
-import { BLOCKING, sections, valueAt } from "./sections";
+import { BLOCKING, sections } from "./sections";
+import { valueAt } from "./values";
 
 /**
  * Writes `set` and `unset` into the configuration file `file`, at the file's revision the view

@@ -12,7 +12,7 @@
   import Select from "#lib/components/ui/Select.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
-  import { valueAt } from "#lib/config/sections.js";
+  import { valueAt } from "#lib/config/values.js";
   import { confirmation } from "#lib/feedback/confirm.svelte.js";
   import { plural } from "#lib/format.js";
   import { call } from "#lib/request.js";

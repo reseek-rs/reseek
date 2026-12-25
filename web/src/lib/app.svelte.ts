@@ -5,7 +5,7 @@ import { api, onRoleChanged, onUnauthorized, onWithheld, type Schemas } from "#l
 import { browser } from "#lib/browse/browse.svelte.js";
 import { chat } from "#lib/chat/chat.svelte.js";
 import type { OptionKey } from "#lib/config/keys.js";
-import { valueAt, withValueAt } from "#lib/config/sections.js";
+import { valueAt, withValueAt } from "#lib/config/values.js";
 import { toast } from "#lib/feedback/toast.svelte.js";
 import { jobs } from "#lib/jobs/jobs.svelte.js";
 import { FALLBACK_MS, live } from "#lib/live/live.svelte.js";

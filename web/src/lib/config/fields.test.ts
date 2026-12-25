@@ -4,7 +4,8 @@ import { ORDER, USER_DEFINED, VISIBLE_TO } from "#lib/users/groups.js";
 
 import { type ConfigView, controlOf, errorsByKey, fromDraft, toDraft } from "./fields";
 import fixture from "./fixtures/view.json";
-import { BLOCKING, sections, valueAt } from "./sections";
+import { BLOCKING, sections } from "./sections";
+import { valueAt } from "./values";
 
 /**
  * Options Settings does not show: `relay.mode` takes only `controller` and is kept so that a

@@ -1,6 +1,6 @@
 import type { Schemas } from "#lib/api/client.js";
 import type { OptionKey } from "#lib/config/keys.js";
-import { valueAt as at } from "#lib/config/sections.js";
+import { valueAt as at } from "#lib/config/values.js";
 import { listText, plural } from "#lib/format.js";
 import { same } from "#lib/lists/keyed.svelte.js";
 

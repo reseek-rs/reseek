@@ -3,29 +3,36 @@ import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
 
 import type { Schemas } from "../../src/lib/api/client";
-import { EPOCH, frameText } from "../../src/lib/testing/frames";
-import { layout, spectra, spectrogram, waveform } from "./pictures";
+import { EPOCH, frameText } from "../../src/lib/testing/frames.ts";
+import { layout, spectra, spectrogram, waveform } from "./pictures.ts";
 
 /** A time on the evening the fakes take place */
 const at = (minute: number, second = 0) =>
   new Date(Date.UTC(2026, 9, 27, 18, minute, second)).toISOString();
 
-/** The first frame of a live stream over `topics`, for the built-in administrator */
-export const helloFrame = (topics: string[]) =>
+/**
+ * The first frame of a live stream over `topics`, for the built-in administrator, from a daemon
+ * running `version` whose clock reads `serverTime`
+ */
+export const helloFrame = (
+  topics: string[],
+  version: Schemas["VersionInfo"] = {
+    current: "0.0.0",
+    full: "0.0.0",
+    latest: null,
+    isUpdateAvailable: false,
+    isCanary: false,
+    isDevelopment: false
+  },
+  serverTime = at(30)
+) =>
   frameText(1, "hello", {
     principal: { name: "reseek", role: "Administrator" },
     resumed: false,
     epoch: EPOCH,
-    serverTime: at(30),
+    serverTime,
     topics,
-    version: {
-      current: "0.0.0",
-      full: "0.0.0",
-      latest: null,
-      isUpdateAvailable: false,
-      isCanary: false,
-      isDevelopment: false
-    }
+    version
   } satisfies Schemas["Hello"]);
 
 /**
@@ -416,7 +423,7 @@ export const user = (username: string, rest: Partial<Schemas["UserSummary"]> = {
  * A fake transfer's id, in the form of a version 4 UUID: the same for the same direction, user
  * and file, as the daemon's id stays the same across reads of the list, which then keeps its rows
  */
-const transferId = (
+export const transferId = (
   direction: Schemas["TransferDirection"],
   username: string,
   filename: string

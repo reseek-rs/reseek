@@ -12,7 +12,7 @@
   import UserCard from "#lib/components/users/UserCard.svelte";
   import { editability, pageNotice } from "#lib/config/editability.js";
   import type { OptionKey } from "#lib/config/keys.js";
-  import { valueAt } from "#lib/config/sections.js";
+  import { valueAt } from "#lib/config/values.js";
   import { changedText, changedUnder } from "#lib/config/write.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { plural } from "#lib/format.js";
