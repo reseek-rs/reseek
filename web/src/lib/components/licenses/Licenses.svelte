@@ -103,7 +103,7 @@
                 {#if p.registry === "npm"}<Badge>npm</Badge>{/if}
               </summary>
               {#if opened.has(key)}
-                <div class="flex flex-col gap-3 px-5 pb-3">
+                <div class="flex flex-col gap-3 px-5 py-3">
                   <a
                     href={page.href}
                     target="_blank"
