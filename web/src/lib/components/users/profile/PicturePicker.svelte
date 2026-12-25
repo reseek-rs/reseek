@@ -86,7 +86,7 @@
         <ImageUpIcon />Choose picture
       </Button>
       {#if removable}
-        <Button icon="start" variant="ghost" size="sm" {disabled} onclick={onremove}>
+        <Button icon="start" variant="outline" size="sm" {disabled} onclick={onremove}>
           <Trash2Icon />Remove
         </Button>
       {/if}

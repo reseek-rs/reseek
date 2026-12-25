@@ -15,7 +15,7 @@
   import { DOTS } from "#lib/ui/dots.js";
   import { reach } from "#lib/users/actions.js";
   import { blockEnd } from "#lib/users/block.svelte.js";
-  import { BUDDIES, PRIVILEGED, queueOf } from "#lib/users/groups.js";
+  import { BUDDIES, buddyBadge, PRIVILEGED, queueOf } from "#lib/users/groups.js";
   import { firstLines, ownProfile, pictureOf, SHARES_UNKNOWN } from "#lib/users/profile.svelte.js";
   import type { UserSummary } from "#lib/users/users.svelte.js";
   import { BUDDY } from "#lib/wording.js";
@@ -138,8 +138,7 @@
           </Tooltip>
         {/if}
         {#if user.isPrivileged}<Badge tone="warning">privileged</Badge>{/if}
-        <!-- a buddy in the buddies queue is said by the queue's badge -->
-        {#if user.buddy && queue?.name !== BUDDIES}<Badge tone="info">{BUDDY.badge}</Badge>{/if}
+        {#if buddyBadge(user)}<Badge tone="info">{BUDDY.badge}</Badge>{/if}
         {#each others.slice(0, 3) as group (group.name)}
           <GroupBadge {group} />
         {/each}

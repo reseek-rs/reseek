@@ -312,7 +312,7 @@
   // shows on the user's card
   const COLUMNS: GridColumn<UserSummary>[] = [
     { id: "select", label: "Select", width: "2.5rem", quiet: true, fixed: true },
-    { id: "username", label: "User", width: "9rem", grow: true, sortable: true },
+    { id: "username", label: "User", width: "14rem", grow: true, sortable: true },
     { id: "presence", label: "Presence", width: "5.5rem" },
     { id: "group", label: "Queue", width: "8.5rem" },
     { id: "groups", label: "Groups", width: "8rem" },

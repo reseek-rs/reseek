@@ -22,10 +22,11 @@
 </script>
 
 <!-- a block of one line rather than a flex box, whose text would be an anonymous item that
-     cannot be cut with an ellipsis: a badge never grows past its container -->
+     cannot be cut with an ellipsis: a badge never grows past its container. A leading mark is
+     an icon or a spinner, which is a span around one -->
 <span
   class={cn(
-    "inline-block max-w-full shrink-0 truncate rounded-badge border px-1.5 py-0.5 align-middle text-xs font-medium [&>svg]:mr-1 [&>svg]:inline [&>svg]:size-3 [&>svg]:align-[-0.125em]",
+    "inline-block max-w-full shrink-0 truncate rounded-badge border px-1.5 py-0.5 align-middle text-xs font-medium [&>:is(svg,[role=status])]:mr-1 [&>:is(svg,[role=status])]:align-[-0.125em] [&>svg]:inline [&>svg]:size-3",
     tones[tone],
     className
   )}

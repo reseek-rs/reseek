@@ -310,10 +310,13 @@
     </button>
   {/if}
   <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-    <div class="flex min-w-0 items-center gap-2">
-      <GroupDot color={g.color} />
-      <span class={["min-w-0 truncate text-sm font-medium", g.name !== DEFAULT && "font-mono"]}>
-        {groupLabel(g.name)}
+    <!-- the count goes under the name where the two don't fit, before the name is cut -->
+    <div class="flex min-w-0 flex-wrap items-center gap-x-2">
+      <span class="flex max-w-full min-w-0 items-center gap-2">
+        <GroupDot color={g.color} />
+        <span class={["min-w-0 truncate text-sm font-medium", g.name !== DEFAULT && "font-mono"]}>
+          {groupLabel(g.name)}
+        </span>
       </span>
       <a
         href={href(`/users?group=${encodeURIComponent(g.name)}`)}
@@ -355,7 +358,7 @@
         </Menu.Root>
       {/if}
       {#if write}
-        <Button size="sm" variant="ghost" onclick={() => letGo(g.name)}>Remove members</Button>
+        <Button size="sm" variant="outline" onclick={() => letGo(g.name)}>Remove members</Button>
       {/if}
     {:else}
       {#if movable}

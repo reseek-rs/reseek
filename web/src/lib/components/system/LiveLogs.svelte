@@ -226,7 +226,7 @@
     <Button
       icon="start"
       size="sm"
-      variant="ghost"
+      variant="outline"
       onclick={() => {
         cleared = [...waiting, ...lines, ...cleared].slice(0, MAX);
         lines = [];

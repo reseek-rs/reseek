@@ -32,7 +32,7 @@
     </Button>
     <Button
       icon="start"
-      variant="ghost"
+      variant="outline"
       onclick={() => void copier.copy([caption, detail].filter(Boolean).join("\n"))}>
       <CopyIcon copied={copier.copied} />{copier.copied ? "Copied" : "Copy error"}
     </Button>
