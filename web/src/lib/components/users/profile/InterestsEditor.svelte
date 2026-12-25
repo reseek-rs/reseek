@@ -60,7 +60,7 @@
           </li>
         {/each}
       </ul>
-    {:else}
+    {:else if interests.known}
       <p class="text-sm text-fg-muted">Nothing listed</p>
     {/if}
     {#if !disabled}

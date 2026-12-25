@@ -70,7 +70,7 @@
   let summaryError = $state("");
   let histogram = $state.raw<Record<string, Schemas["DirectionSummaries"]> | null>(null);
   let histogramError = $state("");
-  let directories = $state.raw<Schemas["DirectoryCount"][]>([]);
+  let directories = $state.raw<Schemas["DirectoryCount"][] | null>(null);
   let directoriesError = $state("");
   let tab = $state<Tab>("users");
   const view = $derived(VIEWS.find((v) => v.id === dashboardPrefs.view)!);
