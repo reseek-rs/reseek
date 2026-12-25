@@ -38,6 +38,7 @@
   import { clock } from "#lib/ui/clock.svelte.js";
   import { RESTART } from "#lib/wording.js";
 
+  import BranchTree from "./BranchTree.svelte";
   import InfoList from "./InfoList.svelte";
   import Uptime from "./Uptime.svelte";
 
@@ -275,36 +276,16 @@
     </Card>
     <Card title="Distributed network">
       <InfoList>
-        <dt>Parent</dt>
-        <dd>
-          {#if s.distributedNetwork.parent}
-            <Username name={s.distributedNetwork.parent} />
-          {:else}
-            {s.distributedNetwork.isBranchRoot ? "None (branch root)" : "None"}
-          {/if}
-        </dd>
-        <dt>Branch</dt>
-        <dd>
-          Level {s.distributedNetwork.branchLevel}, root
-          {#if s.distributedNetwork.branchRoot}<Username
-              name={s.distributedNetwork.branchRoot} />{:else}?{/if}
-        </dd>
+        <dt>Level</dt>
+        <dd>{s.distributedNetwork.branchLevel}</dd>
         <dt>Children</dt>
         <dd>
           {formatCount(s.distributedNetwork.children.length)} of {formatCount(
             s.distributedNetwork.childLimit
           )}, {s.distributedNetwork.canAcceptChildren ? "accepting more" : "not accepting more"}
-          {#if s.distributedNetwork.children.length}
-            <!-- a name keeps its comma, so no line starts with one -->
-            <span class="block">
-              {#each s.distributedNetwork.children as child, i (child)}{#if i}{" "}{/if}<span
-                  class="inline-flex max-w-full">
-                  <Username name={child} />{#if i < s.distributedNetwork.children.length - 1},{/if}
-                </span>{/each}
-            </span>
-          {/if}
         </dd>
       </InfoList>
+      <BranchTree branch={s.distributedNetwork} me={s.user.username} />
     </Card>
     <Card title="Relay">
       <InfoList>
