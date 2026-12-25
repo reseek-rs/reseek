@@ -261,7 +261,8 @@
   {#if lastSave.kind === "written"}
     {@const s = lastSave.written}
     <Notice kind="info">
-      Saved.
+      <!-- alone it is one sentence, which takes no period -->
+      Saved{s.applied.length || s.reconnectRequired.length || s.restartRequired.length ? "." : ""}
       {#if s.applied.length}{plural(s.applied.length, "setting", "settings")} applied live.{/if}
       {#if s.reconnectRequired.length}
         <Badge tone="warning">reconnect</Badge> Reconnect to the Soulseek server to apply: {s.reconnectRequired.join(

@@ -82,7 +82,7 @@
 {/each}
 {#if view.pendingRestart.length || app.state?.pendingRestart}
   <Notice kind="warning">
-    Restart reseek to apply {view.pendingRestart.join(", ") || "a change"}.
+    Restart reseek to apply {view.pendingRestart.join(", ") || "a change"}
     {#snippet action()}
       <Button
         variant="outline"
@@ -97,7 +97,7 @@
 <!-- offline, the next connect takes the options anyway -->
 {#if app.isServerConnected && (view.pendingReconnect.length || app.state?.pendingReconnect)}
   <Notice kind="warning">
-    Reconnect to the Soulseek server to apply {view.pendingReconnect.join(", ") || "a change"}.
+    Reconnect to the Soulseek server to apply {view.pendingReconnect.join(", ") || "a change"}
     {#snippet action()}
       <Button variant="outline" size="sm" disabled={busy.running} onclick={reconnect}>
         Reconnect now

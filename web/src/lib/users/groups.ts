@@ -305,6 +305,13 @@ export const uploadsText = (uploads: Schemas["UserUploads"]): string =>
 export const queueOf = (user: { groups: UserGroup[]; uploads: Schemas["UserUploads"] }) =>
   user.groups.find((g) => g.name === user.uploads.queue) ?? null;
 
+/** Whether a buddy needs a badge of its own: one in the buddies queue is said by the queue's badge */
+export const buddyBadge = (user: {
+  buddy?: Schemas["Buddy"] | null;
+  groups: UserGroup[];
+  uploads: Schemas["UserUploads"];
+}) => !!user.buddy && queueOf(user)?.name !== BUDDIES;
+
 /** The settings buddies always have, every slot and no speed limit unless a count is given */
 const BUDDIES_ALWAYS = ["slots", "speed_limit"];
 

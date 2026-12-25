@@ -182,7 +182,7 @@
               rows.length - shown
             )} not shown)
           </Button>
-          <Button variant="ghost" onclick={() => (shown = rows.length)}>Show all</Button>
+          <Button variant="outline" onclick={() => (shown = rows.length)}>Show all</Button>
         </div>
       {/if}
     {/snippet}

@@ -6,6 +6,7 @@
 
   import type { Schemas } from "#lib/api/client.js";
   import Button from "#lib/components/ui/Button.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Segmented from "#lib/components/ui/Segmented.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
@@ -199,11 +200,7 @@
               </td>
             </tr>
           {:else}
-            <tr>
-              <td colspan="6" class="py-6 text-center text-fg-muted">
-                No {table.title.toLowerCase()} in this range
-              </td>
-            </tr>
+            <EmptyRow colspan={6} text={`No ${table.title.toLowerCase()} in this range`} />
           {/each}
         </tbody>
       </table>

@@ -3,6 +3,7 @@
   import SearchIcon from "@lucide/svelte/icons/search";
 
   import Dialog from "#lib/components/ui/Dialog.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import Keys from "#lib/components/ui/Keys.svelte";
   import { inList } from "#lib/lists/list.svelte.js";
@@ -78,6 +79,6 @@
       {/each}
     </div>
   {:else}
-    <p class="py-6 text-center text-sm text-fg-muted">No shortcuts match</p>
+    <EmptyRow text="No shortcuts match" />
   {/if}
 </Dialog>

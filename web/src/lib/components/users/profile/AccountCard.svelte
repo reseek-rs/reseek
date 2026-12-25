@@ -74,7 +74,7 @@
         <KeyRoundIcon />Change password
       </Button>
     {/if}
-    <Button variant="ghost" size="sm" href={href(SOULSEEK_SETTINGS)}>Soulseek settings</Button>
+    <Button variant="outline" size="sm" href={href(SOULSEEK_SETTINGS)}>Soulseek settings</Button>
   </div>
   {#if allowed && !online}
     <p class="text-xs text-fg-muted">Connect to the Soulseek server to change the password</p>

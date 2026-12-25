@@ -322,9 +322,9 @@
     {/if}
   {:else}
     <section class="flex flex-col rounded-card border bg-surface">
-      <header class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3">
+      <header class="flex items-center gap-3 px-4 pt-3">
         {#if info}
-          <span class="text-sm text-fg-muted">
+          <span class="min-w-0 flex-1 text-sm text-fg-muted">
             {plural(info.files + info.lockedFiles, "file", "files")} in {plural(
               info.directories + info.lockedDirectories,
               "folder",
@@ -336,7 +336,7 @@
         {/if}
         <Button
           icon="start"
-          variant="ghost"
+          variant="outline"
           size="sm"
           class="ml-auto"
           onclick={() => void browser.browse(user)}>

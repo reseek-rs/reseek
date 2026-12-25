@@ -39,7 +39,7 @@
   import { clock } from "#lib/ui/clock.svelte.js";
   import { befriend, canManage, configBlocked, reach, setBuddy } from "#lib/users/actions.js";
   import { blockEnd, blocking, unblock } from "#lib/users/block.svelte.js";
-  import { queueOf } from "#lib/users/groups.js";
+  import { buddyBadge, queueOf } from "#lib/users/groups.js";
   import { pictureOf, SHARES_UNKNOWN } from "#lib/users/profile.svelte.js";
   import { BUDDY, CONFIG_BLOCKED } from "#lib/wording.js";
 
@@ -146,7 +146,7 @@
             {/snippet}
           </Tooltip>
         {/if}
-        {#if p.buddy}<Badge tone="info">{BUDDY.badge}</Badge>{/if}
+        {#if buddyBadge(p)}<Badge tone="info">{BUDDY.badge}</Badge>{/if}
       </div>
       <!-- wraps between figures, so a figure, and how long ago, moves to the next line whole -->
       <p class="flex flex-wrap items-center gap-x-1.5 text-sm">
