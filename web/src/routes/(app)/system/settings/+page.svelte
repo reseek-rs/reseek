@@ -278,9 +278,12 @@
         <span class="flex flex-wrap gap-1 text-sm text-fg-muted">
           in
           {#each changedSections as s, i (s.id)}
-            <button type="button" class="text-accent hover:underline" onclick={() => jump(s.id)}>
-              {s.title}
-            </button>{i < changedSections.length - 1 ? "," : ""}
+            <!-- one item with its comma, so the gap falls after the comma -->
+            <span>
+              <button type="button" class="text-accent hover:underline" onclick={() => jump(s.id)}>
+                {s.title}
+              </button>{i < changedSections.length - 1 ? "," : ""}
+            </span>
           {/each}
         </span>
         <div class="ml-auto flex gap-inline">
