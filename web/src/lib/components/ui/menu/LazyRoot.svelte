@@ -2,6 +2,8 @@
   import { DropdownMenu } from "bits-ui";
   import type { Snippet } from "svelte";
 
+  import { holdListOf } from "#lib/lists/interaction.svelte.js";
+
   import { setAnchor } from "./anchor";
   import { ROW_MENU } from "./switch";
 
@@ -21,12 +23,16 @@
   let built = $state(false);
   let anchor = $state<HTMLElement | null>(null);
   setAnchor(() => anchor);
+  // the list the opener is in holds still while the menu is open, as for a name's menu
+  $effect(() => (open ? holdListOf(anchor) : undefined));
 
   const opener = $derived({
     // a press on it while another menu is open goes on to it, see `switchOnPress`
     [ROW_MENU]: "",
     "aria-haspopup": "menu",
     "aria-expanded": open,
+    // what a trigger of the menu's own says, which the row it is in keeps its look by
+    "data-state": open ? "open" : "closed",
     "onclick": (e: MouseEvent) => {
       anchor = e.currentTarget as HTMLElement;
       built = true;
