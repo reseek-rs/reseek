@@ -1,6 +1,5 @@
 <script lang="ts">
   import FunnelIcon from "@lucide/svelte/icons/funnel";
-  import XIcon from "@lucide/svelte/icons/x";
   import { tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { scale } from "svelte/transition";
@@ -16,6 +15,8 @@
   } from "#lib/lists/filtered.js";
   import { cn } from "#lib/ui/cn.js";
   import { easeOutSoft, motionFast } from "#lib/ui/motion.js";
+
+  import RemoveChip from "./RemoveChip.svelte";
 
   // the line above a filtered list: how much of it shows, a chip for each filter that takes that
   // one off, and Clear filters. Nothing while no filter is on, or while the list holds nothing
@@ -96,15 +97,12 @@
           transition:scale={{ start: 0.95, duration: motionFast(), easing: easeOutSoft }}>
           <Tooltip text={`Remove filter ${f.label}`}>
             {#snippet child({ props })}
-              <button
+              <RemoveChip
                 {...props}
-                type="button"
-                class="inline-flex h-6 max-w-64 items-center gap-1 rounded-full border border-accent/40 bg-surface pr-1.5 pl-2.5 text-xs text-fg transition-colors duration-(--motion-fast) hover:border-accent"
+                label={f.label}
                 aria-label={`Remove filter ${f.label}`}
                 data-id={f.id}
-                onclick={() => remove(at)}>
-                <span class="truncate">{f.label}</span><XIcon class="size-3 shrink-0" />
-              </button>
+                onclick={() => remove(at)} />
             {/snippet}
           </Tooltip>
         </span>

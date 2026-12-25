@@ -3,11 +3,11 @@
   import HistoryIcon from "@lucide/svelte/icons/history";
   import LinkIcon from "@lucide/svelte/icons/link";
   import SearchIcon from "@lucide/svelte/icons/search";
-  import XIcon from "@lucide/svelte/icons/x";
 
   import { app } from "#lib/app.svelte.js";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
+  import RemoveChip from "#lib/components/ui/filter/RemoveChip.svelte";
   import Marked from "#lib/components/ui/Marked.svelte";
   import Segmented from "#lib/components/ui/Segmented.svelte";
   import * as Suggest from "#lib/components/ui/suggest/suggest.js";
@@ -161,14 +161,11 @@
   {#if scoped}
     <div class="flex items-center gap-2 text-xs text-fg-muted">
       Search limited to
-      <Badge tone="accent">
-        {scoped}
-        {#if onclearscope}
-          <button type="button" aria-label="Search whole network" onclick={onclearscope}>
-            <XIcon />
-          </button>
-        {/if}
-      </Badge>
+      {#if onclearscope}
+        <RemoveChip label={scoped} aria-label="Search whole network" onclick={onclearscope} />
+      {:else}
+        <Badge tone="accent">{scoped}</Badge>
+      {/if}
     </div>
   {/if}
   {#if history}
