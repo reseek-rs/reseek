@@ -123,7 +123,7 @@
               disabled={submitting}
               bind:value={password} />
           </Field>
-          <Button type="submit" class="w-full" disabled={!ready}>
+          <Button icon="start" type="submit" class="w-full" disabled={!ready}>
             {#if submitting}<Spinner class="size-4" label="Logging in" />{:else}<LogInIcon />{/if}
             Log in
           </Button>

@@ -110,7 +110,7 @@
           <span class="truncate">Uploading {sending.name}: {percent}%</span>
           <Progress value={percent} label={`Uploading ${sending.name}`} />
         </div>
-        <Button variant="outline" size="sm" onclick={() => slots.cancel(id)}>
+        <Button icon="start" variant="outline" size="sm" onclick={() => slots.cancel(id)}>
           <XIcon />Cancel
         </Button>
       </div>
@@ -142,6 +142,7 @@
         <Badge tone="info" class="shrink-0">Local file</Badge>
       {/if}
       <Button
+        icon="start"
         variant="ghost"
         size="sm"
         class="ml-auto shrink-0"
@@ -166,6 +167,7 @@
           <p class="text-sm text-fg-muted">{NOT_ANALYZED}</p>
           {#if write}
             <Button
+              icon="start"
               variant="outline"
               size="sm"
               class="self-start"
@@ -179,6 +181,7 @@
           <p class="text-sm text-fg-muted">{STALE}</p>
           {#if write}
             <Button
+              icon="start"
               variant="outline"
               size="sm"
               class="self-start"
@@ -198,6 +201,7 @@
           <Reading {report} />
           {#if write && !job}
             <Button
+              icon="start"
               variant="ghost"
               size="sm"
               class="self-start"

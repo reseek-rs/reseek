@@ -180,10 +180,10 @@
   </p>
   {#if write}
     <div class="flex flex-wrap gap-inline">
-      <Button disabled={busy.running} onclick={() => clearCompleted("uploads")}>
+      <Button icon="start" disabled={busy.running} onclick={() => clearCompleted("uploads")}>
         <Trash2Icon />Clear finished uploads
       </Button>
-      <Button disabled={busy.running} onclick={() => clearCompleted("downloads")}>
+      <Button icon="start" disabled={busy.running} onclick={() => clearCompleted("downloads")}>
         <Trash2Icon />Clear finished downloads
       </Button>
     </div>

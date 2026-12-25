@@ -29,6 +29,7 @@
 
 {#if viewport.phone}
   <Button
+    icon="start"
     variant="outline"
     size="sm"
     class={[filters.length && FILTERING]}

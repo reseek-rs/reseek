@@ -139,6 +139,7 @@
       </div>
       {#if !atBottom}
         <Button
+          icon="start"
           size="sm"
           variant="secondary"
           class="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-raised"

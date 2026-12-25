@@ -291,7 +291,7 @@
 </script>
 
 {#snippet newGroup()}
-  <Button size="sm" variant="outline" onclick={() => (editing = "new")}>
+  <Button icon="start" size="sm" variant="outline" onclick={() => (editing = "new")}>
     <PlusIcon />New group
   </Button>
 {/snippet}
@@ -340,7 +340,7 @@
         <Menu.Root>
           <Menu.Trigger>
             {#snippet child({ props })}
-              <Button {...props} size="sm" variant="outline">
+              <Button icon="end" {...props} size="sm" variant="outline">
                 Move members<ChevronDownIcon />
               </Button>
             {/snippet}

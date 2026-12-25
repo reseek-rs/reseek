@@ -57,7 +57,7 @@
         maxlength={256}
         wrapperClass="flex-1"
         bind:value={text} />
-      <Button type="submit" variant="outline" disabled={!text.trim() || busy.running}>
+      <Button icon="start" type="submit" variant="outline" disabled={!text.trim() || busy.running}>
         <PlusIcon />Add
       </Button>
     </form>

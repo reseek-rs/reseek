@@ -113,12 +113,17 @@
 
 <div class="flex flex-wrap items-center gap-inline">
   {#if write}
-    <Button variant="outline" disabled={busy.running || !s} onclick={() => void checkVersion()}>
+    <Button
+      icon="start"
+      variant="outline"
+      disabled={busy.running || !s}
+      onclick={() => void checkVersion()}>
       <RefreshCwIcon />Check for updates
     </Button>
   {/if}
   {#if s?.user.username}
     <Button
+      icon="start"
       variant="outline"
       href={`https://www.slsknet.org/qtlogin.php?username=${encodeURIComponent(s.user.username)}`}
       target="_blank"
@@ -126,12 +131,13 @@
       <StarIcon class="text-warning-icon" />Get privileges
     </Button>
   {/if}
-  <Button variant="outline" disabled={!s} onclick={() => void copyDiagnostics()}>
+  <Button icon="start" variant="outline" disabled={!s} onclick={() => void copyDiagnostics()}>
     {#if copying.copied}<CheckIcon />Copied{:else}<ClipboardListIcon />Copy diagnostics{/if}
   </Button>
   <div class="ml-auto flex flex-wrap gap-inline">
     {#if write}
       <Button
+        icon="start"
         variant={s?.pendingReconnect ? "secondary" : "outline"}
         class={s?.pendingReconnect ? "text-warning-text" : undefined}
         disabled={busy.running || !s}
@@ -141,13 +147,14 @@
     {/if}
     {#if control}
       <Button
+        icon="start"
         variant="outline"
         class={s?.pendingRestart ? "text-warning-text" : undefined}
         disabled={busy.running || !s}
         onclick={restart}>
         <RotateCwIcon />Restart
       </Button>
-      <Button variant="danger" disabled={busy.running || !s} onclick={shutDown}>
+      <Button icon="start" variant="danger" disabled={busy.running || !s} onclick={shutDown}>
         <PowerIcon />Shut down
       </Button>
     {/if}
@@ -330,7 +337,7 @@
 
   <Card title="State">
     {#snippet action()}
-      <Button variant="ghost" size="sm" onclick={() => void copyText(dump)}>
+      <Button icon="start" variant="ghost" size="sm" onclick={() => void copyText(dump)}>
         <CopyIcon />Copy
       </Button>
     {/snippet}

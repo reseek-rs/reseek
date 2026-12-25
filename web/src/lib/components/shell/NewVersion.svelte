@@ -5,13 +5,19 @@
   import Button from "#lib/components/ui/Button.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
   import { RELEASES } from "#lib/shell/project.js";
+  import { viewport } from "#lib/ui/viewport.svelte.js";
 
   const version = $derived(app.state?.version);
   let open = $state(false);
 </script>
 
 {#if version?.isUpdateAvailable}
-  <Button variant="ghost" size="sm" class="text-warning-soft-fg" onclick={() => (open = true)}>
+  <Button
+    icon={viewport.sm ? "start" : undefined}
+    variant="ghost"
+    size="sm"
+    class="text-warning-soft-fg"
+    onclick={() => (open = true)}>
     <MegaphoneIcon class="text-warning-icon" />
     <span class="max-sm:sr-only">Update available</span>
   </Button>

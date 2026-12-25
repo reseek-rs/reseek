@@ -122,7 +122,7 @@
   <div class="flex min-w-0 flex-col gap-2 md:min-h-0">
     <div class="flex flex-wrap items-center gap-1">
       {#if canToggle}
-        <Button variant="outline" size="sm" aria-pressed={playing} onclick={toggle}>
+        <Button icon="start" variant="outline" size="sm" aria-pressed={playing} onclick={toggle}>
           {#if playing}<PauseIcon />Pause{:else}<PlayIcon />Play{/if}
         </Button>
         <span class="flex items-center gap-1 px-1">

@@ -190,9 +190,11 @@
 
   <div class="flex flex-wrap items-center gap-inline" role="toolbar" aria-label="User actions">
     {#each reach(name, { only: ["message", "shares", "search"] }) as action (action.id)}
-      <Button variant="outline" size="sm" href={action.href}><action.icon />{action.label}</Button>
+      <Button icon="start" variant="outline" size="sm" href={action.href}>
+        <action.icon />{action.label}
+      </Button>
     {/each}
-    <Button variant="outline" size="sm" disabled={refreshing} onclick={onrefresh}>
+    <Button icon="start" variant="outline" size="sm" disabled={refreshing} onclick={onrefresh}>
       <RefreshCwIcon />Refresh
     </Button>
     {#if write && p.known}
@@ -201,6 +203,7 @@
           <Tooltip text={configBlocked(p.block) ? CONFIG_BLOCKED : undefined}>
             {#snippet child({ props })}
               <Button
+                icon="start"
                 {...props}
                 variant="outline"
                 size="sm"
@@ -211,7 +214,7 @@
             {/snippet}
           </Tooltip>
         {:else}
-          <Button variant="outline" size="sm" onclick={() => blocking.ask(name)}>
+          <Button icon="start" variant="outline" size="sm" onclick={() => blocking.ask(name)}>
             <BanIcon />Block
           </Button>
         {/if}
@@ -220,7 +223,7 @@
           <Menu.Root>
             <Menu.Trigger>
               {#snippet child({ props })}
-                <Button {...props} variant="outline" size="sm">
+                <Button icon="both" {...props} variant="outline" size="sm">
                   <UserCheckIcon />{BUDDY.noun}<ChevronDownIcon />
                 </Button>
               {/snippet}
@@ -244,12 +247,20 @@
             </Menu.Content>
           </Menu.Root>
         {:else}
-          <Button variant="outline" size="sm" onclick={() => void run(() => setBuddy(name, true))}>
+          <Button
+            icon="start"
+            variant="outline"
+            size="sm"
+            onclick={() => void run(() => setBuddy(name, true))}>
             <UserPlusIcon />{BUDDY.add}
           </Button>
         {/if}
       {/if}
-      <Button variant="outline" size="sm" onclick={() => void run(() => mute(!p.muted))}>
+      <Button
+        icon="start"
+        variant="outline"
+        size="sm"
+        onclick={() => void run(() => mute(!p.muted))}>
         {#if p.muted}<BellIcon />Unmute{:else}<BellOffIcon />Mute{/if}
       </Button>
     {/if}

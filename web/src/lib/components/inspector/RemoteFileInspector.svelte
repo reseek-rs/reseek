@@ -49,7 +49,9 @@
 
 {#snippet actions()}
   {#if ondownload}
-    <Button size="sm" onclick={ondownload}><A.download.icon />{A.download.label}</Button>
+    <Button icon="start" size="sm" onclick={ondownload}>
+      <A.download.icon />{A.download.label}
+    </Button>
   {/if}
 {/snippet}
 

@@ -302,7 +302,12 @@
     <div class="mt-12 flex flex-col items-center gap-1 text-center">
       <p class="text-lg">Could not browse their shares</p>
       {#if browser.errorMessage}<p class="text-sm text-fg-muted">{browser.errorMessage}</p>{/if}
-      <Button variant="outline" size="sm" class="mt-3" onclick={() => void browser.browse(user)}>
+      <Button
+        icon="start"
+        variant="outline"
+        size="sm"
+        class="mt-3"
+        onclick={() => void browser.browse(user)}>
         <RefreshCwIcon />Try again
       </Button>
     </div>
@@ -329,7 +334,12 @@
               : ""}
           </span>
         {/if}
-        <Button variant="ghost" size="sm" class="ml-auto" onclick={() => void browser.browse(user)}>
+        <Button
+          icon="start"
+          variant="ghost"
+          size="sm"
+          class="ml-auto"
+          onclick={() => void browser.browse(user)}>
           <RefreshCwIcon />Browse again
         </Button>
       </header>

@@ -37,7 +37,9 @@
 {/snippet}
 
 {#snippet actions()}
-  <Button variant="outline" size="sm" onclick={onopen}><A.open.icon />{A.open.label}</Button>
+  <Button icon="start" variant="outline" size="sm" onclick={onopen}>
+    <A.open.icon />{A.open.label}
+  </Button>
 {/snippet}
 
 {#snippet menu()}

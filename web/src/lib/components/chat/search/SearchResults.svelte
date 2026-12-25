@@ -160,11 +160,11 @@
         {#if write}
           <div class="flex flex-wrap justify-center gap-1">
             {#if takesMessages(q)}
-              <Button variant="outline" size="sm" onclick={() => onnew(q)}>
+              <Button icon="start" variant="outline" size="sm" onclick={() => onnew(q)}>
                 <MessageSquarePlusIcon />Message {q}
               </Button>
             {/if}
-            <Button variant="outline" size="sm" onclick={() => onjoin(q)}>
+            <Button icon="start" variant="outline" size="sm" onclick={() => onjoin(q)}>
               <UsersRoundIcon />Join {q}
             </Button>
           </div>

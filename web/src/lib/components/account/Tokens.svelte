@@ -128,7 +128,7 @@
   title="API tokens"
   description="For scripts and other tools, with no more access than the account that created them">
   {#snippet action()}
-    <Button variant="outline" size="sm" onclick={() => (creating = true)}>
+    <Button icon="start" variant="outline" size="sm" onclick={() => (creating = true)}>
       <PlusIcon />New token
     </Button>
   {/snippet}

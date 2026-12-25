@@ -8,6 +8,8 @@
     onclick?: (e: MouseEvent & { currentTarget: HTMLElement }) => void;
     variant?: "primary" | "secondary" | "outline" | "ghost" | "danger" | "link";
     size?: "default" | "sm" | "icon" | "icon-sm";
+    /** the side of the label an icon sits on, which tightens the padding there */
+    icon?: "start" | "end" | "both";
     /** renders a link that looks like the button, for navigation */
     href?: string;
     /** with `href`, saves what the link points at under this name */
@@ -20,6 +22,7 @@
   let {
     variant = "primary",
     size = "default",
+    icon,
     type = "button",
     href,
     class: className,
@@ -45,11 +48,18 @@
   };
 
   const sizes = {
-    "default": "h-control px-3 text-sm has-[>svg]:px-2.5",
-    "sm": "h-control-sm px-2.5 text-sm has-[>svg]:px-2",
+    "default": "h-control px-3 text-sm",
+    "sm": "h-control-sm px-2.5 text-sm",
     "icon": "size-control",
     "icon-sm": "size-control-sm"
   };
+
+  // an icon carries its own whitespace, so it sits closer to the edge than text does. The side
+  // is the caller's to say, since css cannot tell a label of bare text from no label. The pull
+  // is on the icon, so one that is hidden pulls nothing
+  const START = "[&>:is(svg,[role=status]):first-child]:-ml-0.5";
+  const END = "[&>:is(svg,[role=status]):last-child]:-mr-0.5";
+  const icons = { start: START, end: END, both: `${START} ${END}` };
 </script>
 
 <!-- link buttons sit inside a line of text, so they take its size instead of a control height.
@@ -62,7 +72,7 @@
   class={cn(
     "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control font-medium whitespace-nowrap transition-[color,background-color,border-color,opacity,scale] duration-(--motion-fast) ease-out-soft usable:active:scale-[0.97] unusable:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     variants[variant],
-    variant !== "link" && ["border", sizes[size]],
+    variant !== "link" && ["border", sizes[size], icon && icons[icon]],
     className
   )}
   data-label

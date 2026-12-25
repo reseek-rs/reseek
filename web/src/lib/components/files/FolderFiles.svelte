@@ -193,6 +193,7 @@
   {#snippet footer()}
     {#if session.can("ReadWrite")}
       <Button
+        icon="start"
         disabled={!connected || !files.length}
         onclick={() => void downloadFolder(folder, files)}>
         <DownloadIcon />Download all

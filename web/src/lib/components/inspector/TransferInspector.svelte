@@ -124,17 +124,25 @@
 
 {#snippet actions()}
   {#if can.open}
-    <Button variant="outline" size="sm" onclick={() => void open(t)}>
+    <Button icon="start" variant="outline" size="sm" onclick={() => void open(t)}>
       <ExternalLinkIcon />Open
     </Button>
   {/if}
   {#if write && can.retry}
-    <Button variant="outline" size="sm" onclick={() => void act(store, "retry", [t.id])}>
+    <Button
+      icon="start"
+      variant="outline"
+      size="sm"
+      onclick={() => void act(store, "retry", [t.id])}>
       <RotateCwIcon />Retry
     </Button>
   {/if}
   {#if write && can.cancel}
-    <Button variant="outline" size="sm" onclick={() => void act(store, "cancel", [t.id])}>
+    <Button
+      icon="start"
+      variant="outline"
+      size="sm"
+      onclick={() => void act(store, "cancel", [t.id])}>
       <XIcon />Cancel
     </Button>
   {/if}

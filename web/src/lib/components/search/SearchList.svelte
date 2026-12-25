@@ -71,6 +71,7 @@
     {#snippet action()}
       {#if canWrite}
         <Button
+          icon="start"
           variant="outline"
           size="sm"
           disabled={!completed.length}

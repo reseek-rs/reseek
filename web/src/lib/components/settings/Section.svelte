@@ -399,7 +399,7 @@
   {#snippet action()}
     <div class="flex items-center gap-2">
       {#if holdsSecret}<span class="text-xs text-fg-muted">Secrets are left out</span>{/if}
-      <Button variant="ghost" size="sm" class="text-fg-muted" onclick={copyNix}>
+      <Button icon="start" variant="ghost" size="sm" class="text-fg-muted" onclick={copyNix}>
         <CopyIcon copied={copying.copied} />
         {copying.copied ? "Copied" : "Copy as Nix"}
       </Button>
@@ -483,7 +483,7 @@
           <Menu.Root>
             <Menu.Trigger disabled={!toApply.length || writing > 0}>
               {#snippet child({ props })}
-                <Button {...props} variant="outline">
+                <Button icon="end" {...props} variant="outline">
                   Apply at runtime <ChevronDownIcon />
                 </Button>
               {/snippet}

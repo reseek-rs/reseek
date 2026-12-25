@@ -126,6 +126,7 @@
     {#snippet child({ props })}
       <span {...props} class="inline-flex">
         <Button
+          icon="start"
           variant="ghost"
           size="sm"
           class="h-6 text-xs"

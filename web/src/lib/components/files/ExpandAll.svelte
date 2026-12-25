@@ -10,9 +10,9 @@
   let { expansion }: { expansion: Expansion } = $props();
 </script>
 
-<Button variant="outline" size="sm" onclick={() => expansion.reset(true)}>
+<Button icon="start" variant="outline" size="sm" onclick={() => expansion.reset(true)}>
   <ChevronsUpDownIcon />Expand all
 </Button>
-<Button variant="outline" size="sm" onclick={() => expansion.reset(false)}>
+<Button icon="start" variant="outline" size="sm" onclick={() => expansion.reset(false)}>
   <ChevronsDownUpIcon />Collapse all
 </Button>

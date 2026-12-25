@@ -43,7 +43,7 @@
     {plural(files.length, noun[0], noun[1])}{bytes ? `, ${formatBytes(bytes)}` : ""}
   </span>
   {#if ondownload}
-    <Button size="sm" disabled={busy} onclick={() => void download()}>
+    <Button icon="start" size="sm" disabled={busy} onclick={() => void download()}>
       <DownloadIcon />Download
     </Button>
   {/if}

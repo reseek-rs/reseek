@@ -19,7 +19,7 @@
 <Menu.Root>
   <Menu.Trigger>
     {#snippet child({ props })}
-      <Button {...props} variant="outline" size="sm"><Columns3Icon />Columns</Button>
+      <Button icon="start" {...props} variant="outline" size="sm"><Columns3Icon />Columns</Button>
     {/snippet}
   </Menu.Trigger>
   <Menu.Content align="start" class="min-w-48">

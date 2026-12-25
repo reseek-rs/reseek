@@ -174,7 +174,7 @@
   {#if file}<span class="font-mono text-xs text-fg-muted">{file.path}</span>{/if}
   <div class="ml-auto flex gap-inline">
     {#if debug && remote}
-      <Button variant="outline" size="sm" onclick={() => void openDebug()}>
+      <Button icon="start" variant="outline" size="sm" onclick={() => void openDebug()}>
         <BugIcon />Debug view
       </Button>
     {/if}
