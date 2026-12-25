@@ -147,7 +147,7 @@ test("a look-up the user walked away from opens nothing", async ({ page }) => {
   await expect(page).toHaveURL(/#\/users\?q=slowpoke$/);
 });
 
-test("a user's card and row offer Message, Browse shares and Add buddy", async ({ page }) => {
+test("a user's card offers Message and Browse shares, and the row Add buddy", async ({ page }) => {
   let buddy: { notifyPresence: boolean } | null = null;
   await page.route("**/api/v0/users?**", (route) =>
     route.fulfill({ json: { users: [{ ...alice, buddy }], total: 1 } })
@@ -171,11 +171,9 @@ test("a user's card and row offer Message, Browse shares and Add buddy", async (
   await expect(card).toContainText("last seen");
   await expect(card.getByRole("link", { name: "Message" })).toBeVisible();
   await expect(card.getByRole("link", { name: "Browse shares" })).toBeVisible();
-  await card.getByRole("button", { name: "Add buddy" }).click();
-  await expect(card.getByRole("button", { name: "Remove buddy" })).toBeVisible();
   await page.mouse.move(5, 5);
-  // the row has the same action
-  await expect(row.getByRole("button", { name: /buddy/ })).toBeVisible();
+  await row.getByRole("button", { name: "Add buddy" }).click();
+  await expect(row.getByRole("button", { name: "Remove buddy" })).toBeVisible();
 });
 
 test("notes save as you type and say so with a tick", async ({ page }) => {

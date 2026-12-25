@@ -192,7 +192,7 @@ describe("a name's look", () => {
     const [plainBox, cardBox, entryBox, linkBox] = [place(), place(), place(), place()];
     const mounted = [
       mount(Username, { target: plainBox, props: { name, plain: true } }),
-      mount(UserCard, { target: cardBox, props: { name, user: undefined, onblock: () => {} } }),
+      mount(UserCard, { target: cardBox, props: { name, user: undefined } }),
       mount(UserEntry, { target: entryBox, props: { user: { name }, text: "dj" } }),
       mount(Username, { target: linkBox, props: { name } })
     ];

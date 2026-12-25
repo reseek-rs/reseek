@@ -1,27 +1,24 @@
 <script lang="ts">
-  import BanIcon from "@lucide/svelte/icons/ban";
   import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
-  import ShieldCheckIcon from "@lucide/svelte/icons/shield-check";
-  import UserCheckIcon from "@lucide/svelte/icons/user-check";
-  import UserPlusIcon from "@lucide/svelte/icons/user-plus";
+  import type { Snippet } from "svelte";
 
   import { app } from "#lib/app.svelte.js";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Flag from "#lib/components/ui/Flag.svelte";
+  import * as Menu from "#lib/components/ui/menu/menu.js";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
-  import { Busy } from "#lib/feedback/busy.svelte.js";
   import { ago, chatTime, formatCount, formatSpeed, plural } from "#lib/format.js";
   import { userHref } from "#lib/nav.js";
   import { clock } from "#lib/ui/clock.svelte.js";
   import { DOTS } from "#lib/ui/dots.js";
-  import { canManage, configBlocked, reach, setBuddy, USER_ACTIONS } from "#lib/users/actions.js";
+  import { reach } from "#lib/users/actions.js";
   import { blockEnd } from "#lib/users/block.svelte.js";
   import { BUDDIES, PRIVILEGED, queueOf } from "#lib/users/groups.js";
   import { firstLines, ownProfile, pictureOf, SHARES_UNKNOWN } from "#lib/users/profile.svelte.js";
-  import { type UserSummary, users } from "#lib/users/users.svelte.js";
-  import { BUDDY, CONFIG_BLOCKED } from "#lib/wording.js";
+  import type { UserSummary } from "#lib/users/users.svelte.js";
+  import { BUDDY } from "#lib/wording.js";
 
   import Avatar from "./Avatar.svelte";
   import GroupBadge from "./GroupBadge.svelte";
@@ -31,14 +28,27 @@
     name: string;
     /** what the directory holds, undefined until it arrived */
     user: UserSummary | undefined;
-    onblock: () => void;
-    /** opens the name's menu, for the actions the card has no room for */
-    onmenu?: () => void;
+    /** the items of the card's More menu, the actions beside its two buttons */
+    menu?: Snippet;
+    /** the menu opened or closed */
+    onmenuchange?: (open: boolean) => void;
+    /** the pointer entered or left the menu, which renders outside the card */
+    onmenupointer?: (inside: boolean) => void;
+    /** the open menu's element */
+    menuBox?: HTMLElement | null;
     /** a profile not saved yet, which the card shows as it would show for us */
     draft?: { description: string; src: string | null; pictureUrl: string | null };
   };
 
-  let { name, user, onblock, onmenu, draft }: Props = $props();
+  let {
+    name,
+    user,
+    menu,
+    onmenuchange,
+    onmenupointer,
+    menuBox = $bindable(null),
+    draft
+  }: Props = $props();
 
   // our own name shows what peers are sent now, from our profile
   const own = $derived(!!app.state?.user.username && app.state.user.username === name);
@@ -81,20 +91,13 @@
   const description = $derived(
     ownText === null || ownText === undefined ? user?.description : firstLines(ownText, 3) || null
   );
-  const manageable = $derived(canManage(name));
-  const befriending = new Busy();
-  const toggleBuddy = () =>
-    befriending.run(async () => {
-      const outcome = await setBuddy(name, !user?.buddy);
-      if (outcome.ok) await users.load(name, { fresh: true });
-      return outcome;
-    });
+  const actions = $derived(reach(name, { only: ["message", "shares"] }));
 </script>
 
 <div class="flex flex-col gap-3 text-sm">
   <div class="flex items-center gap-3">
-    <!-- the face and the name go to the profile, as the Profile button does; a draft is our own
-         profile being edited, which a link would leave -->
+    <!-- the face and the name go to the profile; a draft is our own profile being edited, which a
+         link would leave -->
     <Avatar {name} {pictureUrl} src={draft?.src} link={!draft} class="size-12" />
     <div class="flex min-w-0 flex-col">
       {#if draft}
@@ -135,7 +138,8 @@
           </Tooltip>
         {/if}
         {#if user.isPrivileged}<Badge tone="warning">privileged</Badge>{/if}
-        {#if user.buddy}<Badge tone="info">{BUDDY.badge}</Badge>{/if}
+        <!-- a buddy in the buddies queue is said by the queue's badge -->
+        {#if user.buddy && queue?.name !== BUDDIES}<Badge tone="info">{BUDDY.badge}</Badge>{/if}
         {#each others.slice(0, 3) as group (group.name)}
           <GroupBadge {group} />
         {/each}
@@ -174,63 +178,36 @@
     {/if}
   {/if}
 
-  <div class="flex flex-wrap items-center gap-1 border-t pt-2">
-    {#each reach(name, { only: ["message", "shares"] }) as action (action.id)}
-      <Button
-        size="sm"
-        variant={action.id === "message" ? "primary" : "outline"}
-        href={action.href}>
-        <action.icon />{action.label}
-      </Button>
-    {/each}
-    {#if manageable}
-      <Button
-        size="sm"
-        variant="outline"
-        aria-pressed={!!user?.buddy}
-        disabled={befriending.running}
-        onclick={toggleBuddy}>
-        {#if user?.buddy}<UserCheckIcon />{BUDDY.remove}{:else}<UserPlusIcon />{BUDDY.add}{/if}
-      </Button>
-    {/if}
-    <span class="ml-auto flex">
-      {#if manageable}
-        {@const byConfig = configBlocked(user?.block)}
-        <Tooltip text={byConfig ? CONFIG_BLOCKED : user?.block ? "Unblock" : "Block"}>
-          {#snippet child({ props })}
-            <Button
-              {...props}
-              variant="ghost"
-              size="icon-sm"
-              aria-label={user?.block ? "Unblock" : "Block"}
-              aria-disabled={byConfig || undefined}
-              onclick={onblock}>
-              {#if user?.block}<ShieldCheckIcon />{:else}<BanIcon />{/if}
-            </Button>
-          {/snippet}
-        </Tooltip>
+  {#if actions.length || menu}
+    <div class="flex items-center gap-2 border-t pt-2">
+      {#each actions as action (action.id)}
+        <Button
+          size="sm"
+          variant={action.id === "message" ? "primary" : "outline"}
+          href={action.href}>
+          <action.icon />{action.label}
+        </Button>
+      {/each}
+      {#if menu}
+        <Menu.Root onOpenChange={onmenuchange}>
+          <Menu.Trigger>
+            {#snippet child({ props })}
+              <Button {...props} variant="ghost" size="icon-sm" class="ml-auto" aria-label="More">
+                <EllipsisIcon />
+              </Button>
+            {/snippet}
+          </Menu.Trigger>
+          <Menu.Content
+            bind:ref={menuBox}
+            align="end"
+            class="min-w-48"
+            onpointerenter={(e: PointerEvent) => e.pointerType !== "touch" && onmenupointer?.(true)}
+            onpointerleave={(e: PointerEvent) =>
+              e.pointerType !== "touch" && onmenupointer?.(false)}>
+            {@render menu()}
+          </Menu.Content>
+        </Menu.Root>
       {/if}
-      <Tooltip text={USER_ACTIONS.profile.label}>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            variant="ghost"
-            size="icon-sm"
-            href={userHref(name)}
-            aria-label={USER_ACTIONS.profile.label}>
-            <USER_ACTIONS.profile.icon />
-          </Button>
-        {/snippet}
-      </Tooltip>
-      {#if onmenu}
-        <Tooltip text="More">
-          {#snippet child({ props })}
-            <Button {...props} variant="ghost" size="icon-sm" aria-label="More" onclick={onmenu}>
-              <EllipsisIcon />
-            </Button>
-          {/snippet}
-        </Tooltip>
-      {/if}
-    </span>
-  </div>
+    </div>
+  {/if}
 </div>
