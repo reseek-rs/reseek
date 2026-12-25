@@ -193,7 +193,7 @@ impl Record {
       (self.bytes_transferred as f64 / self.size as f64 * 100.0).clamp(0.0, 100.0)
     };
     let remaining_time = (self.average_speed > 0.0)
-      .then(|| (bytes_remaining as f64 / self.average_speed * 1000.0) as u64);
+      .then_some((bytes_remaining as f64 / self.average_speed * 1000.0) as u64);
     Transfer {
       id: self.id,
       job_id: self.job_id,

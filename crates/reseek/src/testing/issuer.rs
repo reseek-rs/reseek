@@ -188,7 +188,7 @@ impl Issuer {
 /// A new RSA signing key named `id`.
 fn signing_key(id: &str) -> CoreRsaPrivateSigningKey {
   let pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_RSA_SHA256).unwrap();
-  let pem = rsa::RsaPrivateKey::from_pkcs8_der(&pair.serialize_der())
+  let pem = rsa::PrivateKey::from_pkcs8_der(&pair.serialize_der())
     .unwrap()
     .to_pkcs1_pem(rsa::pkcs8::LineEnding::LF)
     .unwrap();

@@ -41,15 +41,14 @@ pub fn settings(options: &Options) -> Result<Settings, String> {
     .map_err(|e| format!("soulseek.listen_ip_address: {e}"))?;
   let browse_message_bytes = u32::try_from(soulseek.limits.max_message_size.as_u64())
     .map_err(|_| "soulseek.limits.max_message_size: more than 4 GiB".to_string())?;
+  let mut decode = Limits::DEFAULT;
+  decode.browse_message_bytes = browse_message_bytes;
   Ok(Settings {
     soulseek: soulseek.clone(),
     incoming: options.throttling.search.incoming.clone(),
     listen_address,
     proxy: proxy(soulseek)?,
-    decode: Limits {
-      browse_message_bytes,
-      ..Limits::DEFAULT
-    },
+    decode,
   })
 }
 
