@@ -303,7 +303,9 @@
 
   const toggleBuddy = async (u: UserSummary) => {
     const outcome = await setBuddy(u.username, !u.buddy);
-    if (!outcome.ok) toast(outcome.error, "error");
+    // read again rather than wait to be told, as the card's menu does after the same change
+    if (outcome.ok) void load();
+    else toast(outcome.error, "error");
   };
   const unblockAll = (names: string[]) => unblockMany(names.filter((name) => known(name)?.block));
 
