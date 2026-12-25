@@ -9,6 +9,7 @@ import {
   type Column,
   columnsOf,
   draftOf,
+  groupsOf,
   rowErrors,
   rowProblems,
   rowsOf,
@@ -27,6 +28,22 @@ const column = (key: string, kind: Column["kind"] = "text"): Column => ({
 });
 
 describe("tables", () => {
+  it("group a row's fields as the option names them, and still show one no group names", () => {
+    const field: Field = {
+      key: "x",
+      label: "X",
+      columnGroups: [
+        { title: "First", keys: ["b", "a", "gone"] },
+        { title: "Empty", keys: ["gone"] }
+      ]
+    };
+    const groups = groupsOf(field, [column("a"), column("b"), column("new")]);
+    expect(groups.map((g) => [g.title, g.columns.map((c) => c.key)])).toEqual([
+      ["First", ["b", "a"]],
+      ["Other", ["new"]]
+    ]);
+  });
+
   it("take their columns from the daemon's description, in the form's words", () => {
     const field: Field = { key: "x", label: "X", columns: { "run.command": "Shell command" } };
     const entry = (key: string, more: object = {}) =>

@@ -21,6 +21,7 @@
     columnsOf,
     defaultText,
     draftOf,
+    groupsOf,
     isHidden,
     isNumeric,
     type Row,
@@ -30,6 +31,7 @@
     typedNumber,
     withCell
   } from "#lib/config/tables.js";
+  import { viewport } from "#lib/ui/viewport.svelte.js";
 
   // an option that holds rows: a table of a line each while a row's fields fit one, past that each
   // row a section of its own that opens. Its fields come from the daemon's description of the
@@ -62,6 +64,7 @@
 
   const columns = $derived(columnsOf(field, entries));
   const onALine = $derived(columns.length <= MOST_ON_A_LINE);
+  const groups = $derived(groupsOf(field, columns));
   const named = $derived(control === "map");
   const nameLabel = $derived(field.rowName ?? "Name");
 
@@ -150,17 +153,24 @@
       .map((line) => line.trim())
       .filter(Boolean);
 
+  /** A hairline before every column but the first, where the cells sit side by side */
+  const parted = (at: number) => (named || at > 0) && "md:border-l";
+
   /** A line under a row of the table, lined up with the row's first cell */
   const UNDER_ROW = "px-5 pb-1.5";
 
   /** A cell's control: plain text in its row, a tint under the pointer and a border in focus */
   const INLINE =
     "h-control-sm rounded-none border-transparent bg-transparent px-2 shadow-none hover:border-transparent hover:bg-hover focus-visible:bg-surface";
+
+  /** An open row's field: its label over its control */
+  const FIELD = "flex min-w-0 flex-col gap-1";
+  const FIELD_LABEL = "w-fit text-xs font-medium";
 </script>
 
-{#snippet nameCell(row: Row, i: number)}
+{#snippet nameCell(row: Row, i: number, inline: boolean)}
   <Input
-    class={[INLINE, "font-mono"].join(" ")}
+    class={inline ? `${INLINE} font-mono` : "font-mono"}
     aria-label={`${nameLabel} of row ${i + 1}`}
     aria-invalid={trouble(row) ? true : undefined}
     value={row.name}
@@ -168,19 +178,19 @@
     {disabled} />
 {/snippet}
 
-{#snippet cell(row: Row, i: number, column: Column)}
+{#snippet cell(row: Row, i: number, column: Column, inline: boolean)}
   {@const held = cellOf(row, column.key)}
   {@const label = `${column.label} of ${nameOf(row, i)}`}
   {#if column.kind === "bool"}
     <Switch
-      class="mx-2 mt-2"
+      class={inline ? "mx-2 mt-2" : "my-1.5"}
       aria-label={label}
       checked={(held ?? column.default) === true}
       onCheckedChange={(v) => setCell(row, column.key, v)}
       {disabled} />
   {:else if column.kind === "select"}
     <Select
-      class={INLINE}
+      class={inline ? INLINE : "w-full"}
       aria-label={label}
       bind:value={() => String(held ?? ""), (v) => setCell(row, column.key, v)}
       options={[
@@ -191,9 +201,9 @@
   {:else if column.kind === "list"}
     <Textarea
       class={[
-        INLINE,
-        "field-sizing-content h-auto max-h-40 py-1.5 font-mono text-xs leading-5"
-      ].join(" ")}
+        inline && INLINE,
+        "field-sizing-content h-auto max-h-40 min-h-control resize-none py-1.5 font-mono text-xs leading-5"
+      ]}
       spellcheck="false"
       aria-label={label}
       placeholder={defaultText(column) || "One per line"}
@@ -202,7 +212,7 @@
       {disabled} />
   {:else if column.kind === "secret"}
     <Input
-      class={INLINE}
+      class={inline ? INLINE : undefined}
       type="password"
       autocomplete="new-password"
       aria-label={label}
@@ -212,7 +222,7 @@
       {disabled} />
   {:else}
     <Input
-      class={[INLINE, isNumeric(column) ? "tabular-nums" : "font-mono"].join(" ")}
+      class={[inline && INLINE, isNumeric(column) ? "tabular-nums" : "font-mono"]}
       inputmode={column.kind === "integer"
         ? "numeric"
         : column.kind === "number"
@@ -278,17 +288,19 @@
     <!-- the whole width, rows parted by hairlines; on a phone each row stacks, its cells under
          their labels -->
     <table
-      class="-mx-5 w-[calc(100%+2.5rem)] border-y bg-field max-md:[&_td]:px-5 [&_td:first-child_input]:pl-5 [&_th:first-child]:pl-5">
+      class="-mx-5 w-[calc(100%+2.5rem)] border-y bg-field max-md:[&_td]:px-5 md:[&_td:first-child_input]:pl-5 [&_th:first-child]:pl-5">
       <thead class="max-md:sr-only">
         <tr class="border-b text-left text-xs font-medium text-fg-muted">
           {#if named}<th scope="col" class="px-2 py-1 font-medium">{nameLabel}</th>{/if}
-          {#each columns as column (column.key)}
+          {#each columns as column, at (column.key)}
             <Tooltip
               text={helpParts(column.doc)
                 .map((part) => part.text)
                 .join("")}>
               {#snippet child({ props })}
-                <th {...props} scope="col" class="px-2 py-1 font-medium">{column.label}</th>
+                <th {...props} scope="col" class={["px-2 py-1 font-medium", parted(at)]}>
+                  {column.label}
+                </th>
               {/snippet}
             </Tooltip>
           {/each}
@@ -305,13 +317,13 @@
             {#if named}
               <td class="max-md:flex max-md:flex-col max-md:gap-1">
                 <span class="text-xs font-medium text-fg-muted md:hidden">{nameLabel}</span>
-                {@render nameCell(row, i)}
+                {@render nameCell(row, i, true)}
               </td>
             {/if}
-            {#each columns as column (column.key)}
-              <td class="max-md:flex max-md:flex-col max-md:gap-1">
+            {#each columns as column, at (column.key)}
+              <td class={["max-md:flex max-md:flex-col max-md:gap-1", parted(at)]}>
                 <span class="text-xs font-medium text-fg-muted md:hidden">{column.label}</span>
-                {@render cell(row, i, column)}
+                {@render cell(row, i, column, true)}
               </td>
             {/each}
             {#if !disabled}
@@ -335,51 +347,80 @@
   {:else}
     <ul class="-mx-5 flex flex-col divide-y border-y bg-field">
       {#each rows as row, i (row.id)}
-        <li data-row={row.id}>
+        <li data-row={row.id} class="group relative">
           <!-- a row opens when added or when it gains a problem, and then stays as its toggle leaves it -->
           <details
             class="group"
             open={opened.has(row.id) || !!trouble(row)}
             ontoggle={(e) => (e.currentTarget.open ? opened.add(row.id) : opened.delete(row.id))}>
             <summary
-              class="flex cursor-pointer list-none items-center gap-1.5 px-5 py-2 text-sm font-medium hover:bg-hover [&::-webkit-details-marker]:hidden">
+              class={[
+                "flex cursor-pointer list-none items-center gap-1.5 py-2 pl-5 text-sm font-medium hover:bg-hover [&::-webkit-details-marker]:hidden",
+                disabled ? "pr-5" : "pr-12"
+              ]}>
               <ChevronRightIcon
                 class="size-4 shrink-0 text-fg-muted transition-transform duration-(--motion-fast) group-open:rotate-90" />
               <span class="min-w-0 font-mono wrap-anywhere">{row.name.trim() || "Unnamed"}</span>
             </summary>
-            <div class="flex flex-col gap-3 px-5 pb-3">
-              {@render complaint(row)}
-              {@render note(row)}
-              <div class="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
-                <div class="flex flex-col gap-1">
-                  <span class="text-xs font-medium text-fg-muted">{nameLabel}</span>
-                  {@render nameCell(row, i)}
+            <!-- a form of its own shape, fields that go together under a heading with each label
+                 over its control, so it does not read as more of the page's settings -->
+            <div class="divide-y border-t bg-surface">
+              {#if trouble(row) || noteOf(row)}
+                <div class="flex flex-col gap-1 px-5 py-3">
+                  {@render complaint(row)}
+                  {@render note(row)}
                 </div>
-                {#each columns as column (column.key)}
-                  <div class="flex flex-col gap-1">
-                    <span class="text-xs font-medium text-fg-muted">{column.label}</span>
-                    {@render cell(row, i, column)}
-                    <span class="text-xs text-pretty text-fg-muted">
-                      {#each helpParts(column.doc) as part, at (at)}{#if part.code}<code
-                            class="font-mono wrap-anywhere">
-                            {part.text}
-                          </code>{:else}{part.text}{/if}{/each}
-                    </span>
-                  </div>
-                {/each}
-              </div>
-              {#if !disabled}
-                <Button
-                  icon="start"
-                  variant="ghost"
-                  size="sm"
-                  class="max-w-full self-start"
-                  onclick={() => remove(row)}>
-                  <Trash2Icon /><span class="truncate">Remove {nameOf(row, i)}</span>
-                </Button>
               {/if}
+              {#each groups as group, at (group.title)}
+                <div
+                  class={[
+                    "grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-3 px-5 py-4",
+                    group.title !== null && "md:grid-cols-[9rem_minmax(0,1fr)]"
+                  ]}>
+                  {#if group.title !== null}
+                    <h4 class="text-sm font-medium text-fg-muted">{group.title}</h4>
+                  {/if}
+                  <div
+                    class="grid grid-cols-[minmax(0,1fr)] items-start gap-x-4 gap-y-3 sm:grid-cols-2">
+                    {#if at === 0}
+                      <div class={FIELD}>
+                        <span class={FIELD_LABEL}>{nameLabel}</span>
+                        {@render nameCell(row, i, false)}
+                      </div>
+                    {/if}
+                    {#each group.columns as column (column.key)}
+                      {@const help = helpParts(column.doc)}
+                      <div class={FIELD}>
+                        {#if viewport.phone}
+                          <!-- no pointer to hover with, and room for the words -->
+                          <span class={FIELD_LABEL}>{column.label}</span>
+                          <p class="text-xs text-pretty wrap-anywhere text-fg-muted">
+                            {#each help as part, n (n)}{#if part.code}<code
+                                  class="font-mono wrap-anywhere">
+                                  {part.text}
+                                </code>{:else}{part.text}{/if}{/each}
+                          </p>
+                        {:else}
+                          <Tooltip text={help.map((part) => part.text).join("")} dense spoken>
+                            {#snippet child({ props })}
+                              <span {...props} class={[FIELD_LABEL, "cursor-help"]}>
+                                {column.label}
+                              </span>
+                            {/snippet}
+                          </Tooltip>
+                        {/if}
+                        {@render cell(row, i, column, false)}
+                      </div>
+                    {/each}
+                  </div>
+                </div>
+              {/each}
             </div>
           </details>
+          {#if !disabled}
+            <!-- beside the name and outside the summary, where a press would also toggle the row -->
+            <div class="absolute top-1 right-3">{@render removeButton(row, i)}</div>
+          {/if}
         </li>
       {/each}
     </ul>
