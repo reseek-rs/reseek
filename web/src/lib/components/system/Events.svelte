@@ -46,6 +46,7 @@
   import { href } from "#lib/nav.js";
   import { reason, UNREACHABLE } from "#lib/request.js";
   import { EVENT_TYPES, eventSummary, payloadText } from "#lib/system/events.js";
+  import { kept } from "#lib/ui/kept.svelte.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
 
   // the event log, newest first, a page at a time, with its type filter and page size in the URL
@@ -58,6 +59,7 @@
 
   const rows = new Keyed<Record>((e) => e.id);
   let shown = $state<Record | null>(null);
+  const payload = kept(() => shown);
 
   /** the page the props ask for, with how many events match in all */
   const listed = new Loader<{ events: Record[]; total: number }>(
@@ -298,11 +300,13 @@
 
 <Dialog
   bind:open={() => shown !== null, (o) => !o && (shown = null)}
-  title={shown?.type ?? ""}
-  description={shown ? `${shown.id} at ${shown.timestamp}` : undefined}
+  title={payload.current?.type ?? ""}
+  description={payload.current
+    ? `${payload.current.id} at ${payload.current.timestamp}`
+    : undefined}
   class="w-[min(40rem,calc(100vw-2rem))]">
   <pre
-    class="max-h-[60svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">{shown
-      ? payloadText(shown.data)
+    class="max-h-[60svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">{payload.current
+      ? payloadText(payload.current.data)
       : ""}</pre>
 </Dialog>

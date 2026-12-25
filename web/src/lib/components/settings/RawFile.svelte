@@ -16,6 +16,7 @@
   import { confirmation } from "#lib/feedback/confirm.svelte.js";
   import { plural } from "#lib/format.js";
   import { call } from "#lib/request.js";
+  import { kept } from "#lib/ui/kept.svelte.js";
 
   import CodeEditor from "./CodeEditor.svelte";
   import ErrorText from "./ErrorText.svelte";
@@ -45,6 +46,7 @@
   let lastSave = $state.raw<LastSave>({ kind: "idle" });
   const running = $derived(lastSave.kind === "running");
   let debugText = $state<string | null>(null);
+  const debugShown = kept(() => debugText);
   /** why the debug view could not be read */
   let debugError = $state("");
 
@@ -284,7 +286,7 @@
   bind:open={() => debugText !== null, (o) => !o && (debugText = null)}
   title="Effective configuration and where each value comes from"
   class="w-[min(56rem,calc(100vw-2rem))]">
-  <CodeEditor class="h-[60svh]" aria-label="Debug view" value={debugText ?? ""} readonly />
+  <CodeEditor class="h-[60svh]" aria-label="Debug view" value={debugShown.current ?? ""} readonly />
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (debugText = null)}>Close</Button>
   {/snippet}

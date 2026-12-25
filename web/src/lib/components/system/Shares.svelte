@@ -49,6 +49,7 @@
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
   import { audienceText, contentsText } from "#lib/system/shares.js";
+  import { kept } from "#lib/ui/kept.svelte.js";
   import { groupChoices, VISIBLE_TO, type VisibleTo, withAudience } from "#lib/users/groups.js";
 
   import AddShare from "./AddShare.svelte";
@@ -144,6 +145,7 @@
   const write = $derived(session.can("ReadWrite"));
   const busy = new Busy();
   let open = $state<Row | null>(null);
+  const opened = kept(() => open);
 
   const sharedList = new ListControl<Row>({
     lines: () => shared,
@@ -367,7 +369,7 @@
 
 <Dialog
   bind:open={() => open !== null, (o) => !o && (open = null)}
-  title={open?.localPath ?? ""}
+  title={opened.current?.localPath ?? ""}
   class="w-[min(56rem,calc(100vw-2rem))]">
   {#if contentsError}
     <Notice kind="error">{contentsError}</Notice>
