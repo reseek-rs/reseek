@@ -28,6 +28,7 @@
     truncate
   } from "#lib/format.js";
   import { endingText, type TransferState } from "#lib/transfers/states.js";
+  import { kept } from "#lib/ui/kept.svelte.js";
 
   import AreaChart from "./AreaChart.svelte";
 
@@ -47,6 +48,7 @@
   let paretoError = $state("");
   let recentError = $state("");
   let detail = $state<Recent | null>(null);
+  const opened = kept(() => detail);
 
   const directions = (which: Which): Direction[] =>
     which === "All" ? ["Upload", "Download"] : [which];
@@ -254,10 +256,10 @@
 
 <Dialog
   bind:open={() => detail !== null, (o) => !o && (detail = null)}
-  title={detail ? getFileName(detail.filename) : ""}
+  title={opened.current ? getFileName(opened.current.filename) : ""}
   class="w-[min(40rem,calc(100vw-2rem))]">
-  {#if detail}
-    {@const d = detail}
+  {#if opened.current}
+    {@const d = opened.current}
     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
       <dt class="text-fg-muted">User</dt>
       <dd><Username name={d.username} /></dd>
