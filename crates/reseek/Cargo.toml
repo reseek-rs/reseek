@@ -48,7 +48,7 @@ p12-keystore.workspace = true
 percent-encoding.workspace = true
 rcgen.workspace = true
 reqwest = { workspace = true, features = ["cookies", "json", "multipart", "stream"] }
-rpassword = "7"
+rpassword = "8"
 rusqlite.workspace = true
 rustls.workspace = true
 serde.workspace = true

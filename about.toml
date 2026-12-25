@@ -11,6 +11,7 @@ accepted = [
   "CC0-1.0",
   "CDLA-Permissive-2.0",
   "MPL-2.0",
+  "BSL-1.0",
 ]
 # what the binaries do not link; `just licenses` also leaves out the proc macros and what only
 # they use
@@ -182,17 +183,6 @@ checksum = "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39"
 path = "LICENSE-APACHE.md"
 license = "Apache-2.0"
 checksum = "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
-
-# the wrapper's MIT license and the bundled C library's, which builds from c_src/mimalloc/v3
-# unless the v2 feature is on
-[libmimalloc-sys.clarify]
-license = "MIT"
-[[libmimalloc-sys.clarify.files]]
-path = "LICENSE.txt"
-checksum = "a08554fab028af3af047e8588d32d019662c1b1bf07959a195a2f75fe340726b"
-[[libmimalloc-sys.clarify.files]]
-path = "c_src/mimalloc/v3/LICENSE"
-checksum = "82ade5d7d9b029044b5fbbc326207fc47c2d44ee4dd71e8a559c36d728217de9"
 
 # src/spin holds the MIT license of code built only without the std feature
 [tracing-core.clarify]

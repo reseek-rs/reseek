@@ -10,7 +10,7 @@ cargo-fuzz = true
 [dependencies]
 api-types = { path = "../crates/api-types" }
 cascade = { path = "../crates/cascade" }
-choon = { version = "0.1", default-features = false }
+choon = { version = "0.2", default-features = false }
 libfuzzer-sys = "0.4"
 reseek-files = { path = "../crates/reseek-files" }
 serde = { version = "1", features = ["derive"] }

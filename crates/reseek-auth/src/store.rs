@@ -3,7 +3,7 @@
 //! password with the sessions that set one.
 
 use api_types::auth::Role;
-use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 
 use reseek_shares::db::{self, Schema};
 
@@ -19,13 +19,13 @@ pub static SCHEMA: Schema = db::schema!(
 pub struct StoredRole(pub Role);
 
 impl ToSql for StoredRole {
-  fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+  fn to_sql(&self, to: Assign) -> rusqlite::Result<()> {
     let number: i64 = match self.0 {
       Role::ReadOnly => 0,
       Role::ReadWrite => 1,
       Role::Administrator => 3,
     };
-    Ok(number.into())
+    number.to_sql(to)
   }
 }
 
