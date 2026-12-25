@@ -350,7 +350,7 @@
   {direction}
   {view}
   expansion={folds}
-  {counts}
+  counts={store.loaded ? counts : null}
   {filters}
   {markCounts}
   bind:text={typed}

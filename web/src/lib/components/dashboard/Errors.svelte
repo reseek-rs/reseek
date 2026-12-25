@@ -43,8 +43,9 @@
   let paretoWhich = $state<Which>("All");
   let recentWhich = $state<Which>("All");
   let exception = $state<string | null>(null);
-  let pareto = $state.raw<Pareto[]>([]);
-  let recent = $state.raw<Recent[]>([]);
+  /** both null until their first answer, when a table with no lines is not yet an empty one */
+  let pareto = $state.raw<Pareto[] | null>(null);
+  let recent = $state.raw<Recent[] | null>(null);
   let paretoError = $state("");
   let recentError = $state("");
   let detail = $state<Recent | null>(null);
@@ -93,7 +94,7 @@
     });
   });
 
-  const top = $derived(pareto[0]?.count || 1);
+  const top = $derived(pareto?.[0]?.count || 1);
 
   /** the direction toggles' words, the values being the API's directions */
   const WHICH: Record<Which, string> = { Upload: "Uploads", Download: "Downloads", All: "All" };
@@ -140,7 +141,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each pareto as row (`${row.direction}-${row.exception}`)}
+        {#each pareto ?? [] as row (`${row.direction}-${row.exception}`)}
           <tr class={[exception !== null && exception === row.exception && "bg-accent-soft/60"]}>
             <td>{row.direction}</td>
             <td class="whitespace-normal">
@@ -177,7 +178,7 @@
             <td class="text-right tabular-nums">{formatCount(row.distinctUsers)}</td>
           </tr>
         {:else}
-          <EmptyRow colspan={5} text="No errors in this range" />
+          {#if pareto}<EmptyRow colspan={5} text="No errors in this range" />{/if}
         {/each}
       </tbody>
     </table>
@@ -217,7 +218,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each recent as row (row.id)}
+        {#each recent ?? [] as row (row.id)}
           <tr>
             <td>{dateTime(row.endedAt)}</td>
             <td>{row.direction}</td>
@@ -247,7 +248,7 @@
             </td>
           </tr>
         {:else}
-          <EmptyRow colspan={5} text="No errors in this range" />
+          {#if recent}<EmptyRow colspan={5} text="No errors in this range" />{/if}
         {/each}
       </tbody>
     </table>

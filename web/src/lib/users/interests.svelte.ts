@@ -62,6 +62,11 @@ export class OwnInterests {
     ownProfile.need();
   }
 
+  /** Whether the lists are known, which they are not until the profile is read */
+  get known(): boolean {
+    return this.#changed !== null || !!ownProfile.data;
+  }
+
   get lists(): Interests {
     return this.#changed ?? ownProfile.data?.interests ?? { liked: [], hated: [] };
   }

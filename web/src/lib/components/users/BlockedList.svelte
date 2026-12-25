@@ -151,7 +151,9 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-inline">
-  <span class="text-sm text-fg-muted">{formatCount(entries.length)} blocked</span>
+  {#if !blocked.loading}
+    <span class="text-sm text-fg-muted">{formatCount(entries.length)} blocked</span>
+  {/if}
   <!-- the buttons wrap onto a second line where large text leaves no room for all three -->
   <div class="ml-auto flex flex-wrap justify-end gap-inline">
     {#if admin}

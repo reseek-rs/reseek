@@ -382,7 +382,7 @@
         ]} />
     </Filter.Group>
   </Filter.Panel>
-  {#if !filters.length}
+  {#if loaded && !filters.length}
     <span class="ml-auto text-sm text-fg-muted">{plural(total, "user", "users")}</span>
   {/if}
 </div>

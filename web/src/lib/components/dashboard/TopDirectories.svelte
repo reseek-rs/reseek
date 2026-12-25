@@ -7,8 +7,8 @@
   import { shortDirectory } from "#lib/dashboard/reports.js";
   import { formatCount } from "#lib/format.js";
 
-  // the directories peers took the most from us
-  let { rows }: { rows: Schemas["DirectoryCount"][] } = $props();
+  // the directories peers took the most from us, null until they are known
+  let { rows }: { rows: Schemas["DirectoryCount"][] | null } = $props();
 </script>
 
 <h3 class="flex items-center gap-1.5 text-sm font-medium">
@@ -24,7 +24,7 @@
     </tr>
   </thead>
   <tbody>
-    {#each rows as row, i (row.directory)}
+    {#each rows ?? [] as row, i (row.directory)}
       <tr>
         <td class="text-right text-fg-muted tabular-nums">{i + 1}</td>
         {#if row.directory}
@@ -43,7 +43,7 @@
         <td class="text-right tabular-nums">{formatCount(row.distinctUsers)}</td>
       </tr>
     {:else}
-      <EmptyRow colspan={4} text="No uploads in this range" />
+      {#if rows}<EmptyRow colspan={4} text="No uploads in this range" />{/if}
     {/each}
   </tbody>
 </table>

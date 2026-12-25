@@ -32,7 +32,8 @@
   let picked = $state<{ range: RangeLabel; by: Sort } | null>(null);
   // a new range starts over at Count; a background reload of the same range keeps the column
   const sortBy = $derived(picked?.range === range ? picked.by : "Count");
-  let rows = $state.raw<{ Download: Entry[]; Upload: Entry[] }>({ Download: [], Upload: [] });
+  /** null until the first answer, when a table with no lines is not yet an empty one */
+  let rows = $state.raw<{ Download: Entry[]; Upload: Entry[] } | null>(null);
   let loading = $state(true);
   let error = $state("");
 
@@ -162,7 +163,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each rows[table.direction] as entry, i (entry.username)}
+          {#each rows?.[table.direction] ?? [] as entry, i (entry.username)}
             <tr>
               <td class="text-right text-fg-muted tabular-nums">{i + 1}</td>
               <td class="overflow-hidden">
@@ -200,7 +201,9 @@
               </td>
             </tr>
           {:else}
-            <EmptyRow colspan={6} text={`No ${table.title.toLowerCase()} in this range`} />
+            {#if rows}
+              <EmptyRow colspan={6} text={`No ${table.title.toLowerCase()} in this range`} />
+            {/if}
           {/each}
         </tbody>
       </table>

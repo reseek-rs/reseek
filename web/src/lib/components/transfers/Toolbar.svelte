@@ -49,7 +49,8 @@
     /** which groups of the tree layout are open */
     expansion: Expansion;
     /** how many transfers each state chip stands for, and all of them */
-    counts: Record<ChipId | "all", number>;
+    /** how many transfers there are and each chip would show, null until they are known */
+    counts: Record<ChipId | "all", number> | null;
     /** the filters on, the state and analysis chips' and the text's */
     filters: ActiveFilter[];
     /** how many downloads each analysis chip stands for; null on the uploads screen */
@@ -119,7 +120,7 @@
         {#each STATE_CHIPS as chip (chip.id)}
           <Filter.Chip
             pressed={view.filters.states.includes(chip.id)}
-            count={counts[chip.id]}
+            count={counts?.[chip.id]}
             onclick={() => toggleChip(chip.id)}>
             {chip.label}
           </Filter.Chip>
@@ -148,7 +149,7 @@
         class={["h-control-sm", text.trim() && Filter.FILTERING]} />
     </div>
     <!-- with a filter on, the line of filters under the toolbar carries the count -->
-    {#if !filters.length}
+    {#if counts && !filters.length}
       <span class="text-sm text-fg-muted tabular-nums">
         {direction === "download"
           ? plural(counts.all, "download", "downloads")
@@ -233,7 +234,7 @@
           icon="start"
           variant="outline"
           size="sm"
-          disabled={disabled || !counts.completed}
+          disabled={disabled || !counts?.completed}
           onclick={() => onbulk("remove", isSucceeded)}>
           <BrushCleaningIcon />Clear succeeded
         </Button>
