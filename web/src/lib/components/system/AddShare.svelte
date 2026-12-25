@@ -17,7 +17,7 @@
   import AudiencePicker from "#lib/components/users/groups/AudiencePicker.svelte";
   import { editability, managerOf } from "#lib/config/editability.js";
   import type { OptionKey } from "#lib/config/keys.js";
-  import { valueAt } from "#lib/config/sections.js";
+  import { valueAt } from "#lib/config/values.js";
   import { writeFromPage } from "#lib/config/write.js";
   import { Busy } from "#lib/feedback/busy.svelte.js";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";

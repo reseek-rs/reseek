@@ -31,7 +31,7 @@
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import AudiencePicker from "#lib/components/users/groups/AudiencePicker.svelte";
-  import { valueAt } from "#lib/config/sections.js";
+  import { valueAt } from "#lib/config/values.js";
   import { adminView } from "#lib/config/view.svelte.js";
   import { editabilityOf, writeFromPage } from "#lib/config/write.js";
   import { Busy } from "#lib/feedback/busy.svelte.js";

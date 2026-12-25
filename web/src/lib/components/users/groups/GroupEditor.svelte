@@ -13,7 +13,7 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { clearing } from "#lib/config/editability.js";
   import type { ConfigView } from "#lib/config/fields.js";
-  import { valueAt } from "#lib/config/sections.js";
+  import { valueAt } from "#lib/config/values.js";
   import { type Views, writeFromPage } from "#lib/config/write.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { call } from "#lib/request.js";

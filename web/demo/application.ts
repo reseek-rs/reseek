@@ -1,0 +1,298 @@
+/** The daemon's state document, the options in effect and the settings view behind them */
+
+import type { Schemas } from "../src/lib/api/client.ts";
+import view from "../src/lib/config/fixtures/view.json" with { type: "json" };
+import { REDACTED } from "../src/lib/config/tables.ts";
+import { valueAt, withValueAt } from "../src/lib/config/values.ts";
+import { joinedRooms } from "./chat.ts";
+import { ago, ahead, STARTED } from "./clock.ts";
+import { address, BRANCH, CHILDREN, ME } from "./names.ts";
+import { get, json, type Route } from "./router.ts";
+import { DOWNLOADS, INCOMPLETE } from "./transfers.ts";
+import { BLOCK_RULES, GROUPS } from "./users.ts";
+
+// the json import widens every string, which the daemon's types narrow
+const VIEW = view as unknown as Schemas["ConfigView"];
+
+const ROOMS = joinedRooms().map((r) => r.name);
+
+const RUNNING = "0.1.1";
+
+/** The version the demo daemon runs, which its state document and its live stream both name */
+export const VERSION: Schemas["VersionInfo"] = {
+  current: RUNNING,
+  full: `${RUNNING} (demo)`,
+  latest: "0.1.2",
+  isUpdateAvailable: true,
+  isCanary: false,
+  isDevelopment: false
+};
+
+export const SHARED = [
+  "/srv/music/library",
+  "[vinyl rips] /srv/music/vinyl",
+  "!/srv/music/library/private"
+];
+
+/** The secrets the demo sets, which only the configuration file shows */
+const SECRETS: Record<string, string> = { "soulseek.password": "demo-password" };
+
+/** The options that differ from the defaults, by their configuration keys */
+const SET: Record<string, unknown> = {
+  "soulseek.username": ME,
+  "soulseek.description":
+    "Mostly folk, post-rock and field recordings. Ask before taking whole discographies.",
+  "soulseek.interests": {
+    liked: ["field recordings", "post-rock", "tape loops", "chamber pop"],
+    hated: ["ringtones"]
+  },
+  "shares.directories": SHARED,
+  "directories.downloads": DOWNLOADS,
+  "directories.incomplete": INCOMPLETE,
+  "relay.enabled": true,
+  "rooms": ROOMS,
+  "chat.highlight_words": ["lantern", "field recording"],
+  "analysis.on_download": true,
+  "metrics.enabled": true,
+  "blacklist.enabled": true,
+  "blacklist.file": BLOCK_RULES.file,
+  "transfers.groups.blacklisted.patterns": BLOCK_RULES.patterns,
+  "transfers.groups.blacklisted.cidrs": BLOCK_RULES.cidrs,
+  "transfers.groups.user_defined": Object.fromEntries(
+    GROUPS.map((g) => [
+      g.name,
+      {
+        color: g.color,
+        upload: {
+          ...(valueAt(VIEW.values, "transfers.groups.default.upload") as Record<string, unknown>),
+          ...g.upload
+        }
+      }
+    ])
+  )
+};
+
+const values = Object.entries({
+  ...SET,
+  ...Object.fromEntries(Object.keys(SECRETS).map((key) => [key, REDACTED]))
+}).reduce<Record<string, unknown>>(
+  (acc, [key, value]) => withValueAt(acc, key, value) as Record<string, unknown>,
+  VIEW.values
+);
+
+/** The settings view, the fixture of the default configuration with the demo's own values */
+const settings: Schemas["ConfigView"] = {
+  ...VIEW,
+  values,
+  fields: Object.fromEntries(
+    Object.entries(VIEW.fields).map(([key, field]) => [
+      key,
+      key in SET || key in SECRETS
+        ? { ...field, source: { layer: "file", file: "config.toml" } }
+        : field
+    ])
+  )
+};
+
+/** A TOML key part, quoted when it is not a bare one */
+const tomlKey = (part: string) => (/^[\w-]+$/.test(part) ? part : JSON.stringify(part));
+
+const tomlValue = (value: unknown): string =>
+  Array.isArray(value)
+    ? `[${value.map(tomlValue).join(", ")}]`
+    : typeof value === "object" && value
+      ? `{ ${Object.entries(value)
+          .map(([k, v]) => `${tomlKey(k)} = ${tomlValue(v)}`)
+          .join(", ")} }`
+      : JSON.stringify(value);
+
+/** Every value under `key` as its own line, keyed by the table it goes in */
+const leaves = (key: string[], value: unknown): [string[], string, unknown][] =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? Object.entries(value).flatMap(([k, v]) => leaves([...key, k], v))
+    : [[key.slice(0, -1), key.at(-1) ?? "", value]];
+
+/** The demo's config.toml: what it sets, written as an operator would */
+const configText = () => {
+  const tables = Map.groupBy(
+    Object.entries({ ...SET, ...SECRETS })
+      .flatMap(([key, value]) => leaves(key.split("."), value))
+      // TOML has no null, an unset value is left out
+      .filter(([, , value]) => value !== null),
+    ([table]) => table.map(tomlKey).join(".")
+  );
+  return [...tables]
+    .toSorted(([a], [b]) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)))
+    .map(([table, lines]) =>
+      [
+        ...(table ? [`[${table}]`] : []),
+        ...lines.map(([, key, value]) => `${tomlKey(key)} = ${tomlValue(value)}`)
+      ].join("\n")
+    )
+    .join("\n\n")
+    .concat("\n");
+};
+
+const [CONFIG_FILE] = VIEW.files;
+
+/** What a change to the options did: nothing, as the demo keeps its own */
+const unchanged = () => ({
+  applied: [],
+  reconnectRequired: [],
+  restartRequired: [],
+  optionsRevision: VIEW.revision
+});
+
+/** What a write to the configuration file did: nothing, and its revision stays */
+const written = () => ({ ...unchanged(), revision: CONFIG_FILE.revision ?? "" });
+
+export const options = (): Schemas["OptionsDocument"] => ({ revision: VIEW.revision, values });
+
+export const state = (): Schemas["State"] => ({
+  alternativeSpeedLimits: false,
+  configuration: { lastReloadAt: ago(42), lastReloadError: null },
+  connectionWatchdog: {
+    isEnabled: true,
+    isAttemptingConnection: false,
+    isLoginUnanswered: false,
+    nextAttemptAt: null
+  },
+  directories: { downloads: DOWNLOADS, incomplete: INCOMPLETE },
+  distributedNetwork: {
+    branchLevel: 4,
+    branchRoot: BRANCH.root,
+    parent: BRANCH.parent,
+    hasParent: true,
+    isBranchRoot: false,
+    childLimit: CHILDREN.length,
+    children: CHILDREN,
+    canAcceptChildren: false
+  },
+  health: { search: { incoming: { queueDepth: 3, latency: 41.7, dropRate: 0 } } },
+  jobs: { running: 2, paused: 1, lastFailedAt: ago(95) },
+  listeners: ["https://0.0.0.0:5030", "http://[::]:5031"],
+  pendingReconnect: false,
+  pendingRestart: false,
+  process: {
+    arch: "x86_64",
+    os: "linux",
+    pid: 48213,
+    memoryBytes: 187_400_000,
+    autoAnalysisWorkers: 4,
+    uploadMaxBytes: 2_000_000_000
+  },
+  relay: {
+    enabled: true,
+    agents: [
+      {
+        name: "attic-nas",
+        ipAddress: address(11),
+        version: VERSION.current,
+        device: "nas-01",
+        connectedAt: ago(300),
+        ready: true,
+        sharesUpdatedAt: ago(12)
+      },
+      {
+        name: "studio-laptop",
+        ipAddress: address(29),
+        version: "0.1.0",
+        device: null,
+        connectedAt: ago(2),
+        ready: false,
+        sharesUpdatedAt: null
+      }
+    ],
+    refusedDevices: []
+  },
+  rooms: ROOMS,
+  server: {
+    address: "server.soulseek.example:2271",
+    ipEndPoint: `${address(3)}:2271`,
+    isConnected: true,
+    isConnecting: false,
+    isLoggedIn: true,
+    isLoggingIn: false,
+    isTransitioning: false,
+    state: "Connected, LoggedIn",
+    listen: {
+      port: 50300,
+      reachable: "yes",
+      portMapping: {
+        state: "mapped",
+        method: "natpmp",
+        externalAddress: address(7),
+        externalPort: 50300,
+        error: null
+      }
+    }
+  },
+  shares: {
+    ready: true,
+    scanning: false,
+    scanPending: false,
+    scanProgress: 1,
+    cancelled: false,
+    faulted: false,
+    directories: 1_284,
+    files: 18_406,
+    hosts: ["attic-nas"]
+  },
+  startedAt: new Date(STARTED - 3 * 86_400_000 - 5 * 3_600_000).toISOString(),
+  user: {
+    username: ME,
+    status: "Online",
+    privileges: {
+      isPrivileged: true,
+      privilegedUntil: ahead(60 * 24 * 41),
+      privilegesRemaining: 3_542_400
+    },
+    statistics: {
+      averageSpeed: 2_412_000,
+      directoryCount: 1_284,
+      fileCount: 18_406,
+      uploadCount: 3_917
+    }
+  },
+  version: VERSION
+});
+
+export const applicationRoutes: Route[] = [
+  get("/api/v0/application", state),
+  get("/api/v0/application/version/latest", () => VERSION),
+  get("/api/v0/application/privileges", () => state().user.privileges),
+  get("/api/v0/application/data", () =>
+    ["state", "transfers", "messages", "events", "shares", "users", "jobs"].map((name, i) => ({
+      name,
+      path: `/var/lib/reseek/${name}.db`,
+      sizeBytes: 90_000 * (i + 1) ** 3,
+      walSizeBytes: i % 3 === 0 ? 0 : 32_000 * (i + 2)
+    }))
+  ),
+  get("/api/v0/server", () => state().server),
+  get("/api/v0/options", options),
+  get("/api/v0/options/view", () => settings),
+  json("patch", "/api/v0/options", unchanged),
+  json("delete", "/api/v0/options/overrides/{key}", unchanged),
+  get("/api/v0/options/debug", () =>
+    leaves([], values)
+      .map(([table, key, value]) => {
+        const name = [...table, key].join(".");
+        const set = Object.keys({ ...SET, ...SECRETS }).some(
+          (k) => name === k || name.startsWith(`${k}.`)
+        );
+        const source = set ? "config.toml" : "default";
+        return `${name}=${JSON.stringify(value)} (${source})`;
+      })
+      .join("\n")
+  ),
+  get("/api/v0/options/file", () => ({
+    name: CONFIG_FILE.name,
+    path: CONFIG_FILE.path,
+    revision: CONFIG_FILE.revision,
+    text: configText()
+  })),
+  json("post", "/api/v0/options/file/validate", () => ({ valid: true, errors: [], warnings: [] })),
+  json("put", "/api/v0/options/file", written),
+  json("patch", "/api/v0/options/file", written)
+];

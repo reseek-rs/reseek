@@ -46,6 +46,10 @@ dev-daemon:
 dev-web: web-install
     pnpm --dir web dev
 
+# the vite ui with every api answer made up in web/demo, no daemon needed
+demo: web-install
+    pnpm --dir web dev --mode demo
+
 # pnpm build, then cargo build --release (cargo never runs pnpm)
 build: web-build
     cargo build --release

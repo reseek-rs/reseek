@@ -2,7 +2,7 @@ import { dateTime } from "#lib/format.js";
 import { UNTIL_RESTART } from "#lib/wording.js";
 
 import type { ConfigView } from "./fields";
-import { valueAt } from "./sections";
+import { valueAt } from "./values";
 
 /** The manager of configuration files found in the Nix store */
 const NIX = "Nix";

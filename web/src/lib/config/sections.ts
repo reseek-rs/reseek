@@ -5,6 +5,8 @@ import PortMapping from "#lib/components/settings/PortMapping.svelte";
 import { plural } from "#lib/format.js";
 import { agentNote } from "#lib/relay/agents.js";
 
+import { valueAt } from "./values";
+
 /**
  * The control an option is edited with. Most follow from the kind the daemon reports for the key;
  * a description names one only where the kind alone can't say (a secret, a list of patterns,
@@ -78,20 +80,6 @@ export type Section = {
 const PORT = { min: 1, max: 65535 };
 const AT_LEAST_1 = { min: 1 };
 const NO_LIMIT = "no limit";
-
-/** The value at a dotted key of the nested values */
-export const valueAt = (values: unknown, key: string): unknown =>
-  key
-    .split(".")
-    .reduce<unknown>((at, part) => (at as Record<string, unknown> | null)?.[part], values);
-
-/** `values` with `value` at the dotted `key`, the objects on the way copied */
-export const withValueAt = (values: unknown, key: string, value: unknown): unknown => {
-  const [head, ...rest] = key.split(".");
-  const object = (values && typeof values === "object" ? values : {}) as Record<string, unknown>;
-  const at = rest.length ? withValueAt(object[head], rest.join("."), value) : value;
-  return { ...object, [head]: at };
-};
 
 /** `fields` under the subheading `heading` */
 const under = (heading: string, fields: Field[]): Field[] =>

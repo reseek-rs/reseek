@@ -10,7 +10,7 @@ const COLUMNS_PER_SECOND = 16;
 const PEAKS_PER_SECOND = 200;
 const TILE_SECONDS = 16;
 const MAX_HZ = 22_050;
-/** where the made-up content stops, as a 128 kbps transcode's does */
+/** where the made-up content stops unless told otherwise, as a 128 kbps transcode's does */
 const CUTOFF_HZ = 16_774;
 
 /** A binary answer: the header's length, the header as JSON, then the bytes */
@@ -21,19 +21,23 @@ const framed = (header: object, bytes: Uint8Array) => {
   return Buffer.concat([length, json, bytes]);
 };
 
-/** A column at time `t`: loud and swelling below the cutoff, silent above */
-const column = (t: number, out: Uint8Array, at: number) => {
+/** A column at time `t`: loud and swelling below `cutoffHz`, silent above */
+const column = (t: number, out: Uint8Array, at: number, cutoffHz: number) => {
   for (let bin = 0; bin < BINS; bin++) {
     const hz = ((bin + 0.5) * MAX_HZ) / BINS;
-    out[at + bin] = hz < CUTOFF_HZ ? 150 + Math.round(40 * Math.sin(t / 3 + bin / 40)) : 0;
+    out[at + bin] = hz < cutoffHz ? 150 + Math.round(40 * Math.sin(t / 3 + bin / 40)) : 0;
   }
 };
 
 /** The cells at full detail a file `duration` seconds long has */
 const detail = (duration: number, perSecond: number) => Math.ceil(duration * perSecond - 1e-9);
 
-/** The layout of the report of a file `duration` seconds long */
-export const layout = (duration: number, scale: Schemas["SpectrogramScale"]) =>
+/** The layout of the report of a file `duration` seconds long whose content stops at `cutoffHz` */
+export const layout = (
+  duration: number,
+  scale: Schemas["SpectrogramScale"],
+  cutoffHz = CUTOFF_HZ
+) =>
   ({
     scale,
     maxHz: MAX_HZ,
@@ -41,7 +45,7 @@ export const layout = (duration: number, scale: Schemas["SpectrogramScale"]) =>
     sampled: false,
     guides: [
       { hz: 16000, label: "MP3 128k", kind: "encoder" },
-      { hz: CUTOFF_HZ, label: "analyzer's cutoff", kind: "cutoff" },
+      { hz: cutoffHz, label: "analyzer's cutoff", kind: "cutoff" },
       { hz: 18600, label: "MP3 192k", kind: "encoder" },
       { hz: 19530, label: "MP3 224-256k", kind: "encoder" },
       { hz: 20000, label: "MP3 320k / AAC", kind: "encoder" },
@@ -54,8 +58,11 @@ export const layout = (duration: number, scale: Schemas["SpectrogramScale"]) =>
     tiles: Math.ceil(detail(duration, COLUMNS_PER_SECOND) / (TILE_SECONDS * COLUMNS_PER_SECOND))
   }) satisfies Schemas["SpectrogramLayout"];
 
-/** The spectrogram's overview, or with `tile` that tile, of a file `duration` seconds long */
-export const spectrogram = (duration: number, tile: number | null) => {
+/**
+ * The spectrogram's overview, or with `tile` that tile, of a file `duration` seconds long whose
+ * content stops at `cutoffHz`
+ */
+export const spectrogram = (duration: number, tile: number | null, cutoffHz = CUTOFF_HZ) => {
   const total = detail(duration, COLUMNS_PER_SECOND);
   const first = tile === null ? 0 : tile * TILE_SECONDS * COLUMNS_PER_SECOND;
   const end = tile === null ? total : Math.min(total, first + TILE_SECONDS * COLUMNS_PER_SECOND);
@@ -63,7 +70,7 @@ export const spectrogram = (duration: number, tile: number | null) => {
   const span = tile === null ? total / count : 1;
   const bytes = new Uint8Array(count * BINS);
   for (let c = 0; c < count; c++)
-    column((first + (c + 0.5) * span) / COLUMNS_PER_SECOND, bytes, c * BINS);
+    column((first + (c + 0.5) * span) / COLUMNS_PER_SECOND, bytes, c * BINS, cutoffHz);
   return framed(
     {
       fromSeconds: first / COLUMNS_PER_SECOND,

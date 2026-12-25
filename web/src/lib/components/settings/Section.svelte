@@ -21,7 +21,8 @@
   } from "#lib/config/fields.js";
   import { fieldMatches } from "#lib/config/find.js";
   import { asNixSettings } from "#lib/config/nix.js";
-  import { type Field, type Section, valueAt, withValueAt } from "#lib/config/sections.js";
+  import { type Field, type Section } from "#lib/config/sections.js";
+  import { valueAt, withValueAt } from "#lib/config/values.js";
   import {
     changedBetween,
     changedText,
