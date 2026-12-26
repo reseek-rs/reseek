@@ -19,7 +19,13 @@
   import { canManage, links } from "#lib/users/actions.js";
   import { nameColor } from "#lib/users/colors.js";
   import { queueOf } from "#lib/users/groups.js";
-  import { CLOSE_DELAY_MS, LONG_PRESS_MS, OPEN_DELAY_MS, open } from "#lib/users/hover.svelte.js";
+  import {
+    CLOSE_DELAY_MS,
+    LOAD_DELAY_MS,
+    LONG_PRESS_MS,
+    OPEN_DELAY_MS,
+    open
+  } from "#lib/users/hover.svelte.js";
   import { users } from "#lib/users/users.svelte.js";
 
   import GroupBadge from "./GroupBadge.svelte";
@@ -141,7 +147,14 @@
     if (e.pointerType === "touch") return;
     over.name = true;
     if (active === "card") settle();
-    else if (!active) later(() => show("card"), OPEN_DELAY_MS);
+    else if (!active) {
+      // the card's figures are asked for ahead of it, so it opens filled. A pointer sweeping
+      // over names rests on none long enough to ask
+      later(() => {
+        void users.load(name);
+        later(() => show("card"), OPEN_DELAY_MS - LOAD_DELAY_MS);
+      }, LOAD_DELAY_MS);
+    }
   };
 
   const leave = (e: PointerEvent) => {
