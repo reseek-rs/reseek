@@ -307,7 +307,14 @@
     payload.current ? `${payload.current.id} at ${payload.current.timestamp}` : undefined
   }
   class="w-[min(40rem,calc(100vw-2rem))]">
-  <pre
-    class="max-h-[60svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap"
-    >{payload.current ? payloadText(payload.current.data) : ""}</pre>
+  {#await import("#lib/components/ui/CodeEditor.svelte")}
+    <Skeleton class="h-40" />
+  {:then { default: CodeEditor }}
+    <CodeEditor
+      class="max-h-[60svh] text-xs"
+      language="json"
+      aria-label="Payload"
+      value={payload.current ? payloadText(payload.current.data) : ""}
+      readonly />
+  {/await}
 </Dialog>

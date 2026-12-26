@@ -7,6 +7,7 @@
   import { api, type Schemas } from "#lib/api/client.js";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
+  import CodeEditor from "#lib/components/ui/CodeEditor.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Select from "#lib/components/ui/Select.svelte";
@@ -18,7 +19,6 @@
   import { call } from "#lib/request.js";
   import { kept } from "#lib/ui/kept.svelte.js";
 
-  import CodeEditor from "./CodeEditor.svelte";
   import ErrorText from "./ErrorText.svelte";
 
   // a configuration file edited as text: checked as it is typed, saved against the revision read
@@ -205,6 +205,7 @@
 {:else}
   <CodeEditor
     class="h-[60svh] min-h-96"
+    language="toml"
     aria-label={`Contents of ${name}`}
     value={text}
     readonly={!writable}
@@ -285,7 +286,12 @@
   bind:open={() => debugText !== null, (o) => !o && (debugText = null)}
   title="Effective configuration and where each value comes from"
   class="w-[min(56rem,calc(100vw-2rem))]">
-  <CodeEditor class="h-[60svh]" aria-label="Debug view" value={debugShown.current ?? ""} readonly />
+  <CodeEditor
+    class="h-[60svh]"
+    language="properties"
+    aria-label="Debug view"
+    value={debugShown.current ?? ""}
+    readonly />
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (debugText = null)}>Close</Button>
   {/snippet}
