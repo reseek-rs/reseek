@@ -9,9 +9,10 @@ export type Answer = unknown | { status: number; body?: unknown };
 
 /**
  * Stands in for the daemon in a test: the event stream is held open and fed by `frame`, and
- * every other request is answered by `answer`, 404 when it gives undefined. A JSON body is
- * handed over parsed, any other as its text. With `stream: false` the event stream is asked of
- * `answer` too, so a test can refuse it. Undone by `vi.unstubAllGlobals()`
+ * a change of its topics is taken as the daemon takes one whose added topics have no snapshot.
+ * Every other request is answered by `answer`, 404 when it gives undefined. A JSON body is
+ * handed over parsed, any other as its text. With `stream: false` the event stream and its
+ * topics are asked of `answer` too, so a test can refuse it. Undone by `vi.unstubAllGlobals()`
  */
 export const fakeNetwork = (
   answer: (url: URL, method: string, body: unknown) => Answer | Promise<Answer>,
@@ -23,6 +24,8 @@ export const fakeNetwork = (
   // the run of the daemon the frames' ids name, the one the last hello came from
   let epoch = EPOCH;
   const requests: { method: string; url: URL; body: unknown; keepalive: boolean }[] = [];
+  /** the topics the open stream follows */
+  let followed: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -34,6 +37,7 @@ export const fakeNetwork = (
         request.signal.addEventListener("abort", () =>
           controller.error(new DOMException("aborted"))
         );
+        followed = (url.searchParams.get("topics") ?? "").split(",").filter(Boolean);
         send = (text) => controller.enqueue(new TextEncoder().encode(text));
         end = () => controller.close();
         return new Response(body);
@@ -41,6 +45,13 @@ export const fakeNetwork = (
       const text = await request.text();
       const json = request.headers.get("content-type")?.includes("json") ?? false;
       const body = !text ? undefined : json ? JSON.parse(text) : text;
+      if (stream && /\/api\/v0\/live\/\d+\/topics$/.test(url.pathname)) {
+        // the body of the one call the store makes of this path
+        const { topics } = body as { topics: string[] };
+        const read = topics.filter((topic) => !followed.includes(topic));
+        followed = topics;
+        return Response.json({ read });
+      }
       requests.push({ method: request.method, url, body, keepalive: request.keepalive });
       const reply = await answer(url, request.method, body);
       if (reply === undefined) return new Response(null, { status: 404 });

@@ -13,6 +13,7 @@ import { options, state, VERSION } from "./application.ts";
 import { joinedRooms, conversations, pins, publicMessage, unread } from "./chat.ts";
 import { schedules } from "./jobs.ts";
 import { logBuffer } from "./logs.ts";
+import { json, type Route } from "./router.ts";
 import { searches } from "./searches.ts";
 import { metrics, moving } from "./transfers.ts";
 
@@ -69,9 +70,35 @@ const tick = (topics: string[], n: number): Frame[] => [
 /** Every frame's number, counted across streams as the daemon counts them */
 let seq = 1;
 
+/** The open streams by their numbers: what each follows now, and how it is sent frames */
+const open = new Map<number, { topics: string[]; send: (frames: Frame[]) => void }>();
+let streams = 0;
+
+export const liveRoutes: Route[] = [
+  // an open stream takes other topics, with the snapshots of those it adds
+  json("put", "/api/v0/live/{stream}/topics", ({ path, body }) => {
+    const stream = open.get(Number(path.stream));
+    if (!stream) return { read: [] };
+    const added = body.topics.filter((topic) => !stream.topics.includes(topic));
+    stream.topics = body.topics;
+    const read: string[] = [];
+    for (const topic of added) {
+      const frames = snapshot(topic);
+      if (frames.length) stream.send(frames);
+      else read.push(topic);
+    }
+    return { read };
+  })
+];
+
 /** Answers `GET /live`, holding the stream open until the page goes */
 export const follow = (url: URL, request: IncomingMessage, response: ServerResponse) => {
-  const topics = (url.searchParams.get("topics") || "application").split(",");
+  const stream = {
+    topics: (url.searchParams.get("topics") || "application").split(","),
+    send: (frames: Frame[]) => send(frames)
+  };
+  const number = ++streams;
+  open.set(number, stream);
   response.writeHead(200, {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache",
@@ -83,15 +110,16 @@ export const follow = (url: URL, request: IncomingMessage, response: ServerRespo
       seq += 1;
     }
   };
-  response.write(helloFrame(topics, VERSION, new Date().toISOString()));
-  send(topics.flatMap(snapshot));
+  response.write(helloFrame(stream.topics, VERSION, new Date().toISOString(), number));
+  send(stream.topics.flatMap(snapshot));
   let ticks = 0;
   const ticking = setInterval(() => {
     ticks += 1;
-    send(tick(topics, ticks));
+    send(tick(stream.topics, ticks));
   }, TICK_MS);
   const pinging = setInterval(() => response.write(": ping\n\n"), PING_MS);
   request.on("close", () => {
+    open.delete(number);
     clearInterval(ticking);
     clearInterval(pinging);
   });

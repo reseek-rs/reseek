@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Outcome } from "#lib/request.js";
 import { EPOCH, frameText } from "#lib/testing/frames.js";
 
-import { DEBOUNCE_MS, Live, RETRY_MS, type Topic } from "./live.svelte";
+import { Live, RETRY_MS, type Topic } from "./live.svelte";
 import { SILENCE_MS } from "./stream";
 
 /** One request the fake server got, with the body it answers through */
@@ -41,11 +42,15 @@ const fakeServer = (refuse: (n: number) => Response | undefined = () => undefine
   return { opened, fetcher: fetcher as unknown as typeof fetch };
 };
 
+/** the number the fake server's streams greet with */
+const STREAM = 7;
+
 const hello = (seq: number, resumed = false) =>
   frameText(seq, "hello", {
     serverTime: "2026-10-26T12:00:00Z",
     version: {},
     principal: { name: "admin", role: "Administrator" },
+    stream: STREAM,
     topics: [],
     resumed,
     epoch: EPOCH
@@ -59,6 +64,8 @@ describe("Live", () => {
   let withheld: ReturnType<typeof vi.fn<() => void>>;
   let roleChanged: ReturnType<typeof vi.fn<() => Promise<void>>>;
   let notices: string[];
+  /** the changes of topics asked of the open stream, each answered when the test says */
+  let follows: { stream: number; topics: Topic[]; answer: (read: string[] | number) => void }[];
   const make = (
     fetcher: typeof fetch,
     extra: Partial<ConstructorParameters<typeof Live>[0]> = {}
@@ -67,8 +74,22 @@ describe("Live", () => {
     withheld = vi.fn<() => void>();
     roleChanged = vi.fn<() => Promise<void>>(async () => {});
     notices = [];
+    follows = [];
     return new Live({
       fetch: fetcher,
+      follow: (stream, topics) =>
+        new Promise<Outcome<{ read: string[] }>>((done) =>
+          follows.push({
+            stream,
+            topics,
+            answer: (read) =>
+              done(
+                typeof read === "number"
+                  ? { ok: false, error: `HTTP ${read}`, status: read }
+                  : { ok: true, data: { read } }
+              )
+          })
+        ),
       url: (topics, reopen) => `/live?topics=${topics.join(",")}${reopen ? "&reopen=true" : ""}`,
       unauthorized,
       withheld,
@@ -282,70 +303,55 @@ describe("Live", () => {
     expect(server.opened).toHaveLength(2);
   });
 
-  it("opens a stream for new topics before closing the old one, and says which it added", async () => {
+  it("has the open stream follow new topics, and says which of them to read again", async () => {
     const server = fakeServer();
     const live = make(server.fetcher);
     live.retain("application");
-    const removed: string[] = [];
-    live.on("users.removed", (data) => removed.push(data.username));
     const added: Topic[][] = [];
     live.onAdded((topics) => added.push(topics));
     live.start();
-    server.opened[0].send(hello(1) + frameText(2, "users.removed", { username: "old" }));
+    server.opened[0].send(hello(1));
     await settle();
-    // a stream that did not resume sends the snapshots of all its topics
-    expect(added).toEqual([]);
+    expect(follows).toEqual([]);
 
     const release = live.retain("users");
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 1);
-    expect(server.opened).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(server.opened).toHaveLength(2);
-    expect(server.opened[1].url).toBe("/live?topics=application,users");
-    expect(server.opened[1].headers["Last-Event-ID"]).toBe(`${EPOCH}-2`);
-    expect(server.opened[0].signal.aborted).toBe(false);
-
-    // the old stream is silent from here; the new one replays from frame 2
-    server.opened[0].send(frameText(3, "users.removed", { username: "twice" }));
-    server.opened[1].send(hello(2, true) + frameText(3, "users.removed", { username: "twice" }));
+    live.retain("search");
     await settle();
-    expect(server.opened[0].signal.aborted).toBe(true);
-    expect(removed).toEqual(["old", "twice"]);
-    expect(live.status).toBe("connected");
+    expect(follows).toHaveLength(1);
+    expect(follows[0]).toMatchObject({
+      stream: STREAM,
+      topics: ["application", "search", "users"]
+    });
+    // the daemon sends the searches' snapshot, and none for the users
+    follows[0].answer(["users"]);
+    await settle();
     expect(added).toEqual([["users"]]);
+    expect(server.opened).toHaveLength(1);
+    expect(live.status).toBe("connected");
 
-    // a release and a retain within the debounce open nothing
+    // a screen left for another that follows the same asks nothing
     release();
     live.retain("users");
-    await vi.advanceTimersByTimeAsync(500);
-    expect(server.opened).toHaveLength(2);
+    await settle();
+    expect(follows).toHaveLength(1);
   });
 
-  it("lets a new-topics stream take over when the old one drops before it greets", async () => {
+  it("asks for what is retained by then once a change under way is answered", async () => {
     const server = fakeServer();
     const live = make(server.fetcher);
     live.retain("application");
-    const removed: string[] = [];
-    live.on("users.removed", (data) => removed.push(data.username));
     live.start();
     server.opened[0].send(hello(1));
     await settle();
     live.retain("users");
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
-    expect(server.opened).toHaveLength(2);
-
-    server.opened[0].end();
     await settle();
-    server.opened[1].send(hello(1, true));
+    live.retain("search");
     await settle();
-    expect(live.status).toBe("connected");
-
-    // nothing else is opened, and every frame is handed over once
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(server.opened).toHaveLength(2);
-    server.opened[1].send(frameText(2, "users.removed", { username: "once" }));
+    expect(follows).toHaveLength(1);
+    follows[0].answer([]);
     await settle();
-    expect(removed).toEqual(["once"]);
+    expect(follows).toHaveLength(2);
+    expect(follows[1].topics).toEqual(["application", "search", "users"]);
   });
 
   it("takes a silent stream for dead", async () => {
@@ -386,20 +392,23 @@ describe("Live", () => {
     error.mockRestore();
   });
 
-  it("reopens from the last frame when new topics fail to open, which is no lost connection", async () => {
-    const server = fakeServer((n) => (n === 1 ? new Response(null, { status: 500 }) : undefined));
+  it("reopens from the last frame when the open stream cannot take new topics", async () => {
+    const server = fakeServer();
     const live = make(server.fetcher);
     live.retain("application");
     const removed: string[] = [];
     live.on("users.removed", (data) => removed.push(data.username));
+    const added: Topic[][] = [];
+    live.onAdded((topics) => added.push(topics));
     live.start();
     server.opened[0].send(hello(1) + frameText(2, "users.removed", { username: "a" }));
     await settle();
     live.retain("users");
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     await settle();
-    // the old stream dropped its frames while the new topics opened, and is closed when they
-    // fail; the stream that takes over brings those frames again
+    // the daemon no longer has the stream
+    follows[0].answer(404);
+    await settle();
+    // no lost connection: one for the new topics opens at once, in the place this one gives back
     expect(server.opened[0].signal.aborted).toBe(true);
     expect(live.status).toBe("connecting");
     expect(live.retryAt).toBeNull();
@@ -409,32 +418,10 @@ describe("Live", () => {
     server.opened[1].send(hello(2, true) + frameText(3, "users.removed", { username: "again" }));
     await settle();
     expect(removed).toEqual(["a", "again"]);
+    expect(added).toEqual([["users"]]);
     expect(live.status).toBe("connected");
     expect(notices).toEqual([]);
-  });
-
-  it("reopens at once at the stream cap, asking the daemon to wait for the old stream's place", async () => {
-    const full = () => Response.json({ error: "Too many event streams are open" }, { status: 429 });
-    const server = fakeServer((n) => (n === 1 ? full() : undefined));
-    const live = make(server.fetcher);
-    live.retain("application");
-    live.start();
-    server.opened[0].send(hello(1));
-    await settle();
-    expect(server.opened[0].url).toBe("/live?topics=application");
-    live.retain("users");
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
-    await settle();
-    // the refused replacement is followed by the reopen with no wait between
-    expect(server.fetcher).toHaveBeenCalledTimes(3);
-    expect(server.opened[0].signal.aborted).toBe(true);
-    expect(server.opened[1].url).toBe("/live?topics=application,users&reopen=true");
-    expect(server.opened[1].headers["Last-Event-ID"]).toBe(`${EPOCH}-1`);
-    expect(live.status).toBe("connecting");
-    server.opened[1].send(hello(1, true));
-    await settle();
-    expect(live.status).toBe("connected");
-    expect(notices).toEqual([]);
+    expect(follows).toHaveLength(1);
   });
 
   it("stops for a request it refuses as wrong, says why, and tries again for other topics", async () => {
@@ -456,7 +443,7 @@ describe("Live", () => {
 
     release();
     live.retain("users");
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    await settle();
     expect(server.opened).toHaveLength(1);
     server.opened[0].send(hello(1));
     await settle();

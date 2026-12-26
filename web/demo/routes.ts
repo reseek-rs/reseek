@@ -6,6 +6,7 @@ import { applicationRoutes } from "./application.ts";
 import { chatRoutes } from "./chat.ts";
 import { fileRoutes } from "./files.ts";
 import { jobRoutes } from "./jobs.ts";
+import { liveRoutes } from "./live.ts";
 import { logRoutes } from "./logs.ts";
 import { profileRoutes } from "./profile.ts";
 import type { Route } from "./router.ts";
@@ -22,6 +23,7 @@ export const routes: Route[] = [
   ...chatRoutes,
   ...fileRoutes,
   ...jobRoutes,
+  ...liveRoutes,
   ...logRoutes,
   ...profileRoutes,
   ...searchRoutes,

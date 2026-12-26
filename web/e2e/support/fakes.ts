@@ -11,8 +11,8 @@ const at = (minute: number, second = 0) =>
   new Date(Date.UTC(2026, 9, 27, 18, minute, second)).toISOString();
 
 /**
- * The first frame of a live stream over `topics`, for the built-in administrator, from a daemon
- * running `version` whose clock reads `serverTime`
+ * The first frame of the live stream numbered `stream` over `topics`, for the built-in
+ * administrator, from a daemon running `version` whose clock reads `serverTime`
  */
 export const helloFrame = (
   topics: string[],
@@ -24,10 +24,12 @@ export const helloFrame = (
     isCanary: false,
     isDevelopment: false
   },
-  serverTime = at(30)
+  serverTime = at(30),
+  stream = 1
 ) =>
   frameText(1, "hello", {
     principal: { name: "reseek", role: "Administrator" },
+    stream,
     resumed: false,
     epoch: EPOCH,
     serverTime,
@@ -44,6 +46,9 @@ export const fakeConnected = async (page: Page) => {
   // daemon is read once: a read still under way when the test ends would fail it
   let snapshot: Promise<[Schemas["State"], unknown]> | undefined;
   await page.route("**/api/v0/live**", async (route) => {
+    // the daemon holds no stream answered here, so it could not change one's topics: the page
+    // opens a stream for them instead
+    if (route.request().method() === "PUT") return route.fulfill({ status: 404 });
     const url = new URL(route.request().url());
     const topics = (url.searchParams.get("topics") ?? "").split(",");
     if (!topics.includes("application")) return route.continue();

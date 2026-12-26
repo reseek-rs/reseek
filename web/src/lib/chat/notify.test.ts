@@ -98,7 +98,7 @@ describe("what a mode delivers", () => {
   let now = 0;
   const later = () => (now += CHIME_GAP_MS);
 
-  // the app's start has the tabs agree on the one that plays, settled before the stream's frames
+  // the app's start has the tabs agree on the one that plays
   beforeAll(async () => {
     // signed in, with the stream refused, so the app runs from the state it reads
     fakeNetwork(
@@ -210,6 +210,19 @@ describe("what a mode delivers", () => {
     later();
     notifier.other("sound", "Download finished", "", "download:2", "/downloads");
     expect(played).toHaveBeenCalledOnce();
+  });
+
+  it("plays a sound due while the tabs still answer once they have", () => {
+    app.options = { chat: { notifications: { only_when_hidden: false } } } as never;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // the tab asks the others again, as it does when it joins
+    browser.tabs?.back();
+    notifier.other("sound", "Download finished", "", "download:1", "/downloads");
+    expect(played).not.toHaveBeenCalled();
+    clock.pass(SETTLE_MS);
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(played).toHaveBeenCalledOnce();
+    vi.useRealTimers();
   });
 
   it("plays one sound for a burst of messages", () => {

@@ -41,13 +41,13 @@ pub type Revalidate =
 
 /// The frames published for one stream and not yet written.
 pub struct Queue {
-  topics: Vec<Topic>,
   inner: Mutex<Pending>,
   ready: Notify,
 }
 
-#[derive(Default)]
 struct Pending {
+  /// the topics the stream follows now
+  topics: Vec<Topic>,
   frames: VecDeque<Arc<Published>>,
   /// how many of `frames` are application states
   states: usize,
@@ -67,15 +67,32 @@ enum Next {
 impl Queue {
   pub(super) fn new(topics: Vec<Topic>) -> Self {
     Self {
-      topics,
-      inner: Mutex::new(Pending::default()),
+      inner: Mutex::new(Pending {
+        topics,
+        frames: VecDeque::new(),
+        states: 0,
+        overflowed: false,
+      }),
       ready: Notify::new(),
     }
   }
 
   /// Whether the stream follows one of `topics`.
   pub(super) fn follows(&self, topics: &[Topic]) -> bool {
-    topics.iter().any(|topic| self.topics.contains(topic))
+    let pending = self.lock();
+    topics.iter().any(|topic| pending.topics.contains(topic))
+  }
+
+  /// Has the stream follow `topics` from now on, and gives those it did not follow before.
+  pub(super) fn follow(&self, topics: Vec<Topic>) -> Vec<Topic> {
+    let mut pending = self.lock();
+    let added = topics
+      .iter()
+      .copied()
+      .filter(|topic| !pending.topics.contains(topic))
+      .collect();
+    pending.topics = topics;
+    added
   }
 
   /// Queues `frame`. A full queue first drops its oldest application state that a later one
@@ -121,7 +138,10 @@ impl Queue {
   }
 
   pub(super) fn clear(&self) {
-    *self.lock() = Pending::default();
+    let mut pending = self.lock();
+    pending.frames.clear();
+    pending.states = 0;
+    pending.overflowed = false;
   }
 
   /// The next frame to write, skipping application states a later one replaces and holding

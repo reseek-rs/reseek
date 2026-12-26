@@ -71,7 +71,7 @@ struct HubState {
   /// the sequence number of the last frame dropped from the ring
   evicted_through: u64,
   ring: VecDeque<Arc<Published>>,
-  streams: HashMap<u64, Arc<Queue>>,
+  streams: HashMap<u64, Open>,
   next_stream: u64,
   /// open streams by whom the cap counts them against
   per_principal: HashMap<String, u32>,
@@ -90,6 +90,25 @@ impl HubState {
       next_stream: 0,
       per_principal: HashMap::new(),
       last_metrics: None,
+    }
+  }
+}
+
+/// An open stream as the hub keeps it.
+struct Open {
+  queue: Arc<Queue>,
+  /// whom the stream cap counts it against
+  holder: String,
+  /// opened by someone at the UI rather than by a stored credential
+  person: bool,
+}
+
+impl Open {
+  /// What the stream adds to the audience.
+  fn counts(&self) -> Audience {
+    Audience {
+      people: u32::from(self.person),
+      public_rooms: u32::from(self.queue.follows(&[Topic::PublicRooms])),
     }
   }
 }
@@ -131,25 +150,25 @@ pub struct Registered {
   /// the sequence number the stream's first frames carry: `last_seen` when resumed, else the
   /// last frame published before the stream registered
   pub at: u64,
-  /// the stream's number, for logs
+  /// the stream's number, which its hello carries and its topics are changed by
   pub id: u64,
   hub: Arc<Hub>,
-  holder: String,
-  /// what the stream adds to the audience
-  counts: Audience,
 }
 
 impl Drop for Registered {
   fn drop(&mut self) {
     let mut hub = self.hub.lock();
-    hub.streams.remove(&self.id);
-    if let Some(count) = hub.per_principal.get_mut(&self.holder) {
+    let open = hub
+      .streams
+      .remove(&self.id)
+      .expect("a registered stream is kept until it drops");
+    if let Some(count) = hub.per_principal.get_mut(&open.holder) {
       *count -= 1;
       if *count == 0 {
-        hub.per_principal.remove(&self.holder);
+        hub.per_principal.remove(&open.holder);
       }
     }
-    let counts = self.counts;
+    let counts = open.counts();
     self.hub.audience.send_if_modified(|audience| {
       audience.people -= counts.people;
       audience.public_rooms -= counts.public_rooms;
@@ -217,10 +236,52 @@ impl Live {
     }
     hub.ring.push_back(published.clone());
     hub.evict();
-    for queue in hub.streams.values() {
-      if queue.follows(&published.topics) {
-        queue.push(published.clone());
+    for open in hub.streams.values() {
+      if open.queue.follows(&published.topics) {
+        open.queue.push(published.clone());
       }
+    }
+  }
+
+  /// Has the open stream `id` of `holder` follow `topics` from now on, and gives those it did
+  /// not follow before; none when `holder` has no such stream open.
+  pub fn follow(&self, id: u64, holder: &str, topics: Vec<Topic>) -> Option<Vec<Topic>> {
+    let hub = self.hub.lock();
+    let open = hub.streams.get(&id).filter(|open| open.holder == holder)?;
+    let before = open.counts();
+    let added = open.queue.follow(topics);
+    let after = open.counts();
+    self.hub.audience.send_if_modified(|audience| {
+      audience.public_rooms = audience.public_rooms - before.public_rooms + after.public_rooms;
+      before != after
+    });
+    Some(added)
+  }
+
+  /// Sends `frames` to the open stream `id` alone, after what is queued for it: the snapshots of
+  /// topics it has just begun to follow. They carry the id of the last frame published, so a
+  /// stream that resumes from one misses nothing.
+  pub fn send(&self, id: u64, frames: &[LiveFrame]) {
+    let hub = self.hub.lock();
+    let Some(open) = hub.streams.get(&id) else {
+      // the stream closed while its snapshots were made
+      return;
+    };
+    for frame in frames {
+      let (kind, data) = match parts(frame) {
+        Ok(parts) => parts,
+        Err(e) => {
+          error!(error = %e, "a frame could not be written as JSON");
+          continue;
+        }
+      };
+      open.queue.push(Arc::new(Published {
+        seq: hub.last,
+        at: Instant::now(),
+        block: block(&self.hub.id(hub.last), &kind, &data),
+        topics: topics::routes(frame),
+        state: matches!(frame, LiveFrame::ApplicationState(_)),
+      }));
     }
   }
 
@@ -242,7 +303,8 @@ impl Live {
   /// Whether an open stream follows `topic`.
   pub fn followed(&self, topic: Topic) -> bool {
     let topic = [topic];
-    self.hub.lock().streams.values().any(|q| q.follows(&topic))
+    let hub = self.hub.lock();
+    hub.streams.values().any(|open| open.queue.follows(&topic))
   }
 
   /// Has every open stream check its credential now rather than at its next turn, for when a
@@ -296,10 +358,6 @@ impl Live {
     }
     *count += 1;
     hub.evict();
-    let counts = Audience {
-      people: u32::from(opening.person),
-      public_rooms: u32::from(opening.topics.contains(&Topic::PublicRooms)),
-    };
     let queue = Arc::new(Queue::new(opening.topics));
     let resumed = match opening.last_seen {
       Some(seen) if seen >= hub.evicted_through && seen <= hub.last => hub
@@ -318,7 +376,13 @@ impl Live {
     };
     hub.next_stream += 1;
     let id = hub.next_stream;
-    hub.streams.insert(id, queue.clone());
+    let open = Open {
+      queue: queue.clone(),
+      holder: opening.holder,
+      person: opening.person,
+    };
+    let counts = open.counts();
+    hub.streams.insert(id, open);
     // a stream that adds nobody, such as a script's, changes nothing anyone waits on
     self.hub.audience.send_if_modified(|audience| {
       audience.people += counts.people;
@@ -331,8 +395,6 @@ impl Live {
       at,
       id,
       hub: self.hub.clone(),
-      holder: opening.holder,
-      counts,
     })
   }
 }

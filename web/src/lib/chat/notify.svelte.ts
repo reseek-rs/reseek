@@ -202,13 +202,25 @@ export const CHIME_GAP_MS = 1_000;
 
 /** when the sound last played, by performance.now */
 let chimed = -Infinity;
+/** a sound that waits for the tabs to agree on the one that plays it */
+let waiting: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Plays the notification sound in the one tab of the browser that leads: every tab hears of the
- * same message or finished download, and a browser without BroadcastChannel has each tab play
+ * same message or finished download, and a browser without BroadcastChannel has each tab play.
+ * A tab still listening for the others plays it once it has, if it then leads
  */
 const chime = () => {
-  if (!(browserTabs()?.leads() ?? true)) return;
+  const tabs = browserTabs();
+  const settling = tabs?.settling() ?? 0;
+  if (settling) {
+    waiting ??= setTimeout(() => {
+      waiting = undefined;
+      chime();
+    }, settling);
+    return;
+  }
+  if (!(tabs?.leads() ?? true)) return;
   const now = performance.now();
   if (now - chimed < CHIME_GAP_MS) return;
   chimed = now;

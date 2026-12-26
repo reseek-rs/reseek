@@ -14,6 +14,8 @@ test("a room reads like a chat: names, actions, links, the wall and the activity
   const opened = new Promise<void>((resolve) => (paneOpen = resolve));
   let joinSent = false;
   await page.route("**/api/v0/live**", async (route) => {
+    // the room's topic is asked for by opening a stream, which is answered here
+    if (route.request().method() === "PUT") return route.fulfill({ status: 404 });
     const topics = (new URL(route.request().url()).searchParams.get("topics") ?? "").split(",");
     if (!topics.includes("rooms")) return route.continue();
     await opened;

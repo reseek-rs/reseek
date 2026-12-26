@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { toasts } from "#lib/feedback/toast.svelte.js";
-import { DEBOUNCE_MS, live } from "#lib/live/live.svelte.js";
+import { live } from "#lib/live/live.svelte.js";
 import { conversation, joinedRoom } from "#lib/testing/fixtures.js";
 import { flush } from "#lib/testing/flush.js";
 import { connected } from "#lib/testing/live.js";
@@ -164,7 +164,7 @@ describe("the chat store", () => {
         receivedAt: notice.timestamp
       });
       net.frame("metrics.update", {} as never);
-      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      await vi.advanceTimersByTimeAsync(0);
       greet(true);
       await vi.advanceTimersByTimeAsync(0);
       expect(chat.latestNotice?.localId).toBe(3);

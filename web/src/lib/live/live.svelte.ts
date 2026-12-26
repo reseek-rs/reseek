@@ -1,9 +1,11 @@
-import { accessWithheld, principalChanged, root, sessionGone } from "#lib/api/client.js";
+import { accessWithheld, api, principalChanged, root, sessionGone } from "#lib/api/client.js";
 import { toast } from "#lib/feedback/toast.svelte.js";
+import { call, type Outcome } from "#lib/request.js";
 import { type Role, session } from "#lib/session.svelte.js";
 
 import {
   type End,
+  forbiddenTopic,
   type FrameData,
   type FrameType,
   type LiveFrame,
@@ -22,8 +24,6 @@ export type LiveStatus = "off" | "connecting" | "connected" | "polling" | "rejec
 
 /** How often the shell and screens poll while the stream is down */
 export const FALLBACK_MS = 5_000;
-/** A topic change waits this long, so a navigation that drops one topic and adds another reopens once */
-export const DEBOUNCE_MS = 250;
 /** The wait before a lost stream opens again, doubled once it is lost often */
 export const RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
@@ -34,6 +34,8 @@ type Deps = {
   fetch: typeof fetch;
   /** the URL of the stream for `topics` */
   url: (topics: Topic[], reopen: boolean) => string;
+  /** has the open stream numbered `stream` follow `topics`; the added ones it must read again */
+  follow: (stream: number, topics: Topic[]) => Promise<Outcome<{ read: string[] }>>;
   /** the stream was refused 401 or said goodbye for that reason: the session is gone */
   unauthorized: () => void;
   /** the session goes on, but its user has no role right now */
@@ -50,6 +52,10 @@ const defaults = (): Deps => ({
   fetch: (...args) => fetch(...args),
   url: (topics, reopen) =>
     `${root()}/api/v0/live?topics=${topics.map(encodeURIComponent).join(",")}${reopen ? "&reopen=true" : ""}`,
+  follow: (stream, topics) =>
+    call(() =>
+      api.PUT("/api/v0/live/{stream}/topics", { params: { path: { stream } }, body: { topics } })
+    ),
   unauthorized: sessionGone,
   withheld: accessWithheld,
   roleChanged: principalChanged,
@@ -62,8 +68,8 @@ type Handler<T extends FrameType> = (data: FrameData<T>) => void;
 /**
  * The one event stream of the tab. Screens `retain` the topics they need while mounted and
  * listen with `on`; the stream asks for the union of what is retained, and when that changes
- * it opens a stream with the new topics, from the last frame seen, before closing the old one.
- * Snapshot frames arrive first and replace a store's contents; later frames patch it
+ * it has the open stream follow the new topics, which brings the snapshots of the added ones.
+ * Snapshot frames replace a store's contents; later frames patch it
  */
 export class Live {
   status = $state<LiveStatus>("off");
@@ -79,10 +85,15 @@ export class Live {
   #handlers = new Map<FrameType, Set<(data: unknown) => void>>();
   #added = new Set<(topics: Topic[]) => void>();
   #missed = new Set<() => void>();
-  /** the topics of the stream that last greeted, whose frames are being handed over */
+  /** the topics the daemon last sent frames of: the open stream's, or the last one's */
   #following: Topic[] = [];
   #stream: Stream | null = null;
-  #replacing: Stream | null = null;
+  /** the open stream's number at the daemon, from its greeting */
+  #number: number | null = null;
+  /** a change of the open stream's topics is on its way */
+  #changing = false;
+  /** a change of what is retained waits for the end of the tick it was made in */
+  #settling = false;
   #lastId: string | null = null;
   #epoch: string | null = null;
   /** a stream greeted since `start`, so a later one that does not resume has missed frames */
@@ -97,7 +108,6 @@ export class Live {
   /** losses since the last greeting once a burst started the growing wait, else 0 */
   #streak = 0;
   #retry: ReturnType<typeof setTimeout> | undefined;
-  #debounce: ReturnType<typeof setTimeout> | undefined;
   #warned = false;
 
   constructor(deps: Partial<Deps> = {}) {
@@ -182,19 +192,49 @@ export class Live {
     return ordered([...this.#wanted.keys()].filter((topic) => !this.#forbidden.has(topic)));
   }
 
+  /** What is retained changed: once the tick ends, so a screen left for another asks once */
   #topicsChanged() {
+    if (!this.#running || this.#settling) return;
+    this.#settling = true;
+    queueMicrotask(() => {
+      this.#settling = false;
+      this.#sync();
+    });
+  }
+
+  /** Has the open stream follow what is retained now, when that is not what it follows */
+  #sync() {
     if (!this.#running) return;
-    clearTimeout(this.#debounce);
-    this.#debounce = setTimeout(() => {
-      const now = this.topics.join(",");
-      // other topics may be ones the daemon takes
-      if (this.status === "rejected") {
-        if (now !== this.#rejectedFor) this.#open();
-        return;
+    const topics = this.topics;
+    const now = topics.join(",");
+    // other topics may be ones the daemon takes
+    if (this.status === "rejected") {
+      if (now !== this.#rejectedFor) this.#open();
+      return;
+    }
+    const stream = this.#stream;
+    const number = this.#number;
+    if (this.status !== "connected" || !stream || number === null || this.#changing) return;
+    if (now === this.#following.join(",")) return;
+    this.#changing = true;
+    void this.#deps.follow(number, topics).then((outcome) => {
+      this.#changing = false;
+      // a stream opened meanwhile asked for what was retained as it opened
+      if (stream !== this.#stream) return this.#sync();
+      if (outcome.ok) {
+        const read = topics.filter((topic) => outcome.data.read.includes(topic));
+        this.#following = topics;
+        if (read.length) for (const handler of this.#added) this.#call(handler, read);
+        return this.#sync();
       }
-      const open = (this.#replacing ?? this.#stream)?.topics.join(",");
-      if (now !== open && this.status === "connected") this.#replace();
-    }, DEBOUNCE_MS);
+      const forbidden = outcome.status === 403 ? forbiddenTopic(outcome.body) : null;
+      if (forbidden !== null) return this.#forbid(forbidden);
+      // the stream could not take the topics, as one the daemon closed a moment ago: one for
+      // them opens from the last frame taken, in the place this one gives back
+      stream.close();
+      this.#stream = null;
+      this.#open(true);
+    });
   }
 
   /** Opens the stream; `reopen` says it follows the close of the stream before, whose place it may need */
@@ -204,15 +244,8 @@ export class Live {
     this.rejection = null;
     this.#rejectedFor = null;
     if (this.status !== "polling") this.status = "connecting";
+    this.#number = null;
     this.#stream = this.#connect(reopen);
-  }
-
-  /** A stream for the new topics, while the old one stays open but silent until the new one greets */
-  #replace() {
-    const old = this.#stream;
-    if (old) old.dispatching = false;
-    this.#replacing?.close();
-    this.#replacing = this.#connect(false);
   }
 
   #connect(reopen: boolean): Stream {
@@ -238,11 +271,7 @@ export class Live {
         this.#forbidden.clear();
         void this.#deps.roleChanged();
       }
-      if (stream === this.#replacing) {
-        this.#stream?.close();
-        this.#stream = stream;
-        this.#replacing = null;
-      }
+      this.#number = frame.data.stream;
       const missed = !frame.data.resumed && this.#greeted;
       this.#greeted = true;
       this.#missedOn = missed ? stream : null;
@@ -252,12 +281,12 @@ export class Live {
       if (this.#warned) this.#deps.notice("Live connection restored", "info");
       this.#warned = false;
       this.status = "connected";
-      // the topics changed while this stream was opening
-      if (stream.topics.join(",") !== this.topics.join(",")) this.#topicsChanged();
       const added = frame.data.resumed
         ? stream.topics.filter((topic) => !this.#following.includes(topic))
         : [];
       this.#following = stream.topics;
+      // what is retained may have changed while this stream was opening
+      this.#topicsChanged();
       if (added.length) for (const handler of this.#added) this.#call(handler, added);
       if (missed) for (const handler of this.#missed) this.#call(handler);
     }
@@ -284,22 +313,6 @@ export class Live {
   }
 
   #ended(stream: Stream, end: End) {
-    if (stream === this.#replacing) {
-      this.#replacing = null;
-      if (end.kind === "unauthorized") return this.#unauthorized();
-      if (end.kind === "withheld") return this.#withheld();
-      if (end.kind === "roleChanged") return this.#roleChanged();
-      if (end.kind === "forbidden") return this.#forbid(end.topic);
-      if (end.kind === "rejected") return this.#rejected(end);
-      // the new topics failed to open. The old stream has dropped its frames since the change
-      // began, so it is closed and a stream for the new topics opens from the last frame taken,
-      // which brings them again. The old one was working: this is no lost connection, and a
-      // stream that fails again from here is. At the stream cap the reopen needs the old one's
-      // place, which the daemon frees once it sees the close, so it asks to wait for it
-      this.#stream?.close();
-      this.#stream = null;
-      return this.#open(true);
-    }
     if (stream !== this.#stream) return;
     this.#stream = null;
     if (end.kind === "unauthorized") return this.#unauthorized();
@@ -307,14 +320,6 @@ export class Live {
     if (end.kind === "roleChanged") return this.#roleChanged();
     if (end.kind === "forbidden") return this.#forbid(end.topic);
     if (end.kind === "rejected") return this.#rejected(end);
-    // the stream for the new topics replays from the last frame too, so it is the one being
-    // opened now, and a retry is only waited for while no stream is open or opening
-    if (this.#replacing) {
-      this.#stream = this.#replacing;
-      this.#replacing = null;
-      this.status = "connecting";
-      return;
-    }
     this.#lost(end);
   }
 
@@ -350,9 +355,7 @@ export class Live {
   /** Closes what is open and opens again from the last frame once the session was read again */
   #afterSession() {
     this.#stream?.close();
-    this.#replacing?.close();
     this.#stream = null;
-    this.#replacing = null;
     this.status = "connecting";
     void this.#deps.roleChanged().then(() => {
       if (this.#running && !this.#stream) this.#open(true);
@@ -365,9 +368,7 @@ export class Live {
    */
   #rejected(end: Extract<End, { kind: "rejected" }>) {
     this.#stream?.close();
-    this.#replacing?.close();
     this.#stream = null;
-    this.#replacing = null;
     this.#rejectedFor = this.topics.join(",");
     this.rejection = end.reason;
     this.status = "rejected";
@@ -397,14 +398,11 @@ export class Live {
   #shut() {
     this.#running = false;
     clearTimeout(this.#retry);
-    clearTimeout(this.#debounce);
     this.retryAt = null;
     this.rejection = null;
     this.#rejectedFor = null;
     this.#stream?.close();
-    this.#replacing?.close();
     this.#stream = null;
-    this.#replacing = null;
     this.#failures = [];
     this.#streak = 0;
     this.#warned = false;
