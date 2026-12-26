@@ -21,6 +21,9 @@ const local = {
 export default defineConfig({
   testDir: "e2e",
   testMatch: "**/*.e2e.ts",
+  // the runner empties this at the start of every run, and test-results/perf holds the saved
+  // baseline of the perf scenarios
+  outputDir: "test-results/playwright",
   retries: 0,
   // each worker, half as many as there are cores, has a daemon of its own, so a test's changes
   // reach only the tests after it there
@@ -32,9 +35,11 @@ export default defineConfig({
       use: local
     },
     {
-      // the frame-rate benchmarks, which `pnpm perf` runs and `pnpm e2e` leaves out
+      // the scenarios that measure, which `pnpm perf` runs in one worker and `pnpm e2e` leaves
+      // out. One watches the page for ten seconds several times over
       name: "perf",
       testMatch: "**/*.perf.ts",
+      timeout: 120_000,
       use: local
     },
     {

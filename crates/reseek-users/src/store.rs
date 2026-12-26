@@ -273,6 +273,17 @@ pub fn write_statistics(
   Ok(())
 }
 
+/// Writes `code` as the country of `username`, when they have a row that holds another or
+/// none; says whether it was written.
+pub fn set_country(conn: &Connection, username: &str, code: &str) -> rusqlite::Result<bool> {
+  let rows = conn
+    .prepare_cached(
+      "UPDATE users SET country_code = ?2 WHERE username = ?1 AND country_code IS NOT ?2",
+    )?
+    .execute(params![username, code])?;
+  Ok(rows > 0)
+}
+
 /// What a write through the API sets on a user's row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {

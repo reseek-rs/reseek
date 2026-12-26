@@ -209,27 +209,63 @@ notices-json: web-install
     RESEEK_WEB_LICENSES="$work/npm.json" pnpm --dir web build >&2
     node web/scripts/licenses/main.ts "$work/cargo.json" "$work/tree.txt" "$work/npm.json"
 
-# the built UI served by the daemon, driven in a browser
-web-e2e: (web-playwright "e2e")
-
-# the Analysis page's frame-rate benchmarks in a browser, run by hand rather than in ci
-web-perf: (web-playwright "perf")
-
 # the daemon is the one the test build writes: a plain cargo build leaves out the
 # dev-dependencies, whose features change what it compiles. building the examples takes them in,
 # without the test binaries
-[private]
-web-playwright SCRIPT:
+[doc("the built UI served by the daemon, driven in a browser")]
+web-e2e:
     #!/usr/bin/env bash
     set -euo pipefail
-    chromium="${CHROMIUM_BIN:-$(command -v chromium || true)}"
+    chromium="$({{ just_executable() }} --justfile {{ justfile() }} chromium-bin)"
     if [ -z "$chromium" ]; then
-      echo "web-{{ SCRIPT }} skipped: no chromium at CHROMIUM_BIN or on PATH"
+      echo "web-e2e skipped: no chromium at CHROMIUM_BIN or on PATH"
       exit 0
     fi
     {{ just_executable() }} --justfile {{ justfile() }} web-build
     cargo build {{ tested }} --profile test --bins --examples
-    CHROMIUM_BIN="$chromium" pnpm --dir web {{ SCRIPT }}
+    CHROMIUM_BIN="$chromium" pnpm --dir web e2e
+
+# what the perf scenarios write: results.json, each scenario's profile and trace with
+# PERF_PROFILE=1, the daemon's trace, and the baseline `just web-perf-baseline` saves
+perf_results := justfile_directory() / "web/test-results/perf"
+
+# the UI is built with source maps, so a profile names functions. the daemon is the release
+# build, as the test build's API times mislead, on an application directory the seed example
+# fills, tracing its own work. PERF_CPU sets how many times slower the browser's CPU runs (4),
+# PERF_PROFILE=1 saves a CPU profile and a trace of each scenario
+[doc("the scenarios that measure the UI in a browser, then their table; run by hand rather than in ci, as timings depend on the machine")]
+web-perf:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    chromium="$({{ just_executable() }} --justfile {{ justfile() }} chromium-bin)"
+    if [ -z "$chromium" ]; then
+      echo "web-perf skipped: no chromium at CHROMIUM_BIN or on PATH"
+      exit 0
+    fi
+    PERF=1 {{ just_executable() }} --justfile {{ justfile() }} web-build
+    cargo build --release -p reseek-bin
+    cargo build --release -p reseek --features testing --example seed
+    target="${CARGO_TARGET_DIR:-{{ justfile_directory() }}/target}"
+    rm -f "{{ perf_results }}/results.json"
+    # a scenario that fails its bound still leaves the others' figures to read
+    status=0
+    CHROMIUM_BIN="$chromium" PERF_RESULTS="{{ perf_results }}" E2E_BIN="$target/release/reseek" E2E_SEED="$target/release/examples/seed" E2E_PROFILE="{{ perf_results }}/daemon.trace.json" pnpm --dir web perf || status=$?
+    {{ just_executable() }} --justfile {{ justfile() }} web-perf-table
+    exit "$status"
+
+# what the last `just web-perf` measured and, once a baseline is saved, how far each figure moved
+web-perf-table:
+    node web/scripts/perf-table.ts "{{ perf_results }}"
+
+# keeps the last `just web-perf` as what later runs are compared with
+web-perf-baseline:
+    cp "{{ perf_results }}/results.json" "{{ perf_results }}/baseline.json"
+
+# prints the browser the Playwright recipes drive: CHROMIUM_BIN, else chromium on PATH, else
+# nothing, which the callers take as a skip
+[private]
+chromium-bin:
+    @echo "${CHROMIUM_BIN:-$(command -v chromium || true)}"
 
 [private]
 web-install:

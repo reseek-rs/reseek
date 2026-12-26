@@ -55,7 +55,7 @@ use api_types::users::{KnownUser, MessageCounts, UserEndpoint, UserRemoved, User
 use cascade::{Loaded, Watcher};
 use chrono::{DateTime, Utc};
 use reseek_shares::lock;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use soulseek_client::Client;
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
@@ -304,15 +304,9 @@ impl Directory {
       .write(move |conn| {
         let tx = conn.transaction()?;
         let mut changed = Vec::new();
-        {
-          let mut statement = tx.prepare_cached(
-            "UPDATE users SET country_code = ?2 WHERE username = ?1 \
-             AND country_code IS NOT ?2",
-          )?;
-          for (username, code) in countries {
-            if statement.execute(params![username, code])? > 0 {
-              changed.push((username, code));
-            }
+        for (username, code) in countries {
+          if store::set_country(&tx, &username, &code)? {
+            changed.push((username, code));
           }
         }
         tx.commit()?;

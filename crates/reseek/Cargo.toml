@@ -97,6 +97,8 @@ reseek-uploads = { workspace = true, features = ["testing"] }
 reseek-users = { workspace = true, features = ["testing"] }
 # reads back the pictures the profile API keeps
 image.workspace = true
+# draws the made-up data of the `seed` example from a fixed seed
+rand.workspace = true
 # turns a generated key into the PKCS#1 form the test identity provider signs with
 rsa.workspace = true
 tempfile.workspace = true
@@ -133,6 +135,12 @@ testing = [
 [[test]]
 name = "daemon"
 path = "tests/daemon/main.rs"
+required-features = ["testing"]
+
+# fills an application directory's databases for `just web-perf`
+[[example]]
+name = "seed"
+path = "examples/seed/main.rs"
 required-features = ["testing"]
 
 [lints]
