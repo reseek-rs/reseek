@@ -90,6 +90,22 @@ class Users {
     return loading;
   }
 
+  /**
+   * Shows a write to `username` before the daemon answers it: `fields` go onto the summary held,
+   * if one is. Gives back what puts the old values back, for a write that failed, unless a frame
+   * or a read has said something newer since
+   */
+  expect(username: string, fields: Pick<Partial<UserSummary>, "buddy" | "block">): () => void {
+    const entry = this.#entries.get(username);
+    if (!entry) return () => {};
+    const was = $state.snapshot(entry.summary);
+    const turn = ++this.#turn;
+    this.#put({ ...was, ...fields }, turn);
+    return () => {
+      if (this.#taken.get(username) === turn) this.#put(was, ++this.#turn);
+    };
+  }
+
   /** Every user the directory lists for `query`, read a page at a time; each summary is kept */
   every = async (query: DirectoryQuery): Promise<Outcome<UserSummary[]>> => {
     const found: UserSummary[] = [];

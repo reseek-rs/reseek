@@ -323,10 +323,13 @@ class Chat {
 
   /** Leaves a room */
   leave = async (name: string) => {
+    // gone from the list at once, and back in it if the daemon refuses
+    const was = this.rooms.get(name);
+    this.rooms.remove(name);
     const outcome = await call(() =>
       api.DELETE("/api/v0/rooms/joined/{roomName}", { params: byRoom(name) })
     );
-    if (outcome.ok || outcome.status === 404) this.rooms.remove(name);
+    if (!outcome.ok && outcome.status !== 404 && was) this.rooms.upsert(was);
     return outcome;
   };
 

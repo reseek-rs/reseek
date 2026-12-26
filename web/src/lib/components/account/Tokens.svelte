@@ -51,10 +51,14 @@
 
   const revoke = (id: string, name: string) =>
     busy.run(async () => {
+      // gone from the list at once, and back in it if the daemon refuses
+      const was = rows.get(id);
+      rows.remove(id);
       const outcome = await call(() =>
         api.DELETE("/api/v0/tokens/{id}", { params: { path: { id } } })
       );
-      if (outcome.ok) await loader.load();
+      if (outcome.ok) void loader.load();
+      else if (was) rows.upsert(was);
       return outcome;
     }, `${name} revoked`);
 

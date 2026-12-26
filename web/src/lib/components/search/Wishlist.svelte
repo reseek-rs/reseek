@@ -36,9 +36,11 @@
   const add = async (e: SubmitEvent) => {
     e.preventDefault();
     const typed = text.trim();
-    if (!typed) return;
+    if (!typed || busy.running) return;
+    // the box empties as the wish is listed, and takes the text back if the daemon refuses it
+    text = "";
     const outcome = await busy.run(() => wishlist.add(typed));
-    if (outcome?.ok) text = "";
+    if (outcome && !outcome.ok && !text) text = typed;
   };
 </script>
 

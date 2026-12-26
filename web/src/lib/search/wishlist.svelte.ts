@@ -13,6 +13,8 @@ class Wishlist {
   rows = new Keyed<Wish>((w) => w.id);
   loaded = $state(false);
   error = $state<string | null>(null);
+  /** counts the wishes added, for the name one is listed under until it has its own */
+  #pending = 0;
 
   constructor() {
     live.on("search.wishlist_found", () => void this.load());
@@ -40,19 +42,33 @@ class Wishlist {
     this.error = null;
   }
 
+  /** Adds a wish, listed at once under a name of its own until the daemon gives it one */
   async add(searchText: string) {
+    const pending = `pending:${++this.#pending}`;
+    this.rows.upsert({
+      id: pending,
+      searchText,
+      addedAt: new Date().toISOString(),
+      lastNewFiles: 0,
+      lastSearchId: null,
+      lastSearchedAt: null
+    });
     const outcome = await call(() =>
       api.POST("/api/v0/searches/wishlist", { body: { searchText } })
     );
+    this.rows.remove(pending);
     if (outcome.ok) this.rows.upsert(outcome.data);
     return outcome;
   }
 
+  /** Removes a wish, gone from the list at once and back in it if the daemon refuses */
   async remove(id: string) {
+    const was = this.rows.get(id);
+    this.rows.remove(id);
     const outcome = await call(() =>
       api.DELETE("/api/v0/searches/wishlist/{id}", { params: { path: { id } } })
     );
-    if (outcome.ok) this.rows.remove(id);
+    if (!outcome.ok && outcome.status !== 404 && was) this.rows.upsert(was);
     return outcome;
   }
 }

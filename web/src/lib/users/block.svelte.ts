@@ -4,6 +4,7 @@ import { toast } from "#lib/feedback/toast.svelte.js";
 import { ago, plural } from "#lib/format.js";
 import { call } from "#lib/request.js";
 
+import { shown } from "./actions";
 import { users } from "./users.svelte";
 
 export type BlockScope = Schemas["BlockScope"];
@@ -96,8 +97,8 @@ export const block = async (username: string, request: BlockRequest) => {
 const lift = async (username: string): Promise<{ ok: boolean; again: BlockRequest | null }> => {
   await users.load(username);
   const was = users.get(username)?.block;
-  const outcome = await call(() =>
-    api.DELETE("/api/v0/users/{username}/block", { params: byUser(username) })
+  const outcome = await shown(username, { block: null }, () =>
+    call(() => api.DELETE("/api/v0/users/{username}/block", { params: byUser(username) }))
   );
   if (!outcome.ok) {
     toast(`${username}: ${outcome.error}`, "error");

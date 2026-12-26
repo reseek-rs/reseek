@@ -7,9 +7,10 @@ import { api, byUser, type Schemas } from "#lib/api/client.js";
 import { app } from "#lib/app.svelte.js";
 import { SERVER } from "#lib/chat/notices.js";
 import { chatHref, href, sharesHref, userHref } from "#lib/nav.js";
-import { call } from "#lib/request.js";
+import { call, type Outcome } from "#lib/request.js";
 import { session } from "#lib/session.svelte.js";
 import { fields } from "#lib/stored.svelte.js";
+import { users } from "#lib/users/users.svelte.js";
 
 /**
  * What every list calls the ways to reach a user, in the order every list offers them, with their
@@ -100,14 +101,38 @@ export const profileOf = (username: string, refresh: boolean) =>
  * Makes `username` a buddy, or with `change` sets whether we are told of their presence; what
  * `change` leaves out keeps its value
  */
-export const befriend = (username: string, change: Schemas["BuddyChange"] = {}) =>
-  call(() => api.PUT("/api/v0/users/{username}/buddy", { params: byUser(username), body: change }));
+export const befriend = (username: string, change: Schemas["BuddyChange"] = {}) => {
+  // a new buddy is one we are not told about, as the daemon makes them
+  const held = users.get(username)?.buddy?.notifyPresence ?? false;
+  return shown(username, { buddy: { notifyPresence: change.notifyPresence ?? held } }, () =>
+    call(() =>
+      api.PUT("/api/v0/users/{username}/buddy", { params: byUser(username), body: change })
+    )
+  );
+};
 
 /** Makes `username` a buddy, or takes them off the buddy list when `on` is false */
 export const setBuddy = (username: string, on: boolean) =>
   on
     ? befriend(username)
-    : call(() => api.DELETE("/api/v0/users/{username}/buddy", { params: byUser(username) }));
+    : shown(username, { buddy: null }, () =>
+        call(() => api.DELETE("/api/v0/users/{username}/buddy", { params: byUser(username) }))
+      );
+
+/**
+ * Runs a write to `username` with what it will make of them shown at once, and put back as it
+ * was if the write fails
+ */
+export const shown = async <T>(
+  username: string,
+  fields: Parameters<typeof users.expect>[1],
+  write: () => Promise<Outcome<T>>
+): Promise<Outcome<T>> => {
+  const undo = users.expect(username, fields);
+  const outcome = await write();
+  if (!outcome.ok) undo();
+  return outcome;
+};
 
 /** The user-defined groups in the options in effect, by name, with their colors */
 export const userGroups = (): { name: string; color: string | null }[] =>
