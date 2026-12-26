@@ -103,10 +103,13 @@ export class ChatSearch {
     return `${this.#hits?.kind() ?? ""}:${this.#text()}`;
   }
 
-  /** Resolves once the daemon has answered for the text as it is now, room names included */
+  /**
+   * Resolves once everything `found` matches against is held for the text as it is now: the
+   * daemon's answer, the room names, and the joined rooms and conversations of the chat store
+   */
   settled = async () => {
     if (!this.current) await this.read();
-    await this.#namesRead;
+    await Promise.all([this.#namesRead, chat.ready()]);
   };
 
   /** Reads what the daemon holds for the text, in place of what it held for another */

@@ -46,6 +46,20 @@ describe("a suggesting box's keys", () => {
     expect(onchoose).toHaveBeenCalledExactlyOnceWith("two");
   });
 
+  it("takes a first entry that has just replaced the highlighted one", async () => {
+    const onchoose = vi.fn();
+    const props = $state({ value: "o", lead: "one", onchoose });
+    component = mount(Fixture, { target: document.body, props });
+    flushSync();
+    const box = document.querySelector<HTMLInputElement>("[role=combobox]")!;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    await flush();
+    expect(entry("One").hasAttribute("data-highlighted")).toBe(true);
+    flushSync(() => (props.lead = "zero"));
+    press(box, "Enter");
+    expect(onchoose).toHaveBeenCalledExactlyOnceWith("zero");
+  });
+
   it("leaves the highlight and Enter where they are when the pointer moves", async () => {
     const { box, onchoose } = await start();
     entry("Two").dispatchEvent(

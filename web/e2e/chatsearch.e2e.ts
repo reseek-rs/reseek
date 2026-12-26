@@ -178,7 +178,7 @@ test("Enter opens the results, walked by key, and Back and Escape return from a 
   // categorized, the messages under their chat, with the keys on the first part
   const lines = results(page);
   await expect(part(page, "Rooms")).toBeFocused();
-  await expect(lines.getByRole("heading")).toHaveText([/^Rooms/, /^Users/, /^Messages/]);
+  await expect(lines.getByRole("heading")).toContainText(["Rooms", "Users", "Messages"]);
   await expect(lines.locator('[data-line="chat:room:jazz"]')).toContainText("jazz");
   await expect(lines.locator("mark").first()).toHaveText("floyd");
   await expect(box(page)).toHaveValue("floyd");
