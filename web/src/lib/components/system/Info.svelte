@@ -338,8 +338,10 @@
         <CopyIcon />Copy
       </Button>
     {/snippet}
-    <pre
-      class="max-h-[50svh] overflow-auto rounded-control bg-surface-muted p-3 font-mono text-xs"
-      >{dump}</pre>
+    {#await import("#lib/components/ui/CodeEditor.svelte")}
+      <Skeleton class="h-[50svh]" />
+    {:then { default: CodeEditor }}
+      <CodeEditor class="max-h-[50svh] text-xs" language="json" aria-label="State" value={dump} readonly />
+    {/await}
   </Card>
 {/if}

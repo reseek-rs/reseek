@@ -1,15 +1,22 @@
 <script lang="ts">
   import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-  import { StreamLanguage } from "@codemirror/language";
+  import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
+  import { json } from "@codemirror/legacy-modes/mode/javascript";
+  import { properties } from "@codemirror/legacy-modes/mode/properties";
   import { toml } from "@codemirror/legacy-modes/mode/toml";
   import { Compartment, EditorState } from "@codemirror/state";
   import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+  import { tags } from "@lezer/highlight";
   import { untrack } from "svelte";
 
   import { cn } from "#lib/ui/cn.js";
 
+  const MODES = { toml, json, properties };
+
   type Props = {
     "value": string;
+    /** what the text is highlighted as */
+    "language": keyof typeof MODES;
     "readonly"?: boolean;
     /** called with the whole text after each edit */
     "onchange"?: (text: string) => void;
@@ -19,6 +26,7 @@
 
   let {
     value,
+    language,
     readonly = false,
     onchange,
     "aria-label": label,
@@ -50,6 +58,15 @@
     }
   });
 
+  // a language only tags its tokens. this is what gives a tag its color
+  const highlight = HighlightStyle.define([
+    { tag: tags.comment, color: "var(--color-fg-muted)", fontStyle: "italic" },
+    { tag: tags.string, color: "var(--color-success-text)" },
+    { tag: [tags.number, tags.atom, tags.bool, tags.null], color: "var(--color-warning-text)" },
+    { tag: [tags.propertyName, tags.definition(tags.variableName)], color: "var(--color-info)" },
+    { tag: [tags.keyword, tags.heading], color: "var(--color-accent)" }
+  ]);
+
   // made once: the attachment would make it again whenever a value it reads changed
   const mount = (node: HTMLElement) => {
     const editor = untrack(() => create(node));
@@ -69,7 +86,8 @@
           lineNumbers(),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
-          StreamLanguage.define(toml),
+          StreamLanguage.define(MODES[language]),
+          syntaxHighlighting(highlight),
           theme,
           access.of(accessOf(readonly, label)),
           EditorView.updateListener.of((update) => {
