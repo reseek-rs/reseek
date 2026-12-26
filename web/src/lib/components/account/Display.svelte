@@ -26,7 +26,8 @@
 
 <!-- how this browser shows things, kept in it -->
 <Card title="Display" description="Kept in this browser">
-  <Field label="Time zone" for="time-zone" class="max-w-xs">
-    <Select id="time-zone" bind:value={settings.timeZone} {options} />
+  <!-- no form around it, so nothing to check: the label is the select's own -->
+  <Field label="Time zone" class="max-w-xs">
+    <Select aria-label="Time zone" bind:value={settings.timeZone} {options} />
   </Field>
 </Card>

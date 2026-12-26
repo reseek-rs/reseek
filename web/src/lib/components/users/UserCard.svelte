@@ -22,8 +22,8 @@
   import { BUDDY } from "#lib/wording.js";
 
   import Avatar from "./Avatar.svelte";
-  import NotesEditor from "./profile/NotesEditor.svelte";
   import GroupBadge from "./GroupBadge.svelte";
+  import NotesEditor from "./profile/NotesEditor.svelte";
   import Username from "./Username.svelte";
 
   type Props = {

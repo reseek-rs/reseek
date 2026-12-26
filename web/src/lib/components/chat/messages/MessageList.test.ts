@@ -5,7 +5,7 @@ import { fromPrivate } from "#lib/chat/messages/messages.js";
 import { KEPT, MessagePane, PAGE } from "#lib/chat/pane.svelte.js";
 import TooltipHost from "#lib/components/ui/TooltipHost.svelte";
 import { dismiss, toasts } from "#lib/feedback/toast.svelte.js";
-import { formatDate } from "#lib/format.js";
+import { exactTime } from "#lib/format.js";
 import { Freeze, freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
 import { ListWindow } from "#lib/lists/virtual.svelte.js";
 import { flush } from "#lib/testing/flush.js";
@@ -80,7 +80,7 @@ describe("the message list", () => {
     vi.useFakeTimers();
     try {
       expect(await hovered(() => row(3).querySelector("time")!)).toBe(
-        formatDate(stored(3).timestamp)
+        exactTime(stored(3).timestamp)
       );
     } finally {
       vi.useRealTimers();
