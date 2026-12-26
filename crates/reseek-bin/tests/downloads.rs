@@ -436,7 +436,7 @@ async fn report_when(
 }
 
 #[tokio::test]
-async fn a_finished_download_is_analyzed_while_the_option_is_on() {
+async fn a_finished_download_is_analyzed_unless_the_option_is_off() {
   let Some(server) = soulfind::server() else {
     return;
   };
@@ -446,8 +446,8 @@ async fn a_finished_download_is_analyzed_while_the_option_is_on() {
   let source = scratch();
   let one = file(&source, "one.flac", SIZE);
   let peer = uploader.username.clone();
-  let set = |on: bool| OptionsPatch {
-    set: BTreeMap::from([("analysis.on_download".to_string(), json!(on))]),
+  let off = OptionsPatch {
+    set: BTreeMap::from([("analysis.on_download".to_string(), json!(false))]),
     unset: Vec::new(),
     expires_in: None,
     revision: None,
@@ -460,27 +460,22 @@ async fn a_finished_download_is_analyzed_while_the_option_is_on() {
     id
   };
 
+  // the daemon starts with the option at its default
+  let first = download("01 first.flac").await;
+  report_when(&api, &peer, first, |_| true).await;
+
   // the one worker takes files in the order they were queued, so a file queued before one
   // that was analyzed would have its report by then
-  let off = download("01 off.flac").await;
-  api.patch_options(&set(true)).await.unwrap();
-  let on = download("02 on.flac").await;
-  report_when(&api, &peer, on, |_| true).await;
-  assert!(
-    report(&api, &peer, off).await.is_none(),
-    "analyzed while off"
-  );
-
-  let other = download("03 other.ogg").await;
-  let after = download("04 after.flac").await;
+  let other = download("02 other.ogg").await;
+  let after = download("03 after.flac").await;
   report_when(&api, &peer, after, |_| true).await;
   assert!(
     report(&api, &peer, other).await.is_none(),
     "an extension not listed was analyzed"
   );
 
-  api.patch_options(&set(false)).await.unwrap();
-  let later = download("05 later.flac").await;
+  api.patch_options(&off).await.unwrap();
+  let later = download("04 later.flac").await;
   let before = report(&api, &peer, after).await.unwrap().analyzed_at;
   api
     .run_analysis(LocalFile::Download(&peer, after), true)

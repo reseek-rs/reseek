@@ -45,7 +45,7 @@ pub struct Analysis {
 impl Default for Analysis {
   fn default() -> Self {
     Self {
-      on_download: false,
+      on_download: true,
       extensions: ["flac", "wav", "aiff", "alac", "m4a", "ape", "wv", "mp3"]
         .map(str::to_string)
         .to_vec(),

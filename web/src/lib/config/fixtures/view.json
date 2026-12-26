@@ -13,7 +13,7 @@
         "mp3"
       ],
       "max_full_minutes": 15,
-      "on_download": false,
+      "on_download": true,
       "sampled_windows": 240,
       "spectrogram": {
         "scale": "log"
@@ -588,7 +588,7 @@
       "kind": "bool",
       "doc": "Analyzes each finished download whose extension is listed in Extensions.",
       "choices": null,
-      "default": false,
+      "default": true,
       "apply": "live",
       "secret": false,
       "notApplied": null,
