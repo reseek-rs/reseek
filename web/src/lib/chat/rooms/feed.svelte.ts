@@ -19,7 +19,8 @@ export const feedMatches = (line: FeedLine, words: string[]): boolean => {
  * each time it opens and stops when it closes
  */
 export class PublicFeed {
-  lines = $state<FeedLine[]>([]);
+  /** the messages kept, oldest first, in a new array for each message, as the live log's are */
+  lines = $state.raw<FeedLine[]>([]);
   #next = 0;
   #release: (() => void)[] = [];
 
@@ -39,7 +40,6 @@ export class PublicFeed {
 
   #add(message: Schemas["PublicRoomMessage"]) {
     this.#next += 1;
-    this.lines.push({ ...message, id: this.#next });
-    if (this.lines.length > FEED_LINES) this.lines.splice(0, this.lines.length - FEED_LINES);
+    this.lines = [...this.lines.slice(1 - FEED_LINES), { ...message, id: this.#next }];
   }
 }

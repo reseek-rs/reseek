@@ -16,7 +16,10 @@
   import Username from "#lib/components/users/Username.svelte";
   import { formatCount, formatDate, shortTime } from "#lib/format.js";
   import { Freeze, heldBy } from "#lib/lists/interaction.svelte.js";
+  import { ListWindow } from "#lib/lists/virtual.svelte.js";
+  import { Woken } from "#lib/lists/wake.js";
   import { roomHref } from "#lib/nav.js";
+  import { rem } from "#lib/ui/viewport.svelte.js";
 
   /** the button that shows the chat list on a narrow screen */
   let { lead }: { lead?: Snippet } = $props();
@@ -40,6 +43,25 @@
   let box = $state<HTMLElement | null>(null);
   /** held while a name's card or menu in the feed is open */
   const freeze = new Freeze();
+  // the feed keeps hundreds of lines, so the window draws those in view. A line is as tall as
+  // its text wraps to, measured as it is drawn. A view reading older lines stays on them as the
+  // oldest go
+  const view = new ListWindow(
+    () => shown,
+    (line) => String(line.id),
+    () => ({
+      estimateSize: () => 1.5 * rem.px,
+      sizes: rem.px,
+      overscan: 12,
+      paddingStart: 0.5 * rem.px,
+      paddingEnd: 0.5 * rem.px,
+      anchorTo: "end",
+      scrollEndThreshold: NEAR
+    })
+  );
+  /** the lines a mouse or a pen has come to, which then mount their tooltips */
+  const woken = new Woken();
+  $effect(() => woken.keep(view.drawn.map((d) => d.key)));
   let atBottom = $state(true);
   /** messages shown since the view left the bottom */
   let fresh = $state(0);
@@ -49,7 +71,7 @@
     if (atBottom) fresh = 0;
   };
   const toBottom = () => {
-    if (box) box.scrollTop = box.scrollHeight;
+    view.scrollToEnd();
     fresh = 0;
   };
 
@@ -101,41 +123,51 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div
         bind:this={box}
-        class="min-h-0 flex-1 overflow-y-auto py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+        class="min-h-0 flex-1 overflow-y-auto outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
         role="log"
         tabindex="0"
         aria-live="off"
         aria-label="Messages in public rooms"
         onscroll={seen}
+        {@attach view.attach}
         {@attach heldBy(freeze)}>
-        {#each shown as line (line.id)}
-          {const action = $derived(actionOf(line.message))}
-          <div class="flex items-baseline gap-2 px-3 py-0.5 text-sm leading-5">
-            <Tooltip text={formatDate(line.receivedAt)} dense>
-              {#snippet child({ props })}
-                <time
-                  {...props}
-                  class="shrink-0 text-xs text-fg-muted tabular-nums"
-                  datetime={line.receivedAt}>
-                  {shortTime(line.receivedAt)}
-                </time>
-              {/snippet}
-            </Tooltip>
-            <p class="min-w-0 wrap-anywhere">
-              <a
-                href={roomHref(line.roomName)}
-                class="font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline">
-                #{line.roomName}
-              </a>
-              <Username name={line.username} card class="ml-1" />
-              <span
-                class={["ml-1 whitespace-pre-wrap", action && "text-fg-muted italic"]}
-                dir="auto">
-                <LongText text={action ?? line.message} watch={[]} />
-              </span>
-            </p>
-          </div>
-        {/each}
+        <div class="relative" style:height={`${view.total}px`}>
+          {#each view.drawn as { line, key, index, start } (key)}
+            {const action = $derived(actionOf(line.message))}
+            <!-- the pointer only wakes the line's tooltip, which the line does nothing with -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class="absolute inset-x-0 top-0 flex items-baseline gap-2 px-3 py-0.5 text-sm leading-5"
+              style:transform={`translateY(${start}px)`}
+              data-index={index}
+              onpointerenter={woken.onenter(key)}
+              {@attach view.measure}>
+              <Tooltip text={formatDate(line.receivedAt)} dense dormant={woken.dormant(key)}>
+                {#snippet child({ props })}
+                  <time
+                    {...props}
+                    class="shrink-0 text-xs text-fg-muted tabular-nums"
+                    datetime={line.receivedAt}>
+                    {shortTime(line.receivedAt)}
+                  </time>
+                {/snippet}
+              </Tooltip>
+              <p class="min-w-0 wrap-anywhere">
+                <a
+                  href={roomHref(line.roomName)}
+                  class="font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline">
+                  #{line.roomName}
+                </a>
+                <Username name={line.username} card class="ml-1" />
+                <span
+                  class={["ml-1 whitespace-pre-wrap", action && "text-fg-muted italic"]}
+                  dir="auto">
+                  <LongText text={action ?? line.message} watch={[]} />
+                </span>
+              </p>
+            </div>
+          {/each}
+        </div>
       </div>
       {#if !atBottom}
         <Button

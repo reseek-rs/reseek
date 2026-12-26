@@ -2,7 +2,7 @@
   import { goto } from "$app/navigation";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import { DropdownMenu, Popover } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
 
   import { SERVER } from "#lib/chat/notices.js";
@@ -107,7 +107,9 @@
 
   // a name that goes away takes its wait with it: one removed under the pointer never sees the
   // pointer leave, and its card opening late would close the one that is open
-  $effect(() => () => clearTimeout(timer));
+  onDestroy(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
 
   const show = (what: "card" | "menu", byKeyboard = false, byClick = false) => {
     clearTimeout(timer);
