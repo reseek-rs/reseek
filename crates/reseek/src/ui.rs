@@ -11,8 +11,11 @@ use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};
 
 use axum::body::Body;
-use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use sha2::{Digest, Sha256};
 use tracing::{info, warn};
 
 use reseek_config::Options;
@@ -105,24 +108,31 @@ impl Ui {
     !matches!(self, Self::Off) && (method == Method::GET || method == Method::HEAD)
   }
 
+  /// The app's page, with a validator of its bytes: it is asked for again on every load, and
+  /// [`unless_unchanged`] answers one the browser already has without sending it.
   async fn index(&self) -> Response {
-    let body = match self.asset("index.html").await {
-      Some((bytes, _)) => Body::from(bytes),
-      None => Body::from(NOT_BUILT),
+    let bytes = match self.asset("index.html").await {
+      Some((bytes, _)) => bytes,
+      None => Cow::Borrowed(NOT_BUILT.as_bytes()),
     };
+    let tag = format!(
+      "\"{}\"",
+      URL_SAFE_NO_PAD.encode(&Sha256::digest(&bytes)[..12])
+    );
     (
       [
         (header::CONTENT_TYPE, "text/html; charset=utf-8".to_string()),
         (header::CACHE_CONTROL, "no-cache".to_string()),
+        (header::ETAG, tag),
       ],
-      body,
+      Body::from(bytes),
     )
       .into_response()
   }
 
   /// The bytes of the asset at `relative` and its media type.
   #[tracing::instrument(level = "debug", name = "ui_asset", skip_all)]
-  async fn asset(&self, relative: &str) -> Option<(Vec<u8>, String)> {
+  async fn asset(&self, relative: &str) -> Option<(Cow<'static, [u8]>, String)> {
     let mime = || {
       mime_guess::from_path(relative)
         .first_or_octet_stream()
@@ -130,11 +140,11 @@ impl Ui {
     };
     match self {
       Self::Off => None,
-      Self::Embedded(assets) => assets(relative).map(|data| (data.into_owned(), mime())),
+      Self::Embedded(assets) => assets(relative).map(|data| (data, mime())),
       Self::Directory(dir) => {
         let path = inside(dir, relative)?;
         match tokio::fs::read(&path).await {
-          Ok(bytes) => Some((bytes, mime())),
+          Ok(bytes) => Some((Cow::Owned(bytes), mime())),
           Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
           Err(e) => {
             warn!(path = %path.display(), error = %e, "UI file not readable");
@@ -144,6 +154,29 @@ impl Ui {
       }
     }
   }
+}
+
+/// `response`, or a 304 without its body when it carries a validator that `asked` says the
+/// client already holds.
+pub fn unless_unchanged(asked: &HeaderMap, response: Response) -> Response {
+  let Some(tag) = response.headers().get(header::ETAG) else {
+    return response;
+  };
+  let held = asked
+    .get_all(header::IF_NONE_MATCH)
+    .iter()
+    .filter_map(|value| value.to_str().ok())
+    .flat_map(|value| value.split(','))
+    .map(|held| held.trim().trim_start_matches("W/"))
+    .any(|held| held == "*" || held.as_bytes() == tag.as_bytes());
+  if !held {
+    return response;
+  }
+  let (mut parts, _) = response.into_parts();
+  parts.status = StatusCode::NOT_MODIFIED;
+  parts.headers.remove(header::CONTENT_TYPE);
+  parts.headers.remove(header::CONTENT_LENGTH);
+  Response::from_parts(parts, Body::empty())
 }
 
 /// A 301 to `location`, which a browser keeps in place of the address it asked for.

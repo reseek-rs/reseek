@@ -9,12 +9,13 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::Request;
-use axum::http::{HeaderName, HeaderValue, StatusCode, Uri, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use tower::ServiceBuilder;
 use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::compression::CompressionLayer;
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use tracing::{Instrument, debug, info, info_span, warn};
 
@@ -25,7 +26,7 @@ use crate::api::{self, error::ApiError};
 use crate::app::AppState;
 use crate::auth::{self, Presented, client};
 use crate::logging::spans;
-use crate::ui::Ui;
+use crate::ui::{self, Ui};
 use reseek_auth::networks;
 use reseek_config::Options;
 use reseek_core::error::ServiceError;
@@ -64,7 +65,8 @@ pub fn app(state: AppState, ui: Ui) -> Router {
         async move { fallback(&app, &ui, request).await }
       }
     })
-    .layer(CatchPanicLayer::custom(panicked));
+    .layer(CatchPanicLayer::custom(panicked))
+    .layer(CompressionLayer::new().compress_when(compressible));
   let logging = startup.web.logging;
   let https = startup.web.https.clone();
   let force = (https.force && !https.disabled).then_some(https.port);
@@ -87,6 +89,26 @@ pub fn app(state: AppState, ui: Ui) -> Router {
     }))
     .service(inner);
   Router::new().fallback_service(service)
+}
+
+/// Whether an answer is worth compressing: text of any kind but the event stream, whose frames
+/// must leave as they are written. What the daemon serves of files is compressed already or
+/// asked for in ranges.
+fn compressible(
+  _: StatusCode,
+  _: axum::http::Version,
+  headers: &HeaderMap,
+  _: &axum::http::Extensions,
+) -> bool {
+  let kind = headers
+    .get(header::CONTENT_TYPE)
+    .and_then(|value| value.to_str().ok())
+    .unwrap_or_default();
+  let text = kind.starts_with("text/") && !kind.starts_with("text/event-stream");
+  text
+    || kind.starts_with("application/json")
+    || kind.starts_with("application/javascript")
+    || kind.starts_with("image/svg+xml")
 }
 
 /// The URL base as the pipeline uses it: a leading `/`, no trailing one, empty for the root.
@@ -305,10 +327,12 @@ async fn fallback(app: &AppState, ui: &Ui, request: Request) -> Response {
   }
   let page = ui.is_page(request.method(), path);
   let bare_base = request.extensions().get::<BareBase>().is_some();
-  let mut response = ui
+  let response = ui
     .respond(request.method(), request.uri(), &app.url_base, bare_base)
     .await;
-  if !page || response.status() != StatusCode::OK {
+  let mut response = ui::unless_unchanged(request.headers(), response);
+  // a page the browser already holds is signed in like one it is sent
+  if !page || !matches!(response.status(), StatusCode::OK | StatusCode::NOT_MODIFIED) {
     return response;
   }
   let Some(peer) = request.extensions().get::<Peer>().copied() else {
@@ -356,6 +380,53 @@ mod tests {
     assert_eq!(strip("/reseek"), "/");
     assert_eq!(strip("/reseekx/api"), "/reseekx/api");
     assert_eq!(strip("/api/v0/options"), "/api/v0/options");
+  }
+
+  const TRUSTED: &str = "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n";
+
+  #[tokio::test]
+  async fn json_is_compressed_for_a_client_that_takes_it_and_the_event_stream_never() {
+    let app = crate::testing::app(TRUSTED, &[]).await;
+    let mut asked = crate::testing::request("GET", "/api/v0/options", None);
+    asked
+      .headers_mut()
+      .insert(header::ACCEPT_ENCODING, HeaderValue::from_static("gzip"));
+    let packed = app.send(asked).await;
+    assert_eq!(packed.headers[header::CONTENT_ENCODING], "gzip");
+    let plain = app
+      .send(crate::testing::request("GET", "/api/v0/options", None))
+      .await;
+    assert!(!plain.headers.contains_key(header::CONTENT_ENCODING));
+    assert!(packed.body.len() < plain.body.len());
+
+    let stream = HeaderMap::from_iter([(
+      header::CONTENT_TYPE,
+      HeaderValue::from_static("text/event-stream"),
+    )]);
+    assert!(!compressible(
+      StatusCode::OK,
+      axum::http::Version::HTTP_11,
+      &stream,
+      &axum::http::Extensions::new()
+    ));
+  }
+
+  #[tokio::test]
+  async fn the_page_a_browser_already_holds_is_not_sent_again() {
+    let app = crate::testing::app(TRUSTED, &[]).await.with_page();
+    let first = app.send(crate::testing::request("GET", "/", None)).await;
+    assert_eq!(first.status, StatusCode::OK);
+    let tag = first.headers[header::ETAG].clone();
+    let mut again = crate::testing::request("GET", "/", None);
+    again.headers_mut().insert(header::IF_NONE_MATCH, tag);
+    let held = app.send(again).await;
+    assert_eq!(held.status, StatusCode::NOT_MODIFIED);
+    assert!(held.body.is_empty());
+    let mut other = crate::testing::request("GET", "/", None);
+    other
+      .headers_mut()
+      .insert(header::IF_NONE_MATCH, HeaderValue::from_static("\"older\""));
+    assert_eq!(app.send(other).await.status, StatusCode::OK);
   }
 
   #[test]
