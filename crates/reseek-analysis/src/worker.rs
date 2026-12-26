@@ -1,8 +1,8 @@
 //! The analysis workers: the oldest analysis job's next waiting file is taken whenever a
 //! worker is free, as many at once as `analysis.workers` allows, and analyzed on a blocking
 //! thread of its own. A finished analysis is stored with its spectrogram and waveform, pushed to
-//! the event stream and, unless its file was uploaded for it, raised as an event; one canceled
-//! leaves nothing behind, and one a stop cut off waits again in its job.
+//! the event stream and raised as an event; one canceled leaves nothing behind, and one a stop
+//! cut off waits again in its job.
 
 use std::num::NonZeroUsize;
 use std::sync::Arc;
@@ -11,7 +11,6 @@ use std::time::Instant;
 
 use api_types::analysis::AnalysisCompleted;
 use api_types::events::{Event, FileAnalysisComplete};
-use api_types::files::FileRoot;
 use api_types::jobs::{JobKind, JobPartState, JobState};
 use api_types::live::LiveFrame;
 use choon::{Coverage, Error, MeasureThresholds, ReadingThresholds, Settings};
@@ -24,7 +23,7 @@ use uuid::Uuid;
 
 use super::jobs::Running;
 use super::report::{assemble, kept_name, layout, modified_text, unread};
-use super::{Analysis, kept, store, uploads};
+use super::{Analysis, kept, store};
 use reseek_config::Options;
 use reseek_jobs::{StoredPart, store as job_store};
 
@@ -57,17 +56,12 @@ pub(super) async fn dispatch(analysis: Arc<Analysis>) {
       () = analysis.wake.notified() => {}
       change = changes.recv() => match change {
         Ok(change) => {
-          let limits = |options: &Options| {
-            let analysis = &options.analysis;
-            (analysis.cache_max_bytes, analysis.upload_cache_max_bytes)
-          };
-          let (pictures, uploads) = limits(&change.current.values);
-          let (were_pictures, were_uploads) = limits(&change.previous.values);
-          if pictures < were_pictures || uploads < were_uploads {
-            analysis.evict().await;
+          let limit = |options: &Options| options.analysis.cache_max_bytes;
+          if limit(&change.current.values) < limit(&change.previous.values) {
+            analysis.evict_pictures().await;
           }
         }
-        Err(RecvError::Lagged(_)) => analysis.evict().await,
+        Err(RecvError::Lagged(_)) => analysis.evict_pictures().await,
         Err(RecvError::Closed) => return,
       },
     }
@@ -267,13 +261,7 @@ async fn finish(analysis: &Analysis, job: &Running, started: Instant) -> Done {
   let file = job.file.clone();
   let dir = analysis.dir.clone();
   let modified = modified_text(file.modified);
-  let temporary = file.root == FileRoot::Temporary;
-  let hash = kept_name(&file.path.to_string_lossy(), file.size, &modified);
-  let name = if temporary {
-    uploads::kept_name(&file.relative, &hash)
-  } else {
-    hash
-  };
+  let name = kept_name(&file.path.to_string_lossy(), file.size, &modified);
   let kept_as = name.clone();
   let span = tracing::Span::current();
   let worked = tokio::task::spawn_blocking(move || {
@@ -345,13 +333,8 @@ async fn finish(analysis: &Analysis, job: &Running, started: Instant) -> Done {
     error!(error = %e, "analysis report not stored");
     return Done::Failed(format!("The report could not be stored: {e}"));
   }
-  match bytes {
-    Some(bytes) if temporary => {
-      lock(&analysis.held).drawn(&job.file.relative, bytes);
-      analysis.evict_uploads(None).await;
-    }
-    Some(bytes) => keep(analysis, &name, bytes).await,
-    None => {}
+  if let Some(bytes) = bytes {
+    keep(analysis, &name, bytes).await;
   }
   info!(
     verdict = ?report.verdict,
@@ -368,10 +351,6 @@ async fn finish(analysis: &Analysis, job: &Running, started: Instant) -> Done {
       confidence: report.confidence,
       flags: report.flags.clone(),
     }));
-  // the event log is history, which a file uploaded for one look stays out of
-  if temporary {
-    return Done::Succeeded;
-  }
   let judged = store::find(&analysis.db, &report.path).await;
   let judgment = match judged {
     Ok(found) => found.and_then(|stored| stored.report.judgment),

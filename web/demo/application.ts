@@ -208,8 +208,7 @@ export const state = (): Schemas["State"] => ({
     pid: 48213,
     timeZone: "Europe/Berlin",
     memoryBytes: 187_400_000,
-    autoAnalysisWorkers: 4,
-    uploadMaxBytes: 2_000_000_000
+    autoAnalysisWorkers: 4
   },
   relay: {
     enabled: true,

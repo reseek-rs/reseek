@@ -14,7 +14,7 @@ use super::report::{no_measures, spectrogram_url, unknown_format};
 use reseek_shares::db::{self, Database, DbError, Schema};
 
 /// The analysis database's migrations.
-pub static SCHEMA: Schema = db::schema!("analysis", ["0001_initial"]);
+pub static SCHEMA: Schema = db::schema!("analysis", ["0001_initial", "0002_drop_uploads"]);
 
 /// The shape of the report JSON this version writes. Raise it with any change a stored report
 /// could not be read back through: a report stored in another shape reads as stale.
@@ -215,7 +215,7 @@ pub(super) async fn find(db: &Database, path: &str) -> Result<Option<Stored>, Db
 }
 
 /// The page of reports `query` asks for, newest first, without their windows, with how many
-/// match on every page together. A file uploaded for one analysis is never listed.
+/// match on every page together.
 pub(super) async fn list(
   db: &Database,
   query: &AnalysisListQuery,
@@ -225,18 +225,16 @@ pub(super) async fn list(
   let limit = query.limit;
   let offset = i64::try_from(query.offset).unwrap_or(i64::MAX);
   db.read(move |conn| {
-    let temporary = FileRoot::Temporary.to_string();
-    let filter = "r.root != ?3 AND (?1 IS NULL OR r.verdict = ?1) \
-                  AND (?2 IS NULL OR r.analyzed_at > ?2)";
+    let filter = "(?1 IS NULL OR r.verdict = ?1) AND (?2 IS NULL OR r.analyzed_at > ?2)";
     let total: i64 = conn.query_row(
       &format!("SELECT COUNT(*) FROM reports r WHERE {filter}"),
-      params![verdict, since, temporary],
+      params![verdict, since],
       |row| row.get(0),
     )?;
     let mut statement = conn.prepare(&format!(
-      "{JUDGED} WHERE {filter} ORDER BY r.analyzed_at DESC LIMIT ?4 OFFSET ?5"
+      "{JUDGED} WHERE {filter} ORDER BY r.analyzed_at DESC LIMIT ?3 OFFSET ?4"
     ))?;
-    let rows = statement.query_map(params![verdict, since, temporary, limit, offset], |row| {
+    let rows = statement.query_map(params![verdict, since, limit, offset], |row| {
       let (mut report, unreadable) = judged_report(row)?;
       report.windows = None;
       Ok(Listed { report, unreadable })
@@ -308,27 +306,12 @@ pub(super) async fn used(
   .await
 }
 
-/// Removes the report of the upload at `relative`, or every upload's.
-pub(super) async fn forget_temporary(db: &Database, relative: Option<&str>) -> Result<(), DbError> {
-  let relative = relative.map(str::to_string);
-  db.write(move |conn| {
-    conn.execute(
-      "DELETE FROM reports WHERE root = ?1 AND (?2 IS NULL OR relative = ?2)",
-      params![FileRoot::Temporary.to_string(), relative],
-    )?;
-    Ok(())
-  })
-  .await
-}
-
-/// The file of every report but the uploads', with when it had last changed when analyzed.
+/// The file of every report, with when it had last changed when analyzed.
 pub(super) async fn analyzed_files(db: &Database) -> Result<Vec<(String, String)>, DbError> {
   db.read(|conn| {
     conn
-      .prepare("SELECT path, modified FROM reports WHERE root != ?1")?
-      .query_map([FileRoot::Temporary.to_string()], |row| {
-        Ok((row.get(0)?, row.get(1)?))
-      })?
+      .prepare("SELECT path, modified FROM reports")?
+      .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
       .collect()
   })
   .await
@@ -417,20 +400,61 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn reports_of_uploaded_files_go_with_the_upgrade() {
+    static BEFORE: Schema = Schema {
+      name: SCHEMA.name,
+      migrations: SCHEMA.migrations.split_at(1).0,
+      private: SCHEMA.private,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let location = db::Location::on_disk(dir.path());
+    let db = Database::open(&BEFORE, &location).await.unwrap();
+    db.write(|conn| {
+      for (path, root) in [(PATH, "downloads"), ("/srv/uploads/held.flac", "temporary")] {
+        conn.execute(
+          "INSERT INTO reports \
+           (path, root, relative, size, modified, transfer_id, analyzed_at, verdict, spectra, \
+           report, format) \
+           VALUES (?1, ?2, 'x.flac', 10, 'then', NULL, 'then', 'likely_transcode', 'img', '{}', \
+           ?3)",
+          params![path, root, REPORT_FORMAT],
+        )?;
+      }
+      Ok(())
+    })
+    .await
+    .unwrap();
+    db.close().await;
+    drop(db);
+
+    let db = Database::open(&SCHEMA, &location).await.unwrap();
+    let left: Vec<String> = db
+      .read(|conn| {
+        conn
+          .prepare("SELECT path FROM reports")?
+          .query_map([], |row| row.get(0))?
+          .collect()
+      })
+      .await
+      .unwrap();
+    assert_eq!(left, [PATH]);
+  }
+
+  #[tokio::test]
   async fn only_reports_of_the_files_as_they_were_listed_are_forgotten() {
     let db = Database::memory(&SCHEMA).await;
     db.write(|conn| {
-      for (path, root, modified) in [
-        ("/srv/downloads/gone.flac", "downloads", "then"),
-        ("/srv/downloads/again.flac", "downloads", "now"),
-        ("/srv/uploads/held.flac", "temporary", "then"),
+      for (path, modified) in [
+        ("/srv/downloads/gone.flac", "then"),
+        ("/srv/downloads/again.flac", "now"),
       ] {
         conn.execute(
           "INSERT INTO reports \
            (path, root, relative, size, modified, transfer_id, analyzed_at, verdict, spectra, \
            report, format) \
-           VALUES (?1, ?2, 'x.flac', 10, ?3, NULL, 'then', 'likely_transcode', 'img', '{}', ?4)",
-          params![path, root, modified, REPORT_FORMAT],
+           VALUES (?1, 'downloads', 'x.flac', 10, ?2, NULL, 'then', 'likely_transcode', 'img', \
+           '{}', ?3)",
+          params![path, modified, REPORT_FORMAT],
         )?;
       }
       Ok(())
@@ -444,8 +468,7 @@ mod tests {
       [
         ("/srv/downloads/again.flac".to_string(), "now".to_string()),
         ("/srv/downloads/gone.flac".to_string(), "then".to_string()),
-      ],
-      "uploads are not listed"
+      ]
     );
     let gone = vec![
       ("/srv/downloads/gone.flac".to_string(), "then".to_string()),
@@ -462,9 +485,6 @@ mod tests {
       })
       .await
       .unwrap();
-    assert_eq!(
-      left,
-      ["/srv/downloads/again.flac", "/srv/uploads/held.flac"]
-    );
+    assert_eq!(left, ["/srv/downloads/again.flac"]);
   }
 }

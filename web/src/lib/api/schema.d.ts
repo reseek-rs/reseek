@@ -100,28 +100,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/analysis/uploads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Takes a file from the caller's machine into the analysis cache, to analyze and play under the
-         *     `temporary` root. It leaves no report, mark or judgment and goes when the cache needs the room
-         *     or the daemon restarts. A principal uploads one file at a time, and a body that stops coming
-         *     for a minute is given up.
-         */
-        post: operations["upload_for_analysis"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v0/application": {
         parameters: {
             query?: never;
@@ -3813,21 +3791,6 @@ export interface components {
             username: string;
         };
         /**
-         * @description A file uploaded for analysis. It works as any file under its root does until the analysis
-         *     cache needs the room or the daemon restarts, and leaves no report, mark or judgment behind.
-         */
-        AnalysisUpload: {
-            /** @description the file's path under the root */
-            path: string;
-            /** @description the root the file is under, always `temporary` */
-            root: components["schemas"]["FileRoot"];
-            /**
-             * Format: int64
-             * @description the file's size in bytes
-             */
-            size: number;
-        };
-        /**
          * @description The analyzer's reading of whether the audio matches the format the file claims.
          * @enum {string}
          */
@@ -5284,7 +5247,7 @@ export interface components {
          * @description A directory the files endpoints can reach, named in their path.
          * @enum {string}
          */
-        FileRoot: "downloads" | "incomplete" | "temporary";
+        FileRoot: "downloads" | "incomplete";
         /** @description A short-lived token that lets one link load one file without a session. */
         FileToken: {
             /**
@@ -7157,13 +7120,6 @@ export interface components {
              * @example Europe/Berlin
              */
             timeZone?: string | null;
-            /**
-             * Format: int64
-             * @description the largest file, in bytes, taken from a browser upload for analysis, as the options in
-             *     effect set it
-             * @example 2000000000
-             */
-            uploadMaxBytes: number;
         };
         /** @description Where the text, the picture and the interests of our profile come from. */
         ProfileSources: {
@@ -9792,88 +9748,6 @@ export interface operations {
                 };
             };
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    upload_for_analysis: {
-        parameters: {
-            query: {
-                /** @description the file's name on the uploader's machine, which keeps its extension */
-                name: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/octet-stream": number[];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AnalysisUpload"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            408: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -19,8 +19,6 @@
         "scale": "log"
       },
       "timeout": "2m",
-      "upload_cache_max_bytes": "476.8 MiB",
-      "upload_max_bytes": "1.9 GiB",
       "workers": "auto"
     },
     "blacklist": {
@@ -641,38 +639,6 @@
       "doc": "Maximum analysis time per file. A longer one stops and keeps its partial results.",
       "choices": null,
       "default": "2m",
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "analysis.upload_cache_max_bytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "size",
-      "doc": "Disk space for files uploaded from the browser for analysis. The oldest are removed first, but the two newest are always kept.",
-      "choices": null,
-      "default": "476.8 MiB",
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "analysis.upload_max_bytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "size",
-      "doc": "Largest file that can be uploaded from the browser for analysis.",
-      "choices": null,
-      "default": "1.9 GiB",
       "apply": "live",
       "secret": false,
       "notApplied": null,

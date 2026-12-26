@@ -4,12 +4,10 @@
 use api_types::Page;
 use api_types::analysis::{
   AnalysisBatchQueued, AnalysisJobCreated, AnalysisListQuery, AnalysisQueue, AnalysisReportQuery,
-  AnalysisUpload, AudioAnalysis, SetAnalysisOverride, WindowSpectrum,
+  AudioAnalysis, SetAnalysisOverride, WindowSpectrum,
 };
 use api_types::auth::Principal;
 use async_trait::async_trait;
-use bytes::Bytes;
-use futures_util::stream::BoxStream;
 use http::{HeaderMap, Response};
 use reseek_core::body::Streamed;
 use uuid::Uuid;
@@ -38,19 +36,6 @@ pub trait AnalysisService: Send + Sync {
   /// Queues an analysis of a file, again with `force` when it has one. One queued or running
   /// for the file already is a conflict.
   async fn run(&self, target: FileTarget, force: bool) -> Result<AnalysisJobCreated, ServiceError> {
-    Err(ServiceError::not_implemented(DOMAIN))
-  }
-
-  /// Takes a file a browser uploads for analysis, named `name`, into the analysis cache; 413 past
-  /// the upload limit. `coming` is how many bytes the request says it carries, 0 when it does not
-  /// say; a body whose client stopped sending ends with `io::ErrorKind::TimedOut`, answered 408.
-  async fn upload(
-    &self,
-    by: &str,
-    name: &str,
-    coming: u64,
-    body: BoxStream<'static, std::io::Result<Bytes>>,
-  ) -> Result<AnalysisUpload, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 

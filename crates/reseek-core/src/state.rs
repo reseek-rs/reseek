@@ -61,14 +61,12 @@ impl StateOwner {
     });
   }
 
-  /// Takes the outcome of a configuration load: its reload error, what waits for a restart and
-  /// the upload limit. The network sets what waits for a reconnect, since that depends on the
-  /// connection.
+  /// Takes the outcome of a configuration load: its reload error and what waits for a restart.
+  /// The network sets what waits for a reconnect, since that depends on the connection.
   pub fn configured(&self, loaded: &Loaded<Options>) {
     self.update(|state| {
       state.configuration = configuration(loaded);
       state.pending_restart = !loaded.pending_restart.is_empty();
-      state.process.upload_max_bytes = loaded.values.analysis.upload_max_bytes.as_u64();
     });
   }
 }
@@ -181,7 +179,6 @@ fn initial(loaded: &Loaded<Options>, paths: &Paths) -> State {
       time_zone: time_zone(),
       memory_bytes: 0,
       auto_analysis_workers: reseek_config::Workers::auto(),
-      upload_max_bytes: loaded.values.analysis.upload_max_bytes.as_u64(),
     },
     listeners: Vec::new(),
   }

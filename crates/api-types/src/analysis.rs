@@ -388,28 +388,6 @@ pub struct AnalysisReportQuery {
   pub windows: bool,
 }
 
-/// The query of `POST /analysis/uploads`, which uploads a file for analysis.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
-#[serde(rename_all = "camelCase")]
-#[into_params(parameter_in = Query)]
-pub struct AnalysisUploadQuery {
-  /// the file's name on the uploader's machine, which keeps its extension
-  pub name: String,
-}
-
-/// A file uploaded for analysis. It works as any file under its root does until the analysis
-/// cache needs the room or the daemon restarts, and leaves no report, mark or judgment behind.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct AnalysisUpload {
-  /// the root the file is under, always `temporary`
-  pub root: FileRoot,
-  /// the file's path under the root
-  pub path: String,
-  /// the file's size in bytes
-  pub size: u64,
-}
-
 /// The query of the spectrogram and waveform routes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]

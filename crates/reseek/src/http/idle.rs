@@ -6,14 +6,11 @@
 
 use std::error::Error;
 use std::fmt;
-use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody};
-use futures_util::TryStreamExt;
-use futures_util::stream::BoxStream;
 use hyper::body::{Frame, SizeHint};
 use tokio::time::Sleep;
 
@@ -39,25 +36,6 @@ impl Error for Stalled {}
 /// `body`, ended with an error when its client sends nothing for `BODY_IDLE`.
 pub fn bounded(body: Body) -> Body {
   Body::new(Idle { body, timer: None })
-}
-
-/// The bytes of `body`, a request's body made by [`bounded`], for a service that reads it without
-/// the HTTP layer: a client that stopped sending ends it with `io::ErrorKind::TimedOut`, any other
-/// failed read with `io::ErrorKind::Other`.
-pub fn bytes(body: Body) -> BoxStream<'static, io::Result<Bytes>> {
-  Box::pin(body.into_data_stream().map_err(|e| {
-    let kind = if stalled(&e) {
-      io::ErrorKind::TimedOut
-    } else {
-      io::ErrorKind::Other
-    };
-    io::Error::new(kind, e)
-  }))
-}
-
-/// Whether `error`, from reading a request's body, is that its client stopped sending.
-fn stalled(error: &(dyn Error + 'static)) -> bool {
-  std::iter::successors(Some(error), |&e| e.source()).any(|e| e.is::<Stalled>())
 }
 
 struct Idle {
@@ -94,5 +72,40 @@ impl HttpBody for Idle {
 
   fn size_hint(&self) -> SizeHint {
     self.body.size_hint()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use std::time::Duration;
+
+  use futures_util::StreamExt;
+  use http_body_util::BodyExt;
+
+  use super::*;
+
+  // paused time moves on to the end of the wait whenever every task waits
+  #[tokio::test(start_paused = true)]
+  async fn a_body_that_comes_slowly_but_steadily_is_read_whole() {
+    // a piece every 40 seconds, three times: two minutes in all, but never a minute's silence
+    let pieces = futures_util::stream::unfold(0, |sent| async move {
+      if sent == 3 {
+        return None;
+      }
+      tokio::time::sleep(Duration::from_secs(40)).await;
+      Some((Ok::<_, std::io::Error>(vec![0; 10]), sent + 1))
+    });
+    let read = bounded(Body::from_stream(pieces)).collect().await.unwrap();
+    assert_eq!(read.to_bytes().len(), 30);
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn a_body_that_stops_partway_ends_with_an_error() {
+    let pieces = futures_util::stream::once(async { Ok::<_, std::io::Error>(vec![0; 10]) })
+      .chain(futures_util::stream::once(std::future::pending()));
+    let started = tokio::time::Instant::now();
+    let read = bounded(Body::from_stream(pieces)).collect().await;
+    assert!(read.is_err());
+    assert!(started.elapsed() >= BODY_IDLE);
   }
 }

@@ -4,7 +4,7 @@ import { session } from "#lib/session.svelte.js";
 import { encodePath } from "#lib/transfers/content.js";
 
 /** The directories the Files screen shows */
-export type Root = "downloads" | "incomplete";
+export type Root = Schemas["FileRoot"];
 
 /** A path under a root from its parts, `/`-separated */
 export const joinPath = (parts: string[]) => parts.filter(Boolean).join("/");

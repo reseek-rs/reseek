@@ -1,5 +1,4 @@
-//! Keeping the analysis cache within its limits: the files uploaded for analysis within
-//! `analysis.upload_cache_max_bytes`, and the spectrogram and waveform files of real files within
+//! Keeping the analysis cache within its limit: the spectrogram and waveform files within
 //! `analysis.cache_max_bytes`, the least recently viewed going first. Reports of files that are
 //! gone are removed by the cleanup.
 
@@ -32,14 +31,7 @@ impl Analysis {
     Ok(forgotten)
   }
 
-  /// Removes the oldest uploads beyond `analysis.upload_cache_max_bytes` and the least recently
-  /// viewed spectrogram and waveform files beyond `analysis.cache_max_bytes`.
-  pub(super) async fn evict(&self) {
-    self.evict_uploads(None).await;
-    self.evict_pictures().await;
-  }
-
-  /// Removes the least recently viewed spectrogram and waveform files of real files beyond
+  /// Removes the least recently viewed spectrogram and waveform files beyond
   /// `analysis.cache_max_bytes`.
   pub(super) async fn evict_pictures(&self) {
     let limit = self

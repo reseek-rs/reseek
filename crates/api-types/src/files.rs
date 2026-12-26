@@ -1,4 +1,4 @@
-//! Local files under the downloads, incomplete, temporary and log directories: listings, serving
+//! Local files under the downloads, incomplete and log directories: listings, serving
 //! them to the browser and the short-lived tokens that let a link load one.
 
 use chrono::{DateTime, Utc};
@@ -16,8 +16,6 @@ pub enum FileRoot {
   Downloads,
   /// where downloads are written while they run
   Incomplete,
-  /// files uploaded for one analysis, held in the analysis cache and never listed
-  Temporary,
 }
 
 /// The root's name as a path writes it, such as `downloads`.

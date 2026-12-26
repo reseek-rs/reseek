@@ -109,11 +109,6 @@ impl ServiceError {
     e
   }
 
-  /// A 408: the client stopped sending the request's body.
-  pub fn request_timeout(error: impl Into<String>) -> Self {
-    Self::new(StatusCode::REQUEST_TIMEOUT, error, None)
-  }
-
   /// A 405: the route does not take the request's method.
   pub fn method_not_allowed() -> Self {
     Self::new(

@@ -1,10 +1,10 @@
-//! Audio analysis of downloaded files and of files uploaded for it: a tool the user runs to judge
+//! Audio analysis of downloaded files: a tool the user runs to judge
 //! whether a file is what it claims, such as a FLAC that is really a converted MP3. The file is
 //! decoded and its spectrum measured a second at a time; the main output is a spectrogram and a
 //! waveform, which the viewer draws with guide lines where common encoders cut off, and the
 //! analyzer's own reading comes with them as evidence. The user's judgment, once recorded, is
-//! what counts. The analyzer reads files under the downloads and incomplete directories and files
-//! uploaded for it, and never changes one.
+//! what counts. The analyzer reads files under the downloads and incomplete directories and never
+//! changes one.
 
 #![warn(missing_docs)]
 
@@ -17,11 +17,9 @@ mod store;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod tiles;
-mod uploads;
 mod worker;
 
 use std::collections::HashSet;
-use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -29,16 +27,13 @@ use std::time::SystemTime;
 use api_types::Page;
 use api_types::analysis::{
   AnalysisBatchQueued, AnalysisJobCreated, AnalysisListQuery, AnalysisQueue, AnalysisReportQuery,
-  AnalysisUpload, AudioAnalysis, SetAnalysisOverride, WindowSpectrum,
+  AudioAnalysis, SetAnalysisOverride, WindowSpectrum,
 };
 use api_types::auth::Principal;
-use api_types::files::FileRoot;
 use async_trait::async_trait;
-use bytes::Bytes;
 use cascade::Watcher;
 use choon::picture;
 use chrono::Utc;
-use futures_util::stream::BoxStream;
 use http::{HeaderMap, HeaderValue, Response, StatusCode, header};
 use reseek_core::body::{self, Streamed};
 use reseek_shares::lock;
@@ -50,11 +45,9 @@ use uuid::Uuid;
 use jobs::{Queued, Running};
 use report::modified_text;
 use reseek_config::Options;
-use reseek_config::paths::uploads_dir;
 use reseek_core::error::ServiceError;
 use reseek_core::events::EventBus;
 use reseek_core::live::Live;
-use reseek_core::sync::Slots;
 use reseek_files::{FileTarget, Files};
 use reseek_jobs::Jobs;
 use reseek_shares::db::{Database, DbError, Location};
@@ -71,12 +64,6 @@ pub struct Analysis {
   events: EventBus,
   /// where the spectrogram and waveform files are kept
   dir: PathBuf,
-  /// where files uploaded for analysis are held
-  uploads: PathBuf,
-  /// the uploads held, which go with a restart
-  held: Mutex<uploads::Uploads>,
-  /// the principals uploading a file now
-  uploading: Slots,
   /// the analysis jobs, whose parts are the files waiting
   jobs: Arc<Jobs>,
   /// the files being analyzed
@@ -93,8 +80,8 @@ pub struct Analysis {
 
 impl Analysis {
   /// Opens `analysis.db` at `location`, keeps spectrogram and waveform files under
-  /// `data`/analysis, removing what an older version kept there and every upload of the last run,
-  /// and starts the queue of the analysis jobs in `jobs`, which runs until `shutdown`.
+  /// `data`/analysis, removing what an older version kept there, and starts the queue of the
+  /// analysis jobs in `jobs`, which runs until `shutdown`.
   #[allow(
     clippy::too_many_arguments,
     reason = "the service takes each part of the daemon it uses"
@@ -121,9 +108,6 @@ impl Analysis {
       config,
       live,
       events,
-      uploads: uploads_dir(data),
-      held: Mutex::default(),
-      uploading: Slots::default(),
       dir,
       jobs,
       running: Mutex::default(),
@@ -132,7 +116,6 @@ impl Analysis {
       wake: Notify::new(),
       shutdown,
     });
-    analysis.clear_uploads().await?;
     tokio::spawn(worker::dispatch(analysis.clone()));
     Ok(analysis)
   }
@@ -188,16 +171,6 @@ impl AnalysisService for Analysis {
         None,
       )),
     }
-  }
-
-  async fn upload(
-    &self,
-    by: &str,
-    name: &str,
-    coming: u64,
-    body: BoxStream<'static, io::Result<Bytes>>,
-  ) -> Result<AnalysisUpload, ServiceError> {
-    self.receive(by, name, coming, body).await
   }
 
   async fn run_batch(
@@ -267,12 +240,10 @@ impl AnalysisService for Analysis {
         )
       })?)
     };
-    if piece == Piece::Spectrogram(None) {
-      if file.root == FileRoot::Temporary {
-        lock(&self.held).touch(&file.relative);
-      } else if let Err(e) = store::used(&self.db, &stored.kept, None, Utc::now()).await {
-        warn!(error = %e, "spectrogram view not recorded");
-      }
+    if piece == Piece::Spectrogram(None)
+      && let Err(e) = store::used(&self.db, &stored.kept, None, Utc::now()).await
+    {
+      warn!(error = %e, "spectrogram view not recorded");
     }
     let mut response = match bytes {
       Some(bytes) => Response::new(body::whole(bytes)),
@@ -308,11 +279,6 @@ impl AnalysisService for Analysis {
     verdict: SetAnalysisOverride,
   ) -> Result<(), ServiceError> {
     let file = self.files.local_path(&target).await?;
-    if file.root == FileRoot::Temporary {
-      return Err(ServiceError::bad_request(
-        "A file uploaded for analysis cannot be judged",
-      ));
-    }
     let stored = self.stored(&file.path).await?;
     let note = verdict.note.filter(|note| !note.trim().is_empty());
     store::judge(

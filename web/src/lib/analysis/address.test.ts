@@ -23,7 +23,6 @@ describe("the spectrogram screen's address", () => {
     for (const text of ["", "downloads:", "download:id", "download::bob", "download:id:", "x"]) {
       expect(parseTarget(text)).toBeNull();
     }
-    expect(parseTarget("temporary:id/a.flac")).toBeNull();
     expect(parseTarget(null)).toBeNull();
   });
 });

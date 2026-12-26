@@ -464,8 +464,8 @@ async fn a_finished_download_is_analyzed_unless_the_option_is_off() {
   let first = download("01 first.flac").await;
   report_when(&api, &peer, first, |_| true).await;
 
-  // the one worker takes files in the order they were queued, so a file queued before one
-  // that was analyzed would have its report by then
+  // a file is queued as its download finishes and each is the same audio, so one queued
+  // before a file that was analyzed would have its report by then
   let other = download("02 other.ogg").await;
   let after = download("03 after.flac").await;
   report_when(&api, &peer, after, |_| true).await;

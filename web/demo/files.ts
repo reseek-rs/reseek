@@ -40,8 +40,7 @@ const ROOTS: Record<string, Stored[]> = {
       })),
     { path: "Field Tapes/rain on the shed roof.flac", length: 48_000_000, modifiedAt: ago(40) },
     { path: "Field Tapes/harbour at 5am.flac", length: 51_100_000, modifiedAt: ago(41) }
-  ],
-  temporary: []
+  ]
 };
 
 const name = (path: string) => path.slice(path.lastIndexOf("/") + 1);

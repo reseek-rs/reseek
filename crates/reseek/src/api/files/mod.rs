@@ -48,17 +48,6 @@ pub(super) fn root(name: &str) -> Result<FileRoot, ServiceError> {
   name.parse().map_err(ServiceError::not_found)
 }
 
-/// The root a route that lists or removes files names. Any principal reaches a temporary file by
-/// its path, under a random folder name only its uploader is told, so that root is no route here.
-fn listed(name: &str) -> Result<FileRoot, ServiceError> {
-  match root(name)? {
-    FileRoot::Temporary => Err(ServiceError::not_found(format!(
-      "No directory root named {name}"
-    ))),
-    root => Ok(root),
-  }
-}
-
 /// How a request asks for a file's bytes, from its method, headers, principal and query.
 pub(super) fn content_request(
   method: &Method,
@@ -112,7 +101,7 @@ async fn list_root(
   Path(name): Path<String>,
   Query(query): Query<DirectoryListingQuery>,
 ) -> Result<Json<FilesystemDirectory>, ApiError> {
-  let root = listed(&name)?;
+  let root = root(&name)?;
   app
     .services
     .files
@@ -142,7 +131,7 @@ async fn list_directory(
   Path((name, path)): Path<(String, String)>,
   Query(query): Query<DirectoryListingQuery>,
 ) -> Result<Json<FilesystemDirectory>, ApiError> {
-  let root = listed(&name)?;
+  let root = root(&name)?;
   let path = validate::files_path(&path, false)?;
   app
     .services
@@ -171,7 +160,7 @@ async fn delete_directory(
   caller: Authorized<ReadWrite>,
   Path((name, path)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
-  let root = listed(&name)?;
+  let root = root(&name)?;
   let path = validate::files_path(&path, true)?;
   deleting(&app, &caller.principal, &path)?;
   app.services.files.delete_directory(root, &path).await?;
@@ -202,7 +191,7 @@ async fn delete_file(
   caller: Authorized<ReadWrite>,
   Path((name, path)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
-  let root = listed(&name)?;
+  let root = root(&name)?;
   let path = validate::files_path(&path, true)?;
   deleting(&app, &caller.principal, &path)?;
   app.services.files.delete_file(root, &path).await?;
@@ -503,7 +492,7 @@ async fn archive(
   Path((name, path)): Path<(String, String)>,
   Query(query): Query<ArchiveQuery>,
 ) -> Result<Response<Streamed>, ApiError> {
-  let root = listed(&name)?;
+  let root = root(&name)?;
   let path = validate::files_path(&path, false)?;
   serving(&app)?;
   app

@@ -59,8 +59,6 @@ class Marks {
 
   /** Takes in a report read on its own, such as one whose judgment just changed */
   put(report: Report) {
-    // a local file is here for one look and is no file of the lists
-    if (report.root === "temporary") return;
     const mark = markOf(report);
     this.#files.set(`${report.root}:${report.relativePath}`, mark);
     if (report.transferId) this.#downloads.set(report.transferId, mark);

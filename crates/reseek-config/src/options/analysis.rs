@@ -31,13 +31,6 @@ pub struct Analysis {
   /// are removed first.
   #[cascade(kind = "size")]
   pub cache_max_bytes: bytesize::ByteSize,
-  /// Disk space for files uploaded from the browser for analysis. The oldest are removed first, but
-  /// the two newest are always kept.
-  #[cascade(kind = "size")]
-  pub upload_cache_max_bytes: bytesize::ByteSize,
-  /// Largest file that can be uploaded from the browser for analysis.
-  #[cascade(kind = "size")]
-  pub upload_max_bytes: bytesize::ByteSize,
   /// Spectrogram display.
   pub spectrogram: Spectrogram,
 }
@@ -54,8 +47,6 @@ impl Default for Analysis {
       max_full_minutes: 15,
       sampled_windows: 240,
       cache_max_bytes: bytesize::ByteSize::mb(500),
-      upload_cache_max_bytes: bytesize::ByteSize::mb(500),
-      upload_max_bytes: bytesize::ByteSize::gb(2),
       spectrogram: Spectrogram::default(),
     }
   }

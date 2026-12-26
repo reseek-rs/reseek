@@ -5,12 +5,11 @@
 use api_types::Page;
 use api_types::analysis::{
   AnalysisBatch, AnalysisBatchQueued, AnalysisBatchRefusal, AnalysisJobCreated, AnalysisListQuery,
-  AnalysisQueue, AnalysisReportQuery, AnalysisTarget, AnalysisUpload, AnalysisUploadQuery,
-  AudioAnalysis, RunAnalysisQuery, SetAnalysisOverride, TileQuery, WindowSpectrum,
+  AnalysisQueue, AnalysisReportQuery, AnalysisTarget, AudioAnalysis, RunAnalysisQuery,
+  SetAnalysisOverride, TileQuery, WindowSpectrum,
 };
 use api_types::files::FileRoot;
 use api_types::users::UsernameQuery;
-use axum::body::{Body, HttpBody};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -26,7 +25,6 @@ use super::files::root;
 use super::validate;
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, ReadWrite};
-use crate::http::idle;
 use reseek_analysis::Piece;
 use reseek_core::error::ServiceError;
 use reseek_files::FileTarget;
@@ -47,7 +45,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(window_file))
     .routes(routes!(window_download))
     .routes(routes!(list))
-    .routes(routes!(upload))
     .routes(routes!(run_batch))
     .routes(routes!(jobs, clear_jobs))
     .routes(routes!(cancel_job))
@@ -487,37 +484,6 @@ async fn list(
 ) -> Result<Json<Page<AudioAnalysis>>, ApiError> {
   validate::page_limit(query.limit)?;
   Ok(Json(app.services.analysis.list(query).await?))
-}
-
-/// Takes a file from the caller's machine into the analysis cache, to analyze and play under the
-/// `temporary` root. It leaves no report, mark or judgment and goes when the cache needs the room
-/// or the daemon restarts. A principal uploads one file at a time, and a body that stops coming
-/// for a minute is given up.
-#[utoipa::path(
-  operation_id = "upload_for_analysis",
-  post, path = "/analysis/uploads", tag = "analysis", params(AnalysisUploadQuery),
-  request_body(content_type = "application/octet-stream", content = Vec<u8>),
-  responses(
-    (status = 201, body = AnalysisUpload), (status = 400, body = api_types::ErrorBody),
-    (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),
-    (status = 408, body = api_types::ErrorBody), (status = 413, body = api_types::ErrorBody),
-    (status = 429, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
-  )
-)]
-async fn upload(
-  State(app): State<AppState>,
-  caller: Authorized<ReadWrite>,
-  Query(query): Query<AnalysisUploadQuery>,
-  body: Body,
-) -> Result<Response, ApiError> {
-  let by = &caller.principal.subject;
-  let coming = body.size_hint().lower();
-  let upload = app
-    .services
-    .analysis
-    .upload(by, &query.name, coming, idle::bytes(body))
-    .await?;
-  Ok((StatusCode::CREATED, Json(upload)).into_response())
 }
 
 /// Queues many files for analysis in their order as one analysis job, each left alone when its

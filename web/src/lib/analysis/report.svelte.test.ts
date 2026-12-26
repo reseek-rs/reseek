@@ -9,9 +9,9 @@ import { encodePath } from "#lib/transfers/content.js";
 import type { Report, Target } from "./analysis";
 import { FileReport } from "./report.svelte";
 
-const file = (path: string): Target => ({ kind: "file", root: "temporary", path });
+const file = (path: string): Target => ({ kind: "file", root: "downloads", path });
 const reportOf = (path: string) =>
-  ({ root: "temporary", relativePath: path, analyzedAt: "2026-11-01T00:00:00Z" }) as Report;
+  ({ root: "downloads", relativePath: path, analyzedAt: "2026-11-01T00:00:00Z" }) as Report;
 
 describe("a file's report", () => {
   beforeEach(() => void vi.useFakeTimers());
