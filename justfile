@@ -291,6 +291,19 @@ soulfind-bin:
 # the gate for every push; ci.yml runs it as `lint test` and `web-e2e` side by side
 ci: lint test web-e2e
 
+# with the hash blank the build of the packages fails and its error carries the hash
+[doc("rewrite the hash of the UI's packages in nix/web.nix, after web/pnpm-lock.yaml changes")]
+web-hash:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    old="$(sed -n 's|.*hash = "\(sha256-[^"]*\)".*|\1|p' nix/web.nix)"
+    sed -i 's|hash = "sha256-[^"]*"|hash = ""|' nix/web.nix
+    log="$( { nix build --no-link .#web.pnpmDeps 2>&1 || true; } )"
+    hash="$(sed -n '/got: *sha256-/{s/.*got: *\(sha256-[^ ]*\).*/\1/p;q;}' <<< "$log")"
+    sed -i "s|hash = \"\"|hash = \"${hash:-$old}\"|" nix/web.nix
+    if [ -z "$hash" ]; then printf '%s\n' "$log" >&2; exit 1; fi
+    echo "$hash"
+
 [doc("the nix package and the flake's checks")]
 flake-check:
     nix flake check -L
