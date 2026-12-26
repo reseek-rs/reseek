@@ -25,10 +25,9 @@ const tabsBus = await vi.hoisted(async () => {
 });
 
 describe("the app's bootstrap", () => {
-  /** Lets the tabs' settle pass, which the bootstrap waits out before the stream, and ends it */
   const boot = async () => {
     const booting = app.bootstrap();
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    await vi.advanceTimersByTimeAsync(0);
     await booting;
   };
 
@@ -83,7 +82,8 @@ describe("the app's bootstrap", () => {
         : undefined
     );
     const booting = app.bootstrap();
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    // the stream waits on the session check alone
+    await vi.advanceTimersByTimeAsync(0);
     expect(live.status).toBe("connecting");
     net.frame("hello", { principal: { name: "admin", role: "Administrator" } } as never);
     net.frame("application.state", { user: {} } as never);
@@ -93,23 +93,6 @@ describe("the app's bootstrap", () => {
     await booting;
     expect(app.phase).toBe("app");
     expect(app.options).toEqual({ a: 1 });
-  });
-
-  it("opens the stream as soon as a session check longer than the tabs' settle ends", async () => {
-    const net = fakeNetwork(async (url) => {
-      if (!url.pathname.endsWith("/api/v0/session")) return undefined;
-      await new Promise((done) => setTimeout(done, SETTLE_MS));
-      return { name: "admin", role: "Administrator", session: null };
-    });
-    const booting = app.bootstrap();
-    // the tabs answered while the session was checked, so the stream waits on nothing more
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(live.status).toBe("connecting");
-    net.frame("hello", { principal: { name: "admin", role: "Administrator" } } as never);
-    net.frame("application.state", { user: {} } as never);
-    net.frame("application.options", { values: {}, revision: "r" } as never);
-    await booting;
-    expect(app.phase).toBe("app");
   });
 
   it("says why the options could not be read, and shows the app once they can", async () => {
@@ -158,7 +141,7 @@ describe("the app's bootstrap", () => {
     expect(app.phase).toBe("withheld");
 
     sessionAnswer = { name: "viewer", role: "ReadOnly", session: null };
-    await vi.advanceTimersByTimeAsync(WITHHELD_CHECK_MS + SETTLE_MS);
+    await vi.advanceTimersByTimeAsync(WITHHELD_CHECK_MS);
     expect(app.phase).toBe("app");
 
     // any request may be the first to find the role gone
@@ -177,7 +160,7 @@ describe("the app's bootstrap", () => {
   /** Boots to the app over `net`, whose stream brings the state and the options */
   const booted = async (net: ReturnType<typeof fakeNetwork>, role: string) => {
     const booting = app.bootstrap();
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    await vi.advanceTimersByTimeAsync(0);
     net.frame("hello", { principal: { name: "alice", role } } as never);
     net.frame("application.state", { user: {} } as never);
     net.frame("application.options", { values: {}, revision: "r" } as never);

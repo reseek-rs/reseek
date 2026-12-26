@@ -188,6 +188,22 @@ pub struct LiveQuery {
   pub reopen: bool,
 }
 
+/// The body of `PUT /live/{stream}/topics`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct LiveTopics {
+  /// the topics the stream follows from now on, spelled as in the query of `GET /live`
+  pub topics: Vec<String>,
+}
+
+/// The answer of `PUT /live/{stream}/topics`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct LiveFollowed {
+  /// the topics the stream follows from now and did not before whose data it is sent no
+  /// snapshot of: a client that shows them reads them again, as frames of theirs before the
+  /// change never reached it
+  pub read: Vec<String>,
+}
+
 /// The first frame of every stream.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -198,7 +214,9 @@ pub struct Hello {
   pub version: VersionInfo,
   /// who the stream is for
   pub principal: PrincipalSummary,
-  /// the topics the stream carries, in the order asked for
+  /// the stream's number, by which `PUT /live/{stream}/topics` changes its topics
+  pub stream: u64,
+  /// the topics the stream carries as it opens, in the order asked for
   pub topics: Vec<String>,
   /// whether the frames missed since `Last-Event-ID` follow instead of fresh snapshots
   pub resumed: bool,

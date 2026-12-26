@@ -18,6 +18,7 @@ export const connected = (
   const greet = (epoch = EPOCH) =>
     net.frame("hello", {
       principal: { name: "me", role },
+      stream: 1,
       resumed: false,
       epoch,
       serverTime: "2026-10-26T10:00:00Z",

@@ -47,7 +47,7 @@ export const ordered = (topics: Iterable<Topic>): Topic[] =>
   [...topics].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 
 /** The topic a 403 says the principal's role may not follow, null for another 403 */
-const forbiddenTopic = (body: unknown): string | null => {
+export const forbiddenTopic = (body: unknown): string | null => {
   const { error, detail } = (body && typeof body === "object" ? body : {}) as {
     error?: unknown;
     detail?: unknown;
@@ -90,8 +90,6 @@ export const SILENCE_MS = 45_000;
  */
 export class Stream {
   readonly topics: Topic[];
-  /** while false the stream is read but its frames are dropped, for a stream being replaced */
-  dispatching = true;
   #abort = new AbortController();
   #silence: ReturnType<typeof setTimeout> | undefined;
   #ended = false;
@@ -200,6 +198,6 @@ export class Stream {
           : { kind: "lost" }
       );
     }
-    if (this.dispatching) this.#callbacks.frame(frame, id);
+    this.#callbacks.frame(frame, id);
   }
 }

@@ -5028,6 +5028,85 @@
         }
       }
     },
+    "/api/v0/live/{stream}/topics": {
+      "put": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Changes the topics an open stream of the caller's follows, without closing it. The stream\nis then sent the snapshot of each topic it did not follow before, as a stream opened with\nthem would be, and the frames of those topics from now on. The answer names the added topics\nthat have no snapshot.",
+        "operationId": "follow",
+        "parameters": [
+          {
+            "name": "stream",
+            "in": "path",
+            "description": "the stream's number, from its `hello`",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiveTopics"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveFollowed"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v0/logs/files": {
       "get": {
         "tags": [
@@ -20491,6 +20570,7 @@
           "serverTime",
           "version",
           "principal",
+          "stream",
           "topics",
           "resumed",
           "epoch"
@@ -20513,12 +20593,18 @@
             "format": "date-time",
             "description": "the server's clock when the stream opened"
           },
+          "stream": {
+            "type": "integer",
+            "format": "int64",
+            "description": "the stream's number, by which `PUT /live/{stream}/topics` changes its topics",
+            "minimum": 0
+          },
           "topics": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "the topics the stream carries, in the order asked for"
+            "description": "the topics the stream carries as it opens, in the order asked for"
           },
           "version": {
             "$ref": "#/components/schemas/VersionInfo",
@@ -21551,6 +21637,22 @@
           }
         }
       },
+      "LiveFollowed": {
+        "type": "object",
+        "description": "The answer of `PUT /live/{stream}/topics`.",
+        "required": [
+          "read"
+        ],
+        "properties": {
+          "read": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the topics the stream follows from now and did not before whose data it is sent no\nsnapshot of: a client that shows them reads them again, as frames of theirs before the\nchange never reached it"
+          }
+        }
+      },
       "LiveFrame": {
         "oneOf": [
           {
@@ -22473,6 +22575,22 @@
           }
         ],
         "description": "One frame of the event stream. Frames are named `<topic>.<event>`; the control frames\n`hello`, `lagged` and `bye` belong to no topic and are always sent."
+      },
+      "LiveTopics": {
+        "type": "object",
+        "description": "The body of `PUT /live/{stream}/topics`.",
+        "required": [
+          "topics"
+        ],
+        "properties": {
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the topics the stream follows from now on, spelled as in the query of `GET /live`"
+          }
+        }
       },
       "LocalProvider": {
         "type": "object",

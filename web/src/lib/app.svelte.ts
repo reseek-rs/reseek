@@ -106,8 +106,8 @@ class App {
     const boot = ++this.#boot;
     clearTimeout(this.#withheldCheck);
     this.phase = "initializing";
-    // the tabs following the stream agree on the one that plays a sound; this one joins now, so
-    // the wait for their answers overlaps the session check
+    // the tabs following the stream agree on the one that plays a sound; a sound due before they
+    // have waits for them
     browserTabs()?.join();
     const found = await session.check();
     if (boot !== this.#boot) return;
@@ -118,10 +118,6 @@ class App {
     }
     if (found === "withheld") return this.withheld();
     if (found === "unreachable") return this.#lost(LOST, boot);
-    // the stream opens once the tabs have had their answers, so its first frame finds one leading
-    const settling = browserTabs()?.settling() ?? 0;
-    if (settling) await new Promise((done) => setTimeout(done, settling));
-    if (boot !== this.#boot) return;
     this.#follow();
     const missing = await this.#firstState();
     if (boot !== this.#boot) return;

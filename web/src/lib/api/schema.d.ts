@@ -1105,6 +1105,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/live/{stream}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Changes the topics an open stream of the caller's follows, without closing it. The stream
+         *     is then sent the snapshot of each topic it did not follow before, as a stream opened with
+         *     them would be, and the frames of those topics from now on. The answer names the added topics
+         *     that have no snapshot.
+         */
+        put: operations["follow"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v0/logs/files": {
         parameters: {
             query?: never;
@@ -5463,7 +5485,12 @@ export interface components {
              * @description the server's clock when the stream opened
              */
             serverTime: string;
-            /** @description the topics the stream carries, in the order asked for */
+            /**
+             * Format: int64
+             * @description the stream's number, by which `PUT /live/{stream}/topics` changes its topics
+             */
+            stream: number;
+            /** @description the topics the stream carries as it opens, in the order asked for */
             topics: string[];
             /** @description the running version */
             version: components["schemas"]["VersionInfo"];
@@ -5986,6 +6013,15 @@ export interface components {
             /** @description whether other users can connect to us, judged from who has connected so far */
             reachable: components["schemas"]["Reachable"];
         };
+        /** @description The answer of `PUT /live/{stream}/topics`. */
+        LiveFollowed: {
+            /**
+             * @description the topics the stream follows from now and did not before whose data it is sent no
+             *     snapshot of: a client that shows them reads them again, as frames of theirs before the
+             *     change never reached it
+             */
+            read: string[];
+        };
         /**
          * @description One frame of the event stream. Frames are named `<topic>.<event>`; the control frames
          *     `hello`, `lagged` and `bye` belong to no topic and are always sent.
@@ -6227,6 +6263,11 @@ export interface components {
             data: components["schemas"]["ActivityEntry"];
             /** @enum {string} */
             type: "activity.entry";
+        };
+        /** @description The body of `PUT /live/{stream}/topics`. */
+        LiveTopics: {
+            /** @description the topics the stream follows from now on, spelled as in the query of `GET /live` */
+            topics: string[];
         };
         /** @description Password login with a local account. */
         LocalProvider: {
@@ -13228,6 +13269,64 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    follow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the stream's number, from its `hello` */
+                stream: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveTopics"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveFollowed"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

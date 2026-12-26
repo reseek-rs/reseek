@@ -3,9 +3,9 @@
 mod snapshots;
 
 use api_types::auth::{PrincipalSummary, Role};
-use api_types::live::{ByeReason, Hello, Lagged, LiveFrame, LiveQuery};
+use api_types::live::{ByeReason, Hello, Lagged, LiveFollowed, LiveFrame, LiveQuery, LiveTopics};
 use axum::Extension;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
@@ -15,15 +15,26 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::error::ApiError;
-use super::extract::Query;
+use super::extract::{Json, Query};
 use crate::app::AppState;
 use crate::auth::{AnyRole, Authorized, Check, Presented, identify, is_interactive};
 use reseek_core::error::ServiceError;
-use reseek_core::live::{self, Opening, Revalidate, topics};
+use reseek_core::live::{self, Opening, Revalidate, Topic, topics};
 
 /// The event stream route.
 pub fn routes() -> OpenApiRouter<AppState> {
-  OpenApiRouter::new().routes(routes!(stream))
+  OpenApiRouter::new()
+    .routes(routes!(stream))
+    .routes(routes!(follow))
+}
+
+/// The topics `list` names, when `role` may follow each.
+fn allowed(list: Option<&str>, role: Role) -> Result<Vec<Topic>, ServiceError> {
+  let topics = topics::parse(list).map_err(ServiceError::bad_request)?;
+  match topics.iter().find(|topic| role < topic.role()) {
+    Some(topic) => Err(ServiceError::topic_forbidden(&topic.to_string())),
+    None => Ok(topics),
+  }
 }
 
 /// The event stream: `hello`, a snapshot of each topic that has one, then every frame of the
@@ -44,13 +55,7 @@ async fn stream(
   Query(query): Query<LiveQuery>,
   headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-  let topics = topics::parse(query.topics.as_deref()).map_err(ServiceError::bad_request)?;
-  if let Some(topic) = topics
-    .iter()
-    .find(|topic| caller.principal.role < topic.role())
-  {
-    return Err(ServiceError::topic_forbidden(&topic.to_string()).into());
-  }
+  let topics = allowed(query.topics.as_deref(), caller.principal.role)?;
   let asked = headers
     .get("last-event-id")
     .map(|value| value.to_str().ok().and_then(|id| app.live.seen(id.trim())));
@@ -87,6 +92,7 @@ async fn stream(
       name: caller.principal.name.clone(),
       role: caller.principal.role,
     },
+    stream: registered.id,
     topics: listed,
     resumed: registered.resumed,
     epoch: app.live.epoch().to_string(),
@@ -144,6 +150,46 @@ async fn stream(
     )
       .into_response(),
   )
+}
+
+/// Changes the topics an open stream of the caller's follows, without closing it. The stream
+/// is then sent the snapshot of each topic it did not follow before, as a stream opened with
+/// them would be, and the frames of those topics from now on. The answer names the added topics
+/// that have no snapshot.
+#[utoipa::path(
+  put, path = "/live/{stream}/topics", tag = "live",
+  params(("stream" = u64, Path, description = "the stream's number, from its `hello`")),
+  request_body = LiveTopics,
+  responses(
+    (status = 200, body = LiveFollowed),
+    (status = 400, body = api_types::ErrorBody), (status = 401, body = api_types::ErrorBody),
+    (status = 403, body = api_types::ErrorBody), (status = 404, body = api_types::ErrorBody)
+  )
+)]
+async fn follow(
+  State(app): State<AppState>,
+  caller: Authorized<AnyRole>,
+  Extension(presented): Extension<Presented>,
+  Path(stream): Path<u64>,
+  Json(body): Json<LiveTopics>,
+) -> Result<Json<LiveFollowed>, ApiError> {
+  let listed = body.topics.join(",");
+  let topics = allowed(Some(&listed), caller.principal.role)?;
+  let added = app
+    .live
+    .follow(stream, &holder(&caller.principal, &presented), topics)
+    .ok_or_else(|| ServiceError::not_found("No such event stream"))?;
+  debug!(stream, topics = listed, "event stream topics changed");
+  let mut read = Vec::new();
+  for topic in added {
+    let frames = snapshots::frames(topic, &app).await;
+    if frames.is_empty() {
+      read.push(topic.to_string());
+    } else {
+      app.live.send(stream, &frames);
+    }
+  }
+  Ok(Json(LiveFollowed { read }))
 }
 
 /// Whom the stream cap counts a stream against: the principal's subject, and for a trusted
@@ -213,6 +259,46 @@ mod tests {
     app
       .stream_from("127.0.0.1:1", request("GET", uri, None))
       .await
+  }
+
+  #[tokio::test]
+  async fn an_open_stream_takes_new_topics_with_their_snapshots_and_drops_old_ones() {
+    let app = app(TRUSTED, &[]).await;
+    let mut stream = open(&app, "/api/v0/live?topics=users").await;
+    let hello = stream.next().await.unwrap();
+    let topics = format!("/api/v0/live/{}/topics", hello.data["stream"]);
+    let (status, followed) = app
+      .call(
+        "PUT",
+        &topics,
+        Some(json!({ "topics": ["logs", "search", "transfers"] })),
+      )
+      .await;
+    assert_eq!(status, 200);
+    assert_eq!(followed, json!({ "read": ["transfers"] }));
+    // no longer followed, so the stream is not told
+    removed(&app, "alice");
+    let seen: Vec<String> = stream
+      .until("search.list")
+      .await
+      .into_iter()
+      .map(|sse| sse.event)
+      .filter(|event| !event.starts_with("logs.record"))
+      .collect();
+    assert_eq!(seen, ["logs.buffer", "search.list"]);
+
+    // one who holds no such stream is told there is none
+    let other = app
+      .send_from(
+        "127.0.0.2:1",
+        request("PUT", &topics, Some(json!({ "topics": ["users"] }))),
+      )
+      .await;
+    assert_eq!(other.status, 404);
+    let (status, body) = app
+      .call("PUT", &topics, Some(json!({ "topics": ["nonsense"] })))
+      .await;
+    assert_eq!(status, 400, "{body}");
   }
 
   #[tokio::test]

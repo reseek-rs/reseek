@@ -239,6 +239,7 @@ mod tests {
         name: "admin".into(),
         role: Role::Administrator,
       },
+      stream: 1,
       topics: vec!["application".into()],
       resumed: false,
       epoch: "e".into(),
