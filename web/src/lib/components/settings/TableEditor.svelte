@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import { tick, untrack } from "svelte";
@@ -7,6 +6,7 @@
 
   import type { Schemas } from "#lib/api/client.js";
   import Button from "#lib/components/ui/Button.svelte";
+  import Disclosure from "#lib/components/ui/Disclosure.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import Select from "#lib/components/ui/Select.svelte";
   import Switch from "#lib/components/ui/Switch.svelte";
@@ -90,6 +90,8 @@
   const added = new SvelteSet<number>();
   /** the rows of a wide table shown open, as their sections' toggles leave them */
   const opened = new SvelteSet<number>();
+  /** the rows already opened for a problem, so one closed since stays closed while it lasts */
+  const troubled = new Set<number>();
   /** what each secret cell held before it was typed in, to go back to when it is emptied */
   const before = new Map<string, unknown>();
   let root = $state<HTMLElement | null>(null);
@@ -102,6 +104,16 @@
   const fresh = (row: Row) => added.has(row.id) && !row.name.trim() && !error;
   const trouble = (row: Row) =>
     fresh(row) ? undefined : (problems.get(row.id) ?? said.byRow.get(row.id));
+  // a row opens as it gains a problem, and then stays as its toggle leaves it
+  $effect(() => {
+    for (const row of rows) {
+      if (!trouble(row)) troubled.delete(row.id);
+      else if (!troubled.has(row.id)) {
+        troubled.add(row.id);
+        opened.add(row.id);
+      }
+    }
+  });
   /** what the daemon says now of a row, by its name */
   const noteOf = (row: Row) => field.rowNote?.(row.name.trim());
 
@@ -351,79 +363,74 @@
       {#each rows as row, i (row.id)}
         <li data-row={row.id} class="group relative">
           <!-- a row opens when added or when it gains a problem, and then stays as its toggle leaves it -->
-          <details
-            class="group"
-            open={opened.has(row.id) || !!trouble(row)}
-            ontoggle={(e) => (e.currentTarget.open ? opened.add(row.id) : opened.delete(row.id))}>
-            <summary
-              class={[
-                "flex cursor-pointer list-none items-center gap-1.5 py-2 pl-5 text-sm font-medium hover:bg-hover [&::-webkit-details-marker]:hidden",
-                disabled ? "pr-5" : "pr-12"
-              ]}>
-              <ChevronRightIcon
-                class="size-4 shrink-0 text-fg-muted transition-transform duration-(--motion-fast) group-open:rotate-90" />
+          <!-- a form of its own shape, fields that go together under a heading with each label
+               over its control, so it does not read as more of the page's settings -->
+          <Disclosure
+            bind:open={
+              () => opened.has(row.id),
+              (open) => (open ? opened.add(row.id) : opened.delete(row.id))
+            }
+            trigger={`py-2 pl-5 font-medium hover:bg-hover ${disabled ? "pr-5" : "pr-12"}`}
+            panel="divide-y border-t bg-surface">
+            {#snippet label()}
               <span class="min-w-0 font-mono wrap-anywhere">{row.name.trim() || "Unnamed"}</span>
-            </summary>
-            <!-- a form of its own shape, fields that go together under a heading with each label
-                 over its control, so it does not read as more of the page's settings -->
-            <div class="divide-y border-t bg-surface">
-              {#if trouble(row) || noteOf(row)}
-                <div class="flex flex-col gap-1 px-5 py-3">
-                  {@render complaint(row)}
-                  {@render note(row)}
-                </div>
-              {/if}
-              {#each groups as group, at (group.title)}
+            {/snippet}
+            {#if trouble(row) || noteOf(row)}
+              <div class="flex flex-col gap-1 px-5 py-3">
+                {@render complaint(row)}
+                {@render note(row)}
+              </div>
+            {/if}
+            {#each groups as group, at (group.title)}
+              <div
+                class={[
+                  "grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-3 px-5 py-4",
+                  group.title !== null && "md:grid-cols-[9rem_minmax(0,1fr)]"
+                ]}>
+                {#if group.title !== null}
+                  <h4 class="text-sm font-medium text-fg-muted">{group.title}</h4>
+                {/if}
                 <div
-                  class={[
-                    "grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-3 px-5 py-4",
-                    group.title !== null && "md:grid-cols-[9rem_minmax(0,1fr)]"
-                  ]}>
-                  {#if group.title !== null}
-                    <h4 class="text-sm font-medium text-fg-muted">{group.title}</h4>
+                  class="grid grid-cols-[minmax(0,1fr)] items-start gap-x-4 gap-y-3 sm:grid-cols-2">
+                  {#if at === 0}
+                    <div class={FIELD}>
+                      <span class={FIELD_LABEL}>{nameLabel}</span>
+                      {@render nameCell(row, i, false)}
+                    </div>
                   {/if}
-                  <div
-                    class="grid grid-cols-[minmax(0,1fr)] items-start gap-x-4 gap-y-3 sm:grid-cols-2">
-                    {#if at === 0}
-                      <div class={FIELD}>
-                        <span class={FIELD_LABEL}>{nameLabel}</span>
-                        {@render nameCell(row, i, false)}
-                      </div>
-                    {/if}
-                    {#each group.columns as column (column.key)}
-                      {const help = $derived(helpParts(column.doc))}
-                      <div class={FIELD}>
-                        {#if viewport.phone}
-                          <!-- no pointer to hover with, and room for the words -->
-                          <span class={FIELD_LABEL}>{column.label}</span>
-                          <p class="text-xs text-pretty wrap-anywhere text-fg-muted">
-                            {#each help as part, n (n)}
-                              {#if part.code}
-                                <code class="font-mono wrap-anywhere">
-                                  {part.text}
-                                </code>
-                              {:else}
+                  {#each group.columns as column (column.key)}
+                    {const help = $derived(helpParts(column.doc))}
+                    <div class={FIELD}>
+                      {#if viewport.phone}
+                        <!-- no pointer to hover with, and room for the words -->
+                        <span class={FIELD_LABEL}>{column.label}</span>
+                        <p class="text-xs text-pretty wrap-anywhere text-fg-muted">
+                          {#each help as part, n (n)}
+                            {#if part.code}
+                              <code class="font-mono wrap-anywhere">
                                 {part.text}
-                              {/if}
-                            {/each}
-                          </p>
-                        {:else}
-                          <Tooltip text={help.map((part) => part.text).join("")} dense spoken>
-                            {#snippet child({ props })}
-                              <span {...props} class={[FIELD_LABEL, "cursor-help"]}>
-                                {column.label}
-                              </span>
-                            {/snippet}
-                          </Tooltip>
-                        {/if}
-                        {@render cell(row, i, column, false)}
-                      </div>
-                    {/each}
-                  </div>
+                              </code>
+                            {:else}
+                              {part.text}
+                            {/if}
+                          {/each}
+                        </p>
+                      {:else}
+                        <Tooltip text={help.map((part) => part.text).join("")} dense spoken>
+                          {#snippet child({ props })}
+                            <span {...props} class={[FIELD_LABEL, "cursor-help"]}>
+                              {column.label}
+                            </span>
+                          {/snippet}
+                        </Tooltip>
+                      {/if}
+                      {@render cell(row, i, column, false)}
+                    </div>
+                  {/each}
                 </div>
-              {/each}
-            </div>
-          </details>
+              </div>
+            {/each}
+          </Disclosure>
           {#if !disabled}
             <!-- beside the name and outside the summary, where a press would also toggle the row -->
             <div class="absolute top-1 right-3">{@render removeButton(row, i)}</div>

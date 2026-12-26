@@ -341,7 +341,12 @@
     {#await import("#lib/components/ui/CodeEditor.svelte")}
       <Skeleton class="h-[50svh]" />
     {:then { default: CodeEditor }}
-      <CodeEditor class="max-h-[50svh] text-xs" language="json" aria-label="State" value={dump} readonly />
+      <CodeEditor
+        class="max-h-[50svh] text-xs"
+        language="json"
+        aria-label="State"
+        value={dump}
+        readonly />
     {/await}
   </Card>
 {/if}

@@ -7,6 +7,7 @@
   import Button from "#lib/components/ui/Button.svelte";
   import Checkbox from "#lib/components/ui/Checkbox.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
+  import Disclosure from "#lib/components/ui/Disclosure.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Select from "#lib/components/ui/Select.svelte";
@@ -104,6 +105,8 @@
   const sees = own || start.name === BUDDIES;
 
   let name = $state(start.name);
+  /** open from the start when a limit is set, so a set limit is never hidden */
+  let limitsOpen = $state(UPLOAD_COUNTS.some((f) => f.limit && start.draft[f.key]));
   let color = $state(start.color);
   let draft = $state({ ...start.draft });
   let seen = $state([...start.seen]);
@@ -293,11 +296,9 @@
           </Field>
         {/each}
       </div>
-      <details class="group/limits" open={UPLOAD_COUNTS.some((f) => f.limit && start.draft[f.key])}>
-        <summary class="cursor-pointer text-sm text-fg-muted hover:text-fg">
-          Per-user limits
-        </summary>
-        <div class="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
+      <Disclosure bind:open={limitsOpen} trigger="text-fg-muted hover:text-fg">
+        {#snippet label()}Per-user limits{/snippet}
+        <div class="grid grid-cols-[minmax(0,1fr)] gap-3 pt-3 sm:grid-cols-2">
           {#each UPLOAD_COUNTS.filter((f) => f.limit) as field (field.key)}
             <Field
               label={field.label}
@@ -312,7 +313,7 @@
             </Field>
           {/each}
         </div>
-      </details>
+      </Disclosure>
       {#if leeching}<Notice kind="warning">{leeching}</Notice>{/if}
     </section>
 

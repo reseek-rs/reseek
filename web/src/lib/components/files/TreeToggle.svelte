@@ -1,6 +1,5 @@
 <script lang="ts">
-  import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
-
+  import Chevron from "#lib/components/ui/Chevron.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { wakeOnPointer } from "#lib/lists/wake.js";
   import { alsoToggled, type Expansion } from "#lib/tree/expansion.svelte.js";
@@ -66,8 +65,7 @@
         expansion.toggle(key, also);
         ontoggle?.(opening, [key, ...also]);
       }}>
-      <ChevronRightIcon
-        class={["size-4 transition-transform duration-(--motion-fast)", open && "rotate-90"]} />
+      <Chevron {open} />
     </button>
   {/snippet}
 </Tooltip>
