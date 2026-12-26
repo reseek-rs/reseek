@@ -108,11 +108,11 @@
 
   --container-page: 88rem;
 
-  --motion-fast: 150ms;
-  --motion-slow: 250ms;
-  --motion-flash: 300ms;
+  --motion-fast: 120ms;
+  --motion-slow: 200ms;
+  --motion-flash: 250ms;
   /* a popover leaving, quicker than it came */
-  --motion-exit: 100ms;
+  --motion-exit: 80ms;
   --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
   /* a panel sliding in from the screen's edge: most of the way at the start, then slowing */
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -450,25 +450,10 @@
   }
 }
 
-/* moving between screens: the page fades and rises a little, the shell around it stays */
+/* a change made as one cross-fade, such as the sidebar folding */
 ::view-transition-group(*) {
   animation-duration: var(--motion-slow);
   animation-timing-function: var(--ease-out-soft);
-}
-
-::view-transition-old(page) {
-  animation: var(--animate-fade-out);
-}
-
-::view-transition-new(page) {
-  animation: page-in var(--motion-slow) var(--ease-out-soft);
-}
-
-@keyframes page-in {
-  from {
-    opacity: 0;
-    translate: 0 0.375rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

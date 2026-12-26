@@ -54,7 +54,27 @@ export const disclose = (node: Element) =>
 export const chartMotion = () =>
   prefersReducedMotion.current
     ? ("none" as const)
-    : { type: "tween" as const, duration: 500, easing: cubicOut };
+    : { type: "tween" as const, duration: 400, easing: cubicOut };
+
+/**
+ * Brings a new screen in: faded and a little low, to its place, over --motion-slow with the soft
+ * ease-out. The screen is live from its first frame, so a press on it is never lost. Nothing
+ * when reduced motion is asked for
+ */
+export const screenIn = (node: Element) => {
+  const duration = motionSlow();
+  if (!duration) return;
+  const easing = getComputedStyle(document.documentElement)
+    .getPropertyValue("--ease-out-soft")
+    .trim();
+  node.animate(
+    [
+      { opacity: 0, translate: "0 0.375rem" },
+      { opacity: 1, translate: "0 0" }
+    ],
+    { duration, easing }
+  );
+};
 
 /**
  * Makes a change to the page as one cross-fade where the browser can, the old page fading into

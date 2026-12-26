@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { afterNavigate, goto, onNavigate } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
   import { onMount, untrack } from "svelte";
-  import { prefersReducedMotion } from "svelte/motion";
 
   import { activityPrefs } from "#lib/activity/activity.svelte.js";
   import { app } from "#lib/app.svelte.js";
@@ -30,6 +29,7 @@
   import { visited } from "#lib/shell/screens.svelte.js";
   import { APP } from "#lib/ui/bindings.js";
   import { isPressed } from "#lib/ui/keys.js";
+  import { screenIn } from "#lib/ui/motion.js";
   // listens for transfer frames from the start, so its notifications follow every screen
   import "#lib/transfers/notices.svelte.js";
   import "#lib/users/presence.svelte.js";
@@ -44,34 +44,18 @@
 
   onMount(() => void app.bootstrap());
 
-  // moving to another screen cross-fades the page; a tab, a sub-page or a new query within the
-  // same screen changes in place
-  onNavigate((navigation) => {
-    if (prefersReducedMotion.current || typeof document.startViewTransition !== "function") return;
-    const { from, to } = navigation;
-    if (!from?.url || !to?.url || !changesScreen(route(from.url).path, route(to.url).path)) return;
-    // the content area fades, not the screen, whose box differs between padded and full-height
-    // screens and would morph. It is named only during the transition: a name makes a stacking
-    // context that puts fixed layers, such as the phone's activity sheet, under the header
-    const page = content.scroller;
-    if (page) page.style.viewTransitionName = "page";
-    return new Promise((ready) => {
-      const transition = document.startViewTransition(async () => {
-        ready();
-        await navigation.complete;
-      });
-      void transition.finished.finally(() => {
-        if (page) page.style.viewTransitionName = "";
-      });
-    });
-  });
-
   /** the address that failed to show and what puts its screen back, while the error stands in */
   let broken: { href: string; reset: () => void } | null = null;
 
   // a screen whose place is in its address comes back to it from the navigation, and a screen
   // that failed is tried again once the user goes to another address
-  afterNavigate(({ to }) => {
+  afterNavigate(({ from, to }) => {
+    // another screen comes in with a fade and a small rise; a tab, a sub-page or a new query
+    // within the same screen changes in place
+    const page = content.scroller;
+    if (page && from?.url && to?.url && changesScreen(route(from.url).path, route(to.url).path)) {
+      screenIn(page);
+    }
     arrived();
     if (to?.url) visited(route(to.url).path, route(to.url).query);
     if (!broken || broken.href === to?.url.href) return;
