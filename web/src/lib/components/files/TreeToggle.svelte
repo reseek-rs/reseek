@@ -61,8 +61,10 @@
       onpointerenter={wakeOnPointer(() => (pointed = true))}
       onclick={(e) => {
         const also = alsoToggled(e, key, siblings, inside);
+        // read before the toggle, which flips it
+        const opening = !open;
         expansion.toggle(key, also);
-        ontoggle?.(!open, [key, ...also]);
+        ontoggle?.(opening, [key, ...also]);
       }}>
       <ChevronRightIcon
         class={["size-4 transition-transform duration-(--motion-fast)", open && "rotate-90"]} />
