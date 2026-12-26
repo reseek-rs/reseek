@@ -73,7 +73,7 @@ export const fakeConnected = async (page: Page) => {
 const MEMBERS = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi"];
 
 /** A message `username` said in `roomName`; the built-in account's own, or a mention of it */
-const roomMessage = (
+export const roomMessage = (
   localId: number,
   timestamp: string,
   username: string,
@@ -245,7 +245,7 @@ export const file = (filename: string, size = 4_000_000) =>
   }) satisfies Schemas["File"];
 
 /** `username`'s response to a search, with a free slot and `files` all `size` long */
-const response = (username: string, speed: number, files: string[], size?: number) =>
+export const response = (username: string, speed: number, files: string[], size?: number) =>
   ({
     username,
     country: "NL",

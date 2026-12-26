@@ -3,6 +3,10 @@
 # base and connected to no server, for the browser tests. The default local account
 # (reseek/reseek) logs in.
 #
+# E2E_BIN is the daemon to run, the test build's when unset. E2E_SEED is a program run with the
+# application directory before the daemon starts, to fill its databases. E2E_PROFILE is where the
+# daemon writes a trace of its own work, which also has it send Server-Timing headers.
+#
 # It listens on E2E_PORT, or on a port it picks when that is 0; daemon.ts reads which from its
 # log. The log is kept after the run in target/e2e-logs/<the process id of this script>, for
 # reading a failure.
@@ -44,8 +48,14 @@ no_connect = true
 no_version_check = true
 no_share_scan = true
 TOML
+# standard output is the daemon's log, which daemon.ts reads
+[ -n "${E2E_SEED:-}" ] && "$E2E_SEED" "$dir" >&2
+if [ -n "${E2E_PROFILE:-}" ]; then
+  mkdir -p "$(dirname "$E2E_PROFILE")"
+  export RESEEK_PROFILE="$E2E_PROFILE"
+fi
 # in the background, so a signal runs the traps above at once rather than once the daemon exits
-"$target/debug/reseek" --app-dir "$dir" --log-dir "$logs" --no-logo --no-color &
+"${E2E_BIN:-$target/debug/reseek}" --app-dir "$dir" --log-dir "$logs" --no-logo --no-color &
 daemon=$!
 # ends with standard input
 cat <&0 > /dev/null &

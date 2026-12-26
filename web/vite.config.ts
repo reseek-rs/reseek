@@ -27,6 +27,8 @@ export default defineConfig(async ({ command, mode }) => {
       licenses ? bundledPackages(licenses) : [],
       demo
     ],
+    // `just web-perf` builds with source maps, so a profile names the functions of the source
+    build: process.env.PERF ? { sourcemap: true } : undefined,
     // the svelte client build, which component tests mount into jsdom
     resolve: process.env.VITEST ? { conditions: ["browser"] } : undefined,
     test: {

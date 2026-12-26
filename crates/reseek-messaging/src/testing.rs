@@ -9,7 +9,10 @@ use reseek_core::turns::Turn;
 use reseek_shares::db::Database;
 use soulseek_client::soulseek_proto::server::RoomData;
 
+use rusqlite::Connection;
+
 use crate::Messaging;
+use crate::conversations::store::{self as conversations, Inbound};
 use crate::rooms::history::{self, Arrived};
 
 /// How long the server's room list is served again before it is asked for anew, for a test that
@@ -90,4 +93,97 @@ pub fn hears(messaging: &Messaging, room: &str) -> bool {
 /// picks.
 pub async fn forget_room_list(messaging: &Messaging) {
   messaging.forget_room_list().await;
+}
+
+/// One message of a private conversation, for [`write_conversation`].
+#[derive(Clone, Debug)]
+pub struct PrivateLine {
+  /// when it was sent
+  pub at: DateTime<Utc>,
+  /// what it says
+  pub text: String,
+  /// they sent it to us, live
+  pub inbound: bool,
+}
+
+/// Writes the conversation with `username` holding `lines` in their order into a
+/// `messaging.db` no engine has open, the last `unread` of their messages left unread and the
+/// others read. The seeder of an application directory for performance runs
+/// (`examples/seed.rs` of `reseek`) fills the chats with it.
+pub fn write_conversation(
+  conn: &mut Connection,
+  username: &str,
+  lines: &[PrivateLine],
+  unread: usize,
+) -> rusqlite::Result<()> {
+  let tx = conn.transaction()?;
+  conversations::activate(&tx, username)?;
+  let mut received = Vec::new();
+  for line in lines {
+    if line.inbound {
+      // the server numbers what it delivers. counting up from 1 gives each message its own
+      let id = u32::try_from(received.len() + 1).unwrap_or(u32::MAX);
+      let inbound = Inbound {
+        id,
+        timestamp: line.at,
+        username: username.to_string(),
+        message: line.text.clone(),
+        replayed: false,
+      };
+      conversations::receive(&tx, &inbound)?;
+      received.push(id);
+    } else {
+      conversations::sent(&tx, username, &line.text, false, line.at)?;
+    }
+  }
+  tx.commit()?;
+  let read = received.len().saturating_sub(unread);
+  conversations::acknowledged(conn, username, &received[..read])
+}
+
+/// One message said in a room, for [`write_room`].
+#[derive(Clone, Debug)]
+pub struct RoomLine {
+  /// when it arrived
+  pub at: DateTime<Utc>,
+  /// who said it
+  pub username: String,
+  /// what they said
+  pub text: String,
+  /// we said it
+  pub is_self: bool,
+  /// it mentions us
+  pub is_mention: bool,
+}
+
+/// Writes `room` as one joined by asking at `joined_at` that heard `lines` in their order, the
+/// last `unread` of them not read yet, into a `messaging.db` no engine has open. The seeder of
+/// an application directory for performance runs (`examples/seed.rs` of `reseek`) fills the
+/// room histories with it.
+pub fn write_room(
+  conn: &mut Connection,
+  room: &str,
+  joined_at: DateTime<Utc>,
+  lines: &[RoomLine],
+  unread: usize,
+) -> rusqlite::Result<()> {
+  let tx = conn.transaction()?;
+  history::joined(&tx, room, joined_at, true, false)?;
+  let read = lines.len().saturating_sub(unread);
+  for (heard, line) in lines.iter().enumerate() {
+    let arrived = Arrived {
+      room: room.to_string(),
+      timestamp: line.at,
+      username: line.username.clone(),
+      message: line.text.clone(),
+      is_self: line.is_self,
+      is_mention: line.is_mention,
+      hidden: false,
+    };
+    let stored = history::insert(&tx, &arrived)?;
+    if heard + 1 == read {
+      history::mark_read(&tx, room, stored.local_id)?;
+    }
+  }
+  tx.commit()
 }
