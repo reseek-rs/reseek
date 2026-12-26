@@ -68,4 +68,22 @@ describe("user summaries", () => {
     await loading;
     expect(users.buddies.has("carol")).toBe(true);
   });
+
+  it("show a write at once and put it back when it fails, unless a frame came since", async () => {
+    const net = connected(() => undefined);
+    net.frame("users.updated", userSummary("alice", {}));
+    await vi.waitFor(() => expect(users.get("alice")).toBeDefined());
+    const failed = users.expect("alice", { buddy: { notifyPresence: false } });
+    expect(users.get("alice")?.buddy).toEqual({ notifyPresence: false });
+    expect(users.buddies.has("alice")).toBe(true);
+    failed();
+    expect(users.get("alice")?.buddy).toBeNull();
+    expect(users.buddies.has("alice")).toBe(false);
+
+    const late = users.expect("alice", { buddy: { notifyPresence: false } });
+    net.frame("users.updated", userSummary("alice", { buddy: { notifyPresence: true } }));
+    await vi.waitFor(() => expect(users.get("alice")?.buddy?.notifyPresence).toBe(true));
+    late();
+    expect(users.get("alice")?.buddy).toEqual({ notifyPresence: true });
+  });
 });
