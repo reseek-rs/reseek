@@ -105,7 +105,7 @@ export class UserFinder {
     this.#answered = text;
     // a directory that can't be read leaves the users already listed
     if (!outcome) this.found = [];
-    else if (outcome.ok) this.found = outcome.data.users;
+    else if (outcome.ok) this.found = outcome.data.items;
     return true;
   }
 

@@ -250,7 +250,7 @@ const sorted = (users: Summary[], sort: string | null, order: string | null) => 
   return [...users].sort((a, b) => (by(a) < by(b) ? -sign : by(a) > by(b) ? sign : 0));
 };
 
-const directory = (query: URLSearchParams): Schemas["UserList"] => {
+const directory = (query: URLSearchParams): Schemas["Page_UserSummary"] => {
   const q = query.get("q")?.toLowerCase();
   const group = query.get("group");
   const presence = query.get("presence");
@@ -265,10 +265,10 @@ const directory = (query: URLSearchParams): Schemas["UserList"] => {
         s.figures.downloads.succeeded + s.figures.uploads.succeeded > 0)
   );
   const offset = Number(query.get("offset") ?? 0);
-  const limit = Number(query.get("limit") ?? 100);
+  const limit = Number(query.get("limit") ?? 50);
   return {
     total: users.length,
-    users: sorted(users, query.get("sort"), query.get("order")).slice(offset, offset + limit)
+    items: sorted(users, query.get("sort"), query.get("order")).slice(offset, offset + limit)
   };
 };
 
@@ -407,15 +407,30 @@ const groupList = (): Schemas["GroupList"] => ({
 /** How many users the group `name` has */
 const members = (name: string) => groupList().groups.find((g) => g.name === name)?.members ?? 0;
 
-const theirTransfers = (username: string, query: URLSearchParams): Schemas["UserTransfers"] => {
+/** What a user's transfers sort by, each sort's own order when the query names none */
+const TRANSFER_SORTS: Record<
+  Schemas["TransferSort"],
+  { by: (t: Schemas["Transfer"]) => string | number; order: Schemas["SortOrder"] }
+> = {
+  requestedAt: { by: (t) => t.requestedAt, order: "desc" },
+  endedAt: { by: (t) => t.endedAt ?? "", order: "desc" },
+  username: { by: (t) => t.username, order: "asc" },
+  filename: { by: (t) => t.filename, order: "asc" },
+  size: { by: (t) => t.size, order: "desc" }
+};
+
+const theirTransfers = (username: string, query: URLSearchParams): Schemas["Page_Transfer"] => {
   const direction = query.get("direction");
   const all = [...downloads(), ...uploads()].filter(
     (t) => t.username === username && (!direction || t.direction === direction)
   );
+  const sort = TRANSFER_SORTS[(query.get("sort") ?? "requestedAt") as Schemas["TransferSort"]];
+  const sign = (query.get("order") ?? sort.order) === "desc" ? -1 : 1;
+  all.sort((a, b) => (sort.by(a) < sort.by(b) ? -sign : sort.by(a) > sort.by(b) ? sign : 0));
   const offset = Number(query.get("offset") ?? 0);
   return {
     total: all.length,
-    transfers: all.slice(offset, offset + Number(query.get("limit") ?? 50))
+    items: all.slice(offset, offset + Number(query.get("limit") ?? 50))
   };
 };
 

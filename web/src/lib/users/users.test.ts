@@ -64,7 +64,7 @@ describe("user summaries", () => {
     await vi.waitFor(() => expect(answer).toBeDefined());
     net.frame("users.updated", userSummary("carol", { buddy: { notifyPresence: false } }));
     await vi.waitFor(() => expect(users.buddies.has("carol")).toBe(true));
-    answer({ users: [], total: 0 });
+    answer({ items: [], total: 0 });
     await loading;
     expect(users.buddies.has("carol")).toBe(true);
   });

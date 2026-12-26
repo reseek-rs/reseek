@@ -28,6 +28,9 @@ const event = (id: string, minute: number) => ({
   data: {}
 });
 
+/** The answer of `GET /events` holding `items`, of `total` events in all */
+const page = <T>(items: T[], total = items.length) => ({ items, total });
+
 describe("the event log", () => {
   let component: ReturnType<typeof mount> | null = null;
   beforeEach(() => vi.useFakeTimers());
@@ -42,7 +45,7 @@ describe("the event log", () => {
 
   it("adds a raised event above the ones shown, and opens one with Enter", async () => {
     let log = [event("b", 2), event("a", 1)];
-    const net = fakeNetwork(() => log);
+    const net = fakeNetwork(() => page(log));
     live.start();
     component = mount(Events, {
       target: document.body,
@@ -67,13 +70,15 @@ describe("the event log", () => {
   });
 
   it("selects a row clicked on its summary, and opens it from the payload's control", async () => {
-    fakeNetwork(() => [
-      {
-        ...event("a", 1),
-        type: "RelayAgentConnected",
-        data: { version: 0, agent: "nas", ipAddress: "10.0.0.2" }
-      }
-    ]);
+    fakeNetwork(() =>
+      page([
+        {
+          ...event("a", 1),
+          type: "RelayAgentConnected",
+          data: { version: 0, agent: "nas", ipAddress: "10.0.0.2" }
+        }
+      ])
+    );
     component = mount(Events, {
       target: document.body,
       props: { place: { page: 1, size: 25 }, types: [] }
@@ -98,7 +103,7 @@ describe("the event log", () => {
     const net = fakeNetwork(async (url) => {
       const offset = Number(url.searchParams.get("offset"));
       if (offset === 0 && hold) await hold;
-      return offset === 0 ? [event("new", 3)] : [event("old", 1)];
+      return page(offset === 0 ? [event("new", 3)] : [event("old", 1)], 2);
     });
     live.start();
     const shown = box(1);
@@ -127,7 +132,9 @@ describe("the event log", () => {
 
   it("reads a raised event in only once a press on the list ends", async () => {
     let log = [event("b", 2), event("a", 1)];
-    const net = fakeNetwork((url) => log.slice(0, Number(url.searchParams.get("limit"))));
+    const net = fakeNetwork((url) =>
+      page(log.slice(0, Number(url.searchParams.get("limit"))), log.length)
+    );
     live.start();
     component = mount(Events, {
       target: document.body,
@@ -148,7 +155,7 @@ describe("the event log", () => {
   });
 
   it("reads the first page once for a burst of raised events", async () => {
-    const net = fakeNetwork(() => [event("a", 1)]);
+    const net = fakeNetwork(() => page([event("a", 1)]));
     live.start();
     component = mount(Events, {
       target: document.body,

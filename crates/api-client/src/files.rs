@@ -1,6 +1,7 @@
 //! The file calls: listing and deleting under the download directories, a file's or a
 //! directory's bytes, the link token, and audio analysis.
 
+use api_types::Page;
 use api_types::analysis::{
   AnalysisJobCreated, AnalysisListQuery, AnalysisQueue, AnalysisReportQuery, AudioAnalysis,
   RunAnalysisQuery, SetAnalysisOverride, SpectrogramTile, TileQuery, WaveformTile, WindowSpectra,
@@ -165,7 +166,7 @@ impl Client {
   }
 
   /// `GET /analysis`: the analysis reports.
-  pub async fn analyses(&self, query: &AnalysisListQuery) -> Result<Vec<AudioAnalysis>> {
+  pub async fn analyses(&self, query: &AnalysisListQuery) -> Result<Page<AudioAnalysis>> {
     json(self.get(Route::new("analysis").query(query)?)).await
   }
 

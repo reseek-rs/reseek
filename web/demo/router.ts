@@ -47,7 +47,7 @@ export type Asked<P extends Path, M extends MethodOf<P>> = {
 /** A body that is not JSON, served with its content type and ranges */
 export type Bytes = { type: string; body: Uint8Array };
 
-/** Headers an answer carries beside its body, such as a total a page of a list is out of */
+/** Headers a bytes answer carries beside its body, such as the name a download saves as */
 export type Headers = Record<string, string>;
 
 /** One answered route; `answer` is typed where the route is made */
@@ -65,22 +65,19 @@ export const json = <P extends Path, M extends MethodOf<P>>(
   method: M,
   path: P,
   // not a site to infer the route from, so an answer that takes nothing is still typed by it
-  answer: NoInfer<(asked: Asked<P, M>) => Json<P, M>>,
-  headers?: NoInfer<(asked: Asked<P, M>) => Headers>
+  answer: NoInfer<(asked: Asked<P, M>) => Json<P, M>>
 ): Route => ({
   method: method.toUpperCase(),
   path,
   kind: "json",
-  answer: answer as (asked: Asked<never, never>) => unknown,
-  headers: headers as Route["headers"]
+  answer: answer as (asked: Asked<never, never>) => unknown
 });
 
 /** A `GET` answered with JSON */
 export const get = <P extends Path>(
   path: P,
-  answer: NoInfer<(asked: Asked<P, "get" & MethodOf<P>>) => Json<P, "get" & MethodOf<P>>>,
-  headers?: NoInfer<(asked: Asked<P, "get" & MethodOf<P>>) => Headers>
-): Route => json("get" as "get" & MethodOf<P>, path, answer, headers);
+  answer: NoInfer<(asked: Asked<P, "get" & MethodOf<P>>) => Json<P, "get" & MethodOf<P>>>
+): Route => json("get" as "get" & MethodOf<P>, path, answer);
 
 /** A route answered with bytes of the type `answer` gives */
 export const bytes = <P extends Path, M extends MethodOf<P>>(

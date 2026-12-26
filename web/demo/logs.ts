@@ -167,12 +167,12 @@ export const logRoutes: Route[] = [
         .join("\n")
     )
   })),
-  get(
-    "/api/v0/events",
-    ({ query }) => {
-      const offset = Number(query.get("offset") ?? 0);
-      return picked(query).slice(offset, offset + Number(query.get("limit") ?? 50));
-    },
-    ({ query }) => ({ "X-Total-Count": String(picked(query).length) })
-  )
+  get("/api/v0/events", ({ query }) => {
+    const found = picked(query);
+    const offset = Number(query.get("offset") ?? 0);
+    return {
+      items: found.slice(offset, offset + Number(query.get("limit") ?? 50)),
+      total: found.length
+    };
+  })
 ];

@@ -28,7 +28,7 @@ describe("the user search box", () => {
     const net = fakeNetwork(async (url) => {
       if (!url.pathname.endsWith("/api/v0/users")) return undefined;
       if (url.searchParams.get("q") === "al") await held;
-      return { users: [], total: 0 };
+      return { items: [], total: 0 };
     });
     const component = mount(UserSearch, { target: document.body, props: { onsearch: () => {} } });
     const box = document.querySelector<HTMLInputElement>("input")!;
@@ -53,7 +53,7 @@ describe("the user search box", () => {
   it("opens a user looked up before typing stops, and reads the text no more", async () => {
     vi.useFakeTimers();
     fakeNetwork((url) => {
-      if (url.pathname.endsWith("/api/v0/users")) return { users: [], total: 0 };
+      if (url.pathname.endsWith("/api/v0/users")) return { items: [], total: 0 };
       return url.pathname.endsWith("/Quick/profile") ? userSummary("Quick") : undefined;
     });
     app.state = { server: { isConnected: true }, user: { username: "me" } } as never;

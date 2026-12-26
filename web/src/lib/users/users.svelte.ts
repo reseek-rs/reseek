@@ -115,10 +115,10 @@ class Users {
         api.GET("/api/v0/users", { params: { query: { ...query, offset, limit: 500 } } })
       );
       if (!outcome.ok) return outcome;
-      for (const summary of outcome.data.users) this.#put(summary, turn);
-      found.push(...outcome.data.users);
-      offset += outcome.data.users.length;
-      if (!outcome.data.users.length || offset >= outcome.data.total) {
+      for (const summary of outcome.data.items) this.#put(summary, turn);
+      found.push(...outcome.data.items);
+      offset += outcome.data.items.length;
+      if (!outcome.data.items.length || offset >= outcome.data.total) {
         return { ok: true, data: found };
       }
     }

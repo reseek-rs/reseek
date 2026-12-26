@@ -1,10 +1,12 @@
 //! Other users: what the network says about them, and the directory of users we know.
 
+use api_types::Page;
 use api_types::profile::Interests;
+use api_types::transfers::Transfer;
 use api_types::users::{
   BrowseProgress, BrowseResponse, BuddyChange, CachedUser, Directory, GroupList,
-  StatisticsSnapshot, UserEndpoint, UserInfo, UserList, UserListQuery, UserProfile, UserStatus,
-  UserSummary, UserTransfers, UserTransfersQuery,
+  StatisticsSnapshot, UserEndpoint, UserInfo, UserListQuery, UserProfile, UserStatus, UserSummary,
+  UserTransfersQuery,
 };
 use async_trait::async_trait;
 use http::Response;
@@ -87,7 +89,7 @@ pub trait UserService: Send + Sync {
   }
 
   /// A page of the users directory.
-  async fn list(&self, query: UserListQuery) -> Result<UserList, ServiceError> {
+  async fn list(&self, query: UserListQuery) -> Result<Page<UserSummary>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
@@ -150,12 +152,12 @@ pub trait UserService: Send + Sync {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
-  /// A page of a user's transfers, newest first, removed ones included.
+  /// A page of a user's transfers, in the order asked for, removed ones included.
   async fn transfers(
     &self,
     username: &str,
     query: UserTransfersQuery,
-  ) -> Result<UserTransfers, ServiceError> {
+  ) -> Result<Page<Transfer>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 

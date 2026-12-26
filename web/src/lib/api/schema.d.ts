@@ -544,10 +544,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * A page of the event log, newest first, or oldest first after `since`; `X-Total-Count` is
-         *     how many match the type and username filters.
-         */
+        /** A page of the event log, newest first, or oldest first after `since`. */
         get: operations["list_events"];
         put?: never;
         post?: never;
@@ -3445,7 +3442,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A page of a user's transfers, newest first, removed ones included. */
+        /** A page of a user's transfers, newest first unless sorted otherwise, removed ones included. */
         get: operations["transfers"];
         put?: never;
         post?: never;
@@ -6417,16 +6414,6 @@ export interface components {
          * @enum {string}
          */
         MessageSearchKind: "all" | "private" | "rooms";
-        /** @description One page of message search hits. */
-        MessageSearchResults: {
-            /** @description the hits on this page */
-            hits: components["schemas"]["MessageHit"][];
-            /**
-             * Format: int64
-             * @description how many messages match, on every page together
-             */
-            total: number;
-        };
         /**
          * @description The text of a message to send, the body of `POST /conversations/{username}` and
          *     `POST /rooms/joined/{roomName}/messages`, written as a bare JSON string. It must not be
@@ -6698,6 +6685,142 @@ export interface components {
          */
         OwnStatus: "Online" | "Away";
         /** @description One page of a list, with how many items the whole list has. */
+        Page_AudioAnalysis: {
+            /** @description the items on this page, in the order asked for */
+            items: {
+                /**
+                 * Format: date-time
+                 * @description when the analysis finished
+                 */
+                analyzedAt: string;
+                /** @description the format the container claims */
+                claimed: components["schemas"]["ClaimedFormat"];
+                /**
+                 * Format: double
+                 * @description how sure the analyzer is of its reading, from 0 to 0.98
+                 */
+                confidence: number;
+                /**
+                 * Format: double
+                 * @description how long the audio is, in seconds
+                 */
+                durationSeconds: number;
+                /** @description the encoder profile the cutoff matches, null when it matches none */
+                encoderGuess?: components["schemas"]["EncoderGuess"] | null;
+                /** @description findings independent of the verdict, empty when there are none */
+                flags: components["schemas"]["AnalysisFlag"][];
+                /**
+                 * @description the lossy codec's frame grid the samples show; null when none shows or none was looked
+                 *     for, and in a report made before grids were looked for
+                 */
+                grid?: components["schemas"]["CodecGrid"] | null;
+                /** @description what made this analysis less reliable, such as few windows or a decoder error */
+                limitations: string[];
+                /** @description the aggregate measures over the non-silent windows */
+                measures: components["schemas"]["AnalysisMeasures"];
+                /** @description the user's judgment, shown in place of the verdict; null until the user sets one */
+                override?: components["schemas"]["AnalysisOverride"] | null;
+                /** @description the file's local path */
+                path: string;
+                /** @description the file's path under its root, `/`-separated, as the files endpoints take it */
+                relativePath: string;
+                /** @description the directory the file is under, as the files endpoints name it */
+                root: components["schemas"]["FileRoot"];
+                /**
+                 * Format: int64
+                 * @description the file's size in bytes when it was analyzed
+                 */
+                size: number;
+                /**
+                 * @description how the spectrogram and the waveform are served and how their axes run; null when the file
+                 *     could not be read as audio and has neither
+                 */
+                spectrogram?: components["schemas"]["SpectrogramLayout"] | null;
+                /** @description where the overview of this report's spectrogram is served */
+                spectrogramUrl: string;
+                /**
+                 * @description true when an older version of reseek analyzed the file and this one cannot show its
+                 *     report: only the file, when, the reading and the user's judgment are kept, and analyzing
+                 *     the file again replaces it
+                 */
+                stale: boolean;
+                /**
+                 * @description one sentence saying what the analyzer found and where
+                 * @example 68% of the time is full-band; 32% shows a 16 kHz cutoff concentrated in vocal content.
+                 */
+                summary: string;
+                /**
+                 * Format: uuid
+                 * @description the download the file belongs to, null when it is no download's
+                 */
+                transferId?: string | null;
+                /** @description the analyzer's reading */
+                verdict: components["schemas"]["AnalysisVerdict"];
+                /** @description the measures of each analyzed window, null where the per-window list was left out */
+                windows?: components["schemas"]["AnalysisWindow"][] | null;
+            }[];
+            /**
+             * Format: int64
+             * @description how many items match, on every page together
+             */
+            total: number;
+        };
+        /** @description One page of a list, with how many items the whole list has. */
+        Page_EventRecord: {
+            /** @description the items on this page, in the order asked for */
+            items: (components["schemas"]["Event"] & {
+                /**
+                 * Format: uuid
+                 * @description unique per event; consumers drop repeats by it
+                 */
+                id: string;
+                /**
+                 * Format: date-time
+                 * @description when it happened, which for a finished transfer is when the transfer ended
+                 */
+                timestamp: string;
+            })[];
+            /**
+             * Format: int64
+             * @description how many items match, on every page together
+             */
+            total: number;
+        };
+        /** @description One page of a list, with how many items the whole list has. */
+        Page_MessageHit: {
+            /** @description the items on this page, in the order asked for */
+            items: {
+                /** @description where the message is */
+                kind: components["schemas"]["MessageHitKind"];
+                /**
+                 * Format: int64
+                 * @description the message's id in its room's history or its conversation
+                 */
+                localId: number;
+                /** @description the text */
+                message: string;
+                /** @description the room, null for a private message */
+                room?: string | null;
+                /**
+                 * @description the matching part of the text, HTML-escaped, with the matches inside `<mark>` and
+                 *     `</mark>`; none are marked when the text holds U+0001 or U+0002
+                 */
+                snippet: string;
+                /**
+                 * Format: date-time
+                 * @description when the message was sent or received
+                 */
+                timestamp: string;
+                /** @description the author of a room message, the peer of a private message */
+                username: string;
+            }[];
+            /**
+             * Format: int64
+             * @description how many items match, on every page together
+             */
+            total: number;
+        };
+        /** @description One page of a list, with how many items the whole list has. */
         Page_Transfer: {
             /** @description the items on this page, in the order asked for */
             items: {
@@ -6818,6 +6941,38 @@ export interface components {
                  */
                 waitingForUser: boolean;
             }[];
+            /**
+             * Format: int64
+             * @description how many items match, on every page together
+             */
+            total: number;
+        };
+        /** @description One page of a list, with how many items the whole list has. */
+        Page_UserSummary: {
+            /** @description the items on this page, in the order asked for */
+            items: (components["schemas"]["KnownUser"] & {
+                /**
+                 * Format: int32
+                 * @description transfers with the user that are queued or moving
+                 */
+                activeTransfers: number;
+                /**
+                 * @description the first three lines of the description in the last info fetched, at most 300
+                 *     characters, null when never fetched
+                 */
+                description?: string | null;
+                /** @description what we did with the user */
+                figures: components["schemas"]["SummaryFigures"];
+                /** @description the last info fetched without the description, null when never */
+                info?: components["schemas"]["StoredInfoSummary"] | null;
+                /** @description the first two lines of our private notes about the user, null when there are none */
+                notes?: string | null;
+                /**
+                 * Format: int32
+                 * @description private messages from the user not acknowledged
+                 */
+                unreadMessages: number;
+            })[];
             /**
              * Format: int64
              * @description how many items match, on every page together
@@ -8658,7 +8813,7 @@ export interface components {
             username: string;
         };
         /**
-         * @description What the flat transfer listing is sorted by.
+         * @description What a transfer listing is sorted by: the flat one, or a user's transfers.
          * @enum {string}
          */
         TransferSort: "requestedAt" | "endedAt" | "username" | "filename" | "size";
@@ -8978,16 +9133,6 @@ export interface components {
              */
             uploadSlots?: number | null;
         };
-        /** @description One page of the known-users directory. */
-        UserList: {
-            /**
-             * Format: int64
-             * @description how many users match, on every page together
-             */
-            total: number;
-            /** @description the users on this page */
-            users: components["schemas"]["UserSummary"][];
-        };
         /** @description Our private notes about a user, the body of `PUT /users/{username}/notes`. */
         UserNotes: {
             /** @description the notes, at most 64 KiB */
@@ -9124,16 +9269,6 @@ export interface components {
              * @description every finished transfer
              */
             total: number;
-        };
-        /** @description One page of a user's transfers, newest first, removed ones included. */
-        UserTransfers: {
-            /**
-             * Format: int64
-             * @description how many transfers match, on every page together
-             */
-            total: number;
-            /** @description the transfers on this page */
-            transfers: components["schemas"]["Transfer"][];
         };
         /** @description The data of `UserUnblocked`. */
         UserUnblocked: {
@@ -9438,7 +9573,7 @@ export interface operations {
                 since?: string;
                 /** @description how many matching reports to skip, 0 when left out */
                 offset?: number;
-                /** @description how many reports to return at most, 100 when left out */
+                /** @description how many reports the page holds at most */
                 limit?: number;
             };
             header?: never;
@@ -9452,7 +9587,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AudioAnalysis"][];
+                    "application/json": components["schemas"]["Page_AudioAnalysis"];
                 };
             };
             400: {
@@ -11104,7 +11239,7 @@ export interface operations {
             query?: {
                 /** @description how many matching events to skip, 0 when left out */
                 offset?: number;
-                /** @description how many events to return at most, at least 1; 100 when left out */
+                /** @description how many events the page holds at most */
                 limit?: number;
                 /**
                  * @description only events of these types: comma-separated names in any case; every type when left out
@@ -11126,12 +11261,10 @@ export interface operations {
         responses: {
             200: {
                 headers: {
-                    /** @description how many events match */
-                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventRecord"][];
+                    "application/json": components["schemas"]["Page_EventRecord"];
                 };
             };
             400: {
@@ -13606,7 +13739,7 @@ export interface operations {
                 username?: string;
                 /** @description how many hits to skip */
                 offset?: number;
-                /** @description how many hits to return */
+                /** @description how many hits the page holds at most */
                 limit?: number;
             };
             header?: never;
@@ -13620,7 +13753,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MessageSearchResults"];
+                    "application/json": components["schemas"]["Page_MessageHit"];
                 };
             };
             400: {
@@ -20238,7 +20371,7 @@ export interface operations {
                 order?: components["schemas"]["SortOrder"];
                 /** @description how many users to skip */
                 offset?: number;
-                /** @description how many users to return, at most 500 */
+                /** @description how many users the page holds at most */
                 limit?: number;
             };
             header?: never;
@@ -20252,7 +20385,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserList"];
+                    "application/json": components["schemas"]["Page_UserSummary"];
                 };
             };
             400: {
@@ -21711,9 +21844,16 @@ export interface operations {
                 direction?: components["schemas"]["TransferDirection"];
                 /** @description only transfers in this category, all when left out */
                 state?: components["schemas"]["TransferStateCategory"];
+                /** @description what to sort by */
+                sort?: components["schemas"]["TransferSort"];
+                /**
+                 * @description the order: ascending for the username and the filename, descending for the others when
+                 *     left out
+                 */
+                order?: components["schemas"]["SortOrder"];
                 /** @description how many transfers to skip */
                 offset?: number;
-                /** @description how many transfers to return */
+                /** @description how many transfers the page holds at most */
                 limit?: number;
             };
             header?: never;
@@ -21730,7 +21870,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserTransfers"];
+                    "application/json": components["schemas"]["Page_Transfer"];
                 };
             };
             400: {

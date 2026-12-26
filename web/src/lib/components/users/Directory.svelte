@@ -147,7 +147,7 @@
     }
     // a newer load makes this one's answer moot
     if (!rows.latest(turn)) return;
-    const { users, total: count } = outcome.data;
+    const { items: users, total: count } = outcome.data;
     if (read.page > 1 && offset >= count) {
       rows.abandon(turn);
       return moveTo({ page: pageCount(count, read.size), size: read.size });

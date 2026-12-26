@@ -3,12 +3,14 @@
 
 use std::sync::Arc;
 
+use api_types::Page;
 use api_types::auth::Principal;
 use api_types::events::{Event, UnblockReason, UserBlocked, UserUnblocked};
+use api_types::transfers::Transfer;
 use api_types::users::blocking::{
   Block, BlockImportResult, BlockRequest, BlockScope, BlockSource, BlockedUsers,
 };
-use api_types::users::{UserProfile, UserSummary, UserTransfers, UserTransfersQuery};
+use api_types::users::{UserProfile, UserSummary, UserTransfersQuery};
 use async_trait::async_trait;
 use chrono::Utc;
 use http::{HeaderValue, Response, header};
@@ -328,7 +330,7 @@ impl Directory {
     &self,
     username: &str,
     query: UserTransfersQuery,
-  ) -> Result<UserTransfers, ServiceError> {
+  ) -> Result<Page<Transfer>, ServiceError> {
     transfers::page(&self.transfers, username, query)
       .await
       .map_err(internal)

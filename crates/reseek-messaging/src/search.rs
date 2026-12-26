@@ -2,9 +2,8 @@
 //! both, newest first, each hit with the matching part of its text marked. Room messages of
 //! blocked users are left out, as the rooms show them collapsed.
 
-use api_types::messaging::{
-  MessageHit, MessageHitKind, MessageSearchKind, MessageSearchQuery, MessageSearchResults,
-};
+use api_types::Page;
+use api_types::messaging::{MessageHit, MessageHitKind, MessageSearchKind, MessageSearchQuery};
 use std::sync::{Arc, Mutex};
 
 use reseek_core::error::ServiceError;
@@ -87,10 +86,10 @@ fn statement(query: &MessageSearchQuery) -> Option<(String, Vec<Value>)> {
 }
 
 /// The hits `query` asks for, and how many there are on every page.
-fn search(conn: &Connection, query: &MessageSearchQuery) -> rusqlite::Result<MessageSearchResults> {
+fn search(conn: &Connection, query: &MessageSearchQuery) -> rusqlite::Result<Page<MessageHit>> {
   let Some((hits, mut values)) = statement(query) else {
-    return Ok(MessageSearchResults {
-      hits: Vec::new(),
+    return Ok(Page {
+      items: Vec::new(),
       total: 0,
     });
   };
@@ -100,13 +99,15 @@ fn search(conn: &Connection, query: &MessageSearchQuery) -> rusqlite::Result<Mes
     |row| row.get(0),
   )?;
   values.push(Value::Integer(i64::from(query.limit)));
-  values.push(Value::Integer(i64::from(query.offset)));
+  values.push(Value::Integer(
+    i64::try_from(query.offset).unwrap_or(i64::MAX),
+  ));
   let page = format!(
     "SELECT * FROM ({hits}) ORDER BY 4 DESC, 6 DESC LIMIT ?{} OFFSET ?{}",
     values.len() - 1,
     values.len()
   );
-  let hits = conn
+  let items = conn
     .prepare(&page)?
     .query_map(params_from_iter(&values), |row| {
       let message: String = row.get(4)?;
@@ -121,8 +122,8 @@ fn search(conn: &Connection, query: &MessageSearchQuery) -> rusqlite::Result<Mes
       })
     })?
     .collect::<rusqlite::Result<_>>()?;
-  Ok(MessageSearchResults {
-    hits,
+  Ok(Page {
+    items,
     total: total.max(0).unsigned_abs(),
   })
 }
@@ -169,7 +170,7 @@ impl Messaging {
   pub(super) async fn search(
     &self,
     query: MessageSearchQuery,
-  ) -> Result<MessageSearchResults, ServiceError> {
+  ) -> Result<Page<MessageHit>, ServiceError> {
     let probe = self.probe.clone();
     let found = self
       .db
@@ -253,9 +254,9 @@ mod tests {
       .await
       .unwrap();
     assert_eq!(found.total, 2, "the hidden message is left out");
-    assert_eq!(found.hits[0].kind, MessageHitKind::Room, "newest first");
-    assert_eq!(found.hits[0].room.as_deref(), Some("indie"));
-    let private = &found.hits[1];
+    assert_eq!(found.items[0].kind, MessageHitKind::Room, "newest first");
+    assert_eq!(found.items[0].room.as_deref(), Some("indie"));
+    let private = &found.items[1];
     assert_eq!(private.username, "alice");
     assert_eq!(
       private.snippet,

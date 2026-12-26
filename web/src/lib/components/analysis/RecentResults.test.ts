@@ -28,8 +28,11 @@ describe("the recent results", () => {
   it("show the latest read when an earlier one answers after it", async () => {
     const answers: ((names: string[]) => void)[] = [];
     fakeNetwork((url) => {
-      if (url.pathname.endsWith("/api/v0/analysis") && !url.searchParams.has("offset")) {
-        return new Promise((done) => answers.push((names) => done(names.map((n) => report(n)))));
+      if (url.pathname.endsWith("/api/v0/analysis")) {
+        if (url.searchParams.has("offset")) return { items: [], total: 0 };
+        return new Promise((done) =>
+          answers.push((names) => done({ items: names.map((n) => report(n)), total: names.length }))
+        );
       }
       return url.pathname.endsWith("/jobs") ? { jobs: [], backlog: 0 } : [];
     });

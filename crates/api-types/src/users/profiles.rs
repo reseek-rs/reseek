@@ -8,7 +8,7 @@ use utoipa::{IntoParams, ToSchema};
 use super::{UserEndpoint, UserPresence};
 use crate::messaging::conversations::ConversationSummary;
 use crate::state::UserStatistics;
-use crate::transfers::{SortOrder, Transfer, TransferDirection, TransferStateCategory};
+use crate::transfers::{SortOrder, TransferDirection, TransferSort, TransferStateCategory};
 use crate::users::blocking::Block;
 
 /// What decides who is in a group.
@@ -412,10 +412,6 @@ pub enum UserSort {
   Downloads,
 }
 
-fn default_user_limit() -> u32 {
-  50
-}
-
 /// The query of `GET /users`, the known-users directory. Every filter given must match.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
@@ -440,21 +436,11 @@ pub struct UserListQuery {
   pub order: Option<SortOrder>,
   /// how many users to skip
   #[serde(default)]
-  pub offset: u32,
-  /// how many users to return, at most 500
-  #[serde(default = "default_user_limit")]
-  #[param(default = 50, maximum = 500)]
+  pub offset: u64,
+  /// how many users the page holds at most
+  #[serde(default = "crate::paging::default_limit")]
+  #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
   pub limit: u32,
-}
-
-/// One page of the known-users directory.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct UserList {
-  /// the users on this page
-  pub users: Vec<UserSummary>,
-  /// how many users match, on every page together
-  pub total: u64,
 }
 
 /// The query of `GET /users/{username}/profile`.
@@ -485,11 +471,8 @@ pub struct UserGroups {
   pub groups: Vec<String>,
 }
 
-fn default_user_transfer_limit() -> u32 {
-  100
-}
-
-/// The query of `GET /users/{username}/transfers`.
+/// The query of `GET /users/{username}/transfers`. Ties are broken by `requestedAt`, then by
+/// the order the transfers were recorded in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
@@ -498,23 +481,19 @@ pub struct UserTransfersQuery {
   pub direction: Option<TransferDirection>,
   /// only transfers in this category, all when left out
   pub state: Option<TransferStateCategory>,
+  /// what to sort by
+  #[serde(default)]
+  pub sort: TransferSort,
+  /// the order: ascending for the username and the filename, descending for the others when
+  /// left out
+  pub order: Option<SortOrder>,
   /// how many transfers to skip
   #[serde(default)]
-  pub offset: u32,
-  /// how many transfers to return
-  #[serde(default = "default_user_transfer_limit")]
-  #[param(default = 100)]
+  pub offset: u64,
+  /// how many transfers the page holds at most
+  #[serde(default = "crate::paging::default_limit")]
+  #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
   pub limit: u32,
-}
-
-/// One page of a user's transfers, newest first, removed ones included.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct UserTransfers {
-  /// the transfers on this page
-  pub transfers: Vec<Transfer>,
-  /// how many transfers match, on every page together
-  pub total: u64,
 }
 
 /// The query of `DELETE /users/{username}`.

@@ -1,9 +1,10 @@
 //! A page of the directory: the users matching every filter, buddies first within the chosen
 //! order; and the list of groups with how many users are in each.
 
+use api_types::Page;
 use api_types::transfers::SortOrder;
 use api_types::users::{
-  GroupKind, GroupList, GroupSummary, UserGroup, UserList, UserListQuery, UserSort,
+  GroupKind, GroupList, GroupSummary, UserGroup, UserListQuery, UserSort, UserSummary,
 };
 use chrono::Utc;
 use rusqlite::params_from_iter;
@@ -28,7 +29,7 @@ struct Candidate {
 
 impl Directory {
   /// The page `query` asks for.
-  pub(crate) async fn list(&self, query: UserListQuery) -> Result<UserList, ServiceError> {
+  pub(crate) async fn list(&self, query: UserListQuery) -> Result<Page<UserSummary>, ServiceError> {
     // a row under the name the server's notices come from is no user
     let mut filter = vec!["username <> ?2".to_string()];
     let mut values = vec![
@@ -121,15 +122,15 @@ impl Directory {
         .then_with(|| a.stored.username.cmp(&b.stored.username))
     });
     let total = candidates.len() as u64;
-    let mut users = Vec::new();
+    let mut items = Vec::new();
     for candidate in candidates
       .into_iter()
-      .skip(query.offset as usize)
+      .skip(usize::try_from(query.offset).unwrap_or(usize::MAX))
       .take(query.limit as usize)
     {
-      users.push(self.summary_of(&candidate.stored.username).await?);
+      items.push(self.summary_of(&candidate.stored.username).await?);
     }
-    Ok(UserList { users, total })
+    Ok(Page { items, total })
   }
 }
 

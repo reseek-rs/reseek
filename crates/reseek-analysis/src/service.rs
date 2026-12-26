@@ -1,6 +1,7 @@
 //! Audio analysis of downloaded files: the spectrum reading, the spectrogram and the user's
 //! judgment.
 
+use api_types::Page;
 use api_types::analysis::{
   AnalysisBatchQueued, AnalysisJobCreated, AnalysisListQuery, AnalysisQueue, AnalysisReportQuery,
   AnalysisUpload, AudioAnalysis, SetAnalysisOverride, WindowSpectrum,
@@ -99,7 +100,7 @@ pub trait AnalysisService: Send + Sync {
   }
 
   /// The reports, without their windows.
-  async fn list(&self, query: AnalysisListQuery) -> Result<Vec<AudioAnalysis>, ServiceError> {
+  async fn list(&self, query: AnalysisListQuery) -> Result<Page<AudioAnalysis>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 

@@ -1,6 +1,7 @@
 //! `analysis.db`: the newest report of each file, the user's judgment of each file, and the
 //! spectrogram and waveform files kept on disk with when each was last viewed.
 
+use api_types::Page;
 use api_types::analysis::{
   AnalysisListQuery, AnalysisOverride, AnalysisVerdict, AudioAnalysis, Judgment,
 };
@@ -213,31 +214,37 @@ pub(super) async fn find(db: &Database, path: &str) -> Result<Option<Stored>, Db
   .await
 }
 
-/// The reports `query` asks for, newest first, without their windows. A file uploaded for one
-/// analysis is never listed.
-pub(super) async fn list(db: &Database, query: &AnalysisListQuery) -> Result<Vec<Listed>, DbError> {
+/// The page of reports `query` asks for, newest first, without their windows, with how many
+/// match on every page together. A file uploaded for one analysis is never listed.
+pub(super) async fn list(
+  db: &Database,
+  query: &AnalysisListQuery,
+) -> Result<Page<Listed>, DbError> {
   let verdict = query.verdict.as_ref().map(spelled);
   let since = query.since.map(db::timestamp);
-  let (offset, limit) = (query.offset, query.limit);
+  let limit = query.limit;
+  let offset = i64::try_from(query.offset).unwrap_or(i64::MAX);
   db.read(move |conn| {
+    let temporary = FileRoot::Temporary.to_string();
+    let filter = "r.root != ?3 AND (?1 IS NULL OR r.verdict = ?1) \
+                  AND (?2 IS NULL OR r.analyzed_at > ?2)";
+    let total: i64 = conn.query_row(
+      &format!("SELECT COUNT(*) FROM reports r WHERE {filter}"),
+      params![verdict, since, temporary],
+      |row| row.get(0),
+    )?;
     let mut statement = conn.prepare(&format!(
-      "{JUDGED} WHERE r.root != ?5 AND (?1 IS NULL OR r.verdict = ?1) \
-       AND (?2 IS NULL OR r.analyzed_at > ?2) \
-       ORDER BY r.analyzed_at DESC LIMIT ?3 OFFSET ?4"
+      "{JUDGED} WHERE {filter} ORDER BY r.analyzed_at DESC LIMIT ?4 OFFSET ?5"
     ))?;
-    let params = params![
-      verdict,
-      since,
-      limit,
-      offset,
-      FileRoot::Temporary.to_string()
-    ];
-    let rows = statement.query_map(params, |row| {
+    let rows = statement.query_map(params![verdict, since, temporary, limit, offset], |row| {
       let (mut report, unreadable) = judged_report(row)?;
       report.windows = None;
       Ok(Listed { report, unreadable })
     })?;
-    rows.collect()
+    Ok(Page {
+      items: rows.collect::<rusqlite::Result<_>>()?,
+      total: total.unsigned_abs(),
+    })
   })
   .await
 }

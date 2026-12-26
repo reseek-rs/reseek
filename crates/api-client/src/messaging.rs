@@ -1,5 +1,6 @@
 //! The messaging calls: conversations, rooms, their history and the message search.
 
+use api_types::Page;
 use api_types::messaging::conversations::{
   CloseConversationQuery, Conversation, ConversationDraft, ConversationListQuery,
   ConversationMessagesQuery, ConversationQuery, PrivateMessage,
@@ -9,8 +10,8 @@ use api_types::messaging::rooms::{
   RoomInfo, RoomMemberName, RoomMessagesQuery, RoomTicker, RoomUser, TickerText,
 };
 use api_types::messaging::{
-  ChatPin, ChatPins, ExportFormat, ExportQuery, MessageSearchQuery, MessageSearchResults,
-  MessageText, NotifyLevel, NotifySetting,
+  ChatPin, ChatPins, ExportFormat, ExportQuery, MessageHit, MessageSearchQuery, MessageText,
+  NotifyLevel, NotifySetting,
 };
 use bytes::Bytes;
 use reqwest::StatusCode;
@@ -242,7 +243,7 @@ impl Client {
   }
 
   /// `GET /messages/search`: searches what was said.
-  pub async fn search_messages(&self, query: &MessageSearchQuery) -> Result<MessageSearchResults> {
+  pub async fn search_messages(&self, query: &MessageSearchQuery) -> Result<Page<MessageHit>> {
     json(self.get(Route::new("messages/search").query(query)?)).await
   }
 }

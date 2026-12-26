@@ -606,10 +606,13 @@ export const fakeAnalysis = async (page: Page, { stale = false, duration = 30.5 
       // the list the chips and filters read: the download's report, and one of a file in Files
       if (pathname.endsWith("/api/v0/analysis")) {
         return route.fulfill({
-          json: [
-            { ...report(override), windows: null },
-            { ...report(null, { relativePath: "track.flac", transferId: null }), windows: null }
-          ]
+          json: {
+            items: [
+              { ...report(override), windows: null },
+              { ...report(null, { relativePath: "track.flac", transferId: null }), windows: null }
+            ],
+            total: 2
+          }
         });
       }
       const tile = new URL(route.request().url()).searchParams.get("tile");

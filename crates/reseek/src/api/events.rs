@@ -1,9 +1,10 @@
 //! The events routes: the event log, newest first, and raising a sample event to try scripts
 //! with.
 
+use api_types::Page;
 use api_types::events::{EventRecord, EventType, EventsQuery};
 use axum::extract::State;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use tracing::info;
 use utoipa_axum::router::OpenApiRouter;
@@ -23,13 +24,12 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(raise))
 }
 
-/// A page of the event log, newest first, or oldest first after `since`; `X-Total-Count` is
-/// how many match the type and username filters.
+/// A page of the event log, newest first, or oldest first after `since`.
 #[utoipa::path(
   operation_id = "list_events",
   get, path = "/events", tag = "events", params(EventsQuery),
   responses(
-    (status = 200, body = Vec<EventRecord>, headers(("X-Total-Count" = u64, description = "how many events match"))),
+    (status = 200, body = Page<EventRecord>),
     (status = 400, body = api_types::ErrorBody), (status = 401, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
   )
@@ -38,14 +38,9 @@ async fn list(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
   Query(query): Query<EventsQuery>,
-) -> Result<Response, ApiError> {
-  validate::positive("limit", query.limit)?;
-  let page = app.services.events.list(query).await?;
-  let mut response = Json(page.items).into_response();
-  response
-    .headers_mut()
-    .insert("x-total-count", HeaderValue::from(page.total));
-  Ok(response)
+) -> Result<Json<Page<EventRecord>>, ApiError> {
+  validate::page_limit(query.limit)?;
+  Ok(Json(app.services.events.list(query).await?))
 }
 
 /// Raises a sample event of a type, its data made up with every text starting with the body,
@@ -111,12 +106,12 @@ mod tests {
         .send(request("GET", "/api/v0/events?type=Noop,UserBlocked", None))
         .await;
       assert_eq!(answer.status, 200);
-      let logged = answer.headers["x-total-count"] == "1";
+      let logged = answer.json()["total"] == 1;
       listed = Some(answer);
       logged
     })
     .await;
-    assert_eq!(listed.unwrap().json()[0]["id"], id);
+    assert_eq!(listed.unwrap().json()["items"][0]["id"], id);
   }
 
   /// The types of the events the log holds, oldest first, once `count` are there.
@@ -127,7 +122,7 @@ mod tests {
         .send(request("GET", "/api/v0/events?limit=100", None))
         .await
         .json();
-      types = listed
+      types = listed["items"]
         .as_array()
         .unwrap()
         .iter()

@@ -240,9 +240,13 @@ export const analysisRoutes: Route[] = [
   get("/api/v0/analysis", ({ query }) => {
     const verdict = query.get("verdict");
     const offset = Number(query.get("offset") ?? 0);
-    return REPORTS.filter((r) => !verdict || r.verdict === verdict)
-      .slice(offset, offset + Number(query.get("limit") ?? 500))
-      .map((r) => ({ ...r, windows: null }));
+    const found = REPORTS.filter((r) => !verdict || r.verdict === verdict);
+    return {
+      items: found
+        .slice(offset, offset + Number(query.get("limit") ?? 50))
+        .map((r) => ({ ...r, windows: null })),
+      total: found.length
+    };
   }),
   get("/api/v0/analysis/jobs", () => QUEUE),
   json("post", "/api/v0/analysis/batch", ({ body }) => ({

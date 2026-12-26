@@ -149,10 +149,10 @@ pub struct EventRecord {
 pub struct EventsQuery {
   /// how many matching events to skip, 0 when left out
   #[serde(default)]
-  pub offset: u32,
-  /// how many events to return at most, at least 1; 100 when left out
-  #[serde(default = "default_limit")]
-  #[param(minimum = 1)]
+  pub offset: u64,
+  /// how many events the page holds at most
+  #[serde(default = "crate::paging::default_limit")]
+  #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
   pub limit: u32,
   /// only events of these types: comma-separated names in any case; every type when left out
   #[serde(
@@ -172,10 +172,6 @@ pub struct EventsQuery {
   /// only events before this time, newest first
   #[serde(default)]
   pub before: Option<DateTime<Utc>>,
-}
-
-fn default_limit() -> u32 {
-  100
 }
 
 /// Reads a comma-separated list of event type names, skipping empty entries.
@@ -226,7 +222,7 @@ mod tests {
         EventType::DownloadFileFailed
       ]
     );
-    assert_eq!(query.limit, 100);
+    assert_eq!(query.limit, crate::paging::LIMIT);
     assert_eq!(
       serde_json::to_value(&query).unwrap()["type"],
       "DownloadFileComplete,DownloadFileFailed"

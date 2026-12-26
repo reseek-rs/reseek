@@ -62,7 +62,7 @@ describe("the search box", () => {
     const net = fakeNetwork((url, method, body) => {
       if (method === "POST") return body;
       if (url.pathname.endsWith("/api/v0/users")) {
-        return { users: listed.map((username) => userSummary(username)), total: listed.length };
+        return { items: listed.map((username) => userSummary(username)), total: listed.length };
       }
       return url.pathname.endsWith("/AFX/profile") ? userSummary("AFX") : undefined;
     });

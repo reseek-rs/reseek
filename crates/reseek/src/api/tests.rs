@@ -308,6 +308,12 @@ async fn requests_are_checked_before_any_service_is_asked() {
       200,
     ),
     ("GET", "/api/v0/users?limit=501".into(), None, 400),
+    (
+      "GET",
+      "/api/v0/users/alice/transfers?limit=501".into(),
+      None,
+      400,
+    ),
     ("GET", "/api/v0/users?presence=online".into(), None, 400),
     (
       "GET",
@@ -408,6 +414,14 @@ async fn requests_are_checked_before_any_service_is_asked() {
       400,
     ),
     ("GET", "/api/v0/events?limit=0".into(), None, 400),
+    ("GET", "/api/v0/events?limit=501".into(), None, 400),
+    ("GET", "/api/v0/analysis?limit=501".into(), None, 400),
+    (
+      "GET",
+      "/api/v0/messages/search?q=x&limit=501".into(),
+      None,
+      400,
+    ),
     ("GET", "/api/v0/events?type=Bogus".into(), None, 400),
     ("POST", "/api/v0/events/Any".into(), None, 400),
     ("GET", "/api/v0/live?reopen=maybe".into(), None, 400),
@@ -492,5 +506,44 @@ async fn a_transfer_listing_takes_every_state_and_refuses_one_it_does_not_know()
         "{uri}"
       );
     }
+  }
+}
+
+/// The paged lists, which answer a page and its total and share the page sizes.
+const PAGED: [&str; 5] = [
+  "/api/v0/events",
+  "/api/v0/users",
+  "/api/v0/users/{username}/transfers",
+  "/api/v0/messages/search",
+  "/api/v0/analysis",
+];
+
+#[test]
+fn every_paged_list_documents_the_page_sizes_it_takes() {
+  use api_types::paging::{LIMIT, LIMIT_MAX};
+
+  let document = serde_json::to_value(crate::api::openapi()).unwrap();
+  for path in PAGED {
+    let limit = document["paths"][path]["get"]["parameters"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|parameter| parameter["name"] == "limit")
+      .unwrap();
+    assert_eq!(limit["schema"]["default"], LIMIT, "{path}");
+    assert_eq!(limit["schema"]["maximum"], LIMIT_MAX, "{path}");
+  }
+}
+
+#[tokio::test]
+async fn a_paged_list_answers_its_items_and_their_total() {
+  let app = app(CONFIG, &[]).await;
+  for path in PAGED {
+    let uri = path.replace("{username}", "alice") + "?q=x";
+    let answer = app.send(request("GET", &uri, None)).await;
+    assert_eq!(answer.status, 200, "{uri}: {:?}", answer.body);
+    let body = answer.json();
+    assert!(body["items"].is_array(), "{uri}: {body}");
+    assert!(body["total"].is_u64(), "{uri}: {body}");
   }
 }

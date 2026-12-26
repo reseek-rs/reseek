@@ -200,6 +200,7 @@ async fn a_download_is_analyzed_reported_drawn_and_announced_once() {
   assert_eq!(same["windows"], Value::Null);
   assert_eq!(same["analyzedAt"], report["analyzedAt"]);
   let (_, listed) = app.call("GET", "/api/v0/analysis", None).await;
+  let listed = &listed["items"];
   assert_eq!(listed[0]["relativePath"], "Album/01.mp3");
   assert_eq!(listed[0]["transferId"], json!(id));
   assert_eq!(listed[0]["verdict"], verdict);
@@ -338,6 +339,7 @@ async fn the_judgment_is_kept_across_a_restart_and_beside_a_new_analysis() {
   assert_eq!(report["override"]["note"], "sounds like 128k");
   assert!(report["override"]["by"].is_string());
   let (_, listed) = app.call("GET", "/api/v0/analysis", None).await;
+  let listed = &listed["items"];
   assert_eq!(listed[0]["override"]["verdict"], "fake");
   assert_eq!(listed[0]["windows"], Value::Null);
 
@@ -538,7 +540,7 @@ async fn a_report_from_an_older_version_lists_as_stale_keeps_its_judgment_and_is
     .call("GET", "/api/v0/analysis?offset=0&limit=500", None)
     .await;
   assert_eq!(status, 200, "{listed}");
-  let entry = &listed[0];
+  let entry = &listed["items"][0];
   assert_eq!(entry["stale"], true);
   assert_eq!(entry["relativePath"], "a.mp3");
   assert_eq!(entry["override"]["note"], "sounds like 128k");
@@ -838,8 +840,8 @@ async fn an_upload_works_like_a_file_and_stays_out_of_every_record() {
 
   // and in no list, no judgment and no event
   let (_, listed) = app.call("GET", "/api/v0/analysis", None).await;
-  assert_eq!(listed.as_array().unwrap().len(), 1, "only the real file");
-  assert_eq!(listed[0]["root"], "downloads");
+  assert_eq!(listed["total"], 1, "only the real file");
+  assert_eq!(listed["items"][0]["root"], "downloads");
   let (status, _) = app
     .call(
       "PUT",

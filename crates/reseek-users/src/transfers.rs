@@ -5,8 +5,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use api_types::transfers::TransferDirection;
-use api_types::users::{TransferFigures, UserFigures, UserTransfers, UserTransfersQuery};
+use api_types::Page;
+use api_types::transfers::{SortOrder, Transfer, TransferDirection, TransferSort};
+use api_types::users::{TransferFigures, UserFigures, UserTransfersQuery};
 use reseek_shares::lock;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
@@ -16,7 +17,8 @@ use reseek_shares::db::{Database, DbError, read_timestamp};
 use reseek_transfer_records::categories::{
   COMPLETED, FAILED, IN_PROGRESS, QUEUED, SUCCESSFUL, condition,
 };
-use reseek_transfer_records::{COLUMNS, NEWEST_FIRST, direction_text, readable, transfer};
+use reseek_transfer_records::listing::order_by;
+use reseek_transfer_records::{COLUMNS, direction_text, readable, transfer};
 
 /// How long a user's figures are reused.
 const FIGURES_FOR: Duration = Duration::from_secs(5);
@@ -167,12 +169,12 @@ pub async fn succeeded_by_user(
     .await
 }
 
-/// A page of `username`'s transfers, newest first, removed ones included.
+/// A page of `username`'s transfers in the order `query` asks for, removed ones included.
 pub async fn page(
   transfers: &Database,
   username: &str,
   query: UserTransfersQuery,
-) -> Result<UserTransfers, DbError> {
+) -> Result<Page<Transfer>, DbError> {
   let mut filter = String::from("Username = ?1");
   let mut values = vec![Value::Text(username.to_string())];
   if let Some(direction) = query.direction {
@@ -182,6 +184,13 @@ pub async fn page(
   if let Some(category) = query.state {
     filter.push_str(&format!(" AND {}", condition(category)));
   }
+  let order = order_by(
+    query.sort,
+    query.order.unwrap_or(match query.sort {
+      TransferSort::Username | TransferSort::Filename => SortOrder::Asc,
+      TransferSort::RequestedAt | TransferSort::EndedAt | TransferSort::Size => SortOrder::Desc,
+    }),
+  );
   transfers
     .read(move |conn| {
       let total: i64 = conn.query_row(
@@ -191,17 +200,18 @@ pub async fn page(
       )?;
       let mut paged = values.clone();
       paged.push(Value::Integer(i64::from(query.limit)));
-      paged.push(Value::Integer(i64::from(query.offset)));
+      paged.push(Value::Integer(
+        i64::try_from(query.offset).unwrap_or(i64::MAX),
+      ));
       let sql = format!(
-        "SELECT {COLUMNS} FROM Transfers WHERE {filter} ORDER BY {NEWEST_FIRST} \
-         LIMIT ?{} OFFSET ?{}",
+        "SELECT {COLUMNS} FROM Transfers WHERE {filter} ORDER BY {order} LIMIT ?{} OFFSET ?{}",
         paged.len() - 1,
         paged.len()
       );
       let mut statement = conn.prepare(&sql)?;
       let rows = statement.query_map(params_from_iter(&paged), |row| readable(row, transfer))?;
-      Ok(UserTransfers {
-        transfers: rows
+      Ok(Page {
+        items: rows
           .filter_map(Result::transpose)
           .collect::<rusqlite::Result<_>>()?,
         total: total.unsigned_abs(),
@@ -293,6 +303,8 @@ mod tests {
       UserTransfersQuery {
         direction: Some(TransferDirection::Download),
         state: Some(TransferStateCategory::Failed),
+        sort: TransferSort::RequestedAt,
+        order: None,
         offset: 0,
         limit: 1,
       },
@@ -300,11 +312,53 @@ mod tests {
     .await
     .unwrap();
     assert_eq!(failed.total, 2);
-    assert_eq!(failed.transfers.len(), 1);
+    assert_eq!(failed.items.len(), 1);
     assert_eq!(
       remove_all(&db, "alice").await.unwrap(),
       4,
       "the removed ones stay as they are, and the unfinished ones listed"
+    );
+  }
+
+  #[tokio::test]
+  async fn a_page_of_a_user_s_transfers_is_cut_after_the_sort() {
+    let db = transfers().await;
+    let sized = |size, day: u32| {
+      let mut row = Row::new(
+        "alice",
+        TransferDirection::Download,
+        TransferStates::Completed(TransferOutcome::Succeeded),
+      );
+      row.size = size;
+      row.requested_at = format!("2026-01-{day:02}T00:00:00Z").parse().unwrap();
+      row
+    };
+    insert(&db, vec![sized(300, 1), sized(100, 3), sized(200, 2)]).await;
+    let sizes = |sort, order| {
+      let db = db.clone();
+      async move {
+        let query = UserTransfersQuery {
+          direction: None,
+          state: None,
+          sort,
+          order,
+          offset: 0,
+          limit: 2,
+        };
+        let page = page(&db, "alice", query).await.unwrap();
+        assert_eq!(page.total, 3);
+        page.items.iter().map(|t| t.size).collect::<Vec<_>>()
+      }
+    };
+    assert_eq!(
+      sizes(TransferSort::RequestedAt, None).await,
+      [100, 200],
+      "newest first"
+    );
+    assert_eq!(sizes(TransferSort::Size, None).await, [300, 200]);
+    assert_eq!(
+      sizes(TransferSort::Size, Some(SortOrder::Asc)).await,
+      [100, 200]
     );
   }
 }

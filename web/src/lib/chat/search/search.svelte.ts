@@ -26,9 +26,9 @@ const readHits = async (
   kind: SearchKind,
   offset: number,
   limit: number
-): Promise<Outcome<{ hits: MessageHit[]; total: number }>> => {
+): Promise<Outcome<{ items: MessageHit[]; total: number }>> => {
   const written = fullTextQuery(text);
-  if (!written) return { ok: true, data: { hits: [], total: 0 } };
+  if (!written) return { ok: true, data: { items: [], total: 0 } };
   const outcome = await hitsIn(written, kind, offset, limit);
   const plain = plainQuery(text);
   if (outcome.ok || outcome.status !== 400 || !plain || plain === written) return outcome;
@@ -138,9 +138,9 @@ export class ChatSearch {
     ]);
     if (asked !== this.#asked) return;
     // a directory that can't be read leaves the users already listed
-    if (users.ok) this.#users = users.data.users;
+    if (users.ok) this.#users = users.data.items;
     if (found.ok) {
-      this.hits = found.data.hits;
+      this.hits = found.data.items;
       this.total = found.data.total;
       this.error = "";
     } else this.error = found.error;
@@ -177,7 +177,7 @@ export class ChatSearch {
     if (asked !== this.#asked) return;
     if (!found.ok) return void (this.error = found.error);
     this.error = "";
-    this.hits = [...this.hits, ...found.data.hits];
+    this.hits = [...this.hits, ...found.data.items];
     this.total = found.data.total;
   }
 

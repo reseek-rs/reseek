@@ -2,6 +2,7 @@
 //! spectrogram and its waveform, recording the user's own verdict, and listing reports and the
 //! queue. A file is named as the files routes name it, or as a succeeded download.
 
+use api_types::Page;
 use api_types::analysis::{
   AnalysisBatch, AnalysisBatchQueued, AnalysisBatchRefusal, AnalysisJobCreated, AnalysisListQuery,
   AnalysisQueue, AnalysisReportQuery, AnalysisTarget, AnalysisUpload, AnalysisUploadQuery,
@@ -475,7 +476,7 @@ async fn clear_download_override(
   operation_id = "list_analyses",
   get, path = "/analysis", tag = "analysis", params(AnalysisListQuery),
   responses(
-    (status = 200, body = Vec<AudioAnalysis>), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = Page<AudioAnalysis>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
@@ -483,8 +484,8 @@ async fn list(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
   Query(query): Query<AnalysisListQuery>,
-) -> Result<Json<Vec<AudioAnalysis>>, ApiError> {
-  validate::positive("limit", query.limit)?;
+) -> Result<Json<Page<AudioAnalysis>>, ApiError> {
+  validate::page_limit(query.limit)?;
   Ok(Json(app.services.analysis.list(query).await?))
 }
 

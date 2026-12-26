@@ -31,7 +31,7 @@
       api.GET("/api/v0/analysis", { params: { query: { limit: SHOWN } } })
     );
     if (at !== asked) return;
-    if (outcome.ok) reports = outcome.data;
+    if (outcome.ok) reports = outcome.data.items;
     error = outcome.ok ? "" : outcome.error;
   };
   $effect(() => jobs.retain());

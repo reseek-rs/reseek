@@ -20,7 +20,7 @@ describe("a user's transfers", () => {
   it("marks a listed transfer removed when it is removed", async () => {
     const t = transfer({ state: "Completed, Succeeded", endedAt: "2026-10-26T10:05:00Z" });
     const net = connected((url) =>
-      url.pathname.endsWith("/users/alice/transfers") ? { transfers: [t], total: 1 } : undefined
+      url.pathname.endsWith("/users/alice/transfers") ? { items: [t], total: 1 } : undefined
     );
     const component = mount(ProfileTransfers, {
       target: document.body,

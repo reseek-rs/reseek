@@ -394,7 +394,7 @@ async fn forgetting_a_user_drops_their_block_and_purges_their_transfers() {
       .is_blocked("alice", None, BlockScope::Uploads)
   );
   let (_, listing) = app.call("GET", "/api/v0/users/alice/transfers", None).await;
-  assert_eq!(listing["transfers"][0]["removed"], true);
+  assert_eq!(listing["items"][0]["removed"], true);
   let (status, _) = app.call("DELETE", "/api/v0/users/alice", None).await;
   assert_eq!(status, 404);
   let (_, profile) = app.call("GET", "/api/v0/users/alice/profile", None).await;

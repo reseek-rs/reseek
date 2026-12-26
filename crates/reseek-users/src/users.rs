@@ -10,11 +10,13 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use api_types::Page;
 use api_types::profile::Interests;
+use api_types::transfers::Transfer;
 use api_types::users::{
   BrowseProgress, BrowseResponse, BuddyChange, CachedUser, Directory as SharedDirectory, GroupList,
-  StatisticsSnapshot, UserEndpoint, UserInfo, UserList, UserListQuery, UserProfile, UserStatus,
-  UserSummary, UserTransfers, UserTransfersQuery,
+  StatisticsSnapshot, UserEndpoint, UserInfo, UserListQuery, UserProfile, UserStatus, UserSummary,
+  UserTransfersQuery,
 };
 use async_trait::async_trait;
 use base64::Engine;
@@ -389,7 +391,7 @@ impl UserService for Users {
     Ok(self.directory.cached_users())
   }
 
-  async fn list(&self, query: UserListQuery) -> Result<UserList, ServiceError> {
+  async fn list(&self, query: UserListQuery) -> Result<Page<UserSummary>, ServiceError> {
     self.directory.list(query).await
   }
 
@@ -445,7 +447,7 @@ impl UserService for Users {
     &self,
     username: &str,
     query: UserTransfersQuery,
-  ) -> Result<UserTransfers, ServiceError> {
+  ) -> Result<Page<Transfer>, ServiceError> {
     self.directory.transfers(username, query).await
   }
 

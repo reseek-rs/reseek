@@ -9,7 +9,8 @@ mod history;
 mod pins;
 mod rooms;
 
-use api_types::messaging::{MessageSearchQuery, MessageSearchResults};
+use api_types::Page;
+use api_types::messaging::{MessageHit, MessageSearchQuery};
 use axum::extract::State;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -53,7 +54,7 @@ fn message(app: &AppState, text: &str) -> Result<(), ServiceError> {
 #[utoipa::path(
   get, path = "/messages/search", tag = "messages", params(MessageSearchQuery),
   responses(
-    (status = 200, body = MessageSearchResults), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = Page<MessageHit>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
@@ -61,7 +62,7 @@ async fn search(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
   Query(query): Query<MessageSearchQuery>,
-) -> Result<Json<MessageSearchResults>, ApiError> {
+) -> Result<Json<Page<MessageHit>>, ApiError> {
   if query.q.trim().is_empty() {
     return Err(ServiceError::bad_request("A value for q is required").into());
   }
@@ -73,6 +74,6 @@ async fn search(
       .into(),
     );
   }
-  validate::positive("limit", query.limit)?;
+  validate::page_limit(query.limit)?;
   Ok(Json(app.services.messaging.search(query).await?))
 }

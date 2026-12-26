@@ -212,10 +212,7 @@ fn cors(options: &Options) -> Option<CorsLayer> {
   let layer = CorsLayer::new()
     .allow_methods(AllowMethods::mirror_request())
     .allow_headers(AllowHeaders::mirror_request())
-    .expose_headers([
-      header::HeaderName::from_static("x-total-count"),
-      header::HeaderName::from_static("x-url-base"),
-    ])
+    .expose_headers([header::HeaderName::from_static("x-url-base")])
     .max_age(PREFLIGHT_MAX_AGE);
   if origins.iter().any(|o| o == "*") {
     return Some(layer.allow_origin(AllowOrigin::any()));

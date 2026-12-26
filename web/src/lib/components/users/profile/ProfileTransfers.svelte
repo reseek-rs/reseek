@@ -71,7 +71,7 @@
       if (!outcome.ok) rows.abandon(turn);
       return outcome;
     },
-    (data) => rows.reconcile(data.transfers, turn)
+    (data) => rows.reconcile(data.items, turn)
   );
 
   keepCurrent(
@@ -105,7 +105,7 @@
       { id: "direction", label: "Direction", width: "2rem", quiet: true, fixed: true },
       ...COLUMNS.filter((c) => CELLS.includes(c.id)).map(onScreen)
     ],
-    data: () => (listed.data?.transfers ?? []).flatMap((t) => rows.get(t.id) ?? []),
+    data: () => (listed.data?.items ?? []).flatMap((t) => rows.get(t.id) ?? []),
     ...keptIn(view),
     shown: () => ["direction", ...CELLS.filter((id) => !viewport.phone || id in PHONE_COLUMNS)],
     clearable: true

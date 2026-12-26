@@ -70,7 +70,7 @@
       )
     ]);
     const found: Entry[] = [];
-    if (transfers.ok) found.push(...transfers.data.transfers.map(transferEntry));
+    if (transfers.ok) found.push(...transfers.data.items.map(transferEntry));
     // a user never messaged has no conversation, which the daemon answers with 404
     if (messages.ok) {
       const days = new Map<string, { at: string; n: number }>();
@@ -88,7 +88,7 @@
       }
     }
     if (events.ok) {
-      for (const e of events.data) {
+      for (const e of events.data.items) {
         const text =
           e.type === "UserBlocked"
             ? `Blocked by ${e.data.by}${e.data.reason ? `: ${e.data.reason}` : ""}`
@@ -104,7 +104,7 @@
     const more =
       (transfers.ok && transfers.data.total > limit) ||
       (messages.ok && messages.data.length >= limit) ||
-      (events.ok && events.data.length >= limit);
+      (events.ok && events.data.items.length >= limit);
     const failed = [
       { key: "transfers", outcome: transfers },
       { key: "messages", outcome: messages.ok || messages.status === 404 ? null : messages },

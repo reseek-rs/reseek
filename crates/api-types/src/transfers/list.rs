@@ -190,7 +190,7 @@ impl<'de> Deserialize<'de> for TransferStateFilter {
   }
 }
 
-/// What the flat transfer listing is sorted by.
+/// What a transfer listing is sorted by: the flat one, or a user's transfers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum TransferSort {
