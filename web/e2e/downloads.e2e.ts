@@ -18,11 +18,12 @@ test("a filter on is named above the list, and Clear filters brings every row ba
   const names = ["moving.flac", "waiting.flac", "finished.flac"];
   await expect(row("moving.flac")).toBeVisible();
 
-  const queued = page
-    .getByRole("group", { name: "State" })
-    .getByRole("button", { name: /^Queued/ });
+  const state = page.getByRole("button", { name: "State" });
+  const queued = page.getByRole("menuitemcheckbox", { name: /^Queued/ });
+  await state.click();
   await queued.click();
-  await expect(queued).toHaveAttribute("aria-pressed", "true");
+  await expect(queued).toBeChecked();
+  await page.keyboard.press("Escape");
   await expect(row("moving.flac")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Remove filter Queued" })).toBeVisible();
 
@@ -33,7 +34,8 @@ test("a filter on is named above the list, and Clear filters brings every row ba
 
   await page.getByRole("button", { name: "Clear filters" }).click();
   for (const name of names) await expect(row(name)).toBeVisible();
-  await expect(queued).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("searchbox", { name: "Filter downloads" })).toHaveValue("");
   await expect(table).toBeFocused();
+  await state.click();
+  await expect(queued).not.toBeChecked();
 });
