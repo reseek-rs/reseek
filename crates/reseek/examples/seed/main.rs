@@ -28,7 +28,7 @@ use reseek_config::Options;
 use reseek_config::load::{self, ConfigFiles, Sources};
 use reseek_config::paths::{Defaults, InstanceLock, Paths};
 use reseek_core::events::{EventBus, EventLog, EventService};
-use reseek_shares::db::{Database, DbError, Location};
+use reseek_shares::db::{Database, Location};
 use reseek_transfer_records::Record;
 
 /// What the made-up data is drawn from. Another number gives other data.
@@ -119,7 +119,7 @@ async fn write(location: &Location, paths: &Paths) -> Result<(), String> {
   let seeded = transfers::seed(&db, &mut rng, peers, now, &paths.downloads)
     .await
     .map_err(failed("transfers"))?;
-  finish(&db).await.map_err(failed("transfers"))?;
+  db.close().await;
   println!(
     "transfers.db: {} downloads and {} uploads with {} users, {} downloads paused, {} transfers \
      ended as a stop ends them",
@@ -133,7 +133,7 @@ async fn write(location: &Location, paths: &Paths) -> Result<(), String> {
   let seeded = searches::seed(&db, &mut rng, &everyone, now)
     .await
     .map_err(failed("search"))?;
-  finish(&db).await.map_err(failed("search"))?;
+  db.close().await;
   println!(
     "search.db: {} searches with {} responses and {} files",
     seeded.searches, seeded.responses, seeded.files
@@ -145,7 +145,7 @@ async fn write(location: &Location, paths: &Paths) -> Result<(), String> {
   let seeded = users::seed(&db, &mut rng, &everyone, PEERS, now)
     .await
     .map_err(failed("users"))?;
-  finish(&db).await.map_err(failed("users"))?;
+  db.close().await;
   println!(
     "users.db: {} users, {} of them buddies, {} in groups, {} blocked",
     seeded.users, seeded.buddies, seeded.grouped, seeded.blocked
@@ -157,7 +157,7 @@ async fn write(location: &Location, paths: &Paths) -> Result<(), String> {
   let seeded = chat::seed(&db, &mut rng, peers, now)
     .await
     .map_err(failed("messaging"))?;
-  finish(&db).await.map_err(failed("messaging"))?;
+  db.close().await;
   println!(
     "messaging.db: {} conversations with {} messages, {} rooms with {} messages",
     seeded.conversations, seeded.private_messages, seeded.rooms, seeded.room_messages
@@ -165,14 +165,6 @@ async fn write(location: &Location, paths: &Paths) -> Result<(), String> {
 
   let logged = events(location, &succeeded, now).await?;
   println!("events.db: {logged} events of the newest transfers that succeeded");
-  Ok(())
-}
-
-/// Leaves `db` as one file holding everything written, with nothing waiting in its write-ahead
-/// log, and closes it.
-async fn finish(db: &Database) -> Result<(), DbError> {
-  db.vacuum().await?;
-  db.close().await;
   Ok(())
 }
 
@@ -225,8 +217,6 @@ async fn events(
     .await
     .map_err(|e| format!("events.db: {e:?}"))?
     .total;
-  finish(&log.database())
-    .await
-    .map_err(|e| format!("events.db: {e}"))?;
+  log.database().close().await;
   Ok(logged)
 }

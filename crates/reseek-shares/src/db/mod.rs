@@ -411,7 +411,8 @@ impl Database {
     .map_err(|e| DbError::Task(e.to_string()))?
   }
 
-  /// Lets SQLite update its query statistics before the database is closed.
+  /// Lets SQLite update its query statistics, then empties the write-ahead log into the database
+  /// file, so the file alone holds everything once the daemon has stopped.
   pub async fn close(&self) {
     let name = self.inner.name;
     if let Err(e) = self
@@ -419,6 +420,18 @@ impl Database {
       .await
     {
       warn!(database = name, error = %e, "database not optimized on close");
+    }
+    // the first column says whether a connection still reading kept some of the log back
+    match self
+      .write(|conn| conn.query_row("PRAGMA wal_checkpoint(TRUNCATE);", [], |row| row.get(0)))
+      .await
+    {
+      Ok(0_i64) => {}
+      Ok(_) => warn!(
+        database = name,
+        "a read still running kept part of the write-ahead log out of the database file"
+      ),
+      Err(e) => warn!(database = name, error = %e, "write-ahead log not emptied on close"),
     }
     debug!(database = name, "database closed");
   }
@@ -659,6 +672,29 @@ pub fn read_timestamp(text: &str) -> rusqlite::Result<DateTime<Utc>> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[tokio::test]
+  async fn a_closed_database_s_file_holds_everything_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let location = Location {
+      data: dir.path().to_path_buf(),
+      backups: dir.path().to_path_buf(),
+      volatile: false,
+      log_sql: false,
+    };
+    let db = Database::open(&migrate::tests::PRIVATE, &location)
+      .await
+      .unwrap();
+    db.write(|conn| {
+      conn.execute_batch("CREATE TABLE probe (x INTEGER); INSERT INTO probe VALUES (1);")
+    })
+    .await
+    .unwrap();
+    let log = dir.path().join("auth.db-wal");
+    assert_ne!(std::fs::metadata(&log).unwrap().len(), 0);
+    db.close().await;
+    assert_eq!(std::fs::metadata(&log).unwrap().len(), 0);
+  }
 
   #[cfg(unix)]
   #[tokio::test]
