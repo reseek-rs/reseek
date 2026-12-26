@@ -18,6 +18,7 @@ use super::{Filter, Reports, SUMMARY, Window, summary_at};
 impl Reports {
   /// Users ranked by their successful transfers in one direction, ties broken by username
   /// descending.
+  #[tracing::instrument(level = "debug", name = "report_leaderboard", skip_all)]
   pub async fn leaderboard(
     &self,
     window: Window,
@@ -64,6 +65,7 @@ impl Reports {
 
   /// Our shared directories by how many distinct users downloaded from them successfully,
   /// then by how many downloads; a directory is a filename without its last segment.
+  #[tracing::instrument(level = "debug", name = "report_directories", skip_all)]
   pub async fn directories(
     &self,
     window: Window,

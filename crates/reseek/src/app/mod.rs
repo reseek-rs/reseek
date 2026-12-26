@@ -601,6 +601,7 @@ fn run(invocation: Invocation, assets: Assets) -> u8 {
       files: (!options.logger.no_disk).then(|| paths.logs.clone()),
       no_color_env,
       loki: options.logger.loki.clone(),
+      profile: options.logger.profile.clone(),
     },
   ) {
     Ok(logging) => logging,

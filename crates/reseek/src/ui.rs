@@ -121,6 +121,7 @@ impl Ui {
   }
 
   /// The bytes of the asset at `relative` and its media type.
+  #[tracing::instrument(level = "debug", name = "ui_asset", skip_all)]
   async fn asset(&self, relative: &str) -> Option<(Vec<u8>, String)> {
     let mime = || {
       mime_guess::from_path(relative)

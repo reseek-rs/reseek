@@ -544,6 +544,7 @@ impl SearchService for Searches {
     Ok(search)
   }
 
+  #[tracing::instrument(level = "debug", name = "search_responses", skip_all)]
   async fn responses(&self, id: Uuid) -> Result<Vec<SearchResponse>, ServiceError> {
     // a search in the map has its responses in memory until its end is written with them
     let running = self.running().get(&id).map(|running| running.responses());

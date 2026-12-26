@@ -49,6 +49,7 @@ impl<S: Send + Sync, T: DeserializeOwned + ToSchema> OptionalFromRequest<S> for 
 
 impl<T: Serialize> IntoResponse for Json<T> {
   fn into_response(self) -> Response {
+    let _serialize = tracing::debug_span!("serialize").entered();
     axum::Json(self.0).into_response()
   }
 }

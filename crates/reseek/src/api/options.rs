@@ -63,6 +63,7 @@ async fn get_options(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Json<OptionsDocument> {
+  let _view = tracing::debug_span!("options_view").entered();
   Json(view::document(&app.config.current()))
 }
 

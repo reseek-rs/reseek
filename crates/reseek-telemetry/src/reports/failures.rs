@@ -15,6 +15,7 @@ use super::{Filter, Reports, Window};
 
 impl Reports {
   /// The failed transfers of one direction, by when they ended.
+  #[tracing::instrument(level = "debug", name = "report_exceptions", skip_all)]
   pub async fn exceptions(
     &self,
     window: Window,
@@ -51,6 +52,7 @@ impl Reports {
   }
 
   /// The failed transfers of one direction counted by error message, most frequent first.
+  #[tracing::instrument(level = "debug", name = "report_pareto", skip_all)]
   pub async fn pareto(
     &self,
     window: Window,

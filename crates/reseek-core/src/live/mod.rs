@@ -18,7 +18,7 @@ use bytes::Bytes;
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
-use tracing::{error, trace};
+use tracing::{error, trace, trace_span};
 
 use stream::Queue;
 pub use stream::{Revalidate, body};
@@ -185,6 +185,8 @@ impl Live {
       error!("a control frame was published; streams write those themselves");
       return;
     }
+    // no span for a log record's frame: a line timing it would itself be a log record
+    let _span = (!topics.contains(&Topic::Logs)).then(|| trace_span!("live_publish").entered());
     let (kind, data) = match parts(&frame) {
       Ok(parts) => parts,
       Err(e) => {

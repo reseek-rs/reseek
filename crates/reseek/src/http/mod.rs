@@ -4,6 +4,7 @@ pub mod exposition;
 pub(crate) mod idle;
 mod listen;
 pub mod pipeline;
+mod spanned;
 mod tls;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

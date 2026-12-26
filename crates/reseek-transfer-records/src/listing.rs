@@ -103,6 +103,7 @@ pub async fn grouped_in(
   grouped_rows(db, direction, None, range).await
 }
 
+#[tracing::instrument(level = "debug", name = "transfers_list", skip_all)]
 async fn grouped_rows(
   db: &Database,
   direction: TransferDirection,
@@ -138,6 +139,7 @@ async fn grouped_rows(
 }
 
 /// `transfers` grouped by user, then remote directory, each in the order first seen.
+#[tracing::instrument(level = "debug", name = "transfers_group", skip_all)]
 fn group(transfers: Vec<Transfer>) -> Vec<UserResponse> {
   let mut users: Vec<UserResponse> = Vec::new();
   for transfer in transfers {

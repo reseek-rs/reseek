@@ -21,6 +21,7 @@ const USER_EXCEPTIONS: u32 = 25;
 impl Reports {
   /// Finished transfers in the window by direction and outcome, with how many distinct users
   /// we transferred with successfully.
+  #[tracing::instrument(level = "debug", name = "report_summary", skip_all)]
   pub async fn summary(
     &self,
     window: Window,
@@ -55,6 +56,7 @@ impl Reports {
 
   /// One user's finished transfers in the window, each direction with its outcomes, their
   /// counts and the most frequent error messages.
+  #[tracing::instrument(level = "debug", name = "report_user", skip_all)]
   pub async fn user(&self, username: &str, window: Window) -> Result<UserReport, DbError> {
     let username = username.to_string();
     self
