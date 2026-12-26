@@ -42,6 +42,7 @@ impl Reports {
   /// `window` cut into buckets of `width`, each with the finished transfers `query` selects by
   /// direction and outcome; a window starting before the first release starts at the oldest
   /// transfer. A bucket's `averageSpeed` is its bytes over the seconds its transfers took.
+  #[tracing::instrument(level = "debug", name = "report_histogram", skip_all)]
   pub async fn histogram(
     &self,
     window: Window,

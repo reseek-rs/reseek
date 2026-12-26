@@ -12,7 +12,7 @@ use regex::Regex;
 use serde_json::json;
 use tokio::sync::{Mutex, mpsc};
 use tokio_util::sync::CancellationToken;
-use tracing::{Instrument, debug, info, warn};
+use tracing::{Instrument, debug, debug_span, info, warn};
 
 use super::repository::{self, ScanState};
 use super::share::Share;
@@ -209,6 +209,7 @@ async fn fill(
     let settings = settings.clone();
     let cancel = cancel.clone();
     tokio::task::spawn_blocking(move || directories(&settings, &cancel))
+      .instrument(debug_span!("walk"))
       .await
       .map_err(|e| ScanError::Task(e.to_string()))?
   };
@@ -275,41 +276,45 @@ async fn fill(
       .in_current_span(),
     )
   };
-  let (mut current, mut cached, mut filtered, mut lossy) = (0u32, 0u32, 0u32, 0u32);
-  while let Some(read) = written.recv().await {
-    let count = u32::try_from(read.rows.files.len()).unwrap_or(u32::MAX);
-    let rows = read.rows;
-    let name = rows.name.clone();
-    db.write(move |conn| {
-      let tx = conn.transaction()?;
-      repository::write_directory(&tx, timestamp, &rows)?;
-      tx.commit()
-    })
-    .await?;
-    current = current.saturating_add(1);
-    cached = cached.saturating_add(count);
-    filtered = filtered.saturating_add(read.filtered);
-    lossy = lossy.saturating_add(read.lossy);
-    debug!(
-      directory = name,
-      added = count,
-      filtered = read.filtered,
-      "Finished scanning directory"
-    );
-    report(Progress {
-      fraction: if total == 0 {
-        1.0
-      } else {
-        f64::from(current) / f64::from(total)
-      },
-      directories: total,
-      files: cached,
-    });
-  }
-  producer.await.map_err(|e| ScanError::Task(e.to_string()))?;
-  while let Some(done) = tasks.join_next().await {
-    done.map_err(|e| ScanError::Task(e.to_string()))??;
-  }
+  let files = async {
+    let (mut current, mut cached, mut filtered, mut lossy) = (0u32, 0u32, 0u32, 0u32);
+    while let Some(read) = written.recv().await {
+      let count = u32::try_from(read.rows.files.len()).unwrap_or(u32::MAX);
+      let rows = read.rows;
+      let name = rows.name.clone();
+      db.write(move |conn| {
+        let tx = conn.transaction()?;
+        repository::write_directory(&tx, timestamp, &rows)?;
+        tx.commit()
+      })
+      .await?;
+      current = current.saturating_add(1);
+      cached = cached.saturating_add(count);
+      filtered = filtered.saturating_add(read.filtered);
+      lossy = lossy.saturating_add(read.lossy);
+      debug!(
+        directory = name,
+        added = count,
+        filtered = read.filtered,
+        "Finished scanning directory"
+      );
+      report(Progress {
+        fraction: if total == 0 {
+          1.0
+        } else {
+          f64::from(current) / f64::from(total)
+        },
+        directories: total,
+        files: cached,
+      });
+    }
+    producer.await.map_err(|e| ScanError::Task(e.to_string()))?;
+    while let Some(done) = tasks.join_next().await {
+      done.map_err(|e| ScanError::Task(e.to_string()))??;
+    }
+    Ok::<_, ScanError>((cached, filtered, lossy))
+  };
+  let (cached, filtered, lossy) = files.instrument(debug_span!("files")).await?;
   info!(
     files = cached.saturating_add(filtered),
     cached,
@@ -331,6 +336,7 @@ async fn fill(
   info!("Rebuilding filename index...");
   let pruned = db
     .write(move |conn| repository::finish_scan(conn, timestamp))
+    .instrument(debug_span!("prune"))
     .await?;
   info!(
     files = pruned.files,

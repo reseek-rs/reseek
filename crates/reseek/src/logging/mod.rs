@@ -5,16 +5,18 @@
 mod buffer;
 mod file;
 mod loki;
+pub mod spans;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use reseek_shares::lock;
 use tracing_appender::non_blocking::{NonBlockingBuilder, WorkerGuard};
+use tracing_subscriber::filter::filter_fn;
 use tracing_subscriber::fmt::format::{DefaultFields, Writer};
 use tracing_subscriber::fmt::{FormatFields, Layer as FmtLayer};
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::layer::{Layer, SubscriberExt};
 use tracing_subscriber::{EnvFilter, Registry, reload};
 
 pub use buffer::{BufferLayer, CAPACITY, LogBuffer};
@@ -32,6 +34,8 @@ const FILE_QUEUE: usize = 128_000;
 /// reads.
 pub struct Logging {
   filter: reload::Handle<EnvFilter, Registry>,
+  /// whether the filter asks for span times, which `spans::Times` reads
+  timed: Arc<AtomicBool>,
   /// the restart-class inputs of the filter as the daemon started with them
   started: Started,
   buffer: Arc<LogBuffer>,
@@ -39,6 +43,8 @@ pub struct Logging {
   from_env: bool,
   /// flushes the log file when the process ends
   _file: Option<WorkerGuard>,
+  /// flushes the trace file when the process ends. the guard is not `Sync`, hence the lock
+  _profile: Mutex<Option<tracing_chrome::FlushGuard>>,
   /// the Loki sink until it is started, with the address it pushes to
   loki: Mutex<Option<(loki::Sink, String)>>,
 }
@@ -60,6 +66,8 @@ pub struct Sinks {
   pub no_color_env: bool,
   /// the Grafana Loki instance to push to, `None` for none
   pub loki: Option<String>,
+  /// the trace file to write, `None` for no profiling
+  pub profile: Option<PathBuf>,
 }
 
 /// The field formatter of the console, a type of its own so a span's fields formatted with
@@ -83,11 +91,16 @@ pub fn init(options: &Options, sinks: Sinks) -> Result<Logging, String> {
     debug: options.debug,
     diagnostics: options.soulseek.diagnostic_level,
   };
-  let filter = if from_env {
-    EnvFilter::try_from_default_env().map_err(|e| format!("RUST_LOG: {e}"))?
+  let (filter, timed) = if from_env {
+    let filter = EnvFilter::try_from_default_env().map_err(|e| format!("RUST_LOG: {e}"))?;
+    // read as the filter was, so the two cannot disagree on whether it was set
+    let timed = std::env::var("RUST_LOG").is_ok_and(|spelled| spans::timed(&spelled));
+    (filter, timed)
   } else {
-    filter(options, started)?
+    let spelled = directives(options, started);
+    (parsed(&spelled)?, spans::timed(&spelled))
   };
+  let timed = Arc::new(AtomicBool::new(timed));
   let (filter, handle) = reload::Layer::new(filter);
   let color = !(options.logger.no_color || sinks.no_color_env);
   let console = FmtLayer::default()
@@ -125,21 +138,42 @@ pub fn init(options: &Options, sinks: Sinks) -> Result<Logging, String> {
     None => (None, None, None),
   };
   let buffer = Arc::new(LogBuffer::default());
-  tracing_subscriber::registry()
-    .with(filter)
-    .with(console)
-    .with(file)
-    .with(BufferLayer(buffer.clone()))
-    .with(loki_labels)
-    .with(loki_lines)
-    .try_init()
+  // the log filter is the sinks' own, so that profiling can open spans the logs leave out
+  let logs = console
+    .and_then(file)
+    .and_then(BufferLayer(buffer.clone()))
+    .and_then(loki_labels)
+    .and_then(loki_lines)
+    .and_then(spans::Times { on: timed.clone() })
+    .with_filter(filter);
+  let (profile, profile_guard) = match sinks.profile {
+    Some(path) => {
+      let (trace, guard) = tracing_chrome::ChromeLayerBuilder::new()
+        .file(path)
+        .trace_style(tracing_chrome::TraceStyle::Async)
+        .include_args(true)
+        .build();
+      let layer = trace
+        .and_then(spans::Stages)
+        .with_filter(filter_fn(|metadata| {
+          metadata.is_span() && metadata.target().starts_with("reseek")
+        }));
+      (Some(layer), Some(guard))
+    }
+    None => (None, None),
+  };
+  // set directly: `try_init` would also take over the `log` crate's records, now that the trace
+  // file's crate turns that feature of tracing-subscriber on
+  tracing::subscriber::set_global_default(tracing_subscriber::registry().with(logs).with(profile))
     .map_err(|e| e.to_string())?;
   Ok(Logging {
     filter: handle,
+    timed,
     started,
     buffer,
     from_env,
     _file: guard,
+    _profile: Mutex::new(profile_guard),
     loki: Mutex::new(loki),
   })
 }
@@ -151,11 +185,13 @@ impl Logging {
     if self.from_env {
       return;
     }
-    match filter(options, self.started) {
+    let spelled = directives(options, self.started);
+    match parsed(&spelled) {
       Ok(filter) => {
         if let Err(e) = self.filter.reload(filter) {
           tracing::error!(error = %e, "log filter not changed");
         } else {
+          self.timed.store(spans::timed(&spelled), Ordering::Relaxed);
           tracing::debug!(level = options.logging.level.as_str(), targets = ?options.logging.targets, "log filter changed");
         }
       }
@@ -196,19 +232,20 @@ impl Logging {
   }
 }
 
-/// The filter for `options`: `logging.level`, at least `debug` in debug mode, then the Soulseek
-/// client's level with its distributed network left out unless
-/// `soulseek.distributed_network.logging` is on, then each of `logging.targets`, which can
-/// override both. Debug mode and the client's level come from `started`.
-fn filter(options: &Options, started: Started) -> Result<EnvFilter, String> {
+/// The filter `directives` spells.
+fn parsed(directives: &str) -> Result<EnvFilter, String> {
   EnvFilter::builder()
-    .parse(directives(options, started))
+    .parse(directives)
     .map_err(|e| e.to_string())
 }
 
 /// The target the Soulseek client logs under.
 const CLIENT: &str = "soulseek_client";
 
+/// The filter for `options`, spelled out: `logging.level`, at least `debug` in debug mode, then
+/// the Soulseek client's level with its distributed network left out unless
+/// `soulseek.distributed_network.logging` is on, then each of `logging.targets`, which can
+/// override both. Debug mode and the client's level come from `started`.
 fn directives(options: &Options, started: Started) -> String {
   let level = match (started.debug, options.logging.level) {
     (true, LogLevel::Error | LogLevel::Warn | LogLevel::Info) => LogLevel::Debug,
@@ -259,6 +296,12 @@ mod tests {
       directives(&options, started(true, DiagnosticLevel::None)),
       "trace,soulseek_client=off,hyper=warn,reseek::http=trace"
     );
-    assert!(filter(&options, started(false, DiagnosticLevel::Debug)).is_ok());
+    assert!(
+      parsed(&directives(
+        &options,
+        started(false, DiagnosticLevel::Debug)
+      ))
+      .is_ok()
+    );
   }
 }

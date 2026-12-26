@@ -1,5 +1,7 @@
 //! The log sinks, the log levels and the metrics endpoint.
 
+use std::path::PathBuf;
+
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +21,11 @@ pub struct Logger {
   /// effect.
   #[cascade(env = "RESEEK_NO_COLOR", cli = "--no-color")]
   pub no_color: bool,
+  /// A file to write a trace of the daemon's own work to, which Perfetto and Chrome's tracing
+  /// view open. While set, every answer also carries a `Server-Timing` header naming the stages
+  /// of its request. For finding where time goes: the file grows for as long as the daemon runs.
+  #[cascade(env = "RESEEK_PROFILE", cli = "--profile")]
+  pub profile: Option<PathBuf>,
 }
 
 /// Log levels. Changes take effect immediately.

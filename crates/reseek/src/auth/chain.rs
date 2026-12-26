@@ -140,6 +140,7 @@ pub enum Check {
 }
 
 /// The chain itself: the first way in that applies decides.
+#[tracing::instrument(level = "debug", name = "auth", skip_all)]
 pub async fn identify(
   app: &AppState,
   presented: &Presented,

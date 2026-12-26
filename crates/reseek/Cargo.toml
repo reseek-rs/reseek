@@ -66,6 +66,7 @@ tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["catch-panic", "cors"] }
 tracing.workspace = true
 tracing-appender = "0.2"
+tracing-chrome = "0.7"
 tracing-subscriber = { workspace = true, features = ["ansi", "env-filter", "registry"] }
 url.workspace = true
 utoipa.workspace = true

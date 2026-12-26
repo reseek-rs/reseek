@@ -16,7 +16,7 @@ use chrono::{DateTime, NaiveDate, NaiveTime, SecondsFormat, Utc};
 use rusqlite::trace::{TraceEvent, TraceEventCodes};
 use rusqlite::{Connection, OpenFlags};
 use tokio::sync::Semaphore;
-use tracing::{debug, error, info, trace, warn};
+use tracing::{Instrument, Span, debug, error, info, trace, trace_span, warn};
 
 use crate::lock;
 
@@ -275,21 +275,27 @@ impl Database {
     let Some(readers) = &self.inner.readers else {
       return self.write(|conn| f(conn)).await;
     };
+    let name = self.inner.name;
+    let caller = Span::current();
+    // open from here until a blocking thread has the connection
+    let wait = trace_span!(parent: &caller, "db_wait", database = name);
     let permit = readers
       .available
       .clone()
       .acquire_owned()
+      .instrument(wait.clone())
       .await
       .map_err(|e| DbError::Task(e.to_string()))?;
     let idle = readers.idle.clone();
     let source = readers.source.clone();
-    let name = self.inner.name;
     let conn = lock(&idle)
       .pop()
       .ok_or_else(|| DbError::Task("no idle reader although a permit was free".to_string()))?;
     // the permit is released only once a connection is back in the pool. a call that panicked
     // may have left its connection inside a transaction, so a fresh one takes its place
     let outcome = tokio::task::spawn_blocking(move || {
+      drop(wait);
+      let _query = trace_span!(parent: &caller, "db_query", database = name).entered();
       match std::panic::catch_unwind(AssertUnwindSafe(|| f(&conn))) {
         Ok(result) => {
           lock(&idle).push(conn);
@@ -336,8 +342,23 @@ impl Database {
     T: Send + 'static,
     F: FnOnce(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
   {
-    let mut conn = self.inner.writer.clone().lock_owned().await;
-    let result = tokio::task::spawn_blocking(move || f(&mut conn)).await;
+    let name = self.inner.name;
+    let caller = Span::current();
+    // open from here until a blocking thread has the connection
+    let wait = trace_span!(parent: &caller, "db_wait", database = name);
+    let mut conn = self
+      .inner
+      .writer
+      .clone()
+      .lock_owned()
+      .instrument(wait.clone())
+      .await;
+    let result = tokio::task::spawn_blocking(move || {
+      drop(wait);
+      let _query = trace_span!(parent: &caller, "db_query", database = name).entered();
+      f(&mut conn)
+    })
+    .await;
     match result {
       Ok(result) => Ok(result?),
       Err(e) => {

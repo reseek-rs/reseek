@@ -404,6 +404,7 @@ pub fn compressed(responses: &[SearchResponse]) -> rusqlite::Result<Vec<u8>> {
 }
 
 /// The responses [`compress`] stored.
+#[tracing::instrument(level = "debug", name = "search_decompress", skip_all)]
 pub fn decompress(stored: &[u8]) -> std::io::Result<Vec<SearchResponse>> {
   let mut json = Vec::new();
   ZlibDecoder::new(stored).read_to_end(&mut json)?;

@@ -754,7 +754,8 @@ export const sections: Section[] = [
       { key: "logging.targets", label: "Module log levels" },
       { key: "logger.no_disk", label: "Disable log files" },
       { key: "logger.no_color", label: "Disable console color" },
-      { key: "logger.loki", label: "Loki URL" }
+      { key: "logger.loki", label: "Loki URL" },
+      { key: "logger.profile", label: "Profile trace file" }
     ]
   },
   {

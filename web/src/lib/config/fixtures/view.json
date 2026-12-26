@@ -87,7 +87,8 @@
     "logger": {
       "loki": null,
       "no_color": false,
-      "no_disk": false
+      "no_disk": false,
+      "profile": null
     },
     "logging": {
       "level": "info",
@@ -1376,6 +1377,22 @@
       "doc": "Disables log files.",
       "choices": null,
       "default": false,
+      "apply": "restart",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "logger.profile": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": "RESEEK_PROFILE",
+      "cliFlag": "--profile",
+      "kind": "string",
+      "doc": "A file to write a trace of the daemon's own work to, which Perfetto and Chrome's tracing view open. While set, every answer also carries a `Server-Timing` header naming the stages of its request. For finding where time goes: the file grows for as long as the daemon runs.",
+      "choices": null,
+      "default": null,
       "apply": "restart",
       "secret": false,
       "notApplied": null,

@@ -10,6 +10,7 @@ use reseek_config::view;
 use reseek_core::live::Topic;
 
 /// The snapshot frames of `topic`, in the order they are sent.
+#[tracing::instrument(level = "debug", name = "live_snapshot", skip_all, fields(%topic))]
 pub async fn frames(topic: Topic, app: &AppState) -> Vec<LiveFrame> {
   match topic {
     Topic::Application => vec![

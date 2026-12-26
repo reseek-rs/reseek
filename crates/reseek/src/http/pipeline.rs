@@ -9,25 +9,29 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::Request;
-use axum::http::{HeaderValue, StatusCode, Uri, header};
+use axum::http::{HeaderName, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use tower::ServiceBuilder;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
-use tracing::{Instrument, debug, info, info_span};
+use tracing::{Instrument, debug, info, info_span, warn};
 
 use cascade::Watcher;
 
-use super::{Peer, Transport, exposition, idle};
+use super::{Peer, Transport, exposition, idle, spanned};
 use crate::api::{self, error::ApiError};
 use crate::app::AppState;
 use crate::auth::{self, Presented, client};
+use crate::logging::spans;
 use crate::ui::Ui;
 use reseek_auth::networks;
 use reseek_config::Options;
 use reseek_core::error::ServiceError;
+
+/// The header that names a request's stages while the daemon is profiled.
+const SERVER_TIMING: HeaderName = HeaderName::from_static("server-timing");
 
 /// HSTS for 30 days.
 const HSTS: &str = "max-age=2592000";
@@ -211,23 +215,26 @@ fn cors(options: &Options) -> Option<CorsLayer> {
   )
 }
 
-/// Runs the request in its own span and logs it when it is answered: at debug always, and at
-/// info with `web.logging`. The path is logged without the credentials a query may carry.
+/// Runs the request in its own span, which stays open until the answer's body is sent, and logs
+/// it when its headers are ready: at debug always, and at info with `web.logging`. The path is
+/// logged without the credentials a query may carry. While the daemon is profiled the answer
+/// names the stages of the request in `Server-Timing`.
 async fn traced(logging: bool, request: Request, next: Next) -> Response {
   let method = request.method().clone();
   let path = loggable(request.uri());
   let id = uuid::Uuid::new_v4();
   let span = info_span!(
-    "request",
+    spans::REQUEST,
     %method,
     path,
     principal = tracing::field::Empty,
     %id
   );
   let started = Instant::now();
-  let response = next.run(request).instrument(span.clone()).await;
+  let mut response = next.run(request).instrument(span.clone()).await;
+  let took = started.elapsed();
   let status = response.status().as_u16();
-  let ms = started.elapsed().as_millis();
+  let ms = took.as_millis();
   span.in_scope(|| {
     if logging {
       info!(status, ms, "HTTP request answered");
@@ -235,7 +242,15 @@ async fn traced(logging: bool, request: Request, next: Next) -> Response {
       debug!(status, ms, "HTTP request answered");
     }
   });
-  response
+  if let Some(closed) = spans::closed(&span) {
+    match HeaderValue::from_str(&closed.server_timing(took)) {
+      Ok(value) => {
+        response.headers_mut().insert(SERVER_TIMING, value);
+      }
+      Err(e) => span.in_scope(|| warn!(error = %e, "a span's name does not fit in a header")),
+    }
+  }
+  response.map(|body| spanned::within(span, body))
 }
 
 /// The query parameters that carry a credential: the event stream's `access_token` and a file

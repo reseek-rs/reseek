@@ -11,7 +11,7 @@ use bytesize::ByteSize;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, warn};
+use tracing::{Instrument, Span, debug, debug_span, info_span, warn};
 use uuid::Uuid;
 
 use super::{AppState, schedules, tasks};
@@ -53,6 +53,8 @@ struct Run<'a> {
   started_at: DateTime<Utc>,
   cancel: CancellationToken,
   done: Vec<Done>,
+  /// open from the run's start to its end, with a `part` span under it for each step
+  span: Span,
 }
 
 impl<'a> Run<'a> {
@@ -64,6 +66,7 @@ impl<'a> Run<'a> {
     listed: bool,
   ) -> Self {
     let cancel = app.shutdown.child_token();
+    let span = info_span!("job", kind = "maintenance", name);
     let job = if listed {
       match app
         .jobs
@@ -94,6 +97,7 @@ impl<'a> Run<'a> {
       started_at: reseek_jobs::now(),
       cancel,
       done: Vec::new(),
+      span,
     }
   }
 
@@ -105,11 +109,12 @@ impl<'a> Run<'a> {
     if self.cancel.is_cancelled() {
       return;
     }
-    let result = work.await;
-    match &result {
+    let part = debug_span!(parent: &self.span, "part", name);
+    let result = work.instrument(part.clone()).await;
+    part.in_scope(|| match &result {
       Ok(count) => debug!(step = name, count, "maintenance step done"),
       Err(e) => warn!(step = name, error = e, "maintenance step failed"),
-    }
+    });
     self.done.push(Done {
       name: name.to_string(),
       result,
