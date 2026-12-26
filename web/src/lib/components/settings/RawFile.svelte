@@ -7,7 +7,7 @@
   import { api, type Schemas } from "#lib/api/client.js";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
-  import CodeEditor from "#lib/components/ui/CodeEditor.svelte";
+  import Code from "#lib/components/ui/Code.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Select from "#lib/components/ui/Select.svelte";
@@ -203,7 +203,7 @@
 {:else if !file}
   <Skeleton class="h-96" />
 {:else}
-  <CodeEditor
+  <Code
     class="h-[60svh] min-h-96"
     language="toml"
     aria-label={`Contents of ${name}`}
@@ -286,7 +286,7 @@
   bind:open={() => debugText !== null, (o) => !o && (debugText = null)}
   title="Effective configuration and where each value comes from"
   class="w-[min(56rem,calc(100vw-2rem))]">
-  <CodeEditor
+  <Code
     class="h-[60svh]"
     language="properties"
     aria-label="Debug view"

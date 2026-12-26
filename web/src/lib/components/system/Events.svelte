@@ -23,6 +23,7 @@
   import { api, type Schemas } from "#lib/api/client.js";
   import ErrorSegment from "#lib/components/ErrorSegment.svelte";
   import Button from "#lib/components/ui/Button.svelte";
+  import Code from "#lib/components/ui/Code.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
   import * as Filter from "#lib/components/ui/filter/filter.js";
@@ -308,14 +309,10 @@
     payload.current ? `${payload.current.id} at ${payload.current.timestamp}` : undefined
   }
   class="w-[min(40rem,calc(100vw-2rem))]">
-  {#await import("#lib/components/ui/CodeEditor.svelte")}
-    <Skeleton class="h-40" />
-  {:then { default: CodeEditor }}
-    <CodeEditor
-      class="max-h-[60svh] text-xs"
-      language="json"
-      aria-label="Payload"
-      value={payload.current ? payloadText(payload.current.data) : ""}
-      readonly />
-  {/await}
+  <Code
+    class="max-h-[60svh] text-xs"
+    language="json"
+    aria-label="Payload"
+    value={payload.current ? payloadText(payload.current.data) : ""}
+    readonly />
 </Dialog>

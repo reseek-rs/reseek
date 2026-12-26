@@ -590,16 +590,20 @@ describe("a settings section", () => {
       v
     );
     const input = () =>
-      auth.querySelector<HTMLInputElement>('input[aria-label="Client ID of home"]')!;
-    const details = input().closest("details")!;
-    expect(details.open).toBe(false);
-    details.open = true;
+      auth.querySelector<HTMLInputElement>('input[aria-label="Client ID of home"]');
+    const toggle = [...auth.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find(
+      (b) => b.textContent?.trim() === "home"
+    )!;
+    // a closed row's fields are not on the page
+    expect(input()).toBeNull();
+    toggle.click();
     await flush();
     for (const text of ["reseek2", "reseek23"]) {
-      input().value = text;
-      input().dispatchEvent(new Event("input", { bubbles: true }));
+      input()!.value = text;
+      input()!.dispatchEvent(new Event("input", { bubbles: true }));
       flushSync();
-      expect(details.open).toBe(true);
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      expect(input()).not.toBeNull();
     }
   });
 

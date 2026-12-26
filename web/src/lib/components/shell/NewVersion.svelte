@@ -8,7 +8,6 @@
   import { app } from "#lib/app.svelte.js";
   import Button from "#lib/components/ui/Button.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
-  import Markdown from "#lib/components/ui/Markdown.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
@@ -70,7 +69,10 @@
           {/if}
         </h3>
         <div class={[!whole && "max-h-56 overflow-hidden"]} {@attach measured}>
-          <Markdown text={release.data.notes} />
+          <!-- the Markdown reader is loaded for the notes, so a cold load never carries it -->
+          {#await import("#lib/components/ui/Markdown.svelte") then { default: Markdown }}
+            <Markdown text={release.data.notes} />
+          {/await}
         </div>
         {#if cut && !whole}
           <button

@@ -13,6 +13,7 @@
   import ErrorText from "#lib/components/settings/ErrorText.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Card from "#lib/components/ui/Card.svelte";
+  import Code from "#lib/components/ui/Code.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
@@ -339,15 +340,6 @@
         <CopyIcon />Copy
       </Button>
     {/snippet}
-    {#await import("#lib/components/ui/CodeEditor.svelte")}
-      <Skeleton class="h-[50svh]" />
-    {:then { default: CodeEditor }}
-      <CodeEditor
-        class="max-h-[50svh] text-xs"
-        language="json"
-        aria-label="State"
-        value={dump}
-        readonly />
-    {/await}
+    <Code class="max-h-[50svh] text-xs" language="json" aria-label="State" value={dump} readonly />
   </Card>
 {/if}

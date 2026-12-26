@@ -31,11 +31,13 @@
   <Tooltip.Root {tether} ignoreNonKeyboardFocus>
     {#snippet children({ payload })}
       <Tooltip.Portal>
+        <!-- over every other layer by its own z: this one tooltip is put in the page as the app
+             starts, so a dialog or a menu opened since comes after it and would cover it -->
         <Tooltip.Content
           side={payload?.side}
           sideOffset={4}
           collisionPadding={safeArea.padding(8)}
-          class="z-50 max-w-[min(24rem,calc(100vw-1rem))] origin-(--bits-tooltip-content-transform-origin) rounded-control border bg-overlay px-2 py-1 text-xs wrap-anywhere whitespace-pre-line text-fg shadow-raised data-[state=closed]:animate-popover-out data-[state=delayed-open]:animate-popover-in">
+          class="z-60 max-w-[min(24rem,calc(100vw-1rem))] origin-(--bits-tooltip-content-transform-origin) rounded-control border bg-overlay px-2 py-1 text-xs wrap-anywhere whitespace-pre-line text-fg shadow-raised data-[state=closed]:animate-popover-out data-[state=delayed-open]:animate-popover-in">
           <!-- the keys are drawn as signs and read as words -->
           {#if payload}{@render words(payload.text)}{/if}{#if payload?.keys}
             {" "}<span aria-hidden="true">({keysText(payload.keys)})</span><span class="sr-only">

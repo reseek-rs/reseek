@@ -13,6 +13,11 @@ vi.mock("$app/navigation", () => ({ beforeNavigate: () => {} }));
 
 describe("the raw configuration file", () => {
   let component: ReturnType<typeof mount> | null = null;
+  /** the editor is loaded as it is first shown, so a test waits for it */
+  const shown = () =>
+    vi.waitFor(() => {
+      if (!document.querySelector(".cm-editor")) throw new Error("the editor is not shown yet");
+    });
   afterEach(() => {
     if (component) unmount(component);
     component = null;
@@ -43,6 +48,7 @@ describe("the raw configuration file", () => {
     });
     component = mount(RawFile, { target: document.body, props: { view: view as never } });
     await flush();
+    await shown();
     const editor = EditorView.findFromDOM(document.querySelector<HTMLElement>(".cm-editor")!)!;
     editor.dispatch({ changes: { from: editor.state.doc.length, insert: "b = 2\n" } });
     flushSync();
@@ -74,6 +80,7 @@ describe("the raw configuration file", () => {
     expect(document.body.textContent).toContain("changed on disk. Reload it");
     button("Reload")!.click();
     await flush();
+    await shown();
     expect(document.body.textContent).not.toContain("changed on disk");
     expect(button("Reload")).toBeUndefined();
   });
@@ -109,6 +116,7 @@ describe("the raw configuration file", () => {
     });
     component = mount(RawFile, { target: document.body, props: { view: view as never } });
     await flush();
+    await shown();
     const editor = () =>
       EditorView.findFromDOM(document.querySelector<HTMLElement>(".cm-editor")!)!;
     const pick = async (name: string) => {
