@@ -4,11 +4,15 @@ import type { components, paths } from "./schema";
 
 export type Schemas = components["schemas"];
 
+// read once as the page loads: the hash router later writes the address without the slash that
+// ends the base, and the directory of that address is one level up
+const ROOT = new URL(".", document.baseURI).href.replace(/\/$/, "");
+
 /**
  * Where the daemon is: the directory the page was loaded from, so the UI works under whatever
  * URL base the daemon is served at. The API paths carry their own `/api/v0` prefix
  */
-export const root = (): string => new URL(".", document.baseURI).href.replace(/\/$/, "");
+export const root = (): string => ROOT;
 
 export const api = createClient<paths>({
   baseUrl: root(),
