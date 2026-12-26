@@ -53,12 +53,7 @@ jobs:
         id: hash
         if: steps.bump.outputs.package-ecosystem == 'npm_and_yarn'
         run: |
-          sed -i 's|hash = "sha256-[^"]*"|hash = ""|' nix/web.nix
-          # with the hash blank the build fails and its error carries the hash, so `test` decides
-          hash=$( { nix build .#packages.x86_64-linux.web 2>&1 || true; } \
-            | sed -n '/got: *sha256-/{s/.*got: *\(sha256-[^ ]*\).*/\1/p;q;}')
-          test -n "$hash"
-          sed -i "s|hash = \"\"|hash = \"$hash\"|" nix/web.nix
+          hash="$(nix develop -c just web-hash)"
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
       # a bump changes the license notices, which `just ci` checks are up to date; the merge job
       # commits what this writes
