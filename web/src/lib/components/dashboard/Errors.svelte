@@ -15,6 +15,7 @@
     merged,
     type Point,
     reports,
+    TOP,
     type Window
   } from "#lib/dashboard/reports.js";
   import { ERRORS } from "#lib/dashboard/series.js";
@@ -91,7 +92,7 @@
       recent = answers
         .flatMap((o) => (o.ok ? o.data : []))
         .toSorted((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt))
-        .slice(0, 10);
+        .slice(0, TOP);
     });
   });
 
@@ -123,7 +124,7 @@
 
 <section class="flex flex-col gap-2">
   <div class="flex flex-wrap items-center gap-inline">
-    <h3 class="text-sm font-medium">Errors by type</h3>
+    <h3 class="text-sm font-medium">Top {TOP} errors by type</h3>
     {@render which(paretoWhich, (w) => (paretoWhich = w), "Direction of the error counts")}
   </div>
   {#if paretoError}
@@ -187,7 +188,7 @@
 
 <section class="flex flex-col gap-2">
   <div class="flex flex-wrap items-center gap-inline">
-    <h3 class="text-sm font-medium">Recent errors</h3>
+    <h3 class="text-sm font-medium">Latest {TOP} errors</h3>
     {@render which(recentWhich, (w) => (recentWhich = w), "Direction of the recent errors")}
     {#if exception}
       <Button size="sm" variant="ghost" onclick={() => (exception = null)}>Show all errors</Button>

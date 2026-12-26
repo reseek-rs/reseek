@@ -51,6 +51,10 @@ describe("a list's address", () => {
       size: 50
     });
   });
+
+  it("reads a value a link names twice once", () => {
+    expect(readAddress(new URLSearchParams("type=a,b,a"), fields).types).toEqual(["a", "b"]);
+  });
 });
 
 describe("a list kept in its address", () => {
@@ -91,6 +95,20 @@ describe("a list kept in its address", () => {
     expect(list.at).toMatchObject({ q: "", types: [], page: 1 });
     giveBack(2);
     expect(list.at).toMatchObject({ q: "", types: [], page: 1 });
+  });
+
+  it("keeps a value the address gives back equal to the one shown", () => {
+    const { list, shown, giveBack } = start("q=x&type=a,b");
+    const types = list.at.types;
+    list.filter({ q: "y" });
+    giveBack(0);
+    expect(list.at.types).toBe(types);
+    shown.query = new URLSearchParams("q=y&type=a,b");
+    flushSync();
+    expect(list.at.types).toBe(types);
+    shown.query = new URLSearchParams("q=y&type=a");
+    flushSync();
+    expect(list.at.types).toEqual(["a"]);
   });
 
   it("follows a link that moves the address", () => {

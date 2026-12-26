@@ -314,10 +314,10 @@ test("filters downloads by their analysis, by chip and by word", async ({ page }
   await expect(shown("1.flac")).toHaveCount(0);
   await analysis.getByRole("button", { name: /^Not analyzed/ }).click();
 
-  await page.getByRole("searchbox", { name: "Filter" }).fill("analyzed:yes");
+  await page.getByRole("searchbox", { name: "Filter downloads" }).fill("analyzed:yes");
   await expect(shown("2.flac")).toBeVisible();
   await expect(shown("3.flac")).toHaveCount(0);
-  await page.getByRole("searchbox", { name: "Filter" }).fill("marked:fake");
+  await page.getByRole("searchbox", { name: "Filter downloads" }).fill("marked:fake");
   await expect(shown("2.flac")).toHaveCount(0);
 });
 
@@ -575,7 +575,7 @@ test("picks a file from the panel of the daemon's files", async ({ page }) => {
   await a.getByRole("button", { name: "Add from Downloads" }).click();
   const tree = a.getByRole("treegrid");
   await expect(tree.getByText("track.flac")).toBeVisible();
-  await a.getByRole("textbox", { name: "Filter files" }).fill("01");
+  await a.getByRole("searchbox", { name: "Filter files" }).fill("01");
   await expect(tree.getByText("01.flac")).toBeVisible();
   await expect(tree.getByText("track.flac")).toHaveCount(0);
   await tree.getByText("01.flac").click();

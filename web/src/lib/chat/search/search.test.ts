@@ -33,30 +33,11 @@ describe("a chat search", () => {
 
   it("reads a text once, so Enter can wait on the read the typing started", async () => {
     const net = fakeNetwork((url) => answers(url) ?? { items: [hit], total: 1 });
-    const search = new ChatSearch(
-      () => "floyd",
-      () => "all",
-      20
-    );
+    const search = new ChatSearch(() => "floyd", { kind: () => "all", limit: 20 });
     await Promise.all([search.read(), search.settled(), search.read()]);
     expect(searches(net).length).toBe(1);
     expect(search.current).toBe(true);
     expect(search.hits).toEqual([hit]);
-  });
-
-  it("reads the next page once when it is asked for twice at once", async () => {
-    fakeNetwork((url) => {
-      const offset = Number(url.searchParams.get("offset"));
-      return answers(url) ?? { items: [{ ...hit, localId: offset + 1 }], total: 3 };
-    });
-    const search = new ChatSearch(
-      () => "floyd",
-      () => "all",
-      1
-    );
-    await search.read();
-    await Promise.all([search.more(), search.more()]);
-    expect(search.hits.map((h) => h.localId)).toEqual([1, 2]);
   });
 
   it("reads a query the daemon refuses again as plain words, with no error", async () => {
@@ -67,11 +48,7 @@ describe("a chat search", () => {
         ? { items: [hit], total: 1 }
         : { status: 400, body: { error: "The value of q is not a valid search" } };
     });
-    const search = new ChatSearch(
-      () => '"floyd',
-      () => "all",
-      20
-    );
+    const search = new ChatSearch(() => '"floyd', { kind: () => "all", limit: 20 });
     await search.read();
     expect(searches(net).map((r) => r.url.searchParams.get("q"))).toEqual(['"floyd', '"floyd"*']);
     expect(search.hits).toEqual([hit]);

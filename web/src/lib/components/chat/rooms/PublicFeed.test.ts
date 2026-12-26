@@ -9,6 +9,14 @@ import { connected } from "#lib/testing/live.js";
 
 import PublicFeed from "./PublicFeed.svelte";
 
+/** Types `text` in the feed's filter and presses Enter, which applies it at once */
+const filterBy = (text: string) => {
+  const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter messages"]')!;
+  box.value = text;
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+};
+
 describe("the public room feed", () => {
   afterEach(() => {
     live.stop();
@@ -40,9 +48,7 @@ describe("the public room feed", () => {
     expect(lines()).toHaveLength(2);
     expect(lines()[0]).toContain("#indie");
 
-    const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter messages"]')!;
-    box.value = "JAZZ";
-    box.dispatchEvent(new Event("input", { bubbles: true }));
+    filterBy("JAZZ");
     await flush();
     expect(lines()).toHaveLength(1);
     expect(lines()[0]).toContain("coltrane");
@@ -115,10 +121,8 @@ describe("the public room feed", () => {
     await say("three");
     expect(button()).toBe("1 new");
 
-    const filter = document.querySelector<HTMLInputElement>('input[aria-label="Filter messages"]')!;
     for (const text of ["two", ""]) {
-      filter.value = text;
-      filter.dispatchEvent(new Event("input", { bubbles: true }));
+      filterBy(text);
       await flush();
       expect(button()).toBe("1 new");
     }

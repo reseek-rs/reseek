@@ -27,13 +27,13 @@ describe("the file explorer's lines", () => {
   });
 
   it("sorts by date each way and keeps the way up out of a root listing", () => {
-    expect(entries(listing, [], "date", "desc").map((l) => l.name)).toEqual([
+    expect(entries(listing, [], "modified", "desc").map((l) => l.name)).toEqual([
       "b9",
       "b10",
       "A.flac",
       "z.flac"
     ]);
-    expect(entries(listing, [], "date", "asc").map((l) => l.name)).toEqual([
+    expect(entries(listing, [], "modified", "asc").map((l) => l.name)).toEqual([
       "b10",
       "b9",
       "z.flac",

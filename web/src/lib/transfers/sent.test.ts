@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sentText } from "./send.svelte";
+import { sentText } from "./sent";
 
 /** `text` as the line sets a name apart from the sentence around it */
 const named = (text: string) => `\u2068${text}\u2069`;

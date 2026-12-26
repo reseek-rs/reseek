@@ -1,3 +1,4 @@
+import { type Place, withPlace } from "#lib/lists/pages.js";
 import { chatHref, decodeSegment, href, roomHref } from "#lib/nav.js";
 
 import type { Target } from "./pane.svelte";
@@ -28,15 +29,27 @@ export const chatTarget = (path: string): Target | "search" | "public" | null =>
 export const searchKind = (value: string | null): SearchKind =>
   value === "private" || value === "rooms" ? value : "all";
 
-const searchQuery = (q: string, kind: SearchKind) =>
-  `q=${encodeURIComponent(q)}${kind === "all" ? "" : `&in=${kind}`}`;
+/** the search's part of an address: the text, the messages searched and their page */
+const searchQuery = (q: string, kind: SearchKind, place?: Place) => {
+  const paging = place ? `${withPlace(new URLSearchParams(), place)}` : "";
+  return `q=${encodeURIComponent(q)}${kind === "all" ? "" : `&in=${kind}`}${paging && `&${paging}`}`;
+};
 
-/** The link to the search results for `q` */
-export const resultsHref = (q: string, kind: SearchKind = "all") =>
-  href(`/chat/search?${searchQuery(q, kind)}`);
+/** The link to the search results for `q`, on the first page of messages unless `place` says */
+export const resultsHref = (q: string, kind: SearchKind = "all", place?: Place) =>
+  href(`/chat/search?${searchQuery(q, kind, place)}`);
 
-/** The link to a chat opened from the results for `q`, at the message `at` when given */
-export const foundHref = (target: Target, q: string, kind: SearchKind, at?: number) => {
+/**
+ * The link to a chat opened from the results for `q`, at the message `at` when given. It keeps
+ * the results' page of messages, for the way back
+ */
+export const foundHref = (
+  target: Target,
+  q: string,
+  kind: SearchKind,
+  at?: number,
+  place?: Place
+) => {
   const chat = target.kind === "user" ? chatHref(target.name) : roomHref(target.name);
-  return `${chat}?${at === undefined ? "" : `at=${at}&`}${searchQuery(q, kind)}`;
+  return `${chat}?${at === undefined ? "" : `at=${at}&`}${searchQuery(q, kind, place)}`;
 };

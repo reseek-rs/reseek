@@ -7,6 +7,7 @@
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Card from "#lib/components/ui/Card.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
@@ -69,7 +70,7 @@
   {#if wishlist.error && !items.length}
     <p class="px-5 text-sm text-danger">{wishlist.error}</p>
   {:else if wishlist.loaded && !items.length}
-    <p class="px-5 text-sm text-fg-muted">Nothing on the wishlist yet</p>
+    <EmptyRow text="Nothing on the wishlist yet" />
   {:else if items.length}
     <ul class="divide-y border-t text-sm">
       {#each items as w (w.id)}

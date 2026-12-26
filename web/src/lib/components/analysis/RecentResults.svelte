@@ -1,44 +1,49 @@
 <script lang="ts">
+  import { page } from "$app/state";
+  import { untrack } from "svelte";
+
   import { type Report, type Target, VERDICTS } from "#lib/analysis/analysis.js";
   import { jobs } from "#lib/analysis/jobs.svelte.js";
   import { marks } from "#lib/analysis/marks.svelte.js";
   import { slots } from "#lib/analysis/slots.svelte.js";
   import { api } from "#lib/api/client.js";
-  import Button from "#lib/components/ui/Button.svelte";
+  import LoadError from "#lib/components/LoadError.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
-  import Notice from "#lib/components/ui/Notice.svelte";
+  import PageFooter from "#lib/components/ui/PageFooter.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { FILE_ACTIONS as A } from "#lib/files/actions.js";
   import { getFileName } from "#lib/format.js";
+  import { showAddress } from "#lib/lists/address.svelte.js";
+  import { Paged } from "#lib/lists/paged.svelte.js";
+  import { placeIn, withPlace } from "#lib/lists/pages.js";
+  import { route } from "#lib/nav.js";
   import { call } from "#lib/request.js";
 
   import AnalysisMark from "./AnalysisMark.svelte";
 
-  // the files analyzed last, newest first, each one a click from the first slot, under its empty
-  // placeholder. The list scrolls on its own, in what room the row leaves it
-  const SHOWN = 25;
+  // the files analyzed, newest first, each one a click from the first slot, under its empty
+  // placeholder. The list scrolls on its own, in what room the row leaves it, and its page sits
+  // in the address beside the slots
+  const FILES = ["file", "files"] as const;
 
-  let reports = $state.raw<Report[] | null>(null);
-  let error = $state("");
-
-  /** counts the reads begun, so only the last one's answer is taken */
-  let asked = 0;
-  const read = async () => {
-    const at = ++asked;
-    const outcome = await call(() =>
-      api.GET("/api/v0/analysis", { params: { query: { limit: SHOWN } } })
-    );
-    if (at !== asked) return;
-    if (outcome.ok) reports = outcome.data.items;
-    error = outcome.ok ? "" : outcome.error;
-  };
+  const paged = new Paged({
+    key: (r: Report) => r.path,
+    query: () => ({}),
+    place: () => placeIn(route(page.url).query),
+    onplace: (place) => void showAddress("/analysis", withPlace(route(page.url).query, place)),
+    read: (_, at) => call(() => api.GET("/api/v0/analysis", { params: { query: at } }))
+  });
   $effect(() => jobs.retain());
   $effect(() => marks.retain());
+  // a job finishing adds a report. The first read is the list's own
   $effect(() => {
     void jobs.finished;
-    void read();
+    untrack(() => {
+      if (paged.loaded) void paged.load();
+    });
   });
 
   const target = (r: Report): Target => ({ kind: "file", root: r.root, path: r.relativePath });
@@ -48,20 +53,14 @@
   class="flex min-h-0 w-full max-w-2xl flex-col gap-1 max-md:max-h-80"
   aria-label="Recent results">
   <h2 class="shrink-0 text-sm font-medium">Recent results</h2>
-  {#if error}
-    <Notice kind="error">
-      {error}
-      {#snippet action()}
-        <Button variant="ghost" size="sm" onclick={() => void read()}>Retry</Button>
-      {/snippet}
-    </Notice>
-  {:else if !reports}
+  <LoadError loader={paged} />
+  {#if !paged.loaded}
     <Skeleton class="h-24" />
-  {:else if !reports.length}
-    <p class="text-sm text-fg-muted">No files analyzed yet</p>
+  {:else if !paged.items.length && !paged.error}
+    <EmptyRow text="No files analyzed yet" />
   {:else}
     <ul class="flex min-h-0 flex-col overflow-y-auto">
-      {#each reports as report (report.path)}
+      {#each paged.items as report (report.path)}
         {const name = $derived(getFileName(report.relativePath))}
         {const mark = $derived(marks.file(report.root, report.relativePath))}
         <li class="pick-row">
@@ -87,5 +86,10 @@
         </li>
       {/each}
     </ul>
+    <PageFooter
+      place={{ page: paged.page, size: paged.size }}
+      total={paged.total}
+      noun={FILES}
+      onplace={(place) => paged.go(place)} />
   {/if}
 </section>

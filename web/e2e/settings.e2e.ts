@@ -45,11 +45,11 @@ test("finds options by search, follows the section in view and gathers unsaved c
     "location"
   );
 
-  // the search keeps only what it finds
-  await page.getByRole("searchbox", { name: "Search settings" }).fill("highlight words");
+  // the filter keeps only what it finds
+  await page.getByRole("searchbox", { name: "Filter settings" }).fill("highlight words");
   await expect(page.locator('[id="chat.highlight_words"]')).toBeVisible();
   await expect(page.locator('[id="soulseek.description"]')).toBeHidden();
-  await page.getByRole("searchbox", { name: "Search settings" }).fill("");
+  await page.getByRole("searchbox", { name: "Filter settings" }).fill("");
 
   // the environment variable and the flag show on a click, which a tap is too, and a second
   // click closes them
@@ -73,7 +73,7 @@ test("a link here with another search, as from the palette, puts it in the box",
   page
 }) => {
   await visit(page, "/system/settings");
-  const box = page.getByRole("searchbox", { name: "Search settings" });
+  const box = page.getByRole("searchbox", { name: "Filter settings" });
   await box.fill("highlight words");
   await expect(page).toHaveURL(/q=highlight/);
   // a link with a search of its own

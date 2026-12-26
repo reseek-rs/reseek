@@ -20,6 +20,7 @@
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import Flag from "#lib/components/ui/Flag.svelte";
   import GridHeader from "#lib/components/ui/GridHeader.svelte";
   import Input from "#lib/components/ui/Input.svelte";
@@ -141,6 +142,7 @@
     shown.filter((u) => u.presence && u.presence !== "Offline").map((u) => u.username)
   );
   const write = $derived(session.can("ReadWrite"));
+  const BUDDIES = ["buddy", "buddies"] as const;
 
   let headerHeight = $state(0);
   const list = new ListControl<UserSummary>({
@@ -200,48 +202,48 @@
       : "Unknown";
 </script>
 
-<div class="flex flex-wrap items-center gap-inline">
-  {#if write}
-    <form
-      class="flex min-w-0 items-center gap-inline"
-      onsubmit={(e) => {
-        e.preventDefault();
-        void add();
-      }}>
-      <Input
-        class="h-control-sm w-48"
-        aria-label="Username to add as a buddy"
-        placeholder="Username"
-        autocomplete="off"
-        spellcheck="false"
-        bind:value={adding} />
-      <Button
-        icon="start"
-        type="submit"
-        size="sm"
-        variant="outline"
-        class="shrink-0"
-        disabled={!adding.trim() || busy}>
-        <UserPlusIcon />{BUDDY.add}
-      </Button>
-    </form>
-  {/if}
-  {#if shown.length}
-    <span class="ml-auto text-sm text-fg-muted">
-      {formatCount(online.length)} of {plural(shown.length, "buddy", "buddies")} online
-    </span>
-    {#if write}
-      <Button
-        icon="start"
-        size="sm"
-        variant="outline"
-        disabled={!online.length}
-        onclick={() => (messaging = true)}>
-        <MessageSquareIcon />Message online
-      </Button>
+<Filter.Bar filters={[]} total={loaded ? shown.length : null} noun={BUDDIES}>
+  {#snippet actions()}
+    {#if shown.length}
+      <span class="text-sm text-fg-muted tabular-nums">{formatCount(online.length)} online</span>
+      {#if write}
+        <Button
+          icon="start"
+          size="sm"
+          variant="outline"
+          disabled={!online.length}
+          onclick={() => (messaging = true)}>
+          <MessageSquareIcon />Message online
+        </Button>
+      {/if}
     {/if}
-  {/if}
-</div>
+    {#if write}
+      <form
+        class="flex min-w-0 items-center gap-inline"
+        onsubmit={(e) => {
+          e.preventDefault();
+          void add();
+        }}>
+        <Input
+          class="h-control-sm w-48"
+          aria-label="Username to add as a buddy"
+          placeholder="Username"
+          autocomplete="off"
+          spellcheck="false"
+          bind:value={adding} />
+        <Button
+          icon="start"
+          type="submit"
+          size="sm"
+          variant="outline"
+          class="shrink-0"
+          disabled={!adding.trim() || busy}>
+          <UserPlusIcon />{BUDDY.add}
+        </Button>
+      </form>
+    {/if}
+  {/snippet}
+</Filter.Bar>
 
 {#if write}
   <MessageAll

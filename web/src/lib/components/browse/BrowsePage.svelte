@@ -10,6 +10,7 @@
   import FileCells from "#lib/components/files/FileCells.svelte";
   import FileHeader from "#lib/components/files/FileHeader.svelte";
   import FileTree from "#lib/components/files/FileTree.svelte";
+  import FilterHelp from "#lib/components/files/FilterHelp.svelte";
   import FolderLine from "#lib/components/files/FolderLine.svelte";
   import RemoteFileItems from "#lib/components/files/RemoteFileItems.svelte";
   import RemoteFolderItems from "#lib/components/files/RemoteFolderItems.svelte";
@@ -18,7 +19,7 @@
   import RemoteFileInspector from "#lib/components/inspector/RemoteFileInspector.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
-  import Input from "#lib/components/ui/Input.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import Progress from "#lib/components/ui/Progress.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
@@ -31,9 +32,11 @@
     enqueuePlan,
     followDownloads
   } from "#lib/files/downloads.js";
-  import { FILTER_PLACEHOLDER } from "#lib/files/filters.js";
+  import { AUDIO_TOKENS } from "#lib/files/filters.js";
   import { formatBytes, getFileName, plural } from "#lib/format.js";
   import { inspector, useInspector } from "#lib/inspector/inspector.svelte.js";
+  import { ListAddress, textField } from "#lib/lists/address.svelte.js";
+  import { type Noun, typedFilter } from "#lib/lists/filtered.js";
   import { live } from "#lib/live/live.svelte.js";
   import { sharesHref, userHref } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
@@ -49,7 +52,6 @@
     tickedWhole,
     treeLines
   } from "#lib/tree/folders.js";
-  import { TYPING_PAUSE } from "#lib/ui/keys.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
 
   type Props = {
@@ -57,21 +59,28 @@
     user: string;
     /** a folder of theirs to go to once the browse is here */
     path: string | null;
+    /** the address, which holds the filter beside the folder the tab opened on */
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
   };
 
-  let { user, path }: Props = $props();
+  let { user, path, query, onquery }: Props = $props();
 
   /** how often the progress is asked for while the stream can't push it */
   const POLL_MS = 500;
 
-  let typed = $state("");
-  let query = $state("");
+  const address = new ListAddress(
+    { text: textField("q") },
+    () => query,
+    (next) => onquery(next)
+  );
   let tree = $state<ReturnType<typeof FileTree<RemoteFile>> | null>(null);
 
   const canWrite = $derived(session.can("ReadWrite"));
   const connected = $derived(app.isServerConnected);
   const write = $derived(canWrite && connected);
-  const filter = $derived(browseFilter(query));
+  const filter = $derived(browseFilter(address.at.text));
   const expansion = browser.expansion;
   const lines = $derived(
     treeLines(browser.tree.roots, expansion.isOpen, (f) => f.filename, filter)
@@ -93,11 +102,12 @@
   );
   const inspect = (file: RemoteFile) => (picked = { username: browser.username, file });
 
-  /** Opens the folders down to `target` and the folder itself, and goes to its line */
+  /**
+   * Opens the folders down to `target` and the folder itself, and goes to its line. The filter
+   * stays in the address across folder steps
+   */
   const navigate = (target: string) => {
     if (!browser.tree.byPath.has(target)) return;
-    typed = "";
-    query = "";
     for (const above of ancestors(target, browser.tree, browser.separator)) {
       expansion.set(above, true);
     }
@@ -139,13 +149,6 @@
     return () => clearInterval(timer);
   });
 
-  // the tree filter applies a moment after typing stops
-  $effect(() => {
-    const text = typed;
-    const timer = setTimeout(() => (query = text), TYPING_PAUSE);
-    return () => clearTimeout(timer);
-  });
-
   // the open folders, the ticked files and the ticked folder lines are kept a moment after they
   // change
   $effect(() => {
@@ -157,6 +160,12 @@
   });
 
   const info = $derived(browser.info);
+
+  const FILES: Noun = ["file", "files"];
+  const filters = $derived(typedFilter(address.at.text, () => address.filter({ text: "" })));
+  const total = $derived(browser.tree.roots.reduce((n, root) => n + root.count, 0));
+  const matched = $derived(filter ? lines.filter((l) => l.kind === "item").length : total);
+  const refocus = () => tree?.focus();
 
   // the user, the tab, then each folder down to the line with focus; a folder step goes to its
   // line
@@ -341,87 +350,103 @@
           <RefreshCwIcon />Browse again
         </Button>
       </header>
-      <div class="flex flex-wrap items-center gap-inline px-4 py-3">
-        <div class="min-w-48 flex-1">
-          <Input
-            bind:value={typed}
-            type="search"
-            aria-label="Filter"
-            placeholder={FILTER_PLACEHOLDER} />
-        </div>
-        <ExpandAll {expansion} />
-        <InspectorToggle />
-      </div>
+      <!-- the line above carries how many files there are -->
+      <Filter.Bar {filters} total={null} noun={FILES} class="px-4 py-3">
+        {#snippet text()}
+          <div class="flex w-full items-center gap-1 md:w-auto">
+            <Filter.Text
+              bind:value={() => address.at.text, (text) => address.filter({ text })}
+              noun={FILES} />
+            <FilterHelp more={AUDIO_TOKENS} />
+          </div>
+        {/snippet}
+        {#snippet view()}
+          <ExpandAll {expansion} />
+          <InspectorToggle />
+        {/snippet}
+      </Filter.Bar>
     </section>
-    <FileTree
-      bind:this={tree}
-      {lines}
-      {expansion}
-      place={`browse.${browser.username}`}
-      label="Shared folders"
-      columns={fileTemplate(columns)}
-      width={fileWidth(columns)}
-      height="max(20rem, calc(var(--content-h) - 16rem))"
-      selected={browser.selected}
-      idOf={(f) => f.filename}
-      tickable={(f) => !f.locked}
-      nameOf={(line) =>
-        line.kind === "folder" ? line.node.label : getFileName(line.item.filename)
-      }
-      onopen={write ? (f) => void download([f]) : undefined}
-      onmiddleclick={write ? (f) => void download([f]) : undefined}
-      {inspect}>
-      {#snippet header(all)}
-        <FileHeader {columns} {all} />
-      {/snippet}
-      {#snippet menu(line)}
-        {#if line.kind === "folder"}
-          {@render folderItems(line.node)}
-        {:else}
-          <RemoteFileItems
-            path={line.item.filename}
+    <!-- a folder whose name matches shows with none of its files, so it offers Clear filters -->
+    <Filter.Summary
+      {filters}
+      shown={matched}
+      {total}
+      noun={FILES}
+      {refocus}
+      clearWhenEmpty={lines.length > 0} />
+    {#if !lines.length}
+      <Filter.Empty {filters} {total} noun={FILES} {refocus} />
+    {:else}
+      <FileTree
+        bind:this={tree}
+        {lines}
+        {expansion}
+        place={`browse.${browser.username}`}
+        label="Shared folders"
+        columns={fileTemplate(columns)}
+        width={fileWidth(columns)}
+        height="max(20rem, calc(var(--content-h) - 16rem))"
+        selected={browser.selected}
+        idOf={(f) => f.filename}
+        tickable={(f) => !f.locked}
+        nameOf={(line) =>
+          line.kind === "folder" ? line.node.label : getFileName(line.item.filename)
+        }
+        onopen={write ? (f) => void download([f]) : undefined}
+        onmiddleclick={write ? (f) => void download([f]) : undefined}
+        {inspect}>
+        {#snippet header(all)}
+          <FileHeader {columns} {all} />
+        {/snippet}
+        {#snippet menu(line)}
+          {#if line.kind === "folder"}
+            {@render folderItems(line.node)}
+          {:else}
+            <RemoteFileItems
+              path={line.item.filename}
+              username={browser.username}
+              ondownload={write && !line.item.locked ? () => void download([line.item]) : undefined}
+              ondetails={() => details(line.item)} />
+          {/if}
+        {/snippet}
+        {#snippet folder(node, depth)}
+          {const state = $derived(tickOf(node))}
+          <FolderLine
+            {node}
+            open={!!filter || expansion.isOpen(node.path)}
+            {depth}
+            tick={
+              state.of
+                ? {
+                    checked: tickedWhole(state),
+                    indeterminate: state.on > 0 && state.on < state.of,
+                    ontick: (on) =>
+                      browser.tickLine(
+                        node.path,
+                        state.files().map((f) => f.filename),
+                        on
+                      )
+                  }
+                : undefined
+            }
+            ondownload={write && node.unlocked ? () => void downloadFolder(node) : undefined}>
+            {#snippet menu()}
+              {@render folderItems(node)}
+            {/snippet}
+          </FolderLine>
+        {/snippet}
+        {#snippet item(file, _depth, tick)}
+          <FileCells
+            {file}
             username={browser.username}
-            ondownload={write && !line.item.locked ? () => void download([line.item]) : undefined}
-            ondetails={() => details(line.item)} />
-        {/if}
-      {/snippet}
-      {#snippet folder(node, depth)}
-        {const state = $derived(tickOf(node))}
-        <FolderLine
-          {node}
-          open={!!filter || expansion.isOpen(node.path)}
-          {depth}
-          tick={
-            state.of
-              ? {
-                  checked: tickedWhole(state),
-                  indeterminate: state.on > 0 && state.on < state.of,
-                  ontick: (on) =>
-                    browser.tickLine(
-                      node.path,
-                      state.files().map((f) => f.filename),
-                      on
-                    )
-                }
-              : undefined
-          }
-          ondownload={write && node.unlocked ? () => void downloadFolder(node) : undefined}>
-          {#snippet menu()}
-            {@render folderItems(node)}
-          {/snippet}
-        </FolderLine>
-      {/snippet}
-      {#snippet item(file, _depth, tick)}
-        <FileCells
-          {file}
-          username={browser.username}
-          {columns}
-          selected={browser.selected.has(file.filename)}
-          ontick={tick}
-          ondownload={write && !file.locked ? () => void download([file]) : undefined}
-          ondetails={() => details(file)} />
-      {/snippet}
-    </FileTree>
+            {columns}
+            selected={browser.selected.has(file.filename)}
+            ontick={tick}
+            ondownload={write && !file.locked ? () => void download([file]) : undefined}
+            ondetails={() => details(file)} />
+        {/snippet}
+      </FileTree>
+    {/if}
     {#if chosen.length}
       <SelectionBar
         files={chosen}

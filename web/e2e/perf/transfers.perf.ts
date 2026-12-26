@@ -47,7 +47,7 @@ test("selects all of 5,000 downloads", async ({ page }) => {
 });
 
 test("types in the filter over 5,000 downloads", async ({ page }) => {
-  const filter = page.getByRole("searchbox", { name: "Filter" });
+  const filter = page.getByRole("searchbox", { name: "Filter downloads" });
   await filter.focus();
   await scenario(page, "transfers filter typing", async (probe) => {
     await probe.frames("typing", async (counted) => {

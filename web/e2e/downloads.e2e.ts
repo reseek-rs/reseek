@@ -27,13 +27,13 @@ test("a filter on is named above the list, and Clear filters brings every row ba
   await expect(page.getByRole("button", { name: "Remove filter Queued" })).toBeVisible();
 
   // a filter that hides every row has its chip and one Clear filters
-  await page.getByRole("searchbox", { name: "Filter" }).fill("nothing-matches");
+  await page.getByRole("searchbox", { name: "Filter downloads" }).fill("nothing-matches");
   await expect(page.getByRole("button", { name: /^Remove filter Matching/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(1);
 
   await page.getByRole("button", { name: "Clear filters" }).click();
   for (const name of names) await expect(row(name)).toBeVisible();
   await expect(queued).toHaveAttribute("aria-pressed", "false");
-  await expect(page.getByRole("searchbox", { name: "Filter" })).toHaveValue("");
+  await expect(page.getByRole("searchbox", { name: "Filter downloads" })).toHaveValue("");
   await expect(table).toBeFocused();
 });

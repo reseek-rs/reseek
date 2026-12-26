@@ -1,21 +1,22 @@
 <script lang="ts">
   import ArrowDownIcon from "@lucide/svelte/icons/arrow-down";
   import RadioTowerIcon from "@lucide/svelte/icons/radio-tower";
-  import SearchIcon from "@lucide/svelte/icons/search";
   import type { Snippet } from "svelte";
   import { tick } from "svelte";
 
   import { app } from "#lib/app.svelte.js";
   import { actionOf } from "#lib/chat/messages/rich.js";
-  import { feedMatches, PublicFeed } from "#lib/chat/rooms/feed.svelte.js";
+  import { FEED_LINES, PublicFeed } from "#lib/chat/rooms/feed.svelte.js";
   import LongText from "#lib/components/chat/messages/LongText.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
-  import Input from "#lib/components/ui/Input.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Username from "#lib/components/users/Username.svelte";
   import { formatCount, formatDate, shortTime, exactTime } from "#lib/format.js";
+  import { typedFilter } from "#lib/lists/filtered.js";
   import { Freeze, heldBy } from "#lib/lists/interaction.svelte.js";
+  import { matcher } from "#lib/lists/match.js";
   import { ListWindow } from "#lib/lists/virtual.svelte.js";
   import { Woken } from "#lib/lists/wake.js";
   import { roomHref } from "#lib/nav.js";
@@ -33,11 +34,15 @@
     return () => feed.close();
   });
 
+  const MESSAGES = ["message", "messages"] as const;
   let filter = $state("");
-  const words = $derived(filter.toLowerCase().split(/\s+/).filter(Boolean));
-  const shown = $derived(
-    words.length ? feed.lines.filter((line) => feedMatches(line, words)) : feed.lines
-  );
+  let filterBox = $state<HTMLInputElement | null>(null);
+  const filters = $derived(typedFilter(filter, () => (filter = "")));
+  const shown = $derived.by(() => {
+    if (!filter) return feed.lines;
+    const matches = matcher(filter);
+    return feed.lines.filter((line) => matches(line.roomName, line.username, line.message));
+  });
   const connected = $derived(app.isServerConnected);
 
   let box = $state<HTMLElement | null>(null);
@@ -99,22 +104,22 @@
     <RadioTowerIcon class="size-4 shrink-0 text-fg-muted" />
     <div class="name-count min-w-0 flex-1 gap-2">
       <h2 class="truncate font-medium">All public rooms</h2>
-      <span class="text-xs text-fg-muted"><span>Live and not saved</span></span>
+      <span class="text-xs text-fg-muted">
+        <span>Live, last {formatCount(FEED_LINES)} messages, not saved</span>
+      </span>
     </div>
-    <Input
-      type="search"
-      icon={SearchIcon}
-      bind:value={filter}
-      placeholder="Filter by room, name or text"
-      aria-label="Filter messages"
-      wrapperClass="w-full sm:w-64" />
+    <Filter.Text bind:value={filter} noun={MESSAGES} bind:ref={filterBox} class="w-full sm:w-64" />
   </header>
   <div class="relative flex min-h-0 flex-1 flex-col">
     {#if !shown.length}
       {#if !connected}
         <EmptyState icon={RadioTowerIcon} title="Not connected to the Soulseek server" />
-      {:else if feed.lines.length}
-        <EmptyState icon={SearchIcon} title="No messages match" />
+      {:else if filters.length && feed.lines.length}
+        <Filter.Empty
+          {filters}
+          total={feed.lines.length}
+          noun={MESSAGES}
+          refocus={() => filterBox?.focus()} />
       {:else}
         <EmptyState icon={RadioTowerIcon} title="Waiting for messages" />
       {/if}

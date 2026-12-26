@@ -80,11 +80,7 @@ describe("the chat store", () => {
     // no "New message from server" toast: the daemon's push of the notice is what announces it
     expect(toasts).toEqual([]);
 
-    const found = new ChatSearch(
-      () => "serv",
-      () => "all",
-      10
-    );
+    const found = new ChatSearch(() => "serv", { kind: () => "all", limit: 10 });
     expect(found.found.users).toEqual([]);
     expect(net.requests.map((r) => r.url.pathname)).not.toContain("/api/v0/users/server/summary");
 

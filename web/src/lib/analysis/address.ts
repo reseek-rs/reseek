@@ -30,12 +30,16 @@ export const parseTarget = (text: string | null): Target | null => {
   return null;
 };
 
-/** The link to the Analysis page with these files in its slots */
-export const analysisHref = (a: Target | null, b: Target | null) => {
-  const query = new URLSearchParams();
+/**
+ * The link to the Analysis page with these files in its slots, keeping what else `kept` holds,
+ * such as the page of the recent results shown
+ */
+export const analysisHref = (a: Target | null, b: Target | null, kept = new URLSearchParams()) => {
+  const query = new URLSearchParams(kept);
   const put = (slot: SlotId, target: Target | null) => {
     const param = target && targetParam(target);
     if (param) query.set(slot, param);
+    else query.delete(slot);
   };
   put("a", a);
   put("b", b);

@@ -11,7 +11,7 @@
     "prepare": "svelte-kit sync || echo ''",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "format": "oxfmt .",
-    "lint": "oxfmt --check . && oxlint",
+    "lint": "oxfmt --check . && oxlint && node scripts/search-boxes/main.ts",
     "test": "vitest run",
     "e2e": "playwright test --project localhost --project insecure",
     "perf": "playwright test --project perf --workers 1",

@@ -14,8 +14,8 @@ const DASHBOARD = `${SETTLED} section[aria-label="Current activity"]`;
 type Screen = { name: string; path: string; content: string };
 
 const SCREENS: Screen[] = [
-  { name: "downloads", path: "/downloads", content: 'input[aria-label="Filter"]' },
-  { name: "uploads", path: "/uploads", content: 'input[aria-label="Filter"]' },
+  { name: "downloads", path: "/downloads", content: 'input[aria-label="Filter downloads"]' },
+  { name: "uploads", path: "/uploads", content: 'input[aria-label="Filter uploads"]' },
   { name: "searches", path: "/searches", content: 'input[aria-label="Search to add to wishlist"]' },
   { name: "chat", path: "/chat", content: '[role=grid][aria-label="Rooms and conversations"]' },
   { name: "users", path: "/users", content: 'nav[aria-label="Users"]' },

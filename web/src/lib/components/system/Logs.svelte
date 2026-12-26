@@ -7,8 +7,16 @@
   import LiveLogs from "./LiveLogs.svelte";
   import LogFiles from "./LogFiles.svelte";
 
-  // the live log and the log files, for administrators
-  let { tab }: { tab: "live" | "history" } = $props();
+  // the live log and the log files, for administrators. The address names the tab, and the live
+  // log keeps its filters beside it
+  type Props = {
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
+  };
+  let { query, onquery }: Props = $props();
+
+  const tab = $derived(query.get("tab") === "history" ? "history" : "live");
 </script>
 
 {#if !session.can("Administrator")}
@@ -30,5 +38,5 @@
       </a>
     {/each}
   </nav>
-  {#if tab === "history"}<LogFiles />{:else}<LiveLogs />{/if}
+  {#if tab === "history"}<LogFiles />{:else}<LiveLogs {query} {onquery} />{/if}
 {/if}

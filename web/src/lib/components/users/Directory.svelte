@@ -31,21 +31,21 @@
   import * as Filter from "#lib/components/ui/filter/filter.js";
   import GridHeader from "#lib/components/ui/GridHeader.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
-  import Pagination from "#lib/components/ui/Pagination.svelte";
+  import PageFooter from "#lib/components/ui/PageFooter.svelte";
   import Select from "#lib/components/ui/Select.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
-  import { ago, badgeCount, dateTime, formatCount, plural, exactTime } from "#lib/format.js";
+  import { ago, badgeCount, formatCount, plural, exactTime } from "#lib/format.js";
+  import { type Address, ListAddress } from "#lib/lists/address.svelte.js";
   import { type ActiveFilter, typedFilter } from "#lib/lists/filtered.js";
   import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
-  import { Keyed } from "#lib/lists/keyed.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
-  import { PAGE_SIZES, pageCount, type Place, resized } from "#lib/lists/pages.js";
+  import { Paged } from "#lib/lists/paged.svelte.js";
+  import type { Place } from "#lib/lists/pages.js";
   import { Grid, type GridColumn, keptIn } from "#lib/lists/table.svelte.js";
   import { wakeOnPointer } from "#lib/lists/wake.js";
-  import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
   import { Loader } from "#lib/loader.svelte.js";
   import { userHref } from "#lib/nav.js";
@@ -57,7 +57,7 @@
   import { viewport } from "#lib/ui/viewport.svelte.js";
   import { canManage, configBlocked, reach, setBuddy, setGroups } from "#lib/users/actions.js";
   import { blocking, toggleBlock, unblockMany } from "#lib/users/block.svelte.js";
-  import { type DirectoryAddress } from "#lib/users/directory.js";
+  import { DIRECTORY_FIELDS } from "#lib/users/directory.js";
   import { BUDDIES, chosenGroups, queueOf, withGroup, withoutGroup } from "#lib/users/groups.js";
   import { pictureOf } from "#lib/users/profile.svelte.js";
   import { type UserSummary, users as usersStore } from "#lib/users/users.svelte.js";
@@ -72,107 +72,51 @@
   import UserSearch from "./UserSearch.svelte";
 
   type Props = {
-    /** the filters and the page shown, from the address */
-    address: DirectoryAddress;
-    /** writes another of them into the address */
-    onaddress: (next: DirectoryAddress) => void;
+    /** the address, which holds the filters and the page shown */
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
   };
 
-  let { address, onaddress }: Props = $props();
+  let { query, onquery }: Props = $props();
 
-  /**
-   * an address asked for that the page has not taken yet: a filter's change and its return to
-   * page 1 then read once, together, rather than the old page under the new filter first
-   */
-  let asked = $state.raw<DirectoryAddress | null>(null);
-  // the address moved, by this list or by a link: it is the place again
-  $effect.pre(() => {
-    void address;
-    untrack(() => (asked = null));
-  });
-  // apart, so a new address with the same values reads nothing again
-  const at = $derived(asked ?? address);
-  const page = $derived(at.page);
-  const size = $derived(at.size);
-  const q = $derived(at.q);
-  const blocked = $derived(at.blocked);
-  const buddies = $derived(at.buddies);
-  const presence = $derived(at.presence);
-  const group = $derived(at.group);
-  const hasTransfers = $derived(at.hasTransfers);
-  const place = $derived({ page, size });
-  const moveTo = (next: Partial<DirectoryAddress>) => {
-    asked = { q, blocked, buddies, presence, group, hasTransfers, page, size, ...next };
-    onaddress(asked);
-  };
+  const address = new ListAddress(
+    DIRECTORY_FIELDS,
+    () => query,
+    (next) => onquery(next)
+  );
+  const { q, blocked, buddies, presence, group, hasTransfers } = $derived(address.at);
 
   /** how many of a user's groups a row shows; the rest are on the profile */
   const SHOWN_GROUPS = 3;
 
-  const rows = new Keyed<UserSummary>((u) => u.username);
   /** the users whose rows a mouse or a pen has come to, which then mount their tooltips */
   const awake = new SvelteSet<string>();
-  /** the usernames in the order the daemon sorted them */
-  let order = $state<string[]>([]);
-  let total = $state(0);
-  let loaded = $state(false);
-  let error = $state("");
   /** the daemon sorts the users, by the column the header sets */
   const sort = $derived(view.sort ?? { id: "lastSeen", dir: "desc" as const });
 
-  const query = $derived({
-    q: q || undefined,
-    blocked: blocked || undefined,
-    buddy: buddies || undefined,
-    hasTransfers: hasTransfers || undefined,
-    presence: presence || undefined,
-    group: group || undefined,
-    sort: sort.id as Schemas["UserSort"],
-    order: sort.dir
+  const paged = new Paged({
+    key: (u: UserSummary) => u.username,
+    query: () => ({
+      q: q || undefined,
+      blocked: blocked || undefined,
+      buddy: buddies || undefined,
+      hasTransfers: hasTransfers || undefined,
+      presence: presence || undefined,
+      group: group || undefined,
+      sort: sort.id as Schemas["UserSort"],
+      order: sort.dir
+    }),
+    place: () => address.at,
+    onplace: (place) => address.set(place),
+    read: (filter, at) =>
+      call(() => api.GET("/api/v0/users", { params: { query: { ...filter, ...at } } })),
+    topic: () => "users"
   });
-
-  /** Reads the page shown; one past the end, as after a delete or a filter, goes to the last */
-  const load = async () => {
-    const turn = rows.reading();
-    const read = place;
-    const offset = (read.page - 1) * read.size;
-    const outcome = await call(() =>
-      api.GET("/api/v0/users", { params: { query: { ...query, offset, limit: read.size } } })
-    );
-    if (!outcome.ok) {
-      if (!rows.abandon(turn)) return;
-      error = outcome.error;
-      loaded = true;
-      return;
-    }
-    // a newer load makes this one's answer moot
-    if (!rows.latest(turn)) return;
-    const { items: users, total: count } = outcome.data;
-    if (read.page > 1 && offset >= count) {
-      rows.abandon(turn);
-      return moveTo({ page: pageCount(count, read.size), size: read.size });
-    }
-    rows.reconcile(users, turn);
-    order = users.map((u) => u.username);
-    total = count;
-    error = "";
-    loaded = true;
-  };
-
-  keepCurrent(
-    () => void load(),
-    () => "users",
-    rows.freeze
-  );
-  $effect(() => {
-    void query;
-    void page;
-    void size;
-    untrack(() => void load());
-  });
+  const rows = paged.rows;
   /** Shows another page from its top */
   const goPlace = (next: Place) => {
-    moveTo(next);
+    paged.go(next);
     content.scroller?.scrollTo({ top: 0 });
   };
   // a user written anywhere is patched where it is; new users come with the next load
@@ -194,11 +138,11 @@
   /** the groups a selection can be put in: the user-defined groups of the configuration */
   const joinable = $derived(groupList.data?.groups.filter((g) => !g.builtin && g.defined) ?? []);
 
-  /** the loaded users, buddies first within the sort */
-  const shown = $derived.by(() => {
-    const users = order.flatMap((name) => rows.get(name) ?? []);
-    return [...users.filter((u) => u.buddy), ...users.filter((u) => !u.buddy)];
-  });
+  /** the page shown, buddies first within the sort */
+  const shown = $derived([
+    ...paged.items.filter((u) => u.buddy),
+    ...paged.items.filter((u) => !u.buddy)
+  ]);
 
   // a row that leaves the page sleeps again, so only the rows shown are ever awake
   $effect(() => {
@@ -264,29 +208,28 @@
     });
   };
   /** what is typed in the search box, which sets `q` a moment after typing stops */
-  // svelte-ignore state_referenced_locally
-  let typed = $state(q);
+  let typed = $state(untrack(() => q));
   // a search the address brings, by a link or Back, is the box's text
   $effect.pre(() => {
-    const text = address.q;
+    const text = q;
     untrack(() => {
       if (typed.trim() !== text) typed = text;
     });
   });
-  let box = $state<HTMLElement | null>(null);
-  const refocus = () => box?.focus();
+  let toolbar = $state<HTMLElement | null>(null);
+  const refocus = () => toolbar?.querySelector("input")?.focus();
   const USERS = ["user", "users"] as const;
   /** a filter that is on while `on` holds, which `off` turns off */
   const when = (
     on: unknown,
     id: string,
     label: string,
-    off: Partial<DirectoryAddress>
-  ): ActiveFilter[] => (on ? [{ id, label, clear: () => refilter(off) }] : []);
+    off: Partial<Address<typeof DIRECTORY_FIELDS>>
+  ): ActiveFilter[] => (on ? [{ id, label, clear: () => address.filter(off) }] : []);
   const filters = $derived<ActiveFilter[]>([
     ...typedFilter(q, () => {
       typed = "";
-      refilter({ q: "" });
+      address.filter({ q: "" });
     }),
     ...when(blocked, "blocked", "Blocked", { blocked: false }),
     ...when(buddies, "buddies", BUDDY.plural, { buddies: false }),
@@ -295,16 +238,14 @@
     ...when(group, "group", `Group ${group}`, { group: "" })
   ]);
 
-  /** A filter changed, in the address: the list starts again from its first page */
-  const refilter = (next: Partial<DirectoryAddress>) => moveTo({ ...next, page: 1 });
   const search = (text: string) => {
-    if (text !== q) refilter({ q: text });
+    if (text !== q) address.filter({ q: text });
   };
 
   const toggleBuddy = async (u: UserSummary) => {
     const outcome = await setBuddy(u.username, !u.buddy);
     // read again rather than wait to be told, as the card's menu does after the same change
-    if (outcome.ok) void load();
+    if (outcome.ok) void paged.load();
     else toast(outcome.error, "error");
   };
   const unblockAll = (names: string[]) => unblockMany(names.filter((name) => known(name)?.block));
@@ -346,15 +287,17 @@
     sort: () => sort,
     setSort: (next) => {
       view.sort = next;
-      if (place.page !== 1) moveTo({ page: 1, size: place.size });
+      if (paged.page !== 1) paged.go({ page: 1, size: paged.size });
     },
     shown: () => COLUMNS.flatMap((c) => (c.id !== "group" || viewport.xxl ? [c.id] : [])),
     presorted: true
   });
 </script>
 
-<div class="flex flex-wrap items-center gap-inline">
-  <UserSearch onsearch={search} bind:typed />
+<Filter.Bar bind:ref={toolbar} {filters} total={paged.loaded ? paged.total : null} noun={USERS}>
+  {#snippet text()}
+    <UserSearch onsearch={search} bind:typed />
+  {/snippet}
   <Filter.Panel {filters}>
     <Filter.Group label="Show">
       {#each
@@ -364,14 +307,14 @@
           { label: "Has transfers", on: hasTransfers, set: (v: boolean) => ({ hasTransfers: v }) }
         ] as chip (chip.label)
       }
-        <Filter.Chip pressed={chip.on} onclick={() => refilter(chip.set(!chip.on))}>
+        <Filter.Chip pressed={chip.on} onclick={() => address.filter(chip.set(!chip.on))}>
           {chip.label}
         </Filter.Chip>
       {/each}
       <Select
         class={["h-control-sm w-36", presence && Filter.FILTERING]}
         aria-label="Presence"
-        bind:value={() => presence, (v) => refilter({ presence: v })}
+        bind:value={() => presence, (v) => address.filter({ presence: v })}
         options={[
           { value: "", label: "Any presence" },
           { value: "Online", label: "Online" },
@@ -382,25 +325,22 @@
       <Select
         class={["h-control-sm w-fit max-w-48 min-w-32", group && Filter.FILTERING]}
         aria-label="Group"
-        bind:value={() => group, (v) => refilter({ group: v })}
+        bind:value={() => group, (v) => address.filter({ group: v })}
         options={[
           { value: "", label: "Any group" },
           ...groupNames.map((g) => ({ value: g, label: g }))
         ]} />
     </Filter.Group>
   </Filter.Panel>
-  {#if loaded && !filters.length}
-    <span class="ml-auto text-sm text-fg-muted">{plural(total, "user", "users")}</span>
-  {/if}
-</div>
+</Filter.Bar>
 
-{#if loaded}
-  <Filter.Summary {filters} shown={total} total={null} noun={USERS} {refocus} />
+{#if paged.loaded}
+  <Filter.Summary {filters} shown={paged.total} total={null} noun={USERS} {refocus} />
 {/if}
 
-<LoadError loader={{ error, load }} />
+<LoadError loader={paged} />
 
-{#if !loaded}
+{#if !paged.loaded}
   <Skeleton class="h-64" />
 {:else if !shown.length && filters.length}
   <Filter.Empty {filters} total={null} noun={USERS} {refocus} />
@@ -413,12 +353,11 @@
   <!-- one page of the users is in the grid; the rows count and place themselves among all of
        them, the header row first -->
   <div
-    bind:this={box}
     class="overflow-x-auto rounded-card border bg-surface text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
     role="grid"
     aria-label="Users"
     aria-multiselectable="true"
-    aria-rowcount={total + 1}
+    aria-rowcount={paged.total + 1}
     aria-activedescendant={list.activeId}
     tabindex="0"
     {@attach list.attach}>
@@ -435,7 +374,7 @@
         <div
           role="row"
           {...list.line(u, i)}
-          aria-rowindex={(place.page - 1) * place.size + i + 2}
+          aria-rowindex={(paged.page - 1) * paged.size + i + 2}
           onpointerenter={wakeOnPointer(() => awake.add(u.username))}
           class={[
             "grid items-center list-row row-pad",
@@ -472,7 +411,7 @@
                 type="button"
                 class="max-w-full rounded-badge hover:bg-hover"
                 aria-label={`Show only group ${g.name}`}
-                onclick={() => refilter({ group: g.name })}>
+                onclick={() => address.filter({ group: g.name })}>
                 <GroupBadge group={g} {dormant} />
               </button>
             {/each}
@@ -576,19 +515,11 @@
       {/each}
     </div>
   </div>
-  {#if total > PAGE_SIZES[0]}
-    <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-      <Pagination
-        page={place.page}
-        pages={pageCount(total, place.size)}
-        onpage={(page) => goPlace({ page, size: place.size })} />
-      <Select
-        class="h-control-sm w-32"
-        aria-label="Users per page"
-        bind:value={() => place.size, (size) => goPlace(resized(place, size))}
-        options={PAGE_SIZES.map((n) => ({ value: n, label: `${n} per page` }))} />
-    </div>
-  {/if}
+  <PageFooter
+    place={{ page: paged.page, size: paged.size }}
+    total={paged.total}
+    noun={USERS}
+    onplace={goPlace} />
 {/if}
 
 {#if list.selected.size}

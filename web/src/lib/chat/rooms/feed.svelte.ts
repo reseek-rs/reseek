@@ -7,12 +7,6 @@ export type FeedLine = Schemas["PublicRoomMessage"] & { id: number };
 /** How many messages the feed keeps; the oldest go past it */
 export const FEED_LINES = 500;
 
-/** Whether `line` is one a filter of `words`, in lower case, keeps: each word in its room, name or text */
-export const feedMatches = (line: FeedLine, words: string[]): boolean => {
-  const haystack = `${line.roomName}\n${line.username}\n${line.message}`.toLowerCase();
-  return words.every((word) => haystack.includes(word));
-};
-
 /**
  * Every message said in any public room while the feed is open. The daemon asks the server for
  * them only while a page follows `public_rooms` and keeps none of them, so the feed starts empty

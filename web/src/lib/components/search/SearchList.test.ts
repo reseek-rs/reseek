@@ -46,7 +46,8 @@ describe("the searches list", () => {
     live.start();
     component = mount(SearchList, { target: document.body });
     await flushFaked();
-    const row = (id: string) => document.querySelector<HTMLTableRowElement>(`tr[data-id="${id}"]`);
+    const row = (id: string) =>
+      document.querySelector<HTMLElement>(`[role="row"][data-id="${id}"]`);
     const [a, b] = [row("a")!, row("b")!];
     const link = a.querySelector("a")!;
     document.getSelection()!.selectAllChildren(link);
@@ -65,5 +66,33 @@ describe("the searches list", () => {
     const selection = document.getSelection()!;
     expect(selection.anchorNode?.isConnected).toBe(true);
     expect(selection.toString()).toBe("search a");
+  });
+
+  it("deletes the finished searches of a selection and leaves one still running", async () => {
+    const done = { state: "Completed, TimedOut" } as const;
+    fakeNetwork((url) =>
+      url.pathname.endsWith("/api/v0/searches")
+        ? [listed("a", 1, done), listed("b", 2, done), listed("c", 3)]
+        : undefined
+    );
+    component = mount(SearchList, { target: document.body });
+    await flushFaked();
+    const row = (id: string) => document.querySelector(`[role="row"][data-id="${id}"]`);
+    for (const id of ["a", "c"]) {
+      row(id)!.querySelector<HTMLElement>('[role="checkbox"]')!.click();
+      await flushFaked();
+    }
+    const bar = document.querySelector<HTMLElement>('[aria-label="Selected searches"]')!;
+    const press = (label: string) =>
+      [...bar.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
+    expect(press("Stop")).toBeDefined();
+    press("Delete")!.click();
+    await flushFaked();
+
+    expect(row("a")).toBeNull();
+    expect(row("b")).not.toBeNull();
+    expect(row("c")).not.toBeNull();
+    expect(searches.hidden.has("a")).toBe(true);
+    expect(searches.hidden.has("c")).toBe(false);
   });
 });

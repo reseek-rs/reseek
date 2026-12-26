@@ -123,6 +123,16 @@ describe("a filter box", () => {
     expect(document.activeElement).toBe(list);
   });
 
+  it("names / as its shortcut only where the key can reach it", () => {
+    const { box } = start();
+    expect(box.getAttribute("aria-keyshortcuts")).toBe("/");
+    document.body.insertAdjacentHTML("beforeend", `<div role="dialog" id="dialog"></div>`);
+    const dialog = document.getElementById("dialog")!;
+    others = [mount(Text, { target: dialog, props: { value: "", noun: ["room", "rooms"] } })];
+    flushSync();
+    expect(dialog.querySelector("input")!.hasAttribute("aria-keyshortcuts")).toBe(false);
+  });
+
   it("leaves / to the box on screen nearest the focus", () => {
     document.body.innerHTML = `<div id="a"><div role="grid" tabindex="0"></div></div><div id="b"><div role="grid" tabindex="0"></div></div>`;
     const [a, b] = ["a", "b"].map((id) => document.getElementById(id)!);

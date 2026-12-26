@@ -1,5 +1,4 @@
 <script lang="ts">
-  import SearchIcon from "@lucide/svelte/icons/search";
   import { untrack } from "svelte";
 
   import type { Target } from "#lib/analysis/analysis.js";
@@ -8,7 +7,7 @@
   import FileTree from "#lib/components/files/FileTree.svelte";
   import FolderLine from "#lib/components/files/FolderLine.svelte";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
-  import Input from "#lib/components/ui/Input.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
@@ -18,6 +17,8 @@
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
   import { FILE_ACTIONS as A } from "#lib/files/actions.js";
   import { formatBytes, getFileName } from "#lib/format.js";
+  import { typedFilter } from "#lib/lists/filtered.js";
+  import { matcher } from "#lib/lists/match.js";
   import { call } from "#lib/request.js";
   import type { Root } from "#lib/system/localfiles.js";
   import { Expansion } from "#lib/tree/expansion.svelte.js";
@@ -76,11 +77,7 @@
 
   const sizeOf = (f: Pick) => f.size;
   const keyOf = (f: Pick) => f.path;
-  const words = $derived(text.toLowerCase().split(/\s+/).filter(Boolean));
-  const matches = (path: string) => {
-    const lower = path.toLowerCase();
-    return words.every((word) => lower.includes(word));
-  };
+  const matches = $derived(matcher(text));
   /** files directly under the root, which have no folder to go in */
   const loose = $derived((picks ?? []).filter((f) => !f.path.includes("/")));
   const here = $derived(folderNode({ key: "", path: "", label: root }, loose, [], sizeOf));
@@ -96,7 +93,7 @@
       nested,
       expansion.isOpen,
       keyOf,
-      words.length
+      text
         ? {
             folder: (node) => node.items.some((f) => matches(f.path)),
             item: (f) => matches(f.path)
@@ -108,26 +105,26 @@
       .map((item) => ({ kind: "item" as const, key: item.path, item, depth: 0, folder: here }))
   ]);
 
+  const FILES = ["file", "files"] as const;
+  const filters = $derived(typedFilter(text, () => (text = "")));
+  let box = $state<HTMLInputElement | null>(null);
+
   const pick = (f: Pick) => onpick({ kind: "file", root, path: f.path }, getFileName(f.path));
 </script>
 
 <div class="flex flex-col gap-2">
   <div class="flex flex-wrap items-center gap-inline">
-    <div class="min-w-40 flex-1">
-      <Input
-        bind:value={text}
-        aria-label="Filter files"
-        placeholder="Filter files"
-        icon={SearchIcon} />
-    </div>
+    <Filter.Text bind:value={text} bind:ref={box} noun={FILES} class="min-w-40 flex-1" />
     <Segmented options={ROOTS} bind:value={root} label="Folder" size="sm" />
   </div>
   {#if error}
     <Notice kind="error">{error}</Notice>
   {:else if !picks}
     <Skeleton class="h-40" />
+  {:else if !picks.length}
+    <EmptyRow text="No audio files here" />
   {:else if !lines.length}
-    <EmptyRow text={text ? "No files match the filter" : "No audio files here"} />
+    <Filter.Empty {filters} total={picks.length} noun={FILES} refocus={() => box?.focus()} />
   {:else}
     <FileTree
       {lines}

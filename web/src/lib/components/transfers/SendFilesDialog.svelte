@@ -7,7 +7,8 @@
   import Notice from "#lib/components/ui/Notice.svelte";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { getFileName, plural } from "#lib/format.js";
-  import { sendFiles, sending, sentText } from "#lib/transfers/send.svelte.js";
+  import { sendFiles, sending } from "#lib/transfers/send.svelte.js";
+  import { sentText } from "#lib/transfers/sent.js";
 
   // the page's one dialog for sending the user's shared files to someone who did not ask for them
   let username = $state("");

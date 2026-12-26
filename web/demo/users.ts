@@ -419,10 +419,21 @@ const TRANSFER_SORTS: Record<
   size: { by: (t) => t.size, order: "desc" }
 };
 
+/** The state categories a user's transfers are read in by the profile's activity */
+const CATEGORIES: Partial<
+  Record<Schemas["TransferStateCategory"], (t: Schemas["Transfer"]) => boolean>
+> = {
+  Queued: (t) => t.state === "Requested" || t.state.startsWith("Queued"),
+  InProgress: (t) => t.state === "Initializing" || t.state === "InProgress",
+  Completed: (t) => t.state.startsWith("Completed")
+};
+
 const theirTransfers = (username: string, query: URLSearchParams): Schemas["Page_Transfer"] => {
   const direction = query.get("direction");
+  const state = CATEGORIES[query.get("state") as Schemas["TransferStateCategory"]];
   const all = [...downloads(), ...uploads()].filter(
-    (t) => t.username === username && (!direction || t.direction === direction)
+    (t) =>
+      t.username === username && (!direction || t.direction === direction) && (!state || state(t))
   );
   const sort = TRANSFER_SORTS[(query.get("sort") ?? "requestedAt") as Schemas["TransferSort"]];
   const sign = (query.get("order") ?? sort.order) === "desc" ? -1 : 1;

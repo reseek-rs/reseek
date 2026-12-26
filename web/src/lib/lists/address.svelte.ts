@@ -40,16 +40,19 @@ export const choiceField = <V extends string>(
   write: (value) => value
 });
 
-/** Any number of values, joined with commas; given `values`, only those are read */
+/** Any number of values, joined with commas, each read once; given `values`, only those are read */
 export const listField = <V extends string = string>(
   name: string,
   values?: readonly V[]
 ): Field<V[]> => ({
   name,
-  read: (raw) =>
-    (raw ?? "")
-      .split(",")
-      .flatMap((part) => (values ? values.filter((v) => v === part) : part ? [part as V] : [])),
+  read: (raw) => [
+    ...new Set(
+      (raw ?? "")
+        .split(",")
+        .flatMap((part) => (values ? values.filter((v) => v === part) : part ? [part as V] : []))
+    )
+  ],
   write: (value) => value.join(",")
 });
 
@@ -96,7 +99,9 @@ export const showAddress = (path: string, query: URLSearchParams) =>
  * A list's filters and page as its address holds them. A change shows at once and is written
  * into the address, which is followed when a link or Back moves it. The address giving back a
  * change made before a later one is not taken, so neither a quick run of changes nor filters
- * cleared one after another lose any. Make it while the component is being set up
+ * cleared one after another lose any. A value the address gives back equal to the one shown
+ * stays the same value, so a list filtered on it is not filtered again. Make it while the
+ * component is being set up
  */
 export class ListAddress<F extends Fields> {
   /** the filters and the page shown */
@@ -115,7 +120,9 @@ export class ListAddress<F extends Fields> {
     this.#query = query;
     this.#show = show;
     const held = $derived(readAddress(query(), fields));
-    this.at = $derived(this.#asked ?? held);
+    // the last value given, which only this derived reads and writes
+    let shown: Address<F> | null = null;
+    this.at = $derived.by(() => (shown = this.#kept(shown, this.#asked ?? held)));
     $effect.pre(() => {
       const key = this.#key(held);
       untrack(() => {
@@ -134,6 +141,24 @@ export class ListAddress<F extends Fields> {
   }
 
   #key = (at: Address<F>) => JSON.stringify(at);
+
+  /** `next`, with each value equal to the one in `before` taken from `before` */
+  #kept(before: Address<F> | null, next: Address<F>): Address<F> {
+    if (!before) return next;
+    const was = before as Record<string, unknown>;
+    const now = next as Record<string, unknown>;
+    const fields: Fields = this.#fields;
+    const kept = Object.fromEntries(
+      Object.keys(now).map((key) => {
+        const field = fields[key];
+        const same = field
+          ? field.write(was[key]) === field.write(now[key])
+          : was[key] === now[key];
+        return [key, same ? was[key] : now[key]];
+      })
+    );
+    return Object.keys(kept).every((key) => kept[key] === was[key]) ? before : (kept as Address<F>);
+  }
 
   /** Shows the address with `next` in place of what it holds of those values */
   set(next: Partial<Address<F>>) {

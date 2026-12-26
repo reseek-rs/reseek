@@ -2,6 +2,7 @@
   import LoadError from "#lib/components/LoadError.svelte";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Card from "#lib/components/ui/Card.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import { Loader } from "#lib/loader.svelte.js";
   import { href } from "#lib/nav.js";
@@ -26,7 +27,7 @@
   {#if interests.loading}
     <Skeleton class="h-12" />
   {:else if interests.data && !lists.some(({ list }) => list.length)}
-    <p class="text-sm text-fg-muted">No interests listed</p>
+    <EmptyRow text="No interests listed" class="p-0 text-left" />
   {:else if interests.data}
     <dl class="flex flex-col gap-2">
       {#each lists as { title, list } (title)}

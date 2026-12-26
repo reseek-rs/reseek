@@ -28,6 +28,9 @@ const event = (id: string, minute: number) => ({
   data: {}
 });
 
+/** The props of the log at the address `query`, which takes no move */
+const at = (query = "") => ({ query: new URLSearchParams(query), onquery: () => {} });
+
 /** The answer of `GET /events` holding `items`, of `total` events in all */
 const page = <T>(items: T[], total = items.length) => ({ items, total });
 
@@ -49,7 +52,7 @@ describe("the event log", () => {
     live.start();
     component = mount(Events, {
       target: document.body,
-      props: { place: { page: 1, size: 25 }, types: [] }
+      props: at()
     });
     await flushFaked();
     const first = document.querySelector('[data-line="b"]');
@@ -81,7 +84,7 @@ describe("the event log", () => {
     );
     component = mount(Events, {
       target: document.body,
-      props: { place: { page: 1, size: 25 }, types: [] }
+      props: at()
     });
     await flushFaked();
     const summary = [...document.querySelectorAll('[data-line="a"] span')].find(
@@ -103,17 +106,17 @@ describe("the event log", () => {
     const net = fakeNetwork(async (url) => {
       const offset = Number(url.searchParams.get("offset"));
       if (offset === 0 && hold) await hold;
-      return page(offset === 0 ? [event("new", 3)] : [event("old", 1)], 2);
+      return page(offset === 0 ? [event("new", 3)] : [event("old", 1)], 30);
     });
     live.start();
-    const shown = box(1);
+    const query = box(new URLSearchParams("per_page=25"));
     component = mount(Events, {
       target: document.body,
       props: {
-        get place() {
-          return { page: shown.value, size: 1 };
+        get query() {
+          return query.value;
         },
-        types: []
+        onquery: (next: URLSearchParams) => (query.value = next)
       }
     });
     await flushFaked();
@@ -121,8 +124,9 @@ describe("the event log", () => {
     hold = new Promise((done) => (release = done));
     net.frame("events.raised", event("new", 3) as never);
     await settled();
-    shown.value = 2;
+    document.querySelector<HTMLButtonElement>('button[aria-label="Page 2"]')!.click();
     await flushFaked();
+    expect(query.value.get("page")).toBe("2");
     release();
     await flushFaked();
     expect(
@@ -132,13 +136,11 @@ describe("the event log", () => {
 
   it("reads a raised event in only once a press on the list ends", async () => {
     let log = [event("b", 2), event("a", 1)];
-    const net = fakeNetwork((url) =>
-      page(log.slice(0, Number(url.searchParams.get("limit"))), log.length)
-    );
+    const net = fakeNetwork(() => page(log));
     live.start();
     component = mount(Events, {
       target: document.body,
-      props: { place: { page: 1, size: 2 }, types: [] }
+      props: at()
     });
     await flushFaked();
     const lines = () =>
@@ -151,7 +153,7 @@ describe("the event log", () => {
     expect(lines()).toEqual(["b", "a"]);
     window.dispatchEvent(new PointerEvent("pointerup"));
     await flushFaked();
-    expect(lines()).toEqual(["c", "b"]);
+    expect(lines()).toEqual(["c", "b", "a"]);
   });
 
   it("reads the first page once for a burst of raised events", async () => {
@@ -159,7 +161,7 @@ describe("the event log", () => {
     live.start();
     component = mount(Events, {
       target: document.body,
-      props: { place: { page: 1, size: 25 }, types: [] }
+      props: at()
     });
     await flushFaked();
     const reads = () => net.requests.filter((r) => r.url.pathname.endsWith("/events")).length;
@@ -167,5 +169,24 @@ describe("the event log", () => {
     for (let n = 0; n < 20; n++) net.frame("events.raised", event(`e${n}`, 2) as never);
     await settled();
     expect(reads()).toBe(before + 1);
+  });
+
+  it("clears every type at once from the empty list", async () => {
+    fakeNetwork((url) => (url.searchParams.get("type") ? page([]) : page([event("a", 1)])));
+    const written: URLSearchParams[] = [];
+    component = mount(Events, {
+      target: document.body,
+      props: {
+        query: new URLSearchParams("type=Noop,RelayAgentConnected&page=2"),
+        onquery: (next: URLSearchParams) => written.push(next)
+      }
+    });
+    await flushFaked();
+    [...document.querySelectorAll("button")]
+      .find((b) => b.textContent?.trim() === "Clear filters")!
+      .click();
+    await flushFaked();
+    expect(written.at(-1)?.toString()).toBe("");
+    expect(document.querySelector('[data-line="a"]')).not.toBeNull();
   });
 });

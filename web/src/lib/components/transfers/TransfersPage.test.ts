@@ -1,5 +1,4 @@
-import { goto } from "$app/navigation";
-import { type ComponentProps, flushSync, mount, unmount } from "svelte";
+import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import InspectorPane from "#lib/components/inspector/InspectorPane.svelte";
@@ -15,6 +14,7 @@ import { transfer } from "#lib/testing/fixtures.js";
 import { flushFaked } from "#lib/testing/flush.js";
 import { focusByKeys, press, ticked } from "#lib/testing/keys.js";
 import { connected } from "#lib/testing/live.js";
+import { box } from "#lib/testing/state.svelte.js";
 import { hovered } from "#lib/testing/tooltip.js";
 import { defaults, views } from "#lib/transfers/grid/settings.svelte.js";
 import type { Transfer } from "#lib/transfers/states.js";
@@ -59,15 +59,26 @@ describe("the transfers table", () => {
     document.body.innerHTML = "";
   });
 
-  /** mounts the page, and the inspector's pane unless `pane` is false */
-  const start = async (
-    props: ComponentProps<typeof TransfersPage> = { direction: "download" },
-    pane = true
-  ) => {
+  /** the address, which what is written into it comes back from as the route does */
+  let address = box(new URLSearchParams());
+  /** the page's props at the address `at` */
+  const props = (direction: "download" | "upload", at = "") => {
+    address = box(new URLSearchParams(at));
+    return {
+      direction,
+      get query() {
+        return address.value;
+      },
+      onquery: (next: URLSearchParams) => (address.value = next)
+    };
+  };
+
+  /** mounts the downloads at the address `at`, and the inspector's pane unless `pane` is false */
+  const start = async (at = "", pane = true) => {
     const net = connected((url) =>
       url.pathname.endsWith("/api/v0/transfers/downloads") ? grouped(listing) : undefined
     );
-    component = mount(TransfersPage, { target: document.body, props });
+    component = mount(TransfersPage, { target: document.body, props: props("download", at) });
     if (pane) hostPane = mount(InspectorPane, { target: document.body });
     await flushFaked();
     await flushFaked();
@@ -175,7 +186,7 @@ describe("the transfers table", () => {
     const net = connected((url) =>
       url.pathname.endsWith("/api/v0/transfers/uploads") ? grouped([t]) : undefined
     );
-    component = mount(TransfersPage, { target: document.body, props: { direction: "upload" } });
+    component = mount(TransfersPage, { target: document.body, props: props("upload") });
     await flushFaked();
     await flushFaked();
     const note = row(t.id)!.querySelector<HTMLElement>("[role=note]")!;
@@ -196,9 +207,9 @@ describe("the transfers table", () => {
     const again = async () => {
       unmount(component!);
       component = null;
-      await start(undefined, false);
+      await start("", false);
     };
-    await start(undefined, false);
+    await start("", false);
     // a scroll the table did not make itself, which ends any return to where an earlier test
     // left it
     grid().scrollTop = 36 * 6 + 10;
@@ -367,7 +378,9 @@ describe("the transfers table", () => {
       Object.assign(views.download, { layout: "tree", groupBy: "user" });
       await start();
       row(a.id)!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      const filter = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
+      const filter = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Filter downloads"]'
+      )!;
       filter.value = "ext:flac";
       filter.dispatchEvent(new Event("input", { bubbles: true }));
       await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
@@ -564,7 +577,9 @@ describe("the transfers table", () => {
       press(grid(), "ArrowDown");
       press(grid(), "i");
       expect(pane()?.querySelector("h2")?.textContent).toBe("a.flac");
-      const filter = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
+      const filter = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Filter downloads"]'
+      )!;
       filter.value = "nothing matches";
       filter.dispatchEvent(new Event("input", { bubbles: true }));
       await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
@@ -702,17 +717,34 @@ describe("the transfers table", () => {
       transfer({ id: "a", jobId: "J1" }),
       transfer({ id: "b", jobId: "J2", filename: "@@a\\Music\\Album\\02 Two.flac" })
     ];
-    await start({ direction: "download", job: "J1" });
+    await start("job=J1");
     expect(row("a")).not.toBeNull();
     expect(row("b")).toBeNull();
     expect(document.body.textContent).toContain("One download job");
     // the link points once: it leaves the address, and the chip holds the filter
-    expect(goto).toHaveBeenCalledWith("#/downloads", { replace: true, reset: false });
+    expect(address.value.toString()).toBe("");
     document
       .querySelector<HTMLButtonElement>('[aria-label="Remove filter One download job"]')!
       .click();
     await flushFaked();
     expect(row("b")).not.toBeNull();
+  });
+
+  it("filters by the states its address names, and writes a chip pressed into it", async () => {
+    const moving = transfer({ id: "a", state: "InProgress" });
+    const waiting = transfer({ id: "b", state: "Queued, Remotely" });
+    listing = [moving, waiting];
+    await start("state=queued");
+    expect(row("a")).toBeNull();
+    expect(row("b")).not.toBeNull();
+    const chip = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) =>
+        b.textContent?.trim().startsWith(name)
+      )!;
+    chip("Active").click();
+    await flushFaked();
+    expect(address.value.get("state")).toBe("queued,active");
+    expect(row("a")).not.toBeNull();
   });
 
   it("counts no row that is gone while the held list still shows it", async () => {

@@ -5,7 +5,8 @@ import { open, visit } from "./support/login";
 
 const box = (page: Page) => page.getByRole("combobox", { name: "Search chats" });
 const options = (page: Page) => page.getByRole("option");
-const results = (page: Page) => page.getByRole("grid", { name: "Search results" });
+const results = (page: Page) => page.getByRole("region", { name: "Search results" });
+const part = (page: Page, name: string) => results(page).getByRole("grid", { name });
 
 const at = (id: number) => new Date(Date.UTC(2026, 9, 27, 12, 0, id)).toISOString();
 
@@ -91,6 +92,21 @@ const fakeSearch = async (page: Page) => {
     const hits = HITS.filter(
       (h) => asked.get("q")?.includes("flo") && (wanted === "all" || wanted === h.kind)
     );
+    // "line" finds a message of jazz's on each of 120, a page at a time
+    if (asked.get("q")?.includes("line")) {
+      const offset = Number(asked.get("offset"));
+      const lines = Array.from({ length: 120 }, (_, n) => ({
+        kind: "room",
+        room: "jazz",
+        username: "bob",
+        timestamp: at(n + 1),
+        message: `line ${n + 1}`,
+        localId: n + 1,
+        snippet: `<mark>line</mark> ${n + 1}`
+      }));
+      const limit = Number(asked.get("limit"));
+      return route.fulfill({ json: { items: lines.slice(offset, offset + limit), total: 120 } });
+    }
     return route.fulfill({ json: { items: hits, total: hits.length } });
   });
 };
@@ -159,22 +175,23 @@ test("Enter opens the results, walked by key, and Back and Escape return from a 
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#\/chat\/search\?q=floyd$/);
 
-  // categorized, the messages under their chat, with the keys on the list
+  // categorized, the messages under their chat, with the keys on the first part
   const lines = results(page);
-  await expect(lines).toBeFocused();
-  await expect(lines.getByRole("columnheader")).toHaveText(["Rooms", "Users", "Messages"]);
+  await expect(part(page, "Rooms")).toBeFocused();
+  await expect(lines.getByRole("heading")).toHaveText([/^Rooms/, /^Users/, /^Messages/]);
   await expect(lines.locator('[data-line="chat:room:jazz"]')).toContainText("jazz");
   await expect(lines.locator("mark").first()).toHaveText("floyd");
   await expect(box(page)).toHaveValue("floyd");
 
-  // the keys walk the results and Enter opens a message; Escape comes back to its line
+  // the keys walk the messages and Enter opens one; Escape comes back to its line
+  await part(page, "Messages").focus();
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#\/chat\/rooms\/jazz\?at=150&q=floyd$/);
   await expect(page.getByRole("log").locator('[data-message="150"]')).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(results(page)).toBeFocused();
+  await expect(part(page, "Messages")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#\/chat\/rooms\/jazz\?at=150&q=floyd$/);
   await page.keyboard.press("Escape");
@@ -254,6 +271,26 @@ test("the messages can be narrowed, and the address keeps it", async ({ page }) 
   await expect(page).toHaveURL(/#\/chat\/search\?q=floyd&in=rooms$/);
   await expect(results(page)).not.toContainText("have you heard");
   expect(await page.evaluate(() => history.length)).toBe(steps);
+});
+
+test("the messages come a page at a time, and the way back from one lands on its page", async ({
+  page
+}) => {
+  await fakeSearch(page);
+  await visit(page, "/chat");
+  await open(page, "/chat/search?q=line");
+  await expect(part(page, "Messages")).toContainText("line 50");
+  await expect(page.getByText("1–50 of 120 matches")).toBeVisible();
+  await page.getByRole("button", { name: "Page 2" }).click();
+  await expect(page).toHaveURL(/#\/chat\/search\?q=line&page=2$/);
+  await expect(part(page, "Messages")).toContainText("line 51");
+
+  await part(page, "Messages").getByRole("row").filter({ hasText: "line 60" }).click();
+  await expect(page).toHaveURL(/#\/chat\/rooms\/jazz\?at=60&q=line&page=2$/);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/#\/chat\/search\?q=line&page=2$/);
+  await expect(part(page, "Messages")).toBeFocused();
+  await expect(page.getByText("51–100 of 120 matches")).toBeVisible();
 });
 
 test("Jump to latest leaves the older messages for the newest", async ({ page }) => {

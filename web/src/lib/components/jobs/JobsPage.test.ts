@@ -6,6 +6,7 @@ import { live } from "#lib/live/live.svelte.js";
 import { flush } from "#lib/testing/flush.js";
 import { connected } from "#lib/testing/live.js";
 import { fakeNetwork } from "#lib/testing/network.js";
+import { box } from "#lib/testing/state.svelte.js";
 
 import JobsPage from "./JobsPage.svelte";
 
@@ -53,7 +54,10 @@ describe("the Jobs page", () => {
         return { job: cleanup, parts: [{ name: "Events", state: "failed", error: "locked" }] };
       return undefined;
     });
-    page = mount(JobsPage, { target: document.body, props: { shown: cleanup.id } });
+    page = mount(JobsPage, {
+      target: document.body,
+      props: { query: new URLSearchParams(`job=${cleanup.id}`), onquery: () => {} }
+    });
     await flush();
     await flush();
     const toggle = document.querySelector(`#job-${cleanup.id} button[aria-expanded]`);
@@ -69,7 +73,10 @@ describe("the Jobs page", () => {
       if (url.pathname.endsWith("/api/v0/jobs/schedules")) return [];
       return undefined;
     });
-    page = mount(JobsPage, { target: document.body, props: {} });
+    page = mount(JobsPage, {
+      target: document.body,
+      props: { query: new URLSearchParams(), onquery: () => {} }
+    });
     await flush();
     await flush();
     const row = () => document.querySelector(`#job-${cleanup.id}`);
@@ -97,7 +104,10 @@ describe("the Jobs page", () => {
       if (url.pathname.endsWith("/api/v0/jobs/schedules")) return [];
       return undefined;
     });
-    page = mount(JobsPage, { target: document.body, props: {} });
+    page = mount(JobsPage, {
+      target: document.body,
+      props: { query: new URLSearchParams(), onquery: () => {} }
+    });
     await flush();
     await flush();
     const reads = () => net.requests.filter((r) => r.url.pathname.endsWith("/api/v0/jobs")).length;
@@ -117,5 +127,39 @@ describe("the Jobs page", () => {
       );
     await flush();
     expect(reads()).toBe(before + 1);
+  });
+
+  it("keeps its filters in the address, and follows Back to an address without them", async () => {
+    const scan = { ...cleanup, id: "00000000-0000-4000-8000-000000000002", kind: "scan" };
+    fakeNetwork((url) => {
+      if (url.pathname.endsWith("/api/v0/jobs")) return { jobs: [cleanup, scan] };
+      if (url.pathname.endsWith("/api/v0/jobs/schedules")) return [];
+      return undefined;
+    });
+    const query = box(new URLSearchParams("kind=maintenance"));
+    page = mount(JobsPage, {
+      target: document.body,
+      props: {
+        get query() {
+          return query.value;
+        },
+        onquery: (next: URLSearchParams) => (query.value = next)
+      }
+    });
+    await flush();
+    await flush();
+    const rows = () => [...document.querySelectorAll("li[id^=job-]")].map((r) => r.id);
+    expect(rows()).toEqual([`job-${cleanup.id}`]);
+    const chip = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) =>
+        b.textContent?.includes(name)
+      )!;
+    chip("Share scan").click();
+    await flush();
+    expect(query.value.get("kind")).toBe("maintenance,scan");
+    expect(rows()).toHaveLength(2);
+    query.value = new URLSearchParams();
+    await flush();
+    expect(chip("Maintenance").getAttribute("aria-pressed")).toBe("false");
   });
 });

@@ -1,5 +1,11 @@
-import { type Mark, MARK_FILTERS, markToken, passes } from "#lib/analysis/marks.js";
-import { fileMatches, filterPlaceholder, parseFilters } from "#lib/files/filters.js";
+import {
+  type Mark,
+  MARK_FILTERS,
+  type MarkFilter,
+  markToken,
+  passes
+} from "#lib/analysis/marks.js";
+import { fileMatches, parseFilters } from "#lib/files/filters.js";
 import { fromWhom, getDirectoryName, getFileName } from "#lib/format.js";
 import { type ActiveFilter, typedFilter } from "#lib/lists/filtered.js";
 import type { Layout } from "#lib/lists/layout.js";
@@ -17,8 +23,6 @@ import {
   type TreeLine
 } from "#lib/tree/folders.js";
 
-import type { ViewSettings } from "./settings.svelte";
-
 /** What the tree layout groups transfers by */
 export type GroupBy = "user" | "folder" | "job";
 
@@ -32,15 +36,17 @@ export type MarkLookup = (t: Transfer) => { mark: Mark | undefined; analyzable: 
 /** The filter tokens of the transfers screen's own, beside those every file filter takes */
 export const TRANSFER_KEYS = ["user", "folder", "marked", "analyzed"] as const;
 
-/** The transfers filter box's placeholder */
-export const TRANSFER_PLACEHOLDER = filterPlaceholder([
-  "user",
-  "folder",
-  "word",
-  "not",
-  "type",
-  "size"
-]);
+/** The help for the tokens of the transfers screen's own */
+export const TRANSFER_TOKENS: { token: string; meaning: string }[] = [
+  { token: "user:alice", meaning: "The user's name contains the word" },
+  { token: "folder:album", meaning: "The folder's path contains the word" }
+];
+
+/** The help for the tokens only downloads take, which read the file's analysis */
+export const DOWNLOAD_TOKENS: { token: string; meaning: string }[] = [
+  { token: "marked:fake, marked:genuine", meaning: "Marked fake or genuine" },
+  { token: "analyzed:yes, analyzed:no", meaning: "Analyzed or not" }
+];
 
 /**
  * The text filter over transfers: the file filter's language over the user and the path, plus
@@ -75,23 +81,27 @@ export const inStates = (chips: ChipId[]) => {
   return (t: Transfer) => !tests.length || tests.some((test) => test(t.state));
 };
 
+/** What narrows a transfers screen: the state chips on, the analysis chip, "" for none, the text */
+export type TransferFilters = { states: ChipId[]; analysis: MarkFilter | ""; text: string };
+
 /**
  * The filters narrowing the transfers screen, each taken off alone: the state chips in their
- * order, the analysis chip, then the text, which `clearText` empties
+ * order, the analysis chip, then the text. `read` gives them as they are when each is taken off,
+ * so several taken off in a row each leave the others
  */
 export const activeFilters = (
-  filters: ViewSettings["filters"],
-  text: string,
-  clearText: () => void
+  read: () => TransferFilters,
+  set: (next: Partial<TransferFilters>) => void
 ): ActiveFilter[] => {
-  const on: ActiveFilter[] = STATE_CHIPS.filter((c) => filters.states.includes(c.id)).map((c) => ({
+  const { states, analysis, text } = read();
+  const on: ActiveFilter[] = STATE_CHIPS.filter((c) => states.includes(c.id)).map((c) => ({
     id: `state:${c.id}`,
     label: c.label,
-    clear: () => (filters.states = filters.states.filter((s) => s !== c.id))
+    clear: () => set({ states: read().states.filter((s) => s !== c.id) })
   }));
-  const mark = MARK_FILTERS.find((f) => f.id === filters.analysis);
-  if (mark) on.push({ id: "analysis", label: mark.label, clear: () => (filters.analysis = null) });
-  return [...on, ...typedFilter(text, clearText)];
+  const mark = MARK_FILTERS.find((f) => f.id === analysis);
+  if (mark) on.push({ id: "analysis", label: mark.label, clear: () => set({ analysis: "" }) });
+  return [...on, ...typedFilter(text, () => set({ text: "" }))];
 };
 
 /** A group header in the table: a user, a folder of a user, or a download job */

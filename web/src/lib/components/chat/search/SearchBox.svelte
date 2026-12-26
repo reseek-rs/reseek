@@ -53,11 +53,7 @@
 
   // no name has spaces around it, so what is around the text is no part of the search
   const text = $derived(typed.trim());
-  const box = new ChatSearch(
-    () => text,
-    () => "all",
-    HITS_READ
-  );
+  const box = new ChatSearch(() => text, { kind: () => "all", limit: HITS_READ });
   const listed = $derived(dropdown(box.found, text));
   const noName = $derived(!box.found.rooms.length && !box.found.users.length);
   const write = $derived(session.can("ReadWrite"));

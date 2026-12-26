@@ -23,6 +23,7 @@
   import Card from "#lib/components/ui/Card.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import GridHeader from "#lib/components/ui/GridHeader.svelte";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
@@ -251,6 +252,9 @@
   <Skeleton class="h-40" />
 {:else}
   <Card title="Shares" class={scan?.scanning ? "opacity-60" : undefined}>
+    {#snippet action()}
+      <Filter.Bar filters={[]} total={shared.length} noun={["share", "shares"]} />
+    {/snippet}
     {#snippet flush()}
       <div
         class="overflow-x-auto border-t text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
@@ -339,6 +343,9 @@
   </Card>
 
   <Card title="Excluded paths">
+    {#snippet action()}
+      <Filter.Bar filters={[]} total={excluded.length} noun={["path", "paths"]} />
+    {/snippet}
     {#snippet flush()}
       <div
         class="border-t text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"

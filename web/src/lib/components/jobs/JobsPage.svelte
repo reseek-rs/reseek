@@ -1,8 +1,5 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
-  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import ListChecksIcon from "@lucide/svelte/icons/list-checks";
-  import SearchIcon from "@lucide/svelte/icons/search";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import { tick, untrack } from "svelte";
 
@@ -11,34 +8,38 @@
   import Button from "#lib/components/ui/Button.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
   import * as Filter from "#lib/components/ui/filter/filter.js";
-  import Input from "#lib/components/ui/Input.svelte";
-  import * as Menu from "#lib/components/ui/menu/menu.js";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import { Busy } from "#lib/feedback/busy.svelte.js";
   import { confirmation } from "#lib/feedback/confirm.svelte.js";
   import { plural } from "#lib/format.js";
   import {
     filtered,
-    type JobKind,
+    JOB_KINDS,
     KIND_LABELS,
+    STARTER_KINDS,
     STARTER_LABELS,
-    type StarterKind,
     STATE_FILTERS,
-    type StateFilter
+    STATE_IDS
   } from "#lib/jobs/jobs.js";
   import { jobs, jobsSeen } from "#lib/jobs/jobs.svelte.js";
-  import type { ActiveFilter } from "#lib/lists/filtered.js";
+  import { ListAddress, listField, textField } from "#lib/lists/address.svelte.js";
+  import { type ActiveFilter, typedFilter } from "#lib/lists/filtered.js";
   import { heldBy } from "#lib/lists/interaction.svelte.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
-  import { href } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
 
   import JobRow from "./JobRow.svelte";
   import SchedulesCard from "./SchedulesCard.svelte";
 
   // every job, the running and paused ones first, then those waiting, then the ended ones newest
-  // first, under the schedules; `shown` opens one job's parts, as a link from elsewhere asks
-  let { shown = null }: { shown?: string | null } = $props();
+  // first, under the schedules. The filters are in the address, and its `job` opens one job's
+  // parts, as a link from elsewhere asks
+  type Props = {
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
+  };
+  let { query, onquery }: Props = $props();
 
   // a name's card open in the list holds its rows and its reload
   keepCurrent(() => void jobs.load(), undefined, jobs.rows.freeze);
@@ -53,12 +54,19 @@
   const write = $derived(session.can("ReadWrite"));
   const busy = new Busy();
 
-  let kinds = $state<JobKind[]>([]);
-  let states = $state<StateFilter[]>([]);
-  let starters = $state<StarterKind[]>([]);
-  let text = $state("");
+  const address = new ListAddress(
+    {
+      text: textField("q"),
+      kinds: listField("kind", JOB_KINDS),
+      states: listField("state", STATE_IDS),
+      starters: listField("starter", STARTER_KINDS)
+    },
+    () => query,
+    (next) => onquery(next)
+  );
+  const { text: typed, kinds, states, starters } = $derived(address.at);
   const all = $derived(jobs.list);
-  const listed = $derived(filtered(all, { kinds, states, starters, text }));
+  const listed = $derived(filtered(all, { kinds, states, starters, text: typed }));
   const ended = $derived(all.filter((j) => j.state === "ended").length);
 
   let opened = $state<string | null>(null);
@@ -71,46 +79,43 @@
   };
   // a link to a job opens it once its row is there, which a cold load waits for. The link points
   // once: it leaves the address, so Jobs comes back where it was left
+  const shown = $derived(query.get("job"));
   $effect(() => {
     if (!shown || !jobs.rows.get(shown)) return;
     const id = shown;
     untrack(() => {
       focus(id);
-      void goto(href("/jobs"), { replace: true, reset: false });
+      const next = new URLSearchParams(query);
+      next.delete("job");
+      onquery(next);
     });
   });
   const toggle = (id: string) => (opened = opened === id ? null : id);
-
-  const flip = <T>(list: T[], value: T) =>
-    list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
   const JOBS = ["job", "jobs"] as const;
   let toolbar = $state<HTMLElement | null>(null);
   const refocus = () => toolbar?.querySelector("input")?.focus();
   const filters = $derived<ActiveFilter[]>([
+    ...typedFilter(typed, () => address.filter({ text: "" })),
     ...kinds.map((k) => ({
       id: `kind:${k}`,
       label: KIND_LABELS[k],
-      clear: () => (kinds = kinds.filter((v) => v !== k))
+      clear: () => address.filter({ kinds: address.at.kinds.filter((v) => v !== k) })
     })),
     ...states.map((s) => ({
       id: `state:${s}`,
       label: STATE_FILTERS.find((f) => f.id === s)!.label,
-      clear: () => (states = states.filter((v) => v !== s))
+      clear: () => address.filter({ states: address.at.states.filter((v) => v !== s) })
     })),
     ...starters.map((s) => ({
       id: `starter:${s}`,
       label: `Started by ${STARTER_LABELS[s].toLowerCase()}`,
-      clear: () => (starters = starters.filter((v) => v !== s))
-    })),
-    ...(text.trim() ? [{ id: "text", label: `"${text.trim()}"`, clear: () => (text = "") }] : [])
+      clear: () => address.filter({ starters: address.at.starters.filter((v) => v !== s) })
+    }))
   ]);
-  const clearAll = () => {
-    kinds = [];
-    states = [];
-    starters = [];
-    text = "";
-  };
+
+  const flip = <T>(list: T[], value: T) =>
+    list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
   const clearEnded = () =>
     confirmation.ask({
@@ -124,92 +129,50 @@
 <div class="flex flex-col gap-section">
   <SchedulesCard onshow={focus} />
 
-  <div class="flex flex-wrap items-center gap-inline" bind:this={toolbar}>
-    <Input
-      type="search"
-      icon={SearchIcon}
-      placeholder="Search jobs"
-      aria-label="Search jobs by name"
-      wrapperClass="w-full md:w-64"
-      bind:value={text} />
-    {#snippet menu(
-      label: string,
-      count: number,
-      items: { id: string; label: string; on: boolean; flip: () => void }[]
-    )}
-      <Menu.Root>
-        <Menu.Trigger>
-          {#snippet child({ props })}
-            <Button
-              icon="end"
-              {...props}
-              variant="outline"
-              size="sm"
-              class={[count && Filter.FILTERING]}>
-              {label}{count ? ` (${count})` : ""}<ChevronDownIcon />
-            </Button>
-          {/snippet}
-        </Menu.Trigger>
-        <Menu.Content align="start">
-          {#each items as item (item.id)}
-            <Menu.CheckboxItem closeOnSelect={false} checked={item.on} onCheckedChange={item.flip}>
-              {item.label}
-            </Menu.CheckboxItem>
-          {/each}
-        </Menu.Content>
-      </Menu.Root>
+  <Filter.Bar bind:ref={toolbar} {filters} total={jobs.loaded ? all.length : null} noun={JOBS}>
+    {#snippet text()}
+      <Filter.Text
+        bind:value={() => address.at.text, (value) => address.filter({ text: value })}
+        noun={JOBS} />
     {/snippet}
-    {@render menu(
-      "Kind",
-      kinds.length,
-      (Object.keys(KIND_LABELS) as JobKind[]).map((k) => ({
-        id: k,
-        label: KIND_LABELS[k],
-        on: kinds.includes(k),
-        flip: () => (kinds = flip(kinds, k))
-      }))
-    )}
-    {@render menu(
-      "State",
-      states.length,
-      STATE_FILTERS.map((s) => ({
-        id: s.id,
-        label: s.label,
-        on: states.includes(s.id),
-        flip: () => (states = flip(states, s.id))
-      }))
-    )}
-    {@render menu(
-      "Started by",
-      starters.length,
-      (Object.keys(STARTER_LABELS) as StarterKind[]).map((s) => ({
-        id: s,
-        label: STARTER_LABELS[s],
-        on: starters.includes(s),
-        flip: () => (starters = flip(starters, s))
-      }))
-    )}
-    {#if write && ended}
-      <Button
-        icon="start"
-        class="ml-auto"
-        size="sm"
-        variant="outline"
-        disabled={busy.running}
-        onclick={clearEnded}>
-        <Trash2Icon />Clear finished
-      </Button>
-    {/if}
-  </div>
+    <Filter.Panel {filters}>
+      <Filter.Group label="Kind">
+        {#each JOB_KINDS as kind (kind)}
+          <Filter.Chip
+            pressed={kinds.includes(kind)}
+            count={all.filter((j) => j.kind === kind).length}
+            onclick={() => address.filter({ kinds: flip(kinds, kind) })}>
+            {KIND_LABELS[kind]}
+          </Filter.Chip>
+        {/each}
+      </Filter.Group>
+      <Filter.Menu
+        label="State"
+        options={STATE_FILTERS.map((s) => ({ value: s.id, label: s.label }))}
+        chosen={states}
+        onchosen={(chosen) => address.filter({ states: chosen })} />
+      <Filter.Menu
+        label="Started by"
+        options={STARTER_KINDS.map((s) => ({ value: s, label: STARTER_LABELS[s] }))}
+        chosen={starters}
+        onchosen={(chosen) => address.filter({ starters: chosen })} />
+    </Filter.Panel>
+    {#snippet actions()}
+      {#if write && ended}
+        <Button
+          icon="start"
+          size="sm"
+          variant="outline"
+          disabled={busy.running}
+          onclick={clearEnded}>
+          <Trash2Icon />Clear finished
+        </Button>
+      {/if}
+    {/snippet}
+  </Filter.Bar>
 
   {#if jobs.loaded}
-    <Filter.Summary
-      {filters}
-      shown={listed.length}
-      total={all.length}
-      noun={JOBS}
-      {refocus}
-      onclear={clearAll} />
+    <Filter.Summary {filters} shown={listed.length} total={all.length} noun={JOBS} {refocus} />
   {/if}
 
   {#if jobs.error && !all.length}
@@ -222,7 +185,7 @@
       title="No jobs"
       description="Downloads, share scans, analyses and cleanups appear here" />
   {:else if !listed.length}
-    <Filter.Empty {filters} total={all.length} noun={JOBS} {refocus} onclear={clearAll} />
+    <Filter.Empty {filters} total={all.length} noun={JOBS} {refocus} />
   {:else}
     <!-- the rows share the list's columns, so rows with different actions line up -->
     <ul

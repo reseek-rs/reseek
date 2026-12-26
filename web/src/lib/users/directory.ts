@@ -1,43 +1,24 @@
 import type { Schemas } from "#lib/api/client.js";
-import { placeIn, withPlace } from "#lib/lists/pages.js";
-
-/** what the address holds of the directory: its filters and the page shown */
-export type DirectoryAddress = {
-  q: string;
-  blocked: boolean;
-  buddies: boolean;
-  presence: Schemas["UserPresence"] | "";
-  group: string;
-  hasTransfers: boolean;
-  page: number;
-  size: number;
-};
+import { choiceField, type Field, flagField, textField } from "#lib/lists/address.svelte.js";
 
 const PRESENCES: Schemas["UserPresence"][] = ["Online", "Away", "Offline"];
 
-/**
- * The directory's part of a users address: `q`, `blocked=1`, `buddies=1`, `presence`, `group`,
- * `has=transfers`, and the page in `page` and `per_page`. What a link leaves out is off
- */
-export const directoryAt = (query: URLSearchParams): DirectoryAddress => ({
-  q: query.get("q")?.trim() ?? "",
-  blocked: query.get("blocked") === "1",
-  buddies: query.get("buddies") === "1",
-  presence: PRESENCES.find((p) => p === query.get("presence")) ?? "",
-  group: query.get("group") ?? "",
-  hasTransfers: query.get("has") === "transfers",
-  ...placeIn(query)
-});
+/** A group's name as written, which may be any text the configuration gives it */
+const groupField: Field<string> = {
+  name: "group",
+  read: (raw) => raw ?? "",
+  write: (value) => value
+};
 
-/** `query` with the directory's part of it written as `at` says, what is off left out */
-export const withDirectory = (query: URLSearchParams, at: DirectoryAddress) => {
-  const next = withPlace(query, at);
-  const put = (name: string, value: string) => (value ? next.set(name, value) : next.delete(name));
-  put("q", at.q);
-  put("blocked", at.blocked ? "1" : "");
-  put("buddies", at.buddies ? "1" : "");
-  put("presence", at.presence);
-  put("group", at.group);
-  put("has", at.hasTransfers ? "transfers" : "");
-  return next;
+/**
+ * The directory's filters in a users address: `q`, `blocked=1`, `buddies=1`, `presence`, `group`
+ * and `has=transfers`
+ */
+export const DIRECTORY_FIELDS = {
+  q: textField("q"),
+  blocked: flagField("blocked"),
+  buddies: flagField("buddies"),
+  presence: choiceField("presence", PRESENCES),
+  group: groupField,
+  hasTransfers: flagField("has", "transfers")
 };

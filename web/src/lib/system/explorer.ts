@@ -14,7 +14,7 @@ export type Entry = {
   size: number | null;
 };
 
-export type SortBy = "name" | "date";
+export type SortBy = "name" | "modified";
 
 const byName = (a: Entry, b: Entry) =>
   a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
@@ -23,7 +23,7 @@ const byDate = (a: Entry, b: Entry) =>
 
 /**
  * A listing's lines: `..` first inside a subdirectory, then the directories, then the files,
- * each part sorted by name or date
+ * each part sorted by name or modified time
  */
 export const entries = (
   listing: Schemas["FilesystemDirectory"],

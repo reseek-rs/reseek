@@ -8,6 +8,7 @@
   import Checkbox from "#lib/components/ui/Checkbox.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
   import Disclosure from "#lib/components/ui/Disclosure.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Select from "#lib/components/ui/Select.svelte";
@@ -354,7 +355,7 @@
             <span class="ml-auto shrink-0 text-xs text-fg-muted">{audienceText(audience)}</span>
           </label>
         {:else}
-          <p class="text-sm text-fg-muted">No shares</p>
+          <EmptyRow text="No shares" class="p-0 text-left" />
         {/each}
         {#if aliases.length}
           <p class="text-xs text-fg-muted">

@@ -14,6 +14,8 @@
   import LoadError from "#lib/components/LoadError.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Card from "#lib/components/ui/Card.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
@@ -71,6 +73,7 @@
   $effect(() => live.on("application.options", () => void list.load()));
 
   const admin = $derived(session.can("Administrator"));
+  const GROUPS = ["group", "groups"] as const;
   const write = $derived(session.can("ReadWrite"));
   const view = adminView();
   const shares = Loader.keyed("shares", () => call(() => api.GET("/api/v0/shares")));
@@ -408,12 +411,11 @@
   </div>
 {/snippet}
 
-<div class="flex flex-wrap items-center gap-inline">
-  {#if editable}{@render newGroup()}{/if}
-  {#if list.data}
-    <span class="ml-auto text-sm text-fg-muted">{plural(groups.length, "group", "groups")}</span>
-  {/if}
-</div>
+<Filter.Bar filters={[]} total={list.data ? groups.length : null} noun={GROUPS}>
+  {#snippet actions()}
+    {#if editable}{@render newGroup()}{/if}
+  {/snippet}
+</Filter.Bar>
 
 {#if admin && notice}<Notice kind="info">{notice}</Notice>{/if}
 <LoadError loader={list} />
@@ -443,7 +445,7 @@
         {/each}
       </ul>
       {#if !targets.length}
-        <p class="border-t px-5 py-3 text-sm text-fg-muted">No groups of your own yet</p>
+        <EmptyRow text="No groups of your own yet" class="border-t" />
       {/if}
     {/snippet}
   </Card>

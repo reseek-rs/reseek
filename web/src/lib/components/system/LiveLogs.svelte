@@ -11,16 +11,17 @@
   import Button from "#lib/components/ui/Button.svelte";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import * as Filter from "#lib/components/ui/filter/filter.js";
-  import Input from "#lib/components/ui/Input.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
   import { formatCount } from "#lib/format.js";
+  import { ListAddress, listField, textField } from "#lib/lists/address.svelte.js";
   import { type ActiveFilter, typedFilter } from "#lib/lists/filtered.js";
   import { Freeze, freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
+  import { matcher } from "#lib/lists/match.js";
   import { ListWindow } from "#lib/lists/virtual.svelte.js";
   import { Woken } from "#lib/lists/wake.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
@@ -31,14 +32,31 @@
   import { clock } from "#lib/ui/clock.svelte.js";
   import { rem } from "#lib/ui/viewport.svelte.js";
 
-  // the daemon's newest log records as they are written, newest first
+  // the daemon's newest log records as they are written, newest first, with the text and the
+  // levels hidden in the address
+  type Props = {
+    /** the address, which holds the text and the levels hidden */
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
+  };
+  let { query, onquery }: Props = $props();
+
   const MAX = 500;
+  const LINES = ["line", "lines"] as const;
+  const ALL_LEVELS = LEVELS.map((l) => l.level);
+
+  const address = new ListAddress(
+    { text: textField("q"), hidden: listField("hide", ALL_LEVELS) },
+    () => query,
+    (next) => onquery(next)
+  );
+  const { text: typed, hidden } = $derived(address.at);
+  const levels = $derived(ALL_LEVELS.filter((l) => !hidden.includes(l)));
 
   let lines = $state.raw<Line[]>([]);
   let paused = $state(false);
   let waiting = $state.raw<Line[]>([]);
-  let levels = $state<Schemas["LogLevel"][]>(LEVELS.map((l) => l.level));
-  let text = $state("");
   let error = $state("");
 
   /** lines Clear took away, still matched so a reload does not bring them back */
@@ -108,13 +126,9 @@
   };
 
   const shown = $derived.by(() => {
-    const t = text.trim().toLowerCase();
+    const matches = matcher(typed);
     return lines.filter(
-      (l) =>
-        levels.includes(l.record.level) &&
-        (!t ||
-          l.record.message.toLowerCase().includes(t) ||
-          l.record.context.toLowerCase().includes(t))
+      (l) => levels.includes(l.record.level) && matches(l.record.message, l.record.context)
     );
   });
 
@@ -201,13 +215,22 @@
   };
   /** the levels hidden, then the text */
   const filters = $derived<ActiveFilter[]>([
-    ...LEVELS.filter((l) => !levels.includes(l.level)).map((l) => ({
-      id: l.level,
-      label: `${l.level} hidden`,
-      clear: () => (levels = [...levels, l.level])
+    ...hidden.map((level) => ({
+      id: level,
+      label: `${level} hidden`,
+      clear: () => address.filter({ hidden: address.at.hidden.filter((l) => l !== level) })
     })),
-    ...typedFilter(text, () => (text = ""))
+    ...typedFilter(typed, () => address.filter({ text: "" }))
   ]);
+  /** A level chip pressed: hides or shows its level, or with Alt shows only it */
+  const pick = (level: Schemas["LogLevel"], alone: boolean) =>
+    address.filter({
+      hidden: alone
+        ? ALL_LEVELS.filter((l) => l !== level)
+        : hidden.includes(level)
+          ? hidden.filter((l) => l !== level)
+          : [...hidden, level]
+    });
   /** how many lines of each level the list holds, for the level chips */
   const counts = $derived(
     lines.reduce<Record<string, number>>((all, l) => {
@@ -217,49 +240,45 @@
   );
 </script>
 
-<div class="flex flex-wrap items-center gap-inline">
-  {#if paused}
-    <Button icon="start" size="sm" onclick={resume}>
-      <PlayIcon />Resume{waiting.length ? ` (${formatCount(waiting.length)} new)` : ""}
-    </Button>
-  {:else}
-    <Button icon="start" size="sm" variant="outline" onclick={() => (paused = true)}>
-      <PauseIcon />Pause
-    </Button>
-  {/if}
-  <Filter.Group label="Levels">
-    {#each LEVELS as l (l.level)}
-      {const on = $derived(levels.includes(l.level))}
-      <Tooltip
-        text={on ? `Hide ${l.level} lines. Alt-click to show only these` : `Show ${l.level} lines`}>
-        {#snippet child({ props })}
-          <Filter.Chip
-            {...props}
-            pressed={on}
-            hides
-            count={counts[l.level] ?? 0}
-            class="pr-2 pl-1.5 font-mono text-xs"
-            onclick={(e) =>
-              (levels = e.altKey
-                ? [l.level]
-                : on
-                  ? levels.filter((x) => x !== l.level)
-                  : [...levels, l.level])
-            }>
-            {l.short}
-          </Filter.Chip>
-        {/snippet}
-      </Tooltip>
-    {/each}
-  </Filter.Group>
-  <Input
-    type="search"
-    wrapperClass="min-w-32 flex-1"
-    class={["h-control-sm", text.trim() && Filter.FILTERING]}
-    placeholder="Filter"
-    aria-label="Filter log"
-    bind:value={text} />
-  <div class="ml-auto flex gap-inline">
+<Filter.Bar {filters} total={lines.length} noun={LINES}>
+  {#snippet text()}
+    <Filter.Text
+      bind:value={() => address.at.text, (value) => address.filter({ text: value })}
+      noun={LINES} />
+  {/snippet}
+  <Filter.Panel {filters}>
+    <Filter.Group label="Levels">
+      {#each LEVELS as l (l.level)}
+        {const on = $derived(levels.includes(l.level))}
+        <Tooltip
+          text={
+            on ? `Hide ${l.level} lines. Alt-click to show only these` : `Show ${l.level} lines`
+          }>
+          {#snippet child({ props })}
+            <Filter.Chip
+              {...props}
+              pressed={on}
+              hides
+              count={counts[l.level] ?? 0}
+              class="pr-2 pl-1.5 font-mono text-xs"
+              onclick={(e) => pick(l.level, e.altKey)}>
+              {l.short}
+            </Filter.Chip>
+          {/snippet}
+        </Tooltip>
+      {/each}
+    </Filter.Group>
+  </Filter.Panel>
+  {#snippet actions()}
+    {#if paused}
+      <Button icon="start" size="sm" onclick={resume}>
+        <PlayIcon />Resume{waiting.length ? ` (${formatCount(waiting.length)} new)` : ""}
+      </Button>
+    {:else}
+      <Button icon="start" size="sm" variant="outline" onclick={() => (paused = true)}>
+        <PauseIcon />Pause
+      </Button>
+    {/if}
     {#if chosen.length}
       <Button icon="start" size="sm" variant="outline" onclick={copyChosen}>
         <CopyIcon />Copy {formatCount(chosen.length)}
@@ -291,8 +310,8 @@
       }}>
       <EraserIcon />Clear
     </Button>
-  </div>
-</div>
+  {/snippet}
+</Filter.Bar>
 
 {#if error}<Notice kind="error">{error}</Notice>{/if}
 
@@ -300,7 +319,7 @@
   {filters}
   shown={shown.length}
   total={lines.length}
-  noun={["line", "lines"]}
+  noun={LINES}
   refocus={() => grid?.focus()} />
 
 <!-- the rows share one grid's columns, so the time column is as wide as the widest time, which
@@ -372,12 +391,9 @@
       </div>
     </div>
   {:else if lines.length}
-    <Filter.Empty
-      {filters}
-      total={lines.length}
-      noun={["line", "lines"]}
-      refocus={() => grid?.focus()} />
+    <Filter.Empty {filters} total={lines.length} noun={LINES} refocus={() => grid?.focus()} />
   {:else}
     <EmptyRow text="No log lines" />
   {/if}
 </div>
+<p class="text-xs text-fg-muted">Keeps the newest {MAX} lines</p>

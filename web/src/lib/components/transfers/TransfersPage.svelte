@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
-  import { page } from "$app/state";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import UploadIcon from "@lucide/svelte/icons/upload";
   import { untrack } from "svelte";
@@ -21,11 +19,11 @@
   import { formatBytes, formatCount, getDirectoryName, getFileName, plural } from "#lib/format.js";
   import { inspector, useInspector } from "#lib/inspector/inspector.svelte.js";
   import { jobs } from "#lib/jobs/jobs.svelte.js";
+  import { choiceField, ListAddress, listField, textField } from "#lib/lists/address.svelte.js";
   import type { Noun } from "#lib/lists/filtered.js";
   import { heldOrder } from "#lib/lists/interaction.svelte.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
-  import { href, route } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
   import { useCrumbs } from "#lib/shell/crumbs.svelte.js";
   import { act, denyAndBlock, exportJson, open, openFolder } from "#lib/transfers/actions.js";
@@ -39,7 +37,8 @@
     type Item,
     layout,
     type MarkLookup,
-    textFilter
+    textFilter,
+    type TransferFilters
   } from "#lib/transfers/grid/view.js";
   import {
     type ChipId,
@@ -60,17 +59,16 @@
   import Toolbar from "./Toolbar.svelte";
   import TransferTable from "./TransferTable.svelte";
 
-  // the downloads or the uploads screen: one dense table, live by frames and kept current
+  // the downloads or the uploads screen: one dense table, live by frames and kept current. The
+  // filters are in the address. Its `job` shows one download job's downloads alone, as its Show
+  // in Downloads link asks, and its `transfer` opens the inspector on one
   type Props = {
     direction: Direction;
-    /** a state filter the screen opens with, from a link such as the dashboard's */
-    filter?: string | null;
-    /** a download job whose downloads alone show, from its Show in Downloads link, taken once */
-    job?: string | null;
-    /** a transfer the inspector opens on, from a link to it, taken once */
-    transfer?: string | null;
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
   };
-  let { direction, filter = null, job = null, transfer = null }: Props = $props();
+  let { direction, query, onquery }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const store = direction === "download" ? downloads : uploads;
@@ -82,18 +80,26 @@
     () => "transfers",
     store.list.freeze
   );
-  // a link naming a state filter shows that one alone
-  $effect(() => {
-    const chip = STATE_CHIPS.find((c) => c.id === filter);
-    if (chip) untrack(() => (view.filters.states = [chip.id]));
-  });
-
   // what finishes while the screen is open is seen, so the navigation shows no badge for it
   $effect(() => unseen.view(direction));
   void store.load();
 
-  let typed = $state("");
-  let text = $state("");
+  const address = new ListAddress(
+    {
+      text: textField("q"),
+      states: listField(
+        "state",
+        STATE_CHIPS.map((c) => c.id)
+      ),
+      analysis: choiceField(
+        "analysis",
+        MARK_FILTERS.map((f) => f.id)
+      )
+    },
+    () => query,
+    (next) => onquery(next)
+  );
+
   let working = $state(false);
   let adding = $state(false);
   let messaging = $state(false);
@@ -106,12 +112,6 @@
   );
   let confirmOpen = $state(false);
   let table = $state<TransferTable | null>(null);
-
-  $effect(() => {
-    const value = typed;
-    const timer = setTimeout(() => (text = value), Filter.FILTER_SETTLE_MS);
-    return () => clearTimeout(timer);
-  });
 
   // a removal that can still be undone has taken its rows off the screen already
   const all = $derived(store.list.rows.filter((t) => !store.hidden.has(t.id)));
@@ -144,12 +144,20 @@
     for (const f of MARK_FILTERS) result[f.id] = counted.filter(marked(markLookup, f.id)).length;
     return result;
   });
+  /** the filters as the address holds them; the uploads screen has no analysis to filter by */
+  const filtering = (): TransferFilters => ({
+    states: address.at.states,
+    analysis: markLookup ? address.at.analysis : "",
+    text: address.at.text
+  });
+  const text = $derived(address.at.text);
+  const chips = $derived(address.at.states);
+  const analysis = $derived(filtering().analysis);
   /** whether the filters let a transfer into the table */
   const keeps = $derived.by(() => {
     const byText = textFilter(text, markLookup);
-    const byState = inStates(view.filters.states);
-    const byMark =
-      markLookup && view.filters.analysis ? marked(markLookup, view.filters.analysis) : null;
+    const byState = inStates(chips);
+    const byMark = markLookup && analysis ? marked(markLookup, analysis) : null;
     return (t: Transfer) =>
       (!jobShown || t.jobId === jobShown) &&
       byState(t) &&
@@ -162,7 +170,10 @@
   let jobShown = $state<string | null>(null);
   // a link's job and transfer point once: the screen takes them, and they leave the address, so
   // the screen comes back where it was left rather than to the link
+  const linkedJob = $derived(query.get("job"));
+  const linkedTransfer = $derived(query.get("transfer"));
   $effect(() => {
+    const [job, transfer] = [linkedJob, linkedTransfer];
     if (!job && !transfer) return;
     untrack(() => {
       if (job) jobShown = job;
@@ -170,10 +181,10 @@
         shownId = transfer;
         inspector.show();
       }
-      const { path, query } = route(page.url);
-      query.delete("job");
-      query.delete("transfer");
-      void goto(href(`${path}${query.size ? `?${query}` : ""}`), { replace: true, reset: false });
+      const next = new URLSearchParams(query);
+      next.delete("job");
+      next.delete("transfer");
+      onquery(next);
     });
   });
 
@@ -200,10 +211,7 @@
           }
         ]
       : []),
-    ...activeFilters(view.filters, text, () => {
-      typed = "";
-      text = "";
-    })
+    ...activeFilters(filtering, (next) => address.filter(next))
   ]);
   const noun = $derived<Noun>(
     direction === "download" ? ["download", "downloads"] : ["upload", "uploads"]
@@ -348,12 +356,13 @@
 
 <Toolbar
   {direction}
-  {view}
+  settings={view}
   expansion={folds}
   counts={store.loaded ? counts : null}
   {filters}
   {markCounts}
-  bind:text={typed}
+  on={filtering()}
+  onfilter={(next) => address.filter(next)}
   disabled={working || !filtered.length}
   onbulk={bulk}
   onadd={() => (adding = true)}

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Schemas } from "#lib/api/client.js";
 import { app } from "#lib/app.svelte.js";
+import { placeIn } from "#lib/lists/pages.js";
 import { live } from "#lib/live/live.svelte.js";
 import { session } from "#lib/session.svelte.js";
 import { userSummary } from "#lib/testing/fixtures.js";
@@ -10,7 +11,6 @@ import { flushFaked } from "#lib/testing/flush.js";
 import { focusByKeys } from "#lib/testing/keys.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 import { box } from "#lib/testing/state.svelte.js";
-import { type DirectoryAddress, directoryAt } from "#lib/users/directory.js";
 
 import Directory from "./Directory.svelte";
 
@@ -37,10 +37,7 @@ describe("the users directory", () => {
     live.start();
     component = mount(Directory, {
       target: document.body,
-      props: {
-        address: directoryAt(new URLSearchParams()),
-        onaddress: () => {}
-      }
+      props: { query: new URLSearchParams(), onquery: () => {} }
     });
     await flushFaked();
     await flushFaked();
@@ -129,7 +126,7 @@ describe("the users directory", () => {
     // three pages at the smallest size, the last short: each row drawn is slow to mount
     const many = Array.from({ length: 55 }, (_, n) => userSummary(`user${n}`));
     /** the directory over `many`, a page at a time, answering a filter on Blocked with three */
-    const paged = async (place: Partial<DirectoryAddress> = {}) => {
+    const paged = async (at = "") => {
       vi.useFakeTimers();
       const net = fakeNetwork((url) => {
         if (!url.pathname.endsWith("/api/v0/users")) return undefined;
@@ -140,16 +137,16 @@ describe("the users directory", () => {
       });
       const places: { page: number; size: number }[] = [];
       // the address, which what is written into it comes back from as the route does
-      const address = box<DirectoryAddress>({ ...directoryAt(new URLSearchParams()), ...place });
+      const address = box(new URLSearchParams(at));
       live.start();
       component = mount(Directory, {
         target: document.body,
         props: {
-          get address() {
+          get query() {
             return address.value;
           },
-          onaddress: (next: DirectoryAddress) => {
-            places.push({ page: next.page, size: next.size });
+          onquery: (next: URLSearchParams) => {
+            places.push(placeIn(next));
             address.value = next;
           }
         }
@@ -169,7 +166,7 @@ describe("the users directory", () => {
       )!;
 
     it("reads only the page shown and keeps the place in the address", async () => {
-      const { asked, places } = await paged({ size: 25 });
+      const { asked, places } = await paged("per_page=25");
       expect(lines()).toBe(25);
       pressed("Page 3").click();
       await flushFaked();
@@ -185,10 +182,10 @@ describe("the users directory", () => {
     });
 
     it("follows the address when a link moves it", async () => {
-      const { asked, address } = await paged({ page: 3, size: 25 });
+      const { asked, address } = await paged("page=3&per_page=25");
       expect(lines()).toBe(5);
       // the sidebar's link to the directory, with no page in it
-      address.value = directoryAt(new URLSearchParams());
+      address.value = new URLSearchParams();
       await flushFaked();
       expect(asked().at(-1)).toEqual(["0", "50"]);
       expect(lines()).toBe(50);
@@ -196,7 +193,7 @@ describe("the users directory", () => {
     });
 
     it("starts again from the first page when a filter changes", async () => {
-      const { asked, places } = await paged({ page: 3, size: 25 });
+      const { asked, places } = await paged("page=3&per_page=25");
       expect(asked()).toEqual([["50", "25"]]);
       pressed("Blocked").click();
       await flushFaked();
@@ -209,19 +206,38 @@ describe("the users directory", () => {
     });
 
     it("keeps every filter in the address, so a link shows just what it names", async () => {
-      const { address } = await paged({ page: 3, size: 25, hasTransfers: true });
+      const { address } = await paged("page=3&per_page=25&has=transfers");
       pressed("Blocked").click();
       await flushFaked();
-      expect(address.value).toMatchObject({ hasTransfers: true, blocked: true, page: 1 });
+      expect(address.value.toString()).toBe("per_page=25&has=transfers&blocked=1");
       // the dashboard's count of users transferred with, followed later
-      address.value = directoryAt(new URLSearchParams("has=transfers"));
+      address.value = new URLSearchParams("has=transfers");
       await flushFaked();
       expect(pressed("Blocked").getAttribute("aria-pressed")).toBe("false");
       expect(pressed("Has transfers").getAttribute("aria-pressed")).toBe("true");
     });
 
+    it("starts again from the first page when the sort changes", async () => {
+      const { asked, places } = await paged("page=3&per_page=25");
+      [...document.querySelectorAll<HTMLButtonElement>('[role="columnheader"] button')]
+        .find((b) => b.textContent?.trim() === "User")!
+        .click();
+      await flushFaked();
+      expect(places.at(-1)).toEqual({ page: 1, size: 25 });
+      expect(asked().at(-1)).toEqual(["0", "25"]);
+    });
+
+    it("clears every filter in the address at once", async () => {
+      const { address } = await paged("blocked=1&has=transfers&q=user&page=2");
+      [...document.querySelectorAll<HTMLButtonElement>("button")]
+        .find((b) => b.textContent?.trim() === "Clear filters")!
+        .click();
+      await flushFaked();
+      expect(address.value.toString()).toBe("");
+    });
+
     it("lands on the last page when the one asked for is past the end", async () => {
-      const { asked, places } = await paged({ page: 9, size: 25 });
+      const { asked, places } = await paged("page=9&per_page=25");
       expect(places).toEqual([{ page: 3, size: 25 }]);
       expect(asked().at(-1)).toEqual(["50", "25"]);
       expect(lines()).toBe(5);

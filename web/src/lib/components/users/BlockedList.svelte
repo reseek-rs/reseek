@@ -18,6 +18,7 @@
   import Checkbox from "#lib/components/ui/Checkbox.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import GridHeader from "#lib/components/ui/GridHeader.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
@@ -100,6 +101,7 @@
     ties: "user"
   });
   const entries = $derived(grid.rows);
+  const BLOCKED = ["blocked user", "blocked users"] as const;
   const rules = $derived(blocked.data?.rules);
   const list = new ListControl<Schemas["Block"]>({
     lines: () => entries,
@@ -149,12 +151,8 @@
   };
 </script>
 
-<div class="flex flex-wrap items-center gap-inline">
-  {#if !blocked.loading}
-    <span class="text-sm text-fg-muted">{formatCount(entries.length)} blocked</span>
-  {/if}
-  <!-- the buttons wrap onto a second line where large text leaves no room for all three -->
-  <div class="ml-auto flex flex-wrap justify-end gap-inline">
+<Filter.Bar filters={[]} total={blocked.data ? entries.length : null} noun={BLOCKED}>
+  {#snippet actions()}
     {#if admin}
       <Button icon="start" variant="outline" size="sm" onclick={() => (importing = true)}>
         <UploadIcon />Import
@@ -176,8 +174,8 @@
       download="blocked.json">
       <DownloadIcon />Export JSON
     </Button>
-  </div>
-</div>
+  {/snippet}
+</Filter.Bar>
 
 <LoadError loader={blocked} />
 

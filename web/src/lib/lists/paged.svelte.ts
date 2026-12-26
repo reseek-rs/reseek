@@ -36,6 +36,11 @@ export class Paged<T extends object, Q> {
   /** until the first read is answered */
   loaded = $state(false);
   error = $state("");
+  /**
+   * whether the rows and the error held answer the query asked now: false from a change of the
+   * query until its answer comes, while they still answer the one before
+   */
+  readonly current: boolean;
   /** reads the page shown again, once the list is no longer held */
   readonly reload: () => void;
   #spec: Spec<T, Q>;
@@ -43,6 +48,8 @@ export class Paged<T extends object, Q> {
   #order = $state.raw<string[]>([]);
   /** a place this list moved to that the address has not given back yet */
   #asked = $state.raw<Place | null>(null);
+  /** the query of the answer held, as `#query` writes it */
+  #answers = $state<string | null>(null);
 
   readonly page: number;
   readonly size: number;
@@ -59,6 +66,7 @@ export class Paged<T extends object, Q> {
     this.items = $derived(this.#order.flatMap((key) => this.rows.get(key) ?? []));
     // as text, so a query built again with the same values reads nothing again
     this.#query = $derived(JSON.stringify(spec.query()));
+    this.current = $derived(this.#answers === this.#query);
     // the address moved, by this list or by a link: it is the place again
     $effect.pre(() => {
       spec.place();
@@ -78,9 +86,11 @@ export class Paged<T extends object, Q> {
     const turn = this.rows.reading();
     const { page, size } = this;
     const offset = (page - 1) * size;
-    const outcome = await this.#spec.read(this.#spec.query(), { offset, limit: size });
+    const query = this.#spec.query();
+    const outcome = await this.#spec.read(query, { offset, limit: size });
     if (!outcome.ok) {
       if (!this.rows.abandon(turn)) return;
+      this.#answers = JSON.stringify(query);
       this.error = outcome.error;
       this.loaded = true;
       return;
@@ -95,6 +105,7 @@ export class Paged<T extends object, Q> {
     this.rows.reconcile(items, turn);
     const order = items.map(this.#spec.key);
     if (!same(order, this.#order)) this.#order = order;
+    this.#answers = JSON.stringify(query);
     this.total = total;
     this.error = "";
     this.loaded = true;

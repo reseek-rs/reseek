@@ -1,5 +1,6 @@
 import type { Schemas } from "#lib/api/client.js";
 import { formatCount, formatDuration, parseDuration, plural, sayDuration } from "#lib/format.js";
+import { matcher } from "#lib/lists/match.js";
 
 export type Job = Schemas["Job"];
 export type JobKind = Job["kind"];
@@ -25,6 +26,9 @@ export const ENDING_LABELS: Record<JobEnding, string> = {
   canceled: "Canceled"
 };
 
+/** Every kind of job, in the order the kind filter offers them */
+export const JOB_KINDS = Object.keys(KIND_LABELS) as JobKind[];
+
 /** The states and endings the state filter offers, in its order */
 export const STATE_FILTERS = [
   { id: "running", label: "Running" },
@@ -37,6 +41,9 @@ export const STATE_FILTERS = [
 ] as const;
 export type StateFilter = (typeof STATE_FILTERS)[number]["id"];
 
+/** Every state the state filter offers */
+export const STATE_IDS: StateFilter[] = STATE_FILTERS.map((s) => s.id);
+
 /** The starters the starter filter offers */
 export const STARTER_LABELS: Record<StarterKind, string> = {
   you: "You",
@@ -46,6 +53,9 @@ export const STARTER_LABELS: Record<StarterKind, string> = {
   user: "A user",
   watcher: "Missed changes"
 };
+
+/** Every starter, in the order the starter filter offers them */
+export const STARTER_KINDS = Object.keys(STARTER_LABELS) as StarterKind[];
 
 /** Who started a job, as its row says it */
 export const starterText = (job: Job, schedules: Schedule[] = []): string => {
@@ -137,13 +147,13 @@ export type JobFilters = {
 
 /** The jobs the filters keep, every one when a filter is empty */
 export const filtered = (jobs: Job[], f: JobFilters): Job[] => {
-  const text = f.text.trim().toLowerCase();
+  const matches = matcher(f.text);
   return jobs.filter(
     (j) =>
       (!f.kinds.length || f.kinds.includes(j.kind)) &&
       (!f.states.length || f.states.some((s) => inState(j, s))) &&
       (!f.starters.length || f.starters.includes(j.starter.kind)) &&
-      (!text || j.name.toLowerCase().includes(text))
+      matches(j.name)
   );
 };
 

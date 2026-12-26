@@ -43,7 +43,13 @@ class Slots {
 
   /** The link to the page as it stands */
   get href() {
-    return analysisHref(this.a?.target ?? null, this.b?.target ?? null);
+    // on the page itself, what else its address holds stays
+    const { path, query } = route(page.url);
+    return analysisHref(
+      this.a?.target ?? null,
+      this.b?.target ?? null,
+      path === "/analysis" ? query : undefined
+    );
   }
 
   /** Whether the slot holds a local file */

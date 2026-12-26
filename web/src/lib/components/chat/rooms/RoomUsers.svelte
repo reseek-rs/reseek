@@ -14,6 +14,7 @@
   import { app } from "#lib/app.svelte.js";
   import type { RoomMembers, RoomUser } from "#lib/chat/rooms/room.svelte.js";
   import Button from "#lib/components/ui/Button.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import Flag from "#lib/components/ui/Flag.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
@@ -24,8 +25,10 @@
   import { confirmation } from "#lib/feedback/confirm.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { formatCount, formatSpeed, plural } from "#lib/format.js";
+  import { typedFilter } from "#lib/lists/filtered.js";
   import { freezesWhileUsed, heldOrder } from "#lib/lists/interaction.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
+  import { matcher } from "#lib/lists/match.js";
   import { ListWindow } from "#lib/lists/virtual.svelte.js";
   import { Woken } from "#lib/lists/wake.js";
   import { userHref } from "#lib/nav.js";
@@ -42,7 +45,10 @@
     | { kind: "header"; key: string; title: string; names: string[] }
     | { kind: "user"; key: string; user: RoomUser; names: string[] };
 
+  const USERS = ["user", "users"] as const;
   let typed = $state("");
+  let filterBox = $state<HTMLInputElement | null>(null);
+  const filters = $derived(typedFilter(typed, () => (typed = "")));
   let adding = $state("");
 
   const PRESENCE = { Online: 0, Away: 1, Offline: 2 } as const;
@@ -61,8 +67,8 @@
   // svelte-ignore state_referenced_locally
   const hold = heldOrder<Line>((l) => l.key, members.users.freeze);
   const lines = $derived.by(() => {
-    const filter = typed.trim().toLowerCase();
-    const shown = all.filter((u) => !filter || u.username.toLowerCase().includes(filter));
+    const matches = matcher(typed);
+    const shown = all.filter((u) => matches(u.username));
     const ops = members.operators;
     const sections = [
       { key: "h:operators", title: "Operators", users: shown.filter((u) => ops.has(u.username)) },
@@ -208,12 +214,7 @@
       {/snippet}
     </Notice>
   {/if}
-  <Input
-    type="search"
-    class="h-control-sm"
-    placeholder="Filter"
-    aria-label="Filter users"
-    bind:value={typed} />
+  <Filter.Text bind:value={typed} noun={USERS} bind:ref={filterBox} class="w-full" />
   {#if role}
     <form
       class="flex gap-1"
@@ -241,119 +242,128 @@
       </Tooltip>
     </form>
   {/if}
-  <div
-    class="min-h-0 flex-1 overflow-y-auto rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-fine:[--line-h:1.625rem]"
-    role="grid"
-    aria-label="Room members"
-    aria-multiselectable="true"
-    aria-rowcount={lines.length}
-    aria-activedescendant={list.activeId}
-    tabindex="0"
-    {@attach view.attach}
-    {@attach list.attach}
-    {@attach freezesWhileUsed(members.users.freeze)}>
-    <div role="rowgroup" class="relative" style:height={`${view.total}px`}>
-      {#each view.drawn as { line, index, start } (line.key)}
-        {#if line.kind === "header"}
-          <div
-            role="row"
-            {...list.line(line, index)}
-            aria-rowindex={index + 1}
-            data-index={index}
-            {@attach view.measure}
-            class="absolute inset-x-0 top-0 px-1 pt-2 pb-0.5 text-xs font-medium text-fg-muted"
-            style:transform={`translateY(${start}px)`}>
-            <span role="columnheader">{line.title}</span>
-          </div>
-        {:else}
-          {const u = $derived(line.user)}
-          {const can = $derived(powers(u.username))}
-          {const dormant = $derived(woken.dormant(line.key))}
-          <div
-            role="row"
-            {...list.line(line, index)}
-            aria-rowindex={index + 1}
-            data-index={index}
-            {@attach view.measure}
-            onpointerenter={woken.onenter(line.key)}
-            class={[
-              "group absolute inset-x-0 top-0 flex items-center gap-1.5 pick-row rounded-badge px-1 py-0.5 text-sm",
-              members.users.removed.has(u.username) && "opacity-40"
-            ]}
-            style:transform={`translateY(${start}px)`}>
-            <span role="none" class="name-stats flex-1">
-              <span role="gridcell" class="flex items-center gap-1.5">
-                <Presence presence={u.status} {dormant} />
-                <!-- the slot stays without a flag, so the names line up -->
-                <span class="flex w-5 shrink-0 justify-center">
-                  <Flag code={u.countryCode} {dormant} />
+  {#if !lines.length && filters.length}
+    <Filter.Empty
+      {filters}
+      total={all.length}
+      noun={USERS}
+      refocus={() => filterBox?.focus()}
+      class="min-h-0 flex-1" />
+  {:else}
+    <div
+      class="min-h-0 flex-1 overflow-y-auto rounded-control outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-fine:[--line-h:1.625rem]"
+      role="grid"
+      aria-label="Room members"
+      aria-multiselectable="true"
+      aria-rowcount={lines.length}
+      aria-activedescendant={list.activeId}
+      tabindex="0"
+      {@attach view.attach}
+      {@attach list.attach}
+      {@attach freezesWhileUsed(members.users.freeze)}>
+      <div role="rowgroup" class="relative" style:height={`${view.total}px`}>
+        {#each view.drawn as { line, index, start } (line.key)}
+          {#if line.kind === "header"}
+            <div
+              role="row"
+              {...list.line(line, index)}
+              aria-rowindex={index + 1}
+              data-index={index}
+              {@attach view.measure}
+              class="absolute inset-x-0 top-0 px-1 pt-2 pb-0.5 text-xs font-medium text-fg-muted"
+              style:transform={`translateY(${start}px)`}>
+              <span role="columnheader">{line.title}</span>
+            </div>
+          {:else}
+            {const u = $derived(line.user)}
+            {const can = $derived(powers(u.username))}
+            {const dormant = $derived(woken.dormant(line.key))}
+            <div
+              role="row"
+              {...list.line(line, index)}
+              aria-rowindex={index + 1}
+              data-index={index}
+              {@attach view.measure}
+              onpointerenter={woken.onenter(line.key)}
+              class={[
+                "group absolute inset-x-0 top-0 flex items-center gap-1.5 pick-row rounded-badge px-1 py-0.5 text-sm",
+                members.users.removed.has(u.username) && "opacity-40"
+              ]}
+              style:transform={`translateY(${start}px)`}>
+              <span role="none" class="name-stats flex-1">
+                <span role="gridcell" class="flex items-center gap-1.5">
+                  <Presence presence={u.status} {dormant} />
+                  <!-- the slot stays without a flag, so the names line up -->
+                  <span class="flex w-5 shrink-0 justify-center">
+                    <Flag code={u.countryCode} {dormant} />
+                  </span>
+                  <span class={["min-w-0 truncate", blocked(u.username) && "line-through"]}>
+                    <Username name={u.username} card />
+                  </span>
+                  {#if u.username === room?.owner}
+                    <CrownIcon class="size-3 shrink-0 text-warning-icon" aria-label="Owner" />
+                  {/if}
+                  {#if blocked(u.username)}
+                    <Tooltip text="Blocked" dense spoken {dormant}>
+                      {#snippet child({ props })}
+                        <span {...props} class="size-2 shrink-0 rounded-full bg-danger"></span>
+                      {/snippet}
+                    </Tooltip>
+                  {/if}
+                  {#if u.self}<span class="text-xs text-accent">you</span>{/if}
                 </span>
-                <span class={["min-w-0 truncate", blocked(u.username) && "line-through"]}>
-                  <Username name={u.username} card />
+                <!-- a narrow panel gives the names its width; the card on a name has the figures -->
+                <span
+                  role="gridcell"
+                  class="text-right text-xs text-fg-muted tabular-nums @max-[22rem]:hidden">
+                  {formatSpeed(u.averageSpeed)} · {plural(u.fileCount, "file", "files")}
                 </span>
-                {#if u.username === room?.owner}
-                  <CrownIcon class="size-3 shrink-0 text-warning-icon" aria-label="Owner" />
-                {/if}
-                {#if blocked(u.username)}
-                  <Tooltip text="Blocked" dense spoken {dormant}>
-                    {#snippet child({ props })}
-                      <span {...props} class="size-2 shrink-0 rounded-full bg-danger"></span>
-                    {/snippet}
-                  </Tooltip>
-                {/if}
-                {#if u.self}<span class="text-xs text-accent">you</span>{/if}
               </span>
-              <!-- a narrow panel gives the names its width; the card on a name has the figures -->
-              <span
-                role="gridcell"
-                class="text-right text-xs text-fg-muted tabular-nums @max-[22rem]:hidden">
-                {formatSpeed(u.averageSpeed)} · {plural(u.fileCount, "file", "files")}
-              </span>
-            </span>
-            {#if can}
-              <Menu.LazyRoot>
-                {#snippet trigger({ props })}
-                  <Button
-                    {...props}
-                    variant="ghost"
-                    size="icon-sm"
-                    class="shrink-0 row-action"
-                    aria-label={`Manage ${u.username}`}>
-                    <EllipsisIcon />
-                  </Button>
-                {/snippet}
-                <Menu.Content align="end" class="min-w-48">
-                  {#if can.promote}
-                    <Menu.Item
-                      onSelect={() =>
-                        void members
-                          .addOperator(u.username)
-                          .then(report(`${u.username} is now an operator`))
-                      }>
-                      <ShieldIcon />Make operator
-                    </Menu.Item>
-                  {/if}
-                  {#if can.demote}
-                    <Menu.Item
-                      onSelect={() =>
-                        void members
-                          .removeOperator(u.username)
-                          .then(report(`${u.username} is no longer an operator`))
-                      }>
-                      <ShieldIcon />Remove as operator
-                    </Menu.Item>
-                  {/if}
-                  {#if can.remove}
-                    <Menu.Item onSelect={() => remove(u.username)}>
-                      <UserMinusIcon />Remove from room
-                    </Menu.Item>
-                  {/if}
-                </Menu.Content>
-              </Menu.LazyRoot>
-            {/if}
-          </div>
-        {/if}
-      {/each}
+              {#if can}
+                <Menu.LazyRoot>
+                  {#snippet trigger({ props })}
+                    <Button
+                      {...props}
+                      variant="ghost"
+                      size="icon-sm"
+                      class="shrink-0 row-action"
+                      aria-label={`Manage ${u.username}`}>
+                      <EllipsisIcon />
+                    </Button>
+                  {/snippet}
+                  <Menu.Content align="end" class="min-w-48">
+                    {#if can.promote}
+                      <Menu.Item
+                        onSelect={() =>
+                          void members
+                            .addOperator(u.username)
+                            .then(report(`${u.username} is now an operator`))
+                        }>
+                        <ShieldIcon />Make operator
+                      </Menu.Item>
+                    {/if}
+                    {#if can.demote}
+                      <Menu.Item
+                        onSelect={() =>
+                          void members
+                            .removeOperator(u.username)
+                            .then(report(`${u.username} is no longer an operator`))
+                        }>
+                        <ShieldIcon />Remove as operator
+                      </Menu.Item>
+                    {/if}
+                    {#if can.remove}
+                      <Menu.Item onSelect={() => remove(u.username)}>
+                        <UserMinusIcon />Remove from room
+                      </Menu.Item>
+                    {/if}
+                  </Menu.Content>
+                </Menu.LazyRoot>
+              {/if}
+            </div>
+          {/if}
+        {/each}
+      </div>
     </div>
-  </div>
+  {/if}
 </aside>

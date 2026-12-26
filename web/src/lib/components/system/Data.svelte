@@ -8,6 +8,7 @@
   import Button from "#lib/components/ui/Button.svelte";
   import Card from "#lib/components/ui/Card.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
@@ -97,11 +98,22 @@
 
 <Card title="Databases">
   {#snippet action()}
-    {#if admin && chosen.length}
-      <Button size="sm" variant="outline" disabled={busy.running} onclick={() => vacuum(chosen)}>
-        Vacuum selected
-      </Button>
-    {/if}
+    <Filter.Bar
+      filters={[]}
+      total={rows.length ? rows.length : null}
+      noun={["database", "databases"]}>
+      {#snippet actions()}
+        {#if admin && chosen.length}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy.running}
+            onclick={() => vacuum(chosen)}>
+            Vacuum selected
+          </Button>
+        {/if}
+      {/snippet}
+    </Filter.Bar>
   {/snippet}
   <LoadError loader={databases} />
   {#if databases.loading}
