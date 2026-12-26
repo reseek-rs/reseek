@@ -9,7 +9,7 @@ const STREAMS = 1;
  * The reads of the API a cold load makes more than once. The server's notices are read as chat
  * starts and again when the conversations' snapshot comes, which leaves them out
  */
-const REPEATED = ["conversations/server?username=server&includeMessages=false"];
+const REPEATED: string[] = [];
 
 /**
  * The most bytes a cold load may bring over the wire, a tenth over what it brings, nearly all of
@@ -20,7 +20,7 @@ const WIRE_BYTES = 828_000;
 /** How long no new request has to come for the load to be over, past the wait of a topic change */
 const QUIET_MS = 1_500;
 
-test("a cold load opens one stream, repeats one read and stays in its bytes", async ({ page }) => {
+test("a cold load opens one stream, repeats no read and stays in its bytes", async ({ page }) => {
   const recording = await recordRequests(await page.context().newCDPSession(page));
   await page.goto("./");
   await expect(page.getByRole("region", { name: "Current activity" })).toBeVisible();

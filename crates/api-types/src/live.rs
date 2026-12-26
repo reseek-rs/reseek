@@ -106,7 +106,7 @@ pub enum LiveFrame {
   /// a file's audio analysis finished
   #[serde(rename = "files.analysis")]
   FilesAnalysis(AnalysisCompleted),
-  /// every conversation, on open
+  /// every open conversation and the one holding the server's notices, on open
   #[serde(rename = "conversations.list")]
   ConversationsList(Vec<Conversation>),
   /// a private message was sent or received

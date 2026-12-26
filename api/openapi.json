@@ -22166,7 +22166,7 @@
           },
           {
             "type": "object",
-            "description": "every conversation, on open",
+            "description": "every open conversation and the one holding the server's notices, on open",
             "required": [
               "data",
               "type"
@@ -22177,7 +22177,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Conversation"
                 },
-                "description": "every conversation, on open"
+                "description": "every open conversation and the one holding the server's notices, on open"
               },
               "type": {
                 "type": "string",

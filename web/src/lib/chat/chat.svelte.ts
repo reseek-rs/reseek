@@ -61,10 +61,11 @@ class Chat {
 
   constructor() {
     live.on("conversations.list", (list) => {
-      this.conversations.reconcile(list);
+      // the server's notices come with the conversations, and are held apart from them
+      this.#noticeFrames += 1;
+      this.latestNotice = list.find((c) => c.isServerNotice)?.lastMessage ?? null;
+      this.conversations.reconcile(list.filter((c) => !c.isServerNotice));
       this.#peers();
-      // the list leaves the server's notices out, and a lost stream may have missed one
-      void this.#readNotices();
     });
     live.on("conversations.update", ({ conversation }) => this.#upsertConversation(conversation));
     live.on("conversations.message", ({ username, message }) => {
