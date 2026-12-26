@@ -19,6 +19,9 @@ export const SUMMARY_TTL_MS = 60_000;
 
 type Entry = { summary: UserSummary; at: number };
 
+/** When a read is wanted: `now` is the time it is asked at, `fresh` skips what is held */
+type Reading = { now?: number; fresh?: boolean };
+
 /**
  * What the directory says about users, by username, for the username menu and hover card:
  * fetched on first need from stored data only (never a Soulseek round trip), kept a minute, and
@@ -37,15 +40,23 @@ class Users {
   #cleared = 0;
   /** our buddies' names, read by `loadBuddies` and kept by every summary that comes in */
   readonly buddies = new SvelteSet<string>();
-  #buddiesAt = -Infinity;
-  #buddiesLoading: Promise<void> | null = null;
+  /** the names we block, read by `loadBlocked` and kept the same way */
+  readonly blocked = new SvelteSet<string>();
+  #rosters = {
+    buddies: this.#roster(
+      this.buddies,
+      { buddy: true, sort: "username", order: "asc" },
+      (s) => !!s.buddy
+    ),
+    blocked: this.#roster(this.blocked, { blocked: true }, (s) => !!s.block)
+  };
 
   constructor() {
     live.on("users.updated", (summary) => this.#put(summary, ++this.#turn));
     live.on("users.removed", ({ username }) => {
       this.#taken.set(username, ++this.#turn);
       this.#entries.delete(username);
-      this.buddies.delete(username);
+      for (const roster of Object.values(this.#rosters)) roster.names.delete(username);
     });
   }
 
@@ -59,7 +70,7 @@ class Users {
    * A fetch already on its way is joined, except by a fresh one, which wants what is true from
    * the time it was asked for
    */
-  load(username: string, { now = Date.now(), fresh = false } = {}): Promise<void> {
+  load(username: string, { now = Date.now(), fresh = false }: Reading = {}): Promise<void> {
     const entry = this.#entries.get(username);
     if (!fresh && entry && now - entry.at < SUMMARY_TTL_MS) return Promise.resolve();
     const running = this.#loading.get(username);
@@ -97,41 +108,61 @@ class Users {
     }
   };
 
-  /** Reads the buddy list into `buddies` unless it was read less than a minute ago */
-  loadBuddies(now = Date.now()): Promise<void> {
-    if (now - this.#buddiesAt < SUMMARY_TTL_MS) return Promise.resolve();
-    if (this.#buddiesLoading) return this.#buddiesLoading;
-    const began = this.#turn;
-    // read by name, so a buddy changed between pages is not missed
-    const loading = this.every({ buddy: true, sort: "username", order: "asc" })
-      .then((outcome) => {
-        // a list that can't be read leaves the names as they were, to be read on the next call
-        if (!outcome.ok || began < this.#cleared) return;
-        const found = new Set(outcome.data.map((u) => u.username));
-        // a name taken after the read began comes from a frame or a read newer than the list
-        for (const name of this.buddies) {
-          if (!found.has(name) && (this.#taken.get(name) ?? 0) <= began) this.buddies.delete(name);
-        }
-        this.#buddiesAt = now;
-      })
-      .finally(() => {
-        if (this.#buddiesLoading === loading) this.#buddiesLoading = null;
-      });
-    this.#buddiesLoading = loading;
-    return loading;
+  /**
+   * Reads the buddy list into `buddies` unless it was read less than a minute ago, or `fresh`
+   * asks for it anyway, as after frames were missed
+   */
+  loadBuddies(when: Reading = {}): Promise<void> {
+    return this.#rosters.buddies.load(when);
   }
 
-  /** The usernames blocked now; null when the directory couldn't be read */
-  blocked = async (): Promise<Set<string> | null> => {
-    const outcome = await this.every({ blocked: true });
-    return outcome.ok ? new Set(outcome.data.map((u) => u.username)) : null;
-  };
+  /** Reads who we block into `blocked`, as `loadBuddies` reads the buddies */
+  loadBlocked(when: Reading = {}): Promise<void> {
+    return this.#rosters.blocked.load(when);
+  }
+
+  /**
+   * The users `query` lists, as `names`: read whole at most once a minute, and kept in between by
+   * every summary that comes in, which `has` says belongs or not
+   */
+  #roster(names: SvelteSet<string>, query: DirectoryQuery, has: (summary: UserSummary) => boolean) {
+    let at = -Infinity;
+    let loading: Promise<void> | null = null;
+    const load = ({ now = Date.now(), fresh = false }: Reading): Promise<void> => {
+      if (!fresh) {
+        if (now - at < SUMMARY_TTL_MS) return Promise.resolve();
+        if (loading) return loading;
+      }
+      const began = this.#turn;
+      // a list read by name misses no user changed between its pages
+      const reading = this.every(query)
+        .then((outcome) => {
+          // a list that can't be read leaves the names as they were, to be read on the next call
+          if (!outcome.ok || began < this.#cleared) return;
+          const found = new Set(outcome.data.map((u) => u.username));
+          // a name taken after the read began comes from a frame or a read newer than the list
+          for (const name of names) {
+            if (!found.has(name) && (this.#taken.get(name) ?? 0) <= began) names.delete(name);
+          }
+          at = now;
+        })
+        .finally(() => {
+          if (loading === reading) loading = null;
+        });
+      loading = reading;
+      return reading;
+    };
+    const forget = () => {
+      names.clear();
+      at = -Infinity;
+      loading = null;
+    };
+    return { names, has, load, forget };
+  }
 
   clear() {
     this.#entries.clear();
-    this.buddies.clear();
-    this.#buddiesAt = -Infinity;
-    this.#buddiesLoading = null;
+    for (const roster of Object.values(this.#rosters)) roster.forget();
     this.#loading.clear();
     this.#taken.clear();
     this.#cleared = this.#turn;
@@ -141,8 +172,10 @@ class Users {
   #put(summary: UserSummary, turn: number) {
     if (turn <= this.#cleared || turn < (this.#taken.get(summary.username) ?? 0)) return;
     this.#taken.set(summary.username, turn);
-    if (summary.buddy) this.buddies.add(summary.username);
-    else this.buddies.delete(summary.username);
+    for (const roster of Object.values(this.#rosters)) {
+      if (roster.has(summary)) roster.names.add(summary.username);
+      else roster.names.delete(summary.username);
+    }
     const entry = this.#entries.get(summary.username);
     if (entry) {
       patch(entry.summary, summary);

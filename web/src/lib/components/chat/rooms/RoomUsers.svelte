@@ -41,7 +41,7 @@
   let menuFor = $state<string | null>(null);
 
   const PRESENCE = { Online: 0, Away: 1, Offline: 2 } as const;
-  const blocked = (name: string) => !!users.get(name)?.block;
+  const blocked = (name: string) => users.blocked.has(name);
   const order = (a: RoomUser, b: RoomUser) =>
     Number(blocked(a.username)) - Number(blocked(b.username)) ||
     PRESENCE[a.status] - PRESENCE[b.status] ||
@@ -77,10 +77,7 @@
     );
   });
 
-  // the members' blocks come from the directory
-  $effect(() => {
-    for (const u of all.slice(0, 300)) void users.load(u.username);
-  });
+  void users.loadBlocked();
 
   const list = new ListControl<Line>({
     lines: () => lines,
