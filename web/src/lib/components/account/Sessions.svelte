@@ -32,11 +32,11 @@
 
   type Session = Schemas["Session"];
   const rows = new Keyed<Session>((s) => s.id);
-  const loader = new Loader(async () => {
-    const outcome = await call(() => api.GET("/api/v0/sessions"));
-    if (outcome.ok) rows.reconcile(outcome.data);
-    return outcome;
-  });
+  const loader = Loader.keyed(
+    "sessions",
+    () => call(() => api.GET("/api/v0/sessions")),
+    (listed) => rows.reconcile(listed)
+  );
   onMount(() => void loader.load());
 
   const busy = new Busy();

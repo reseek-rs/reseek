@@ -45,7 +45,9 @@
   /** whether we take invitations to private rooms, the daemon's `chat` option; on unless set off */
   const invitations = $derived(app.option("chat.accept_private_room_invitations") !== false);
 
-  const available = new Loader(() => call(() => api.GET("/api/v0/rooms/available")));
+  const available = Loader.keyed("rooms/available", () =>
+    call(() => api.GET("/api/v0/rooms/available"))
+  );
   let filter = $state("");
   let name = $state("");
   let isPrivate = $state(false);

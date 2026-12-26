@@ -26,7 +26,9 @@
   import InfoList from "./InfoList.svelte";
 
   // the databases on disk with their sizes, the retention in force, and the transfer lists' upkeep
-  const databases = new Loader(() => call(() => api.GET("/api/v0/application/data")));
+  const databases = Loader.keyed("application/data", () =>
+    call(() => api.GET("/api/v0/application/data"))
+  );
   keepCurrent(() => void databases.load());
   void databases.load();
 

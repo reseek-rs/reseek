@@ -59,15 +59,14 @@
 
   const key = (r: Row) => `${r.host}\u0000${r.localPath}`;
   const rows = new Keyed<Row>(key);
-  const shares = new Loader(async () => {
-    const outcome = await call(() => api.GET("/api/v0/shares"));
-    if (outcome.ok) {
+  const shares = Loader.keyed(
+    "shares",
+    () => call(() => api.GET("/api/v0/shares")),
+    (byHost) =>
       rows.reconcile(
-        Object.entries(outcome.data).flatMap(([host, list]) => list.map((s) => ({ ...s, host })))
-      );
-    }
-    return outcome;
-  });
+        Object.entries(byHost).flatMap(([host, list]) => list.map((s) => ({ ...s, host })))
+      )
+  );
   keepCurrent(() => void shares.load(), undefined, rows.freeze);
   void shares.load();
 

@@ -43,7 +43,7 @@
   import Username from "./Username.svelte";
 
   // the blocks in force: ours, and the configuration's, which only the configuration lifts
-  const blocked = new Loader(() => call(() => api.GET("/api/v0/users/blocked")));
+  const blocked = Loader.keyed("users/blocked", () => call(() => api.GET("/api/v0/users/blocked")));
   const freeze = new Freeze();
   const reload = keepCurrent(
     () => void blocked.load(),

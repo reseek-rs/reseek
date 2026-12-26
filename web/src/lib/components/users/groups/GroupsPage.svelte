@@ -62,7 +62,7 @@
   // configuration no longer has that still have members. Which groups there are, their order and
   // their settings are options, changed here by an administrator; members of a group that is gone
   // can be moved or let go by anyone who may write
-  const list = new Loader(() => call(() => api.GET("/api/v0/groups")));
+  const list = Loader.keyed("groups", () => call(() => api.GET("/api/v0/groups")));
   keepCurrent(
     () => void list.load(),
     () => "users"
@@ -73,7 +73,7 @@
   const admin = $derived(session.can("Administrator"));
   const write = $derived(session.can("ReadWrite"));
   const view = adminView();
-  const shares = new Loader(() => call(() => api.GET("/api/v0/shares")));
+  const shares = Loader.keyed("shares", () => call(() => api.GET("/api/v0/shares")));
   $effect(() => {
     if (admin) untrack(() => void shares.load());
   });
