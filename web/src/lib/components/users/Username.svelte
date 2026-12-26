@@ -166,7 +166,8 @@
 
   /** keeps the open card while the pointer is on one of its parts, else closes it after a while */
   const settle = () => {
-    if (clicked || keyboard) return;
+    // a note being typed in the card keeps it open wherever the pointer goes
+    if (clicked || keyboard || cardBox?.querySelector("textarea:focus")) return;
     if (over.name || over.card || over.menu) clearTimeout(timer);
     else later(hide, CLOSE_DELAY_MS);
   };
@@ -291,6 +292,7 @@
             onCloseAutoFocus={(e) => e.preventDefault()}
             onpointerenter={(e: PointerEvent) => e.pointerType !== "touch" && point("card", true)}
             onpointerleave={(e: PointerEvent) => e.pointerType !== "touch" && point("card", false)}
+            onfocusout={settle}
             onclick={(e: MouseEvent) => {
               // following a link in the card closes it, opening one in another tab does not
               const followed = e.target instanceof Element && e.target.closest("a[href]");

@@ -11,8 +11,14 @@
   import { motionFast } from "#lib/ui/motion.js";
 
   // our private notes about a user, saved as typing pauses, with a tick once saved
-  type Props = { username: string; notes: string; disabled: boolean };
-  let { username, notes, disabled }: Props = $props();
+  type Props = {
+    username: string;
+    notes: string;
+    disabled: boolean;
+    /** for a card: a couple of lines, with the save's state in its corner */
+    compact?: boolean;
+  };
+  let { username, notes, disabled, compact = false }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   let text = $state(notes);
@@ -67,14 +73,19 @@
   });
 </script>
 
-<div class="flex flex-col gap-1">
+<div class="relative flex flex-col gap-1">
   <Textarea
     aria-label="Notes"
-    class="min-h-24 text-sm"
-    placeholder={disabled ? "" : "Not shown to the user"}
+    class={compact ? "min-h-14 text-xs" : "min-h-24 text-sm"}
+    placeholder={disabled ? "" : "Notes"}
     bind:value={text}
     {disabled} />
-  <p class="flex h-4 items-center gap-1 text-xs text-fg-muted" role="status">
+  <p
+    class={[
+      "flex h-4 items-center gap-1 text-xs text-fg-muted",
+      compact && "pointer-events-none absolute right-2 bottom-1.5"
+    ]}
+    role="status">
     {#if saving.state === "saving"}
       <Spinner class="size-3" />Saving
     {:else if tick}
