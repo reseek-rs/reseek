@@ -30,8 +30,8 @@ describe("the chat search's results", () => {
         }));
       }
       if (url.pathname.endsWith("/rooms/history")) return { rooms: [] };
-      if (url.pathname.endsWith("/users")) return { users: [], total: 0 };
-      if (url.pathname.endsWith("/messages/search")) return { hits: [], total: 0 };
+      if (url.pathname.endsWith("/users")) return { items: [], total: 0 };
+      if (url.pathname.endsWith("/messages/search")) return { items: [], total: 0 };
       return undefined;
     });
     const search = new ChatSearch(

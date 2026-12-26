@@ -1,14 +1,15 @@
 //! The user calls: what the network says about a user, the users directory, and blocking.
 
+use api_types::Page;
 use api_types::messaging::{ExportFormat, ExportQuery};
+use api_types::transfers::Transfer;
 use api_types::users::blocking::{
   Block, BlockImportResult, BlockRequest, BlockedQuery, BlockedUsers,
 };
 use api_types::users::{
   BrowseProgress, BrowseResponse, BuddyChange, CachedUser, DeleteUserQuery, Directory,
-  DirectoryRequest, ProfileQuery, StatisticsSnapshot, UserEndpoint, UserGroups, UserInfo, UserList,
-  UserListQuery, UserNotes, UserProfile, UserStatus, UserSummary, UserTransfers,
-  UserTransfersQuery,
+  DirectoryRequest, ProfileQuery, StatisticsSnapshot, UserEndpoint, UserGroups, UserInfo,
+  UserListQuery, UserNotes, UserProfile, UserStatus, UserSummary, UserTransfersQuery,
 };
 use bytes::Bytes;
 
@@ -79,7 +80,7 @@ impl Client {
   }
 
   /// `GET /users`: a page of the users directory.
-  pub async fn users(&self, query: &UserListQuery) -> Result<UserList> {
+  pub async fn users(&self, query: &UserListQuery) -> Result<Page<UserSummary>> {
     json(self.get(Route::new("users").query(query)?)).await
   }
 
@@ -140,7 +141,7 @@ impl Client {
     &self,
     username: &str,
     query: &UserTransfersQuery,
-  ) -> Result<UserTransfers> {
+  ) -> Result<Page<Transfer>> {
     json(self.get(about(username, "transfers").query(query)?)).await
   }
 

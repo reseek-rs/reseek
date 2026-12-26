@@ -111,10 +111,6 @@ pub enum MessageSearchKind {
   Rooms,
 }
 
-fn default_search_limit() -> u32 {
-  50
-}
-
 /// The query of `GET /messages/search`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
@@ -132,10 +128,10 @@ pub struct MessageSearchQuery {
   pub username: Option<String>,
   /// how many hits to skip
   #[serde(default)]
-  pub offset: u32,
-  /// how many hits to return
-  #[serde(default = "default_search_limit")]
-  #[param(default = 50)]
+  pub offset: u64,
+  /// how many hits the page holds at most
+  #[serde(default = "crate::paging::default_limit")]
+  #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
   pub limit: u32,
 }
 
@@ -168,16 +164,6 @@ pub struct MessageHit {
   /// the matching part of the text, HTML-escaped, with the matches inside `<mark>` and
   /// `</mark>`; none are marked when the text holds U+0001 or U+0002
   pub snippet: String,
-}
-
-/// One page of message search hits.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct MessageSearchResults {
-  /// the hits on this page
-  pub hits: Vec<MessageHit>,
-  /// how many messages match, on every page together
-  pub total: u64,
 }
 
 /// What form an export is written in.

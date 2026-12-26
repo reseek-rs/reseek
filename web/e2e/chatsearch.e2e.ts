@@ -83,7 +83,7 @@ const fakeSearch = async (page: Page) => {
           }
         ]
       : [];
-    return route.fulfill({ json: { users, total: users.length } });
+    return route.fulfill({ json: { items: users, total: users.length } });
   });
   await page.route("**/api/v0/messages/search**", (route) => {
     const asked = new URL(route.request().url()).searchParams;
@@ -91,7 +91,7 @@ const fakeSearch = async (page: Page) => {
     const hits = HITS.filter(
       (h) => asked.get("q")?.includes("flo") && (wanted === "all" || wanted === h.kind)
     );
-    return route.fulfill({ json: { hits, total: hits.length } });
+    return route.fulfill({ json: { items: hits, total: hits.length } });
   });
 };
 

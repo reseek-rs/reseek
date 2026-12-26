@@ -46,7 +46,7 @@
   import { live } from "#lib/live/live.svelte.js";
   import { Loader } from "#lib/loader.svelte.js";
   import { href } from "#lib/nav.js";
-  import { reason, UNREACHABLE } from "#lib/request.js";
+  import { call } from "#lib/request.js";
   import { EVENT_TYPES, eventSummary, payloadText } from "#lib/system/events.js";
   import { kept } from "#lib/ui/kept.svelte.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
@@ -64,27 +64,16 @@
   const payload = kept(() => shown);
 
   /** the page the props ask for, with how many events match in all */
-  const listed = new Loader<{ events: Record[]; total: number }>(
-    async () => {
+  const listed = new Loader(
+    () => {
       const query = {
         offset: (page - 1) * perPage,
         limit: perPage,
         type: types.length ? types.join(",") : undefined
       };
-      let reply;
-      try {
-        reply = await api.GET("/api/v0/events", { params: { query } });
-      } catch {
-        return { ok: false, error: UNREACHABLE, status: 0 };
-      }
-      const status = reply.response.status;
-      if (!reply.response.ok || !reply.data) {
-        return { ok: false, error: reason(status, reply.error), status };
-      }
-      const total = Number(reply.response.headers.get("X-Total-Count")) || 0;
-      return { ok: true, data: { events: reply.data, total } };
+      return call(() => api.GET("/api/v0/events", { params: { query } }));
     },
-    (data) => rows.reconcile(data.events)
+    (data) => rows.reconcile(data.items)
   );
   const reload = keepCurrent(
     () => void listed.load(),
@@ -114,7 +103,7 @@
     };
   });
 
-  const events = $derived((listed.data?.events ?? []).flatMap((e) => rows.get(e.id) ?? []));
+  const events = $derived((listed.data?.items ?? []).flatMap((e) => rows.get(e.id) ?? []));
   const grid = new Grid<Record>({
     columns: () => [
       { id: "id", label: "Id", width: "2.5rem", quiet: true, fixed: true },

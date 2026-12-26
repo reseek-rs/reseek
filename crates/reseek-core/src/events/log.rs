@@ -62,8 +62,7 @@ impl EventLog {
     self.db.clone()
   }
 
-  /// A page of the events matching `query`, with how many match its type and username
-  /// filters whatever the page and the time bounds.
+  /// A page of the events matching `query`, with how many match it on every page together.
   async fn page(&self, query: EventsQuery) -> Result<Page<EventRecord>, DbError> {
     self.db.read(move |conn| page(conn, &query)).await
   }
@@ -183,11 +182,6 @@ fn page(conn: &Connection, query: &EventsQuery) -> rusqlite::Result<Page<EventRe
     filters.push("Username = ?".to_string());
     values.push(Value::Text(username.clone()));
   }
-  let total: i64 = conn.query_row(
-    &format!("SELECT COUNT(*) FROM Events{}", clause(&filters)),
-    params_from_iter(&values),
-    |row| row.get(0),
-  )?;
   if let Some(since) = query.since {
     filters.push("Timestamp > ?".to_string());
     values.push(Value::Text(db::timestamp(since)));
@@ -196,10 +190,17 @@ fn page(conn: &Connection, query: &EventsQuery) -> rusqlite::Result<Page<EventRe
     filters.push("Timestamp < ?".to_string());
     values.push(Value::Text(db::timestamp(before)));
   }
+  let total: i64 = conn.query_row(
+    &format!("SELECT COUNT(*) FROM Events{}", clause(&filters)),
+    params_from_iter(&values),
+    |row| row.get(0),
+  )?;
   // tailing after `since` reads forward; everything else reads back from the newest
   let order = if query.since.is_some() { "ASC" } else { "DESC" };
   values.push(Value::Integer(query.limit.into()));
-  values.push(Value::Integer(query.offset.into()));
+  values.push(Value::Integer(
+    i64::try_from(query.offset).unwrap_or(i64::MAX),
+  ));
   let sql = format!(
     "SELECT Id, Timestamp, Type, Data FROM Events{} ORDER BY Timestamp {order}, Id {order} \
      LIMIT ? OFFSET ?",
@@ -333,7 +334,7 @@ mod tests {
     q.username = Some("alice".to_string());
     q.before = Some(at(3));
     let page = log.page(q.clone()).await.unwrap();
-    assert_eq!(page.total, 2, "the count ignores the cursor");
+    assert_eq!(page.total, 1, "the count holds to the time bound");
     assert_eq!(page.items.len(), 1);
     assert_eq!(page.items[0].id, ids[0]);
 
@@ -343,7 +344,7 @@ mod tests {
     let page = log.page(tail).await.unwrap();
     let oldest_first: Vec<_> = page.items.iter().map(|r| r.id).collect();
     assert_eq!(oldest_first, [ids[1], ids[2]], "after since, oldest first");
-    assert_eq!(page.total, 4);
+    assert_eq!(page.total, 3, "the count holds to since");
   }
 
   #[tokio::test]

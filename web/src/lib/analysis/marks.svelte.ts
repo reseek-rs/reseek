@@ -104,8 +104,8 @@ class Marks {
       if (cleared !== this.#cleared) return;
       // a failed read leaves the marks as they are; the next report finished reads again
       if (!outcome.ok) return;
-      for (const report of outcome.data) this.put(report);
-      if (outcome.data.length < PAGE) return;
+      for (const report of outcome.data.items) this.put(report);
+      if (outcome.data.items.length < PAGE) return;
     }
   }
 }

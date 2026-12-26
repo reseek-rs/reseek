@@ -495,14 +495,11 @@ pub struct AnalysisListQuery {
   pub since: Option<DateTime<Utc>>,
   /// how many matching reports to skip, 0 when left out
   #[serde(default)]
-  pub offset: u32,
-  /// how many reports to return at most, 100 when left out
-  #[serde(default = "default_list_limit")]
+  pub offset: u64,
+  /// how many reports the page holds at most
+  #[serde(default = "crate::paging::default_limit")]
+  #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
   pub limit: u32,
-}
-
-fn default_list_limit() -> u32 {
-  100
 }
 
 /// Where an analysis job is.

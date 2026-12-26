@@ -16,8 +16,10 @@ import Files from "./Files.svelte";
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 
 /** Answers the screen's reads of the analysis reports and queue with none, and the rest by `listing` */
-const withoutAnalyses = (listing: (url: URL) => unknown) => (url: URL) =>
-  url.pathname.includes("/analysis") ? [] : listing(url);
+const withoutAnalyses = (listing: (url: URL) => unknown) => (url: URL) => {
+  if (url.pathname.endsWith("/analysis")) return { items: [], total: 0 };
+  return url.pathname.includes("/analysis") ? [] : listing(url);
+};
 
 describe("the file explorer", () => {
   let component: ReturnType<typeof mount> | null = null;

@@ -33,7 +33,7 @@ describe("the new message dialog", () => {
     const net = fakeNetwork((url, method) => {
       if (method === "POST") return post();
       if (url.pathname.endsWith("/api/v0/users")) {
-        return { users: known.map((username) => userSummary(username)), total: known.length };
+        return { items: known.map((username) => userSummary(username)), total: known.length };
       }
       return undefined;
     });

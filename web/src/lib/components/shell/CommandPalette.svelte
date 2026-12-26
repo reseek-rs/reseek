@@ -199,7 +199,7 @@
         api.GET("/api/v0/users", { params: { query: { q: text, limit: 8 } } })
       );
       // a directory that can't be read leaves the users already listed
-      if (outcome.ok && query.trim() === text) known = outcome.data.users.map((u) => u.username);
+      if (outcome.ok && query.trim() === text) known = outcome.data.items.map((u) => u.username);
     }, TYPING_PAUSE);
     return () => clearTimeout(timer);
   });

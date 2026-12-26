@@ -1,9 +1,11 @@
 //! The users directory: every user we have dealt with, their profile and picture, our notes,
 //! mutes and groups for them, our buddies, their transfers, and forgetting them.
 
+use api_types::Page;
+use api_types::transfers::Transfer;
 use api_types::users::{
-  BuddyChange, DeleteUserQuery, ProfileQuery, UserGroups, UserList, UserListQuery, UserNotes,
-  UserProfile, UserSummary, UserTransfers, UserTransfersQuery, UsernameQuery,
+  BuddyChange, DeleteUserQuery, ProfileQuery, UserGroups, UserListQuery, UserNotes, UserProfile,
+  UserSummary, UserTransfersQuery, UsernameQuery,
 };
 use axum::body::Body;
 use axum::extract::State;
@@ -20,8 +22,6 @@ use crate::app::AppState;
 use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
 use reseek_core::error::ServiceError;
 
-/// The most users a page of the directory holds.
-const PAGE_MAX: u32 = 500;
 /// The most bytes our notes on a user hold.
 const NOTES_BYTES: usize = 64 * 1024;
 /// The most groups we put a user in.
@@ -47,7 +47,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
   operation_id = "list_users",
   get, path = "/users", tag = "users", params(UserListQuery),
   responses(
-    (status = 200, body = UserList), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = Page<UserSummary>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
@@ -55,8 +55,8 @@ async fn list(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
   Query(query): Query<UserListQuery>,
-) -> Result<Json<UserList>, ApiError> {
-  validate::limit("limit", query.limit, PAGE_MAX)?;
+) -> Result<Json<Page<UserSummary>>, ApiError> {
+  validate::page_limit(query.limit)?;
   Ok(Json(app.services.users.list(query).await?))
 }
 
@@ -257,12 +257,12 @@ async fn unmute(
   Ok(StatusCode::NO_CONTENT)
 }
 
-/// A page of a user's transfers, newest first, removed ones included.
+/// A page of a user's transfers, newest first unless sorted otherwise, removed ones included.
 #[utoipa::path(
   get, path = "/users/{username}/transfers", tag = "users",
   params(("username" = String, Path, description = "the user"), UsernameQuery, UserTransfersQuery),
   responses(
-    (status = 200, body = UserTransfers), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = Page<Transfer>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
@@ -271,8 +271,8 @@ async fn transfers(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
   Query(query): Query<UserTransfersQuery>,
-) -> Result<Json<UserTransfers>, ApiError> {
-  validate::positive("limit", query.limit)?;
+) -> Result<Json<Page<Transfer>>, ApiError> {
+  validate::page_limit(query.limit)?;
   app
     .services
     .users

@@ -24,7 +24,7 @@ describe("the buddy list", () => {
     const buddy = { buddy: { notifyPresence: false } };
     fakeNetwork((url) =>
       url.pathname.endsWith("/api/v0/users")
-        ? { users: [userSummary("ann", buddy), userSummary("bob", buddy)], total: 2 }
+        ? { items: [userSummary("ann", buddy), userSummary("bob", buddy)], total: 2 }
         : undefined
     );
     component = mount(BuddyList, { target: document.body });

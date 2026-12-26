@@ -15,7 +15,7 @@ const directory = (page: Page, users: (typeof alice)[]) =>
     const matching = users.filter((u) =>
       `${u.username} ${u.groups.map((g) => g.name).join(" ")}`.includes(q)
     );
-    return route.fulfill({ json: { users: matching, total: matching.length } });
+    return route.fulfill({ json: { items: matching, total: matching.length } });
   });
 
 /** Answers `name`'s profile page, and the look-up of them with `refreshed` */
@@ -150,7 +150,7 @@ test("a look-up the user walked away from opens nothing", async ({ page }) => {
 test("a user's card offers Message and Browse shares, and the row Add buddy", async ({ page }) => {
   let buddy: { notifyPresence: boolean } | null = null;
   await page.route("**/api/v0/users?**", (route) =>
-    route.fulfill({ json: { users: [{ ...alice, buddy }], total: 1 } })
+    route.fulfill({ json: { items: [{ ...alice, buddy }], total: 1 } })
   );
   await page.route("**/api/v0/users/alice/**", (route) => {
     const url = new URL(route.request().url());

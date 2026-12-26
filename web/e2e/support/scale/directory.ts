@@ -40,12 +40,12 @@ export const manyUsers = async (page: Page) => {
           (!presence || u.presence === presence)
       );
       const offset = Number(query.get("offset") ?? 0);
-      const limit = Math.min(Number(query.get("limit") ?? 100), PAGE_MAX);
+      const limit = Math.min(Number(query.get("limit") ?? 50), PAGE_MAX);
       return route.fulfill({
         json: {
-          users: found.slice(offset, offset + limit),
+          items: found.slice(offset, offset + limit),
           total: found.length
-        } satisfies Schemas["UserList"]
+        } satisfies Schemas["Page_UserSummary"]
       });
     }
   );

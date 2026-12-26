@@ -210,25 +210,13 @@ pub async fn page(
       params_from_iter(&values),
       |row| row.get(0),
     )?;
-    let column = match query.sort {
-      TransferSort::RequestedAt => "RequestedAt",
-      TransferSort::EndedAt => "EndedAt",
-      TransferSort::Username => "Username",
-      TransferSort::Filename => "Filename",
-      TransferSort::Size => "Size",
-    };
-    let order = match query.order {
-      SortOrder::Asc => "ASC",
-      SortOrder::Desc => "DESC",
-    };
+    let order = order_by(query.sort, query.order);
     values.push(Value::Integer(i64::from(query.limit)));
     values.push(Value::Integer(
       i64::try_from(query.offset).unwrap_or(i64::MAX),
     ));
-    let sql = format!(
-      "SELECT {COLUMNS} FROM Transfers WHERE {filter} ORDER BY {column} {order}, {ASKED_ORDER} \
-       LIMIT ? OFFSET ?"
-    );
+    let sql =
+      format!("SELECT {COLUMNS} FROM Transfers WHERE {filter} ORDER BY {order} LIMIT ? OFFSET ?");
     let mut statement = conn.prepare(&sql)?;
     let items = statement
       .query_map(params_from_iter(&values), |row| readable(row, transfer))?
@@ -240,6 +228,23 @@ pub async fn page(
     })
   })
   .await
+}
+
+/// The `ORDER BY` terms of a listing sorted by `sort` in `order`, ties broken by
+/// [`ASKED_ORDER`].
+pub fn order_by(sort: TransferSort, order: SortOrder) -> String {
+  let column = match sort {
+    TransferSort::RequestedAt => "RequestedAt",
+    TransferSort::EndedAt => "EndedAt",
+    TransferSort::Username => "Username",
+    TransferSort::Filename => "Filename",
+    TransferSort::Size => "Size",
+  };
+  let order = match order {
+    SortOrder::Asc => "ASC",
+    SortOrder::Desc => "DESC",
+  };
+  format!("{column} {order}, {ASKED_ORDER}")
 }
 
 /// The transfer `id` of `direction` with `username`, removed or not, with the states it went

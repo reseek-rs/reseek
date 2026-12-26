@@ -85,19 +85,21 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "format": "int32",
+              "format": "int64",
               "minimum": 0
             }
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "how many reports to return at most, 100 when left out",
+            "description": "how many reports the page holds at most",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1
             }
           }
         ],
@@ -106,10 +108,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AudioAnalysis"
-                  }
+                  "$ref": "#/components/schemas/Page_AudioAnalysis"
                 }
               }
             }
@@ -2189,7 +2188,7 @@
         "tags": [
           "events"
         ],
-        "summary": "A page of the event log, newest first, or oldest first after `since`; `X-Total-Count` is\nhow many match the type and username filters.",
+        "summary": "A page of the event log, newest first, or oldest first after `since`.",
         "operationId": "list_events",
         "parameters": [
           {
@@ -2199,18 +2198,20 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "format": "int32",
+              "format": "int64",
               "minimum": 0
             }
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "how many events to return at most, at least 1; 100 when left out",
+            "description": "how many events the page holds at most",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
+              "default": 50,
+              "maximum": 500,
               "minimum": 1
             }
           },
@@ -2256,23 +2257,10 @@
         ],
         "responses": {
           "200": {
-            "headers": {
-              "X-Total-Count": {
-                "schema": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 0
-                },
-                "description": "how many events match"
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/EventRecord"
-                  }
+                  "$ref": "#/components/schemas/Page_EventRecord"
                 }
               }
             }
@@ -5391,20 +5379,21 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "format": "int32",
+              "format": "int64",
               "minimum": 0
             }
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "how many hits to return",
+            "description": "how many hits the page holds at most",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
               "default": 50,
-              "minimum": 0
+              "maximum": 500,
+              "minimum": 1
             }
           }
         ],
@@ -5413,7 +5402,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MessageSearchResults"
+                  "$ref": "#/components/schemas/Page_MessageHit"
                 }
               }
             }
@@ -14252,21 +14241,21 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "format": "int32",
+              "format": "int64",
               "minimum": 0
             }
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "how many users to return, at most 500",
+            "description": "how many users the page holds at most",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
               "default": 50,
               "maximum": 500,
-              "minimum": 0
+              "minimum": 1
             }
           }
         ],
@@ -14275,7 +14264,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserList"
+                  "$ref": "#/components/schemas/Page_UserSummary"
                 }
               }
             }
@@ -16202,7 +16191,7 @@
         "tags": [
           "users"
         ],
-        "summary": "A page of a user's transfers, newest first, removed ones included.",
+        "summary": "A page of a user's transfers, newest first unless sorted otherwise, removed ones included.",
         "operationId": "transfers",
         "parameters": [
           {
@@ -16242,26 +16231,45 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "description": "what to sort by",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TransferSort"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "the order: ascending for the username and the filename, descending for the others when\nleft out",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortOrder"
+            }
+          },
+          {
             "name": "offset",
             "in": "query",
             "description": "how many transfers to skip",
             "required": false,
             "schema": {
               "type": "integer",
-              "format": "int32",
+              "format": "int64",
               "minimum": 0
             }
           },
           {
             "name": "limit",
             "in": "query",
-            "description": "how many transfers to return",
+            "description": "how many transfers the page holds at most",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 100,
-              "minimum": 0
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1
             }
           }
         ],
@@ -16270,7 +16278,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserTransfers"
+                  "$ref": "#/components/schemas/Page_Transfer"
                 }
               }
             }
@@ -22866,29 +22874,6 @@
           "rooms"
         ]
       },
-      "MessageSearchResults": {
-        "type": "object",
-        "description": "One page of message search hits.",
-        "required": [
-          "hits",
-          "total"
-        ],
-        "properties": {
-          "hits": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MessageHit"
-            },
-            "description": "the hits on this page"
-          },
-          "total": {
-            "type": "integer",
-            "format": "int64",
-            "description": "how many messages match, on every page together",
-            "minimum": 0
-          }
-        }
-      },
       "MessageText": {
         "type": "string",
         "description": "The text of a message to send, the body of `POST /conversations/{username}` and\n`POST /rooms/joined/{roomName}/messages`, written as a bare JSON string. It must not be\nempty.",
@@ -23525,6 +23510,298 @@
           "Away"
         ]
       },
+      "Page_AudioAnalysis": {
+        "type": "object",
+        "description": "One page of a list, with how many items the whole list has.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "The analysis of one audio file.",
+              "required": [
+                "path",
+                "root",
+                "relativePath",
+                "size",
+                "analyzedAt",
+                "durationSeconds",
+                "claimed",
+                "verdict",
+                "confidence",
+                "flags",
+                "summary",
+                "measures",
+                "spectrogramUrl",
+                "limitations",
+                "stale"
+              ],
+              "properties": {
+                "analyzedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "when the analysis finished"
+                },
+                "claimed": {
+                  "$ref": "#/components/schemas/ClaimedFormat",
+                  "description": "the format the container claims"
+                },
+                "confidence": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "how sure the analyzer is of its reading, from 0 to 0.98"
+                },
+                "durationSeconds": {
+                  "type": "number",
+                  "format": "double",
+                  "description": "how long the audio is, in seconds"
+                },
+                "encoderGuess": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/EncoderGuess"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "the encoder profile the cutoff matches, null when it matches none"
+                },
+                "flags": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AnalysisFlag"
+                  },
+                  "description": "findings independent of the verdict, empty when there are none"
+                },
+                "grid": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CodecGrid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "the lossy codec's frame grid the samples show; null when none shows or none was looked\nfor, and in a report made before grids were looked for"
+                },
+                "limitations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "what made this analysis less reliable, such as few windows or a decoder error"
+                },
+                "measures": {
+                  "$ref": "#/components/schemas/AnalysisMeasures",
+                  "description": "the aggregate measures over the non-silent windows"
+                },
+                "override": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AnalysisOverride"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "the user's judgment, shown in place of the verdict; null until the user sets one"
+                },
+                "path": {
+                  "type": "string",
+                  "description": "the file's local path"
+                },
+                "relativePath": {
+                  "type": "string",
+                  "description": "the file's path under its root, `/`-separated, as the files endpoints take it"
+                },
+                "root": {
+                  "$ref": "#/components/schemas/FileRoot",
+                  "description": "the directory the file is under, as the files endpoints name it"
+                },
+                "size": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "the file's size in bytes when it was analyzed",
+                  "minimum": 0
+                },
+                "spectrogram": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SpectrogramLayout"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "how the spectrogram and the waveform are served and how their axes run; null when the file\ncould not be read as audio and has neither"
+                },
+                "spectrogramUrl": {
+                  "type": "string",
+                  "description": "where the overview of this report's spectrogram is served"
+                },
+                "stale": {
+                  "type": "boolean",
+                  "description": "true when an older version of reseek analyzed the file and this one cannot show its\nreport: only the file, when, the reading and the user's judgment are kept, and analyzing\nthe file again replaces it"
+                },
+                "summary": {
+                  "type": "string",
+                  "description": "one sentence saying what the analyzer found and where",
+                  "example": "68% of the time is full-band; 32% shows a 16 kHz cutoff concentrated in vocal content."
+                },
+                "transferId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "the download the file belongs to, null when it is no download's"
+                },
+                "verdict": {
+                  "$ref": "#/components/schemas/AnalysisVerdict",
+                  "description": "the analyzer's reading"
+                },
+                "windows": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "$ref": "#/components/schemas/AnalysisWindow"
+                  },
+                  "description": "the measures of each analyzed window, null where the per-window list was left out"
+                }
+              }
+            },
+            "description": "the items on this page, in the order asked for"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "how many items match, on every page together",
+            "minimum": 0
+          }
+        }
+      },
+      "Page_EventRecord": {
+        "type": "object",
+        "description": "One page of a list, with how many items the whole list has.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Event",
+                  "description": "its type and data"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "timestamp"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "unique per event; consumers drop repeats by it"
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "when it happened, which for a finished transfer is when the transfer ended"
+                    }
+                  }
+                }
+              ],
+              "description": "One event as the event log keeps it."
+            },
+            "description": "the items on this page, in the order asked for"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "how many items match, on every page together",
+            "minimum": 0
+          }
+        }
+      },
+      "Page_MessageHit": {
+        "type": "object",
+        "description": "One page of a list, with how many items the whole list has.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One stored message matching a message search.",
+              "required": [
+                "kind",
+                "username",
+                "timestamp",
+                "message",
+                "localId",
+                "snippet"
+              ],
+              "properties": {
+                "kind": {
+                  "$ref": "#/components/schemas/MessageHitKind",
+                  "description": "where the message is"
+                },
+                "localId": {
+                  "type": "integer",
+                  "format": "int64",
+                  "description": "the message's id in its room's history or its conversation"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "the text"
+                },
+                "room": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "the room, null for a private message"
+                },
+                "snippet": {
+                  "type": "string",
+                  "description": "the matching part of the text, HTML-escaped, with the matches inside `<mark>` and\n`</mark>`; none are marked when the text holds U+0001 or U+0002"
+                },
+                "timestamp": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "when the message was sent or received"
+                },
+                "username": {
+                  "type": "string",
+                  "description": "the author of a room message, the peer of a private message"
+                }
+              }
+            },
+            "description": "the items on this page, in the order asked for"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "how many items match, on every page together",
+            "minimum": 0
+          }
+        }
+      },
       "Page_Transfer": {
         "type": "object",
         "description": "One page of a list, with how many items the whole list has.",
@@ -23715,6 +23992,86 @@
                   "description": "a download waiting here for its user, who is offline: it tries again once they are back,\nand the tries it made while they were away do not count"
                 }
               }
+            },
+            "description": "the items on this page, in the order asked for"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "how many items match, on every page together",
+            "minimum": 0
+          }
+        }
+      },
+      "Page_UserSummary": {
+        "type": "object",
+        "description": "One page of a list, with how many items the whole list has.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/KnownUser",
+                  "description": "what the directory holds"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "figures",
+                    "unreadMessages",
+                    "activeTransfers"
+                  ],
+                  "properties": {
+                    "activeTransfers": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "transfers with the user that are queued or moving",
+                      "minimum": 0
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "the first three lines of the description in the last info fetched, at most 300\ncharacters, null when never fetched"
+                    },
+                    "figures": {
+                      "$ref": "#/components/schemas/SummaryFigures",
+                      "description": "what we did with the user"
+                    },
+                    "info": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/StoredInfoSummary"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "the last info fetched without the description, null when never"
+                    },
+                    "notes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "the first two lines of our private notes about the user, null when there are none"
+                    },
+                    "unreadMessages": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "private messages from the user not acknowledged",
+                      "minimum": 0
+                    }
+                  }
+                }
+              ],
+              "description": "A user as the directory lists them, the data of a `users.updated` frame and the reply of\n`GET /users/{username}/summary`. Built from stored data only."
             },
             "description": "the items on this page, in the order asked for"
           },
@@ -27076,7 +27433,7 @@
       },
       "TransferSort": {
         "type": "string",
-        "description": "What the flat transfer listing is sorted by.",
+        "description": "What a transfer listing is sorted by: the flat one, or a user's transfers.",
         "enum": [
           "requestedAt",
           "endedAt",
@@ -27676,29 +28033,6 @@
           }
         }
       },
-      "UserList": {
-        "type": "object",
-        "description": "One page of the known-users directory.",
-        "required": [
-          "users",
-          "total"
-        ],
-        "properties": {
-          "total": {
-            "type": "integer",
-            "format": "int64",
-            "description": "how many users match, on every page together",
-            "minimum": 0
-          },
-          "users": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UserSummary"
-            },
-            "description": "the users on this page"
-          }
-        }
-      },
       "UserNotes": {
         "type": "object",
         "description": "Our private notes about a user, the body of `PUT /users/{username}/notes`.",
@@ -27998,29 +28332,6 @@
             "format": "int64",
             "description": "every finished transfer",
             "minimum": 0
-          }
-        }
-      },
-      "UserTransfers": {
-        "type": "object",
-        "description": "One page of a user's transfers, newest first, removed ones included.",
-        "required": [
-          "transfers",
-          "total"
-        ],
-        "properties": {
-          "total": {
-            "type": "integer",
-            "format": "int64",
-            "description": "how many transfers match, on every page together",
-            "minimum": 0
-          },
-          "transfers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Transfer"
-            },
-            "description": "the transfers on this page"
           }
         }
       },

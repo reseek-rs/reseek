@@ -4,12 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use api_types::Page;
 use api_types::auth::{Principal, Role, Via};
 use api_types::events::{Event, EventType, UnblockReason};
 use api_types::transfers::{SortOrder, TransferDirection};
 use api_types::transfers::{TransferOutcome, TransferStates};
 use api_types::users::blocking::{Block, BlockRequest, BlockScope, BlockSource};
-use api_types::users::{Buddy, BuddyChange, UserList, UserListQuery, UserPresence, UserSort};
+use api_types::users::{Buddy, BuddyChange, UserListQuery, UserPresence, UserSort, UserSummary};
 use chrono::Utc;
 use http::StatusCode;
 use reseek_shares::testing::{PATIENCE, eventually};
@@ -28,8 +29,8 @@ fn query() -> UserListQuery {
   serde_json::from_value(serde_json::json!({})).unwrap()
 }
 
-fn names(list: UserList) -> Vec<String> {
-  list.users.into_iter().map(|u| u.user.username).collect()
+fn names(list: Page<UserSummary>) -> Vec<String> {
+  list.items.into_iter().map(|u| u.user.username).collect()
 }
 
 /// The administrator a block is made as.

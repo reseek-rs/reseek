@@ -40,8 +40,8 @@ const finishedSearch = async (page: Page): Promise<Screen | null> => {
 
 /** The shares of a user the daemon knows, if it knows one */
 const knownShares = async (page: Page): Promise<Screen | null> => {
-  const { users } = await read<Schemas["UserList"]>(page, "users?limit=1");
-  const user = users[0];
+  const { items } = await read<Schemas["Page_UserSummary"]>(page, "users?limit=1");
+  const user = items[0];
   return user
     ? {
         name: "browse",

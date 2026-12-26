@@ -297,7 +297,7 @@ export const publicMessage = (n: number): Schemas["PublicRoomMessage"] => ({
   receivedAt: new Date().toISOString()
 });
 
-const search = (query: URLSearchParams): Schemas["MessageSearchResults"] => {
+const search = (query: URLSearchParams): Schemas["Page_MessageHit"] => {
   const q = (query.get("q") ?? "").toLowerCase();
   const fromRooms = [...ROOMS, ...STORED].flatMap((r) =>
     r.messages.map((m): Schemas["MessageHit"] => ({
@@ -322,7 +322,7 @@ const search = (query: URLSearchParams): Schemas["MessageSearchResults"] => {
   const hits = [...fromRooms, ...fromPeople].filter((h) => h.message.toLowerCase().includes(q));
   const offset = Number(query.get("offset") ?? 0);
   return {
-    hits: hits.slice(offset, offset + Number(query.get("limit") ?? 50)),
+    items: hits.slice(offset, offset + Number(query.get("limit") ?? 50)),
     total: hits.length
   };
 };

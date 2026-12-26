@@ -26,6 +26,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
+use api_types::Page;
 use api_types::analysis::{
   AnalysisBatchQueued, AnalysisJobCreated, AnalysisListQuery, AnalysisQueue, AnalysisReportQuery,
   AnalysisUpload, AudioAnalysis, SetAnalysisOverride, WindowSpectrum,
@@ -340,19 +341,22 @@ impl AnalysisService for Analysis {
     Ok(())
   }
 
-  async fn list(&self, query: AnalysisListQuery) -> Result<Vec<AudioAnalysis>, ServiceError> {
+  async fn list(&self, query: AnalysisListQuery) -> Result<Page<AudioAnalysis>, ServiceError> {
     let listed = store::list(&self.db, &query)
       .await
       .map_err(ServiceError::internal)?;
-    Ok(
-      listed
-        .into_iter()
-        .map(|listed| {
-          self.unreadable(&listed.report.path, listed.unreadable.as_deref());
-          listed.report
-        })
-        .collect(),
-    )
+    let items = listed
+      .items
+      .into_iter()
+      .map(|listed| {
+        self.unreadable(&listed.report.path, listed.unreadable.as_deref());
+        listed.report
+      })
+      .collect();
+    Ok(Page {
+      items,
+      total: listed.total,
+    })
   }
 
   async fn jobs(&self) -> Result<AnalysisQueue, ServiceError> {

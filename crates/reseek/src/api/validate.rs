@@ -30,6 +30,11 @@ pub fn limit(name: &str, value: u32, max: u32) -> Result<(), ServiceError> {
   Ok(())
 }
 
+/// Refuses the `limit` of a paged list outside 1 to [`api_types::paging::LIMIT_MAX`].
+pub fn page_limit(value: u32) -> Result<(), ServiceError> {
+  limit("limit", value, api_types::paging::LIMIT_MAX)
+}
+
 /// Refuses a page size of zero.
 pub fn positive(name: &str, value: u32) -> Result<(), ServiceError> {
   limit(name, value, u32::MAX)

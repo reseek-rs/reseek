@@ -18,7 +18,7 @@ const hit = {
 const answers = (url: URL) => {
   if (url.pathname.endsWith("/rooms/available")) return [];
   if (url.pathname.endsWith("/rooms/history")) return { rooms: [] };
-  if (url.pathname.endsWith("/users")) return { users: [], total: 0 };
+  if (url.pathname.endsWith("/users")) return { items: [], total: 0 };
   return undefined;
 };
 
@@ -32,7 +32,7 @@ describe("a chat search", () => {
     net.requests.filter((r) => r.url.pathname.endsWith("/messages/search"));
 
   it("reads a text once, so Enter can wait on the read the typing started", async () => {
-    const net = fakeNetwork((url) => answers(url) ?? { hits: [hit], total: 1 });
+    const net = fakeNetwork((url) => answers(url) ?? { items: [hit], total: 1 });
     const search = new ChatSearch(
       () => "floyd",
       () => "all",
@@ -47,7 +47,7 @@ describe("a chat search", () => {
   it("reads the next page once when it is asked for twice at once", async () => {
     fakeNetwork((url) => {
       const offset = Number(url.searchParams.get("offset"));
-      return answers(url) ?? { hits: [{ ...hit, localId: offset + 1 }], total: 3 };
+      return answers(url) ?? { items: [{ ...hit, localId: offset + 1 }], total: 3 };
     });
     const search = new ChatSearch(
       () => "floyd",
@@ -64,7 +64,7 @@ describe("a chat search", () => {
       const known = answers(url);
       if (known) return known;
       return url.searchParams.get("q") === '"floyd"*'
-        ? { hits: [hit], total: 1 }
+        ? { items: [hit], total: 1 }
         : { status: 400, body: { error: "The value of q is not a valid search" } };
     });
     const search = new ChatSearch(

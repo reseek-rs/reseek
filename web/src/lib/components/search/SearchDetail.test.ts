@@ -98,7 +98,7 @@ describe("search results", () => {
         const users = names.map((username) =>
           userSummary(username, { block: { username, reason: "" } as Schemas["Block"] })
         );
-        return { users, total: names.length };
+        return { items: users, total: names.length };
       }
       if (url.pathname.endsWith(`/searches/${ID}/responses`)) {
         const state = searches.list.get(ID)?.state;

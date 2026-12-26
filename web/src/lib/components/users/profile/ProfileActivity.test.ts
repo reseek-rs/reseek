@@ -16,7 +16,7 @@ describe("a user's activity", () => {
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
     fakeNetwork(async (url) => {
-      if (url.pathname.endsWith("/events")) return [];
+      if (url.pathname.endsWith("/events")) return { items: [], total: 0 };
       if (!url.pathname.endsWith("/transfers")) return undefined;
       const limit = Number(url.searchParams.get("limit"));
       if (limit === 100) await held;
@@ -27,7 +27,7 @@ describe("a user's activity", () => {
         state: "Queued, Remotely",
         requestedAt: new Date(Date.UTC(2026, 9, 1, 0, n)).toISOString()
       }));
-      return { transfers, total: 1000 };
+      return { items: transfers, total: 1000 };
     });
     const component = mount(ProfileActivity, {
       target: document.body,

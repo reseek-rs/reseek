@@ -1,5 +1,6 @@
 //! The messaging calls of the API, each answered by the engine's own method of the same name.
 
+use api_types::Page;
 use api_types::messaging::conversations::{
   Conversation, ConversationListQuery, ConversationMessagesQuery, PrivateMessage,
 };
@@ -8,7 +9,7 @@ use api_types::messaging::rooms::{
   RoomTicker, RoomUser,
 };
 use api_types::messaging::{
-  ChatPin, ChatPins, ExportFormat, MessageSearchQuery, MessageSearchResults, NotifyLevel,
+  ChatPin, ChatPins, ExportFormat, MessageHit, MessageSearchQuery, NotifyLevel,
 };
 use api_types::state::OwnStatus;
 use async_trait::async_trait;
@@ -188,7 +189,7 @@ impl MessagingService for Messaging {
     Messaging::export_room(self, room, format).await
   }
 
-  async fn search(&self, query: MessageSearchQuery) -> Result<MessageSearchResults, ServiceError> {
+  async fn search(&self, query: MessageSearchQuery) -> Result<Page<MessageHit>, ServiceError> {
     Messaging::search(self, query).await
   }
 

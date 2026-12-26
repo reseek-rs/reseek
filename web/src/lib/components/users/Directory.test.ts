@@ -32,7 +32,7 @@ describe("the users directory", () => {
   const start = async (users: Schemas["UserSummary"][]) => {
     vi.useFakeTimers();
     const net = fakeNetwork((url) =>
-      url.pathname.endsWith("/api/v0/users") ? { users, total: users.length } : undefined
+      url.pathname.endsWith("/api/v0/users") ? { items: users, total: users.length } : undefined
     );
     live.start();
     component = mount(Directory, {
@@ -136,7 +136,7 @@ describe("the users directory", () => {
         const users = url.searchParams.get("blocked") ? many.slice(0, 3) : many;
         const offset = Number(url.searchParams.get("offset"));
         const limit = Number(url.searchParams.get("limit"));
-        return { users: users.slice(offset, offset + limit), total: users.length };
+        return { items: users.slice(offset, offset + limit), total: users.length };
       });
       const places: { page: number; size: number }[] = [];
       // the address, which what is written into it comes back from as the route does
