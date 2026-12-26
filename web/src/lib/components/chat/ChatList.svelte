@@ -2,8 +2,6 @@
   import { goto } from "$app/navigation";
   import BellOffIcon from "@lucide/svelte/icons/bell-off";
   import CheckCheckIcon from "@lucide/svelte/icons/check-check";
-  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
-  import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
   import GripVerticalIcon from "@lucide/svelte/icons/grip-vertical";
   import HashIcon from "@lucide/svelte/icons/hash";
@@ -12,7 +10,6 @@
   import ServerIcon from "@lucide/svelte/icons/server";
   import UsersRoundIcon from "@lucide/svelte/icons/users-round";
   import { tick } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
 
   import { app } from "#lib/app.svelte.js";
   import { chat, paneKey, paneOf } from "#lib/chat/chat.svelte.js";
@@ -25,6 +22,7 @@
   import SearchBox from "#lib/components/chat/search/SearchBox.svelte";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
+  import Chevron from "#lib/components/ui/Chevron.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import { ROW_MENU } from "#lib/components/ui/menu/switch.js";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
@@ -41,6 +39,7 @@
   import { keepsScroll } from "#lib/lists/scroll.svelte.js";
   import { chatHref, publicFeedHref, roomHref } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
+  import { Expansion } from "#lib/tree/expansion.svelte.js";
   import { CHAT } from "#lib/ui/bindings.js";
   import { clock } from "#lib/ui/clock.svelte.js";
   import { inControl, keysAria, keysSpoken, keyStep } from "#lib/ui/keys.js";
@@ -79,7 +78,7 @@
   /** a count at a row's end, which keeps to the height of its line */
   const count = "-my-px ml-auto py-0 row-meta";
 
-  const folded = new SvelteSet<string>();
+  const sections = new Expansion(true);
 
   const pinned = $derived(pinnedChats());
   const rooms = $derived(sortedRooms());
@@ -95,7 +94,7 @@
       const ids = targets.map((t) => paneKey(t.kind, t.name));
       return [
         { kind: "header", key, title, ids },
-        ...(folded.has(key)
+        ...(!sections.isOpen(key)
           ? []
           : targets.map((target): Line => ({
               kind: "row",
@@ -280,13 +279,9 @@
               "flex h-control-sm w-full items-center gap-1 rounded-control text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg",
               rowStart
             ]}
-            aria-expanded={!folded.has(line.key)}
-            onclick={() => (folded.has(line.key) ? folded.delete(line.key) : folded.add(line.key))}>
-            {#if folded.has(line.key)}
-              <ChevronRightIcon class="size-3.5" />
-            {:else}
-              <ChevronDownIcon class="size-3.5" />
-            {/if}
+            aria-expanded={sections.isOpen(line.key)}
+            onclick={() => sections.toggle(line.key)}>
+            <Chevron open={sections.isOpen(line.key)} class="size-3.5" />
             {line.title}
           </button>
           {#if write && line.key === PINNED}

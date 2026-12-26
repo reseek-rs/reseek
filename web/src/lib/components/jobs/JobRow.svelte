@@ -1,6 +1,5 @@
 <script lang="ts">
   import AudioLinesIcon from "@lucide/svelte/icons/audio-lines";
-  import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import FolderSyncIcon from "@lucide/svelte/icons/folder-sync";
   import PauseIcon from "@lucide/svelte/icons/pause";
@@ -14,6 +13,7 @@
   import { app } from "#lib/app.svelte.js";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
+  import Chevron from "#lib/components/ui/Chevron.svelte";
   import Progress from "#lib/components/ui/Progress.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import Time from "#lib/components/ui/Time.svelte";
@@ -96,11 +96,7 @@
             aria-expanded={open}
             aria-label={open ? `Hide parts of ${job.name}` : `Show parts of ${job.name}`}
             onclick={ontoggle}>
-            <ChevronRightIcon
-              class={[
-                "size-4 transition-transform duration-(--motion-fast)",
-                open && "rotate-90"
-              ]} />
+            <Chevron {open} />
           </button>
         {/snippet}
       </Tooltip>

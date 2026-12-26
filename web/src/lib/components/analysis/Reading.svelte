@@ -1,9 +1,7 @@
 <script lang="ts">
-  import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
-
   import { cutoffRows, FLAGS, percentOf, type Report, VERDICTS } from "#lib/analysis/analysis.js";
+  import Disclosure from "#lib/components/ui/Disclosure.svelte";
   import { formatCount, formatDuration } from "#lib/format.js";
-  import { disclose } from "#lib/ui/motion.js";
 
   // the analyzer's own reading, under the spectrogram and folded away until asked for: its
   // verdict and summary, the cutoffs it found, every measure with what it tells, and what made
@@ -89,81 +87,71 @@
 </script>
 
 <section class="rounded-control border">
-  <button
-    type="button"
-    class="flex w-full items-center gap-1.5 px-3 py-2 text-left text-sm font-medium"
-    aria-expanded={open}
-    onclick={() => (open = !open)}>
-    <ChevronRightIcon
-      class={[
-        "size-4 text-fg-muted transition-transform duration-(--motion-fast)",
-        open && "rotate-90"
-      ]} />
-    Analyzer reading
-  </button>
-  {#if open}
-    <div class="flex flex-col gap-3 border-t px-3 py-3 text-sm" transition:disclose>
-      <p>
-        <span class="font-medium">{VERDICTS[report.verdict]}</span>
-        <span class="text-fg-muted">
-          · {Math.round(report.confidence * 100)}% confidence{grid
-            ? ` · ${grid}`
-            : ""}{report.encoderGuess ? ` · ${report.encoderGuess.profile}` : ""}
-        </span>
-      </p>
-      <p>{report.summary}</p>
-      {#if report.flags.length}
-        <ul class="list-disc pl-5">
-          {#each report.flags as flag (flag)}<li>{FLAGS[flag]}</li>{/each}
+  <Disclosure
+    bind:open
+    trigger="px-3 py-2 font-medium"
+    panel="flex flex-col gap-3 border-t px-3 py-3 text-sm">
+    {#snippet label()}Analyzer reading{/snippet}
+    <p>
+      <span class="font-medium">{VERDICTS[report.verdict]}</span>
+      <span class="text-fg-muted">
+        · {Math.round(report.confidence * 100)}% confidence{grid
+          ? ` · ${grid}`
+          : ""}{report.encoderGuess ? ` · ${report.encoderGuess.profile}` : ""}
+      </span>
+    </p>
+    <p>{report.summary}</p>
+    {#if report.flags.length}
+      <ul class="list-disc pl-5">
+        {#each report.flags as flag (flag)}<li>{FLAGS[flag]}</li>{/each}
+      </ul>
+    {/if}
+    {#if m.cutoffHzHistogram.length}
+      <div class="flex flex-col gap-1">
+        <h4 class="text-xs font-medium text-fg-muted">Cutoff distribution</h4>
+        <ul
+          class="grid grid-cols-[max-content_1fr_auto] gap-x-2 gap-y-0.5 text-xs"
+          aria-label="Cutoffs by share of windows">
+          {#each cutoffs as { from, to, count } (from)}
+            <li class="col-span-3 grid grid-cols-subgrid items-center">
+              <span class="tabular-nums">
+                {from === to ? kHz(from) : `${(from / 1000).toFixed(1)}-${kHz(to)}`}
+              </span>
+              <span
+                class="rounded-sm h-2 bg-accent"
+                style:width={`${(count / tallest) * 100}%`}></span>
+              <span class="text-right text-fg-muted tabular-nums">
+                {percentOf(count, counted)}
+              </span>
+            </li>
+          {/each}
         </ul>
-      {/if}
-      {#if m.cutoffHzHistogram.length}
-        <div class="flex flex-col gap-1">
-          <h4 class="text-xs font-medium text-fg-muted">Cutoff distribution</h4>
-          <ul
-            class="grid grid-cols-[max-content_1fr_auto] gap-x-2 gap-y-0.5 text-xs"
-            aria-label="Cutoffs by share of windows">
-            {#each cutoffs as { from, to, count } (from)}
-              <li class="col-span-3 grid grid-cols-subgrid items-center">
-                <span class="tabular-nums">
-                  {from === to ? kHz(from) : `${(from / 1000).toFixed(1)}-${kHz(to)}`}
-                </span>
-                <span
-                  class="rounded-sm h-2 bg-accent"
-                  style:width={`${(count / tallest) * 100}%`}></span>
-                <span class="text-right text-fg-muted tabular-nums">
-                  {percentOf(count, counted)}
-                </span>
-              </li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
-      {#if rows.length}
-        <div class="flex flex-col gap-1">
-          <h4 class="text-xs font-medium text-fg-muted">Measures</h4>
-          <dl class="flex flex-col gap-1.5">
-            {#each rows as [name, value, meaning] (name)}
-              <div>
-                <dt class="flex justify-between gap-2">
-                  <span class="font-medium">{name}</span><span class="tabular-nums">{value}</span>
-                </dt>
-                {#if meaning}<dd class="text-xs text-fg-muted">{meaning}</dd>{/if}
-              </div>
-            {/each}
-          </dl>
-        </div>
-      {/if}
-      {#if format}<p class="text-xs text-fg-muted">{format}</p>{/if}
-      {#if report.limitations.length}
-        <div class="flex flex-col gap-1">
-          <h4 class="text-xs font-medium text-fg-muted">Limitations</h4>
+      </div>
+    {/if}
+    {#if rows.length}
+      <div class="flex flex-col gap-1">
+        <h4 class="text-xs font-medium text-fg-muted">Measures</h4>
+        <dl class="flex flex-col gap-1.5">
+          {#each rows as [name, value, meaning] (name)}
+            <div>
+              <dt class="flex justify-between gap-2">
+                <span class="font-medium">{name}</span><span class="tabular-nums">{value}</span>
+              </dt>
+              {#if meaning}<dd class="text-xs text-fg-muted">{meaning}</dd>{/if}
+            </div>
+          {/each}
+        </dl>
+      </div>
+    {/if}
+    {#if format}<p class="text-xs text-fg-muted">{format}</p>{/if}
+    {#if report.limitations.length}
+      <div class="flex flex-col gap-1">
+        <h4 class="text-xs font-medium text-fg-muted">Limitations</h4>
 
-          <ul class="list-disc pl-5 text-fg-muted">
-            {#each report.limitations as limit (limit)}<li>{limit}</li>{/each}
-          </ul>
-        </div>
-      {/if}
-    </div>
-  {/if}
+        <ul class="list-disc pl-5 text-fg-muted">
+          {#each report.limitations as limit (limit)}<li>{limit}</li>{/each}
+        </ul>
+      </div>
+    {/if}
+  </Disclosure>
 </section>

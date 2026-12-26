@@ -1,7 +1,6 @@
 <script lang="ts">
   import FolderOpenIcon from "@lucide/svelte/icons/folder-open";
   import UploadIcon from "@lucide/svelte/icons/upload";
-  import { slide } from "svelte/transition";
 
   import type { SlotId } from "#lib/analysis/address.js";
   import type { Target } from "#lib/analysis/analysis.js";
@@ -11,7 +10,7 @@
   import Dialog from "#lib/components/ui/Dialog.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
   import { session } from "#lib/session.svelte.js";
-  import { motionFast } from "#lib/ui/motion.js";
+  import { disclose } from "#lib/ui/motion.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
 
   import FilePicker from "./FilePicker.svelte";
@@ -27,7 +26,6 @@
   let picking = $state(false);
   let input = $state<HTMLInputElement | null>(null);
   const write = $derived(session.can("ReadWrite"));
-  const opening = (node: Element) => slide(node, { duration: motionFast() });
 
   const pick = (target: Target, name: string) => {
     picking = false;
@@ -76,7 +74,7 @@
   {#if picking && !viewport.phone}
     <div
       class="w-full max-w-2xl"
-      transition:opening
+      transition:disclose
       onintroend={(e) => e.currentTarget.scrollIntoView({ block: "nearest", behavior: "smooth" })}>
       <FilePicker onpick={pick} height="max(4rem, calc(var(--content-h) / 2 - 12rem))" />
     </div>
