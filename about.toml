@@ -21,17 +21,8 @@ private = { ignore = true }
 
 # a clarification names the files that hold a crate's license where cargo-about reads them wrong,
 # with their checksums, so a release that changes them fails `just licenses` until it is checked.
-# cargo-about takes the AGPL text for AGPL-3.0-or-later, and an Apache-2.0 text without its
-# appendix for the Pixar license, whose text is close to it
-
-[choon]
-accepted = ["AGPL-3.0-only"]
-
-[choon.clarify]
-license = "AGPL-3.0-only"
-[[choon.clarify.files]]
-path = "LICENSE"
-checksum = "09f40ca91cd5d8bcfb6ebe340b7946d3151703ea8a88337c8b08f1e7558455f0"
+# cargo-about takes an Apache-2.0 text without its appendix for the Pixar license, whose text is
+# close to it
 
 [rpassword.clarify]
 license = "Apache-2.0"

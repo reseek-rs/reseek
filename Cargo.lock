@@ -532,9 +532,9 @@ dependencies = [
 
 [[package]]
 name = "choon"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a8ba736515762c33f8062f8cdd5d72a0c23feb1c81b9ff701be857e835f3399"
+checksum = "9057d69ab05276ec2dd44c7bdfa9cc4ec57952cdec437c3a43f9ec07a730ab6e"
 dependencies = [
  "ape-decoder",
  "flacenc",
@@ -4366,9 +4366,9 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rusty_aac"
-version = "2.0.2"
+version = "2.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3dbc43fb52354757803c3d465d3471b3ab344889e6df34ebcbdff18132a6f6f"
+checksum = "ad17919c00d7ccf33302170fb417709c4090fd76d4c9e842a94043ca371aa33e"
 
 [[package]]
 name = "ryu"
