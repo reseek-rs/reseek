@@ -127,7 +127,7 @@
           {...list.line(d, i)}
           class={[
             // a phone puts the path on a line of its own and leaves out the log's size
-            "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-0.5 list-row px-5 py-1.5 md:grid-cols-[10rem_minmax(0,1fr)_6rem_6rem_6rem]"
+            "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-0.5 list-row px-5 row-pad md:grid-cols-[10rem_minmax(0,1fr)_6rem_6rem_6rem]"
           ]}>
           <span role="gridcell" class="truncate font-medium">{d.name}</span>
           <!-- the databases share a folder, so their paths are cut in the middle, keeping the file -->

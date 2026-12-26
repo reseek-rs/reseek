@@ -267,7 +267,7 @@
           <div
             role="row"
             {...sharedList.line(r, i)}
-            class={["grid items-center list-row py-1.5", r.derivedFrom && "text-fg-muted"]}
+            class={["grid items-center list-row row-pad", r.derivedFrom && "text-fg-muted"]}
             style={grid.row}>
             <Tooltip text={r.host} clipped>
               {#snippet child({ props })}
@@ -353,7 +353,7 @@
           <div
             role="row"
             {...excludedList.line(r, i)}
-            class="flex items-center gap-2 list-row px-4 py-1.5">
+            class="flex items-center gap-2 list-row px-4 row-pad">
             <XIcon class="size-4 shrink-0 text-danger" />
             <span role="gridcell" class="min-w-0 font-mono text-xs wrap-anywhere">
               {r.localPath}

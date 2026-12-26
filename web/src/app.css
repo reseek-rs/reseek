@@ -614,6 +614,19 @@
   }
 }
 
+/* the room over and under a list line's content, which the density setting picks. the root layout
+   names the density on the page's root. file lists set a whole line's height instead, in
+   lists/density.ts, since they are windowed by it */
+:root {
+  --row-pad: 0.375rem;
+}
+:root[data-density="compact"] {
+  --row-pad: 0.125rem;
+}
+@utility row-pad {
+  padding-block: var(--row-pad);
+}
+
 /* a line of a list with a divider under it, but for the last line, which the list controller
    marks and whose divider would double the frame below it: clear, so the line keeps its height */
 @utility list-row {

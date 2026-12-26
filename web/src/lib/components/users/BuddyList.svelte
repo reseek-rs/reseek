@@ -46,6 +46,7 @@
   import { live } from "#lib/live/live.svelte.js";
   import { userHref } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
+  import { settings } from "#lib/settings.svelte.js";
   import { clock } from "#lib/ui/clock.svelte.js";
   import { rem } from "#lib/ui/viewport.svelte.js";
   import { befriend, reach, setBuddy } from "#lib/users/actions.js";
@@ -160,7 +161,7 @@
       place: "users.buddies",
       scrollMargin: headerHeight,
       scrollPaddingStart: headerHeight,
-      sizes: rem.px,
+      sizes: `${rem.px} ${settings.density}`,
       onchange: () => list.scrolled()
     })
   );
@@ -285,7 +286,7 @@
           aria-rowindex={index + 2}
           data-index={index}
           {@attach lines.measure}
-          class="absolute inset-x-0 top-0 grid items-center list-row py-1.5"
+          class="absolute inset-x-0 top-0 grid items-center list-row row-pad"
           style={grid.row}
           style:transform={`translateY(${start - headerHeight}px)`}>
           <span role="gridcell" class="flex min-w-0 items-center gap-2 px-2">

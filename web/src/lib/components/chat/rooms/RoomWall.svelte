@@ -77,7 +77,7 @@
     {@attach list.attach}
     {@attach freezesWhileUsed(members.wallFreeze)}>
     {#each members.shownWall as line, i (line.username)}
-      <div role="row" {...list.line(line, i)} class="list-row px-1 py-1.5 text-sm">
+      <div role="row" {...list.line(line, i)} class="list-row px-1 row-pad text-sm">
         <div role="gridcell">
           <div class="flex items-baseline gap-2">
             <Username name={line.username} card class="text-xs" />

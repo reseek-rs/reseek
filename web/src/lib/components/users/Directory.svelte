@@ -439,7 +439,7 @@
           aria-rowindex={(place.page - 1) * place.size + i + 2}
           onpointerenter={wakeOnPointer(() => awake.add(u.username))}
           class={[
-            "grid items-center list-row py-1.5",
+            "grid items-center list-row row-pad",
             u.block && "bg-danger-soft/40",
             rows.removed.has(u.username) && "opacity-40"
           ]}

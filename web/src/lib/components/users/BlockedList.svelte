@@ -215,7 +215,7 @@
         <div
           role="row"
           {...list.line(b, i)}
-          class="grid items-center list-row py-1.5"
+          class="grid items-center list-row row-pad"
           style={grid.row}>
           <span role="gridcell" class="flex px-2">
             {#if !configBlocked(b)}

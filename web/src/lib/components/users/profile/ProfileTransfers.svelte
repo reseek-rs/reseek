@@ -180,7 +180,7 @@
           role="row"
           {...list.line(t, i)}
           class={[
-            "group relative isolate grid items-center list-row py-1",
+            "group relative isolate grid items-center list-row row-pad",
             (t.removed || rows.removed.has(t.id)) && "opacity-40"
           ]}
           style={grid.row}>

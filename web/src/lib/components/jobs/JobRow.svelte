@@ -84,7 +84,8 @@
 
 <!-- the columns are the job list's, taken through subgrids -->
 <div class="col-span-full grid grid-cols-subgrid">
-  <div class="col-span-full grid grid-cols-subgrid items-center gap-y-1 px-4 py-2.5">
+  <div
+    class="col-span-full grid grid-cols-subgrid items-center gap-y-1 px-4 py-[calc(var(--row-pad)+0.25rem)]">
     <!-- a phone gives the name the row's width, with the state, the time and the actions under it -->
     {#if job.counts.total}
       <Tooltip text={open ? "Hide parts" : "Show parts"}>

@@ -236,7 +236,7 @@
       <div
         role="row"
         {...list.line(e, i)}
-        class="grid items-center list-row py-1 font-mono text-xs"
+        class="grid items-center list-row row-pad font-mono text-xs"
         style={grid.row}>
         {#if !viewport.phone}
           <span role="gridcell" class="flex px-2">
