@@ -72,6 +72,7 @@ describe("the jobs list", () => {
     expect(keep({ states: ["failed", "running"] })).toEqual(["a", "b"]);
     expect(keep({ starters: ["schedule"] })).toEqual(["b"]);
     expect(keep({ text: "  album " })).toEqual(["a", "b", "c"]);
+    expect(keep({ text: "alice album" })).toEqual(["b", "c"]);
     expect(keep({ text: "analyze", states: ["succeeded"] })).toEqual([]);
   });
 

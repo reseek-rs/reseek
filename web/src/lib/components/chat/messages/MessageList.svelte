@@ -20,7 +20,7 @@
   import Button from "#lib/components/ui/Button.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import { toast } from "#lib/feedback/toast.svelte.js";
-  import { formatDay, plural } from "#lib/format.js";
+  import { formatCount, formatDay, plural } from "#lib/format.js";
   import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
   import { LineMenu } from "#lib/lists/linemenu.svelte.js";
   import { markOf, Saver, type ScrollMark } from "#lib/lists/scroll.svelte.js";
@@ -510,7 +510,7 @@
       variant="secondary"
       class="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-raised"
       onclick={() => (pane.hasNewer ? void pane.latest() : toBottom())}>
-      <ArrowDownIcon />{fresh ? `${fresh} new` : "Jump to latest"}
+      <ArrowDownIcon />{fresh ? `${formatCount(fresh)} new` : "Jump to latest"}
     </Button>
   {/if}
 </div>

@@ -70,9 +70,10 @@ describe("every file in a search result's folder", () => {
     );
     document.querySelector<HTMLElement>("[aria-label='Select every file in CD1']")!.click();
     flushSync();
-    const filter = document.querySelector<HTMLInputElement>("[aria-label='Filter']")!;
+    const filter = document.querySelector<HTMLInputElement>("[aria-label='Filter files']")!;
     filter.value = "flac";
     filter.dispatchEvent(new Event("input", { bubbles: true }));
+    filter.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     flushSync();
     button("Download").click();
     expect(await asked(net)).toEqual([["s1", "@@a\\Album\\CD1"]]);
@@ -84,7 +85,7 @@ describe("every file in a search result's folder", () => {
       props: { open: true, username: "alice", folder: "@@a\\Music", files: [], connected: false }
     });
     await vi.waitFor(() =>
-      expect(document.activeElement?.getAttribute("aria-label")).toBe("Filter")
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Filter files")
     );
   });
 });

@@ -1,35 +1,6 @@
 <script lang="ts" module>
   /** How long after typing stops a filter's text applies */
   export const FILTER_SETTLE_MS = 150;
-
-  /** every box mounted, in the order they were */
-  const boxes = new Set<HTMLInputElement>();
-
-  /** how deep the nearest element holding both `box` and `focused` sits */
-  const nearness = (box: Element, focused: Element) => {
-    let shared: Element | null = box;
-    while (shared && !shared.contains(focused)) shared = shared.parentElement;
-    let depth = 0;
-    for (let up = shared; up; up = up.parentElement) depth++;
-    return depth;
-  };
-
-  /**
-   * the box `/` goes to: of those on screen, the one nearest what has focus, so each of two
-   * lists takes its own. The first mounted on a tie
-   */
-  const shortcutTarget = () => {
-    const focused = document.activeElement ?? document.body;
-    let target: HTMLInputElement | undefined;
-    let nearest = -1;
-    for (const box of boxes) {
-      // a box in a hidden panel has no layout and cannot take focus
-      if (box.getClientRects().length === 0) continue;
-      const near = nearness(box, focused);
-      if (near > nearest) [target, nearest] = [box, near];
-    }
-    return target;
-  };
 </script>
 
 <script lang="ts">
@@ -39,8 +10,9 @@
   import Input from "#lib/components/ui/Input.svelte";
   import type { Noun } from "#lib/lists/filtered.js";
   import { FILTER } from "#lib/ui/bindings.js";
-  import { isPressed, keepsKey, keysAria, layerOpen } from "#lib/ui/keys.js";
+  import { keysAria } from "#lib/ui/keys.js";
 
+  import { shortcutReaches, takeFilterShortcut } from "./shortcut";
   import { FILTERING } from "./tint";
 
   // the box that narrows a list to the rows holding what is typed: the text applies a moment
@@ -55,9 +27,17 @@
     ref?: HTMLInputElement | null;
     /** the box's width and place in the layout */
     class?: string;
+    /** a key pressed in the box, once Enter has applied what was typed */
+    onkeydown?: (e: KeyboardEvent) => void;
   };
 
-  let { value = $bindable(), noun, ref = $bindable(null), class: className }: Props = $props();
+  let {
+    value = $bindable(),
+    noun,
+    ref = $bindable(null),
+    class: className,
+    onkeydown
+  }: Props = $props();
 
   /** what is in the box, which becomes `value` once typing stops */
   let typed = $state(untrack(() => value));
@@ -86,34 +66,20 @@
     const timer = setTimeout(() => apply(text), FILTER_SETTLE_MS);
     return () => clearTimeout(timer);
   });
+  const reached = $derived(!!ref && shortcutReaches(ref));
   $effect(() => {
-    if (!ref) return;
-    const box = ref;
-    boxes.add(box);
-    return () => boxes.delete(box);
+    if (ref && reached) return takeFilterShortcut(ref);
   });
 
   const label = $derived(`Filter ${noun[1]}`);
-
-  const shortcut = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || !isPressed(FILTER.focus, e) || keepsKey(e) || layerOpen()) return;
-    const box = shortcutTarget();
-    if (!box) return;
-    e.preventDefault();
-    box.focus();
-    box.select();
-  };
 </script>
-
-<!-- in the capture phase, so a list's type-ahead never reads the key as a name -->
-<svelte:window onkeydowncapture={shortcut} />
 
 <Input
   type="search"
   icon={FunnelIcon}
   placeholder={label}
   aria-label={label}
-  aria-keyshortcuts={keysAria(FILTER.focus)}
+  aria-keyshortcuts={reached ? keysAria(FILTER.focus) : undefined}
   wrapperClass={className ?? "w-full md:w-64"}
   class={value ? FILTERING : undefined}
   bind:ref
@@ -121,4 +87,5 @@
   onclear={() => apply("")}
   onkeydown={(e) => {
     if (e.key === "Enter") apply(typed.trim());
+    onkeydown?.(e);
   }} />

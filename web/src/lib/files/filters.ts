@@ -161,10 +161,10 @@ const readToken = (token: string, filters: Filters, keys: readonly string[]): bo
   return true;
 };
 
-/** Every token the filter box understands, for its help */
+/** The tokens every filter box over files understands, for its help */
 export const FILTER_TOKENS: { token: string; meaning: string }[] = [
-  { token: "word", meaning: "The path contains the word" },
-  { token: "-word", meaning: "The path does not contain the word" },
+  { token: "word", meaning: "The text contains the word" },
+  { token: "-word", meaning: "The text does not contain the word" },
   {
     token: "type:flac|mp3",
     meaning: "The file type is one of those listed; !type:mp3 excludes one"
@@ -172,45 +172,28 @@ export const FILTER_TOKENS: { token: string; meaning: string }[] = [
   { token: "size:10m", meaning: "At least 10 MB, in units of k, m or g" },
   { token: "size:<1g", meaning: "Less than 1 GB; also >, <=, = and ! (not)" },
   { token: "size:5m..50m", meaning: "Between 5 and 50 MB" },
+  { token: "minfs:", meaning: "Older minimum size filter, still accepted" }
+];
+
+/** The tokens that read a file's audio attributes, for the lists whose files carry them */
+export const AUDIO_TOKENS: { token: string; meaning: string }[] = [
   { token: "bitrate:320", meaning: "At least 320 kbps, or br:320" },
   { token: "bitrate:=256|=320", meaning: "Exactly 256 or 320 kbps" },
   { token: "bitdepth:24", meaning: "At least 24 bits, or bd:24" },
   { token: "length:3:00..6:00", meaning: "Between 3 and 6 minutes, or in seconds" },
+  { token: "islossless, islossy", meaning: "Lossless or lossy files only" },
+  { token: "iscbr, isvbr", meaning: "Constant or variable bit rate only" },
+  { token: "minbr:, minbd:, minlen:", meaning: "Older minimum filters, still accepted" }
+];
+
+/** The tokens only search results take, which read the user a response came from */
+export const RESULT_TOKENS: { token: string; meaning: string }[] = [
   {
     token: "country:NL|BE",
     meaning: "The user is in one of the listed countries; !country:NL excludes one"
   },
-  { token: "islossless, islossy", meaning: "Lossless or lossy files only" },
-  { token: "iscbr, isvbr", meaning: "Constant or variable bit rate only" },
-  { token: "minbr:, minbd:, minfs:, minlen:", meaning: "Older minimum filters, still accepted" },
   { token: "minfif:8", meaning: "Users with at least 8 matching files" }
 ];
-
-/** An example of each token a filter box can take, by its name */
-const EXAMPLES: Record<string, string> = {
-  word: "album",
-  not: "-live",
-  type: "type:flac|mp3",
-  bitrate: "bitrate:320",
-  size: "size:<1g",
-  length: "length:3:00..8:00",
-  user: "user:alice",
-  folder: "folder:album",
-  marked: "marked:fake"
-};
-
-/** A filter box's placeholder: an example of each token named, in that order */
-export const filterPlaceholder = (keys: string[]) => keys.map((key) => EXAMPLES[key]).join(" ");
-
-/** The placeholder of a filter over files from the network, which have their own attributes */
-export const FILTER_PLACEHOLDER = filterPlaceholder([
-  "word",
-  "not",
-  "type",
-  "bitrate",
-  "size",
-  "length"
-]);
 
 /**
  * Reads a filter. Tokens are split on whitespace and compared in lower case. A minimum token such
@@ -322,6 +305,15 @@ export const typeOf = (file: { filename: string }) => {
 const chosen = (choice: Choice, value: string | null) =>
   (value !== null && choice.values.includes(value)) !== choice.negated;
 
+/** Whether `text` holds every word the filter asks for and none it leaves out, ignoring case */
+export const holdsWords = (filters: Filters, text: string) => {
+  const name = text.toLowerCase();
+  return (
+    filters.include.every((term) => name.includes(term)) &&
+    !filters.exclude.some((term) => name.includes(term))
+  );
+};
+
 /**
  * Whether one file passes the filter's kinds, types, numbers and words; the words are looked for
  * in its path, or in `text` where the screen gives more to look in
@@ -346,11 +338,7 @@ export const fileMatches = (filters: Filters, file: FilterFile, text = file.file
     const type = typeOf(file);
     if (!filters.types.every((choice) => chosen(choice, type))) return false;
   }
-  const name = text.toLowerCase();
-  return (
-    filters.include.every((term) => name.includes(term)) &&
-    !filters.exclude.some((term) => name.includes(term))
-  );
+  return holdsWords(filters, text);
 };
 
 type Filterable<F> = {

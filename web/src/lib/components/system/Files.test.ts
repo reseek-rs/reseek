@@ -18,8 +18,12 @@ vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 /** Answers the screen's reads of the analysis reports and queue with none, and the rest by `listing` */
 const withoutAnalyses = (listing: (url: URL) => unknown) => (url: URL) => {
   if (url.pathname.endsWith("/analysis")) return { items: [], total: 0 };
-  return url.pathname.includes("/analysis") ? [] : listing(url);
+  if (url.pathname.endsWith("/analysis/jobs")) return { jobs: [], backlog: 0 };
+  return listing(url);
 };
+
+/** The props of the explorer at the address `query`, which takes no move */
+const at = (query = "") => ({ query: new URLSearchParams(query), onquery: () => {} });
 
 describe("the file explorer", () => {
   let component: ReturnType<typeof mount> | null = null;
@@ -49,7 +53,7 @@ describe("the file explorer", () => {
     );
     component = mount(Files, {
       target: document.body,
-      props: { root: "downloads", path: "Album" }
+      props: { root: "downloads", path: "Album", ...at() }
     });
     await flush();
     const grid = document.querySelector("[role=treegrid]")!;
@@ -103,7 +107,7 @@ describe("the file explorer", () => {
     );
     component = mount(Files, {
       target: document.body,
-      props: { root: "downloads", path: "Album" }
+      props: { root: "downloads", path: "Album", ...at() }
     });
     await flush();
     const grid = document.querySelector("[role=treegrid]")!;
@@ -165,7 +169,8 @@ describe("the file explorer", () => {
         get root() {
           return shown.value;
         },
-        path: ""
+        path: "",
+        ...at()
       }
     });
     await flush();
@@ -175,5 +180,79 @@ describe("the file explorer", () => {
     await flush();
     const rows = [...document.querySelectorAll("[role=row][data-line]")];
     expect(rows.map((r) => r.getAttribute("data-line"))).toEqual(["f:partial.flac"]);
+  });
+
+  it("keeps its sort when the screen is left and opened again", async () => {
+    fakeNetwork(
+      withoutAnalyses(() => ({
+        name: "",
+        fullName: "",
+        directories: [],
+        files: ["a.flac", "b.flac"].map((name) => ({
+          name,
+          fullName: name,
+          length: 3,
+          modifiedAt: "2026-10-26T10:00:00Z"
+        }))
+      }))
+    );
+    const open = async () => {
+      component = mount(Files, {
+        target: document.body,
+        props: { root: "downloads", path: "", ...at() }
+      });
+      await flush();
+    };
+    const rows = () =>
+      [...document.querySelectorAll("[role=row][data-line]")].map((r) =>
+        r.getAttribute("data-line")
+      );
+    await open();
+    expect(rows()).toEqual(["f:a.flac", "f:b.flac"]);
+    [...document.querySelectorAll("[role=columnheader] button")]
+      .find((b) => b.textContent?.trim() === "Name")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
+    expect(rows()).toEqual(["f:b.flac", "f:a.flac"]);
+
+    unmount(component!);
+    await open();
+    expect(rows()).toEqual(["f:b.flac", "f:a.flac"]);
+  });
+
+  it("reads its analysis filter from the address and clears it there, keeping the folder", async () => {
+    fakeNetwork(
+      withoutAnalyses(() => ({
+        name: "Album",
+        fullName: "",
+        directories: [],
+        files: [
+          { name: "a.flac", fullName: "a.flac", length: 3, modifiedAt: "2026-10-26T10:00:00Z" }
+        ]
+      }))
+    );
+    const query = box(new URLSearchParams("root=downloads&path=Album&show=fake"));
+    component = mount(Files, {
+      target: document.body,
+      props: {
+        root: "downloads",
+        path: "Album",
+        get query() {
+          return query.value;
+        },
+        onquery: (next: URLSearchParams) => (query.value = next)
+      }
+    });
+    await flush();
+    const files = () =>
+      [...document.querySelectorAll("[role=row][data-line]")]
+        .map((r) => r.getAttribute("data-line"))
+        .filter((l) => l?.startsWith("f:"));
+    expect(files()).toEqual([]);
+
+    document.querySelector<HTMLButtonElement>('[aria-label="Remove filter Marked fake"]')!.click();
+    await flush();
+    expect(query.value.toString()).toBe("root=downloads&path=Album");
+    expect(files()).toEqual(["f:Album/a.flac"]);
   });
 });

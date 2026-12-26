@@ -10,7 +10,7 @@ export type ActivityEntry = Schemas["ActivityEntry"];
 export type ActivityType = Schemas["ActivityKind"]["type"];
 
 /** How many entries the page keeps, the newest; as many as the daemon's log keeps */
-const KEPT = 500;
+export const KEPT = 500;
 
 /** The docked activity log's least height, in pixels */
 export const DOCK_MIN = 120;

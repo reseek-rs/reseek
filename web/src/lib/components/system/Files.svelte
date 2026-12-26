@@ -1,7 +1,20 @@
+<script lang="ts" module>
+  import { fields, stored } from "#lib/stored.svelte.js";
+  import type { SortBy } from "#lib/system/explorer.js";
+
+  type Dir = "asc" | "desc";
+  /** what a sort names to sort by, by name where it names nothing the explorer sorts by */
+  const sortField = (by: unknown): SortBy => (by === "modified" ? "modified" : "name");
+
+  /** the explorer's sort, kept in this browser as every list's view is */
+  const sort = stored("reseek.system.files", (saved): { by: SortBy; dir: Dir } => {
+    const { by, dir } = fields(saved);
+    return { by: sortField(by), dir: dir === "desc" ? "desc" : "asc" };
+  });
+</script>
+
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import ArrowDownIcon from "@lucide/svelte/icons/arrow-down";
-  import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
   import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
   import FileIcon from "@lucide/svelte/icons/file";
   import FileArchiveIcon from "@lucide/svelte/icons/file-archive";
@@ -20,6 +33,7 @@
   import { api, type Schemas } from "#lib/api/client.js";
   import { app } from "#lib/app.svelte.js";
   import AnalysisMark from "#lib/components/analysis/AnalysisMark.svelte";
+  import FileHeader from "#lib/components/files/FileHeader.svelte";
   import FileTree from "#lib/components/files/FileTree.svelte";
   import LocalFileItems from "#lib/components/files/LocalFileItems.svelte";
   import SelectionBar from "#lib/components/files/SelectionBar.svelte";
@@ -33,7 +47,6 @@
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Select from "#lib/components/ui/Select.svelte";
-  import SelectAll from "#lib/components/ui/SelectAll.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
@@ -41,14 +54,16 @@
   import { confirmation } from "#lib/feedback/confirm.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { FILE_ACTIONS as A } from "#lib/files/actions.js";
+  import type { FileColumn } from "#lib/files/columns.js";
   import { folderCaption } from "#lib/files/summary.js";
   import { dateTime, formatBytes, plural, saveUrl } from "#lib/format.js";
   import { inspector, useInspector } from "#lib/inspector/inspector.svelte.js";
+  import { choiceField, ListAddress } from "#lib/lists/address.svelte.js";
   import type { ActiveFilter } from "#lib/lists/filtered.js";
   import { href } from "#lib/nav.js";
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
-  import { type Entry, entries, type SortBy } from "#lib/system/explorer.js";
+  import { type Entry, entries } from "#lib/system/explorer.js";
   import { archiveUrl, fileUrl, joinPath, type Root } from "#lib/system/localfiles.js";
   import { encodePath } from "#lib/transfers/content.js";
   import { Expansion } from "#lib/tree/expansion.svelte.js";
@@ -59,7 +74,15 @@
   import { rem, viewport } from "#lib/ui/viewport.svelte.js";
 
   // the downloads or incomplete directory as a file explorer: browse, open, delete
-  let { root, path }: { root: Root; path: string } = $props();
+  type Props = {
+    root: Root;
+    path: string;
+    /** the address, which holds the root, the folder and the analysis filter */
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
+  };
+  let { root, path, query, onquery }: Props = $props();
 
   const parts = $derived(path.split("/").filter(Boolean));
   /** what each folder read so far holds, by its path under the root; the shown one is `path` */
@@ -69,11 +92,10 @@
   let tree = $state<ReturnType<typeof FileTree<Entry>> | null>(null);
   let error = $state("");
   let loading = $state(false);
-  let sort = $state<{ by: SortBy; dir: "asc" | "desc" }>({ by: "name", dir: "asc" });
   /** what the column headers and the Sort menu sort by */
   const SORTS: { id: SortBy; label: string }[] = [
     { id: "name", label: "Name" },
-    { id: "date", label: "Modified" }
+    { id: "modified", label: "Modified" }
   ];
   const listing = $derived(listings.get(path) ?? null);
 
@@ -125,8 +147,18 @@
     });
   });
 
+  const address = new ListAddress(
+    {
+      show: choiceField(
+        "show",
+        FILE_FILTERS.map((f) => f.id)
+      )
+    },
+    () => query,
+    (next) => onquery(next)
+  );
   /** which files the list shows by their analysis, every file when null */
-  let only = $state<MarkFilter | null>(null);
+  const only = $derived<MarkFilter | null>(address.at.show || null);
   const shows = (e: Entry) =>
     e.kind !== "file" || !only || passes(only, marks.file(root, e.path), analyzable(e.name));
   const top = $derived(listing ? entries(listing, parts, sort.by, sort.dir) : []);
@@ -183,7 +215,7 @@
     FILE_FILTERS.filter((f) => f.id === only).map((f) => ({
       id: f.id,
       label: f.label,
-      clear: () => (only = null)
+      clear: () => address.filter({ show: "" })
     }))
   );
   /** the key of the file the inspector shows, which follows focus in the tree */
@@ -307,8 +339,9 @@
     return true;
   };
 
-  const sortBy = (by: SortBy) => {
-    sort = { by, dir: sort.by === by && sort.dir === "asc" ? "desc" : "asc" };
+  const sortTo = (by: string, dir: Dir) => {
+    sort.by = sortField(by);
+    sort.dir = dir;
   };
   /** the tree's width, which an open inspector narrows */
   let paneWidth = $state(0);
@@ -317,6 +350,13 @@
   // room it needs
   const layout = $derived(
     viewport.phone ? "phone" : paneWidth && paneWidth < 44 * rem.px ? "narrow" : "wide"
+  );
+  const columns = $derived<FileColumn[]>(
+    layout === "phone"
+      ? ["tick", "name", "menu"]
+      : layout === "narrow"
+        ? ["tick", "name", "size", "menu"]
+        : ["tick", "name", "modified", "size", "menu"]
   );
   const COLUMNS = $derived(
     layout === "phone"
@@ -329,6 +369,8 @@
   const empty = $derived(
     lines.every((l) => l.kind === "item" && l.item.kind === "up") && !allFiles
   );
+
+  const FILES_NOUN = ["file", "files"] as const;
 
   /** past this many folders the path folds the ones between the first and the last two */
   const MAX_PARTS = 4;
@@ -346,22 +388,6 @@
       onsave={() => void save(e)}
       ondelete={canDelete ? () => askRemove([e]) : undefined} />
   {/if}
-{/snippet}
-
-{#snippet sortable(by: SortBy)}
-  <button
-    type="button"
-    class="-my-1.5 flex items-center gap-1 py-1.5 hover:text-fg"
-    onclick={() => sortBy(by)}>
-    {SORTS.find((s) => s.id === by)!.label}
-    {#if sort.by === by}
-      {#if sort.dir === "asc"}
-        <ArrowUpIcon class="size-3" />
-      {:else}
-        <ArrowDownIcon class="size-3" />
-      {/if}
-    {/if}
-  </button>
 {/snippet}
 
 <nav aria-label="Location" class="flex gap-1">
@@ -423,27 +449,34 @@
       {/if}
     {/each}
   </nav>
-  <div class="ml-auto flex max-w-full flex-wrap justify-end gap-inline">
-    {#if analyzerOffered()}
+</div>
+
+<Filter.Bar {filters} total={listing ? allFiles : null} noun={FILES_NOUN}>
+  {#if analyzerOffered()}
+    <Filter.Panel {filters}>
       <Select
-        bind:value={only}
+        bind:value={() => only, (v) => address.filter({ show: v ?? "" })}
         aria-label="Show"
         class={["h-control-sm w-52 max-w-full", only && Filter.FILTERING]}
         options={[
           { value: null, label: "All files" },
           ...FILE_FILTERS.map((f) => ({ value: f.id, label: f.label }))
         ]} />
-    {/if}
-    <Button icon="start" variant="outline" size="sm" disabled={loading} onclick={load}>
-      <RefreshCwIcon />Refresh
-    </Button>
+    </Filter.Panel>
+  {/if}
+  {#snippet view()}
     <SortMenu
       options={SORTS}
       sort={{ id: sort.by, dir: sort.dir }}
-      onsort={(s) => (sort = { by: s.id as SortBy, dir: s.dir })} />
+      onsort={(s) => sortTo(s.id, s.dir)} />
     <InspectorToggle />
-  </div>
-</div>
+  {/snippet}
+  {#snippet actions()}
+    <Button icon="start" variant="outline" size="sm" disabled={loading} onclick={load}>
+      <RefreshCwIcon />Refresh
+    </Button>
+  {/snippet}
+</Filter.Bar>
 
 <!-- folders stay in view while the filter hides every file, so the tree has no empty state and
      the way back stays on this line -->
@@ -451,7 +484,7 @@
   {filters}
   shown={shownFiles}
   total={allFiles}
-  noun={["file", "files"]}
+  noun={FILES_NOUN}
   refocus={() => tree?.focus()}
   clearWhenEmpty />
 
@@ -574,13 +607,12 @@
           for (const at of keys) if (!listings.has(at)) void read(at);
         }}>
         {#snippet header(all)}
-          <span role="columnheader" class="flex">
-            {#if all}<SelectAll {all} />{/if}
-          </span>
-          <span role="columnheader">{@render sortable("name")}</span>
-          {#if layout === "wide"}<span role="columnheader">{@render sortable("date")}</span>{/if}
-          {#if layout !== "phone"}<span role="columnheader" class="pr-3 text-right">Size</span>{/if}
-          <span role="columnheader" class="sr-only">Actions</span>
+          <FileHeader
+            {columns}
+            {all}
+            sortable={["name", "modified"]}
+            sort={{ id: sort.by, dir: sort.dir }}
+            onsort={(s) => sortTo(s.id, s.dir)} />
         {/snippet}
         {#snippet menu(line)}
           {const e = $derived(line.kind === "folder" ? dirEntry(line.node) : line.item)}

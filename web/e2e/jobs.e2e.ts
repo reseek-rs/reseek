@@ -22,8 +22,10 @@ test("runs the cleanup from its schedule and finds it in the list by its kind", 
   await expect(row).toContainText("Finished transfers");
   await expect(row).toContainText("Sessions and tokens");
 
-  await page.getByRole("button", { name: "Kind" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Maintenance" }).click();
-  await page.keyboard.press("Escape");
+  await page
+    .getByRole("group", { name: "Kind" })
+    .getByRole("button", { name: /^Maintenance/ })
+    .click();
+  await expect(page).toHaveURL(/kind=maintenance/);
   await expect(row).toBeVisible();
 });

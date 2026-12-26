@@ -22,6 +22,7 @@
   import Form from "#lib/components/Form.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import GridHeader from "#lib/components/ui/GridHeader.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
@@ -29,7 +30,9 @@
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import Switch from "#lib/components/ui/Switch.svelte";
   import { formatCount } from "#lib/format.js";
+  import { typedFilter } from "#lib/lists/filtered.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
+  import { matcher } from "#lib/lists/match.js";
   import { Grid, keptIn } from "#lib/lists/table.svelte.js";
   import { ListWindow } from "#lib/lists/virtual.svelte.js";
   import { Loader } from "#lib/loader.svelte.js";
@@ -65,10 +68,13 @@
   });
 
   type Room = Schemas["RoomInfo"];
+  const ROOMS = ["room", "rooms"] as const;
   const matching = $derived.by(() => {
-    const f = filter.trim().toLowerCase();
-    return (available.data ?? []).filter((r) => !f || r.name.toLowerCase().includes(f));
+    const matches = matcher(filter);
+    return (available.data ?? []).filter((r) => matches(r.name));
   });
+  let filterBox = $state<HTMLInputElement | null>(null);
+  const filters = $derived(typedFilter(filter, () => (filter = "")));
   const grid = new Grid<Room>({
     columns: () => [
       { id: "name", label: "Name", width: "4rem", grow: true, value: (r) => r.name.toLowerCase() },
@@ -164,11 +170,11 @@
 <Dialog bind:open title="Join room" busy={creating} class="w-[min(36rem,calc(100vw-2rem))]">
   <h3 class="text-sm font-medium">Public rooms</h3>
   <div class="flex gap-2">
-    <Input
-      type="search"
-      placeholder="Filter rooms"
-      aria-label="Filter rooms"
+    <Filter.Text
       bind:value={filter}
+      noun={ROOMS}
+      bind:ref={filterBox}
+      class="flex-1"
       onkeydown={(e) => {
         if (!isPressed(CHAT.join, e)) return;
         e.preventDefault();
@@ -193,6 +199,13 @@
     </div>
   {:else if available.error}
     <Notice kind="error">{available.error}</Notice>
+  {:else if !rooms.length && filters.length}
+    <Filter.Empty
+      {filters}
+      total={available.data?.length ?? 0}
+      noun={ROOMS}
+      refocus={() => filterBox?.focus()}
+      class="min-h-32" />
   {:else}
     <div
       class="max-h-72 min-h-32 overflow-y-auto rounded-control border text-sm outline-none [--join-width:6rem] focus-visible:ring-2 focus-visible:ring-accent sm:[--join-width:8.5rem]"

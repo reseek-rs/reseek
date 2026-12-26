@@ -27,7 +27,8 @@
   import { parseFilters } from "#lib/files/filters.js";
   import { formatCount, listText, plural } from "#lib/format.js";
   import { useInspector } from "#lib/inspector/inspector.svelte.js";
-  import { type ActiveFilter, clearThen, typedFilter } from "#lib/lists/filtered.js";
+  import { ListAddress, textField } from "#lib/lists/address.svelte.js";
+  import { type ActiveFilter, clearThen, type Noun, typedFilter } from "#lib/lists/filtered.js";
   import { Freeze } from "#lib/lists/interaction.svelte.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
@@ -62,8 +63,15 @@
   import StatusIcon from "./StatusIcon.svelte";
   import Unreachable from "./Unreachable.svelte";
 
-  // one search; the route mounts a fresh one for every id, so nothing here outlives it
-  let { id }: { id: string } = $props();
+  // one search; the route mounts a fresh one for every id, so nothing here outlives it. The
+  // filter text is in the address, and the Hide toggles are kept between searches
+  type Props = {
+    id: string;
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
+  };
+  let { id, query, onquery }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const results = new Results(id);
@@ -99,8 +107,12 @@
   const refused = $derived(searches.refused.get(id));
   let missing = $state(false);
   let working = $state(false);
-  let filterText = $state("");
-  let typed = $state("");
+  const address = new ListAddress(
+    { text: textField("q") },
+    () => query,
+    (next) => onquery(next)
+  );
+  const filterText = $derived(address.at.text);
   let showBlocked = $state(false);
   const blocked = users.blocked;
   const dismissed = new SvelteSet<string>();
@@ -146,13 +158,6 @@
   // results from blocked users are hidden unless asked for
   void users.loadBlocked();
 
-  // the filter applies a moment after typing stops
-  $effect(() => {
-    const text = typed;
-    const timer = setTimeout(() => (filterText = text), Filter.FILTER_SETTLE_MS);
-    return () => clearTimeout(timer);
-  });
-
   /**
    * the toggles turned on beyond how they start, and the filter text: what the line of filters
    * names and Clear filters turns off. A toggle on from the start shows only as its pressed chip
@@ -163,11 +168,9 @@
       label: h.label,
       clear: () => (searchOptions[h.key] = false)
     })),
-    ...typedFilter(filterText, () => {
-      typed = "";
-      filterText = "";
-    })
+    ...typedFilter(filterText, () => address.filter({ text: "" }))
   ]);
+  const FILES: Noun = ["file", "files"];
   const anyNamed = $derived(filters.length > 0);
   /** whether a toggle is on from the start and still on, so the line of filters leaves it out */
   const onByDefault = (key: HideKey) => searchOptions[key] && HIDE_DEFAULTS[key];
@@ -290,10 +293,11 @@
   </Button>
 {/snippet}
 
-<!-- what is out of view and how to bring each part back -->
-{#snippet hiddenLine()}
+<!-- what is out of view and how to bring each part back; inside the filters' own empty state,
+     which says what they hide, all but theirs -->
+{#snippet hiddenLine(byFilters: boolean)}
   <p class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-fg-muted">
-    {#if filteredCount}
+    {#if byFilters && filteredCount}
       <span>
         {plural(filteredCount, "result", "results")} hidden by filters
         <Button variant="link" onclick={() => void clearThen(filters, undefined, refocus)}>
@@ -437,7 +441,7 @@
 
   {#if results.results.length}
     <ResultsToolbar
-      bind:filter={typed}
+      bind:filter={() => address.at.text, (text) => address.filter({ text })}
       {counts}
       {filters}
       running={!complete}
@@ -449,7 +453,7 @@
       {filters}
       shown={counts.files}
       total={fileCount(unnamed)}
-      noun={["file", "files"]}
+      noun={FILES}
       {refocus} />
 
     {#if searchOptions.layout === "list"}
@@ -479,12 +483,16 @@
         {selected}
         {freeze} />
     {/if}
-    {#if !view.length}
+    {#if !view.length && filteredCount}
+      <Filter.Empty {filters} total={fileCount(unnamed)} noun={FILES} {refocus}>
+        {@render hiddenLine(false)}
+      </Filter.Empty>
+    {:else if !view.length}
       <EmptyState icon={SearchXIcon} title="All results are hidden">
-        {#snippet action()}{@render hiddenLine()}{/snippet}
+        {#snippet action()}{@render hiddenLine(true)}{/snippet}
       </EmptyState>
     {:else if filteredCount || dismissedCount || fromBlocked || byDefaults}
-      {@render hiddenLine()}
+      {@render hiddenLine(true)}
     {/if}
   {:else if !complete}
     <div class="flex items-center gap-2 text-sm text-fg-muted" role="status">

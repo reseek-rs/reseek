@@ -1,22 +1,33 @@
 <script lang="ts">
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
-  import ScaleIcon from "@lucide/svelte/icons/scale";
 
   import InfoList from "#lib/components/system/InfoList.svelte";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Card from "#lib/components/ui/Card.svelte";
   import Disclosure from "#lib/components/ui/Disclosure.svelte";
-  import EmptyState from "#lib/components/ui/EmptyState.svelte";
-  import Input from "#lib/components/ui/Input.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import { plural } from "#lib/format.js";
   import type { NoticePackage, Notices } from "#lib/licenses/notices.js";
   import thirdParty from "#lib/licenses/third-party.json";
+  import { ListAddress, textField } from "#lib/lists/address.svelte.js";
+  import { typedFilter } from "#lib/lists/filtered.js";
+  import { matcher } from "#lib/lists/match.js";
   import { useCrumbs } from "#lib/shell/crumbs.svelte.js";
   import { LICENSE, REPOSITORY } from "#lib/shell/project.js";
   import { Expansion } from "#lib/tree/expansion.svelte.js";
 
   // reseek's own license and source, then the code it ships from others, by license
+  type Props = {
+    /** the address, which holds the filter */
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
+  };
+
+  let { query, onquery }: Props = $props();
+
   const notices: Notices = thirdParty;
+  const PACKAGES = ["package", "packages"] as const;
 
   useCrumbs(() => [{ label: "Licenses" }]);
 
@@ -24,19 +35,21 @@
     notices.licenses.flatMap((g) => g.packages.map((p) => `${p.registry}/${p.name}@${p.version}`))
   ).size;
 
-  let typed = $state("");
-  // a name or a license; a license's group shows whole
+  const address = new ListAddress(
+    { text: textField("q") },
+    () => query,
+    (next) => onquery(next)
+  );
+  const typed = $derived(address.at.text);
+  // a package is found by its name and its license, so a license's name shows its group whole
   const groups = $derived.by(() => {
-    const q = typed.trim().toLowerCase();
-    if (!q) return notices.licenses;
+    const match = matcher(typed);
     return notices.licenses
-      .map((g) =>
-        g.id.toLowerCase().includes(q)
-          ? g
-          : { ...g, packages: g.packages.filter((p) => p.name.toLowerCase().includes(q)) }
-      )
+      .map((g) => ({ ...g, packages: g.packages.filter((p) => match(p.name, g.id)) }))
       .filter((g) => g.packages.length);
   });
+  const filters = $derived(typedFilter(typed, () => address.filter({ text: "" })));
+  let box = $state<HTMLInputElement | null>(null);
 
   const keyOf = (id: string, p: NoticePackage) => `${id}/${p.registry}/${p.name}@${p.version}`;
 
@@ -74,13 +87,11 @@
         {plural(total, "package", "packages")} reseek is built with
       </p>
     </div>
-    <div class="w-full sm:w-64">
-      <Input
-        bind:value={typed}
-        type="search"
-        aria-label="Filter packages"
-        placeholder="Filter by package or license" />
-    </div>
+    <Filter.Text
+      bind:value={() => typed, (value) => address.filter({ text: value })}
+      bind:ref={box}
+      noun={PACKAGES}
+      class="w-full sm:w-64" />
   </div>
 
   {#each groups as group (group.id)}
@@ -118,7 +129,7 @@
     </Card>
   {:else}
     <Card>
-      <EmptyState icon={ScaleIcon} title="No package or license matches" />
+      <Filter.Empty {filters} {total} noun={PACKAGES} refocus={() => box?.focus()} />
     </Card>
   {/each}
 </section>

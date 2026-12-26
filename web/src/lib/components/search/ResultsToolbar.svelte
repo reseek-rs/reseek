@@ -1,19 +1,17 @@
 <script lang="ts">
-  import FilterIcon from "@lucide/svelte/icons/filter";
-
   import ColumnsMenu from "#lib/components/files/ColumnsMenu.svelte";
   import ExpandAll from "#lib/components/files/ExpandAll.svelte";
+  import FilterHelp from "#lib/components/files/FilterHelp.svelte";
   import LayoutToggle from "#lib/components/files/LayoutToggle.svelte";
   import SortMenu from "#lib/components/files/SortMenu.svelte";
   import InspectorToggle from "#lib/components/inspector/InspectorToggle.svelte";
   import * as Filter from "#lib/components/ui/filter/filter.js";
-  import Input from "#lib/components/ui/Input.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import Switch from "#lib/components/ui/Switch.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
-  import { FILTER_PLACEHOLDER } from "#lib/files/filters.js";
+  import { AUDIO_TOKENS, RESULT_TOKENS } from "#lib/files/filters.js";
   import { formatCount, plural } from "#lib/format.js";
-  import type { ActiveFilter } from "#lib/lists/filtered.js";
+  import type { ActiveFilter, Noun } from "#lib/lists/filtered.js";
   import {
     RESULT_COLUMNS,
     type ResultColumn,
@@ -24,10 +22,10 @@
   import { type ResultSort, searchOptions } from "#lib/settings.svelte.js";
   import type { Expansion } from "#lib/tree/expansion.svelte.js";
 
-  import FilterHelp from "./FilterHelp.svelte";
   import FilterPresets from "./FilterPresets.svelte";
 
   type Props = {
+    /** the filter text that applies */
     filter: string;
     /** what the filter and toggles leave, out of everything that came */
     counts: { files: number; users: number; allFiles: number; allUsers: number };
@@ -65,49 +63,18 @@
     c.value ? [{ id: c.id, label: c.label, descFirst: c.descFirst }] : []
   );
   const OPTIONAL = RESULT_COLUMNS.filter((c) => !c.always);
+  const FILES: Noun = ["file", "files"];
 </script>
 
 <div class="flex flex-col gap-2.5">
-  <div class="flex flex-wrap items-center gap-x-inline gap-y-2">
-    <LayoutToggle bind:value={searchOptions.layout} />
-    {#if searchOptions.layout === "tree"}
-      <SortMenu
-        options={TREE_SORTS}
-        sort={{ id: searchOptions.sort }}
-        onsort={(sort) => (searchOptions.sort = sort.id as ResultSort)}
-        directed={false}
-        disabled={!sortable} />
-      <ExpandAll {expansion} />
-    {:else}
-      <SortMenu
-        options={LIST_SORTS}
-        sort={resultList.sort}
-        onsort={(sort) => (resultList.sort = { id: sort.id as ResultColumn, dir: sort.dir })} />
-      <ColumnsMenu
-        columns={OPTIONAL.map((c) => ({
-          id: c.id,
-          label: c.label,
-          visible: !resultList.hidden.includes(c.id as ResultColumn)
-        }))}
-        ontoggle={(id, visible) => {
-          const hidden = resultList.hidden.filter((h) => h !== id);
-          resultList.hidden = visible ? hidden : [...hidden, id as ResultColumn];
-        }}
-        onreset={() => Object.assign(resultList, resultListDefaults())} />
-    {/if}
-    <InspectorToggle />
-    <p class="ml-auto flex items-center gap-1.5 text-sm text-fg-muted tabular-nums" role="status">
-      {#if running}<Spinner class="size-3.5" />{/if}
-      <!-- with a filter on, the line of filters under the toolbar carries the count -->
-      {#if !filters.length}
-        {plural(counts.files, "file", "files")} from {plural(counts.users, "user", "users")}
-        {#if counts.users !== counts.allUsers}
-          (of {formatCount(counts.allFiles)} from {formatCount(counts.allUsers)})
-        {/if}
-      {/if}
-    </p>
-  </div>
-  <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+  <!-- the count names users as well as files, so it is the toolbar's own rather than the bar's -->
+  <Filter.Bar {filters} total={null} noun={FILES}>
+    {#snippet text()}
+      <div class="flex w-full items-center gap-1 md:w-auto">
+        <Filter.Text bind:value={filter} noun={FILES} />
+        <FilterHelp more={[...AUDIO_TOKENS, ...RESULT_TOKENS]} />
+      </div>
+    {/snippet}
     <Filter.Panel {filters}>
       <Filter.Group label="Hide">
         {#each HIDING as h (h.key)}
@@ -123,22 +90,53 @@
           </Tooltip>
         {/each}
       </Filter.Group>
+      {#if blockedCount}
+        <label class="flex items-center gap-2 text-sm">
+          <Switch bind:checked={showBlocked} />Show blocked users
+        </label>
+      {/if}
     </Filter.Panel>
-    {#if blockedCount}
-      <label class="flex items-center gap-2">
-        <Switch bind:checked={showBlocked} />Show blocked users
-      </label>
-    {/if}
-  </div>
-  <div class="flex items-center gap-1">
-    <Input
-      bind:value={filter}
-      type="search"
-      icon={FilterIcon}
-      aria-label="Filter"
-      placeholder={FILTER_PLACEHOLDER}
-      class={["font-mono text-xs md:text-xs", filter.trim() && Filter.FILTERING]} />
-    <FilterHelp />
-  </div>
+    {#snippet view()}
+      <LayoutToggle bind:value={searchOptions.layout} />
+      {#if searchOptions.layout === "tree"}
+        <SortMenu
+          options={TREE_SORTS}
+          sort={{ id: searchOptions.sort }}
+          onsort={(sort) => (searchOptions.sort = sort.id as ResultSort)}
+          directed={false}
+          disabled={!sortable} />
+        <ExpandAll {expansion} />
+      {:else}
+        <SortMenu
+          options={LIST_SORTS}
+          sort={resultList.sort}
+          onsort={(sort) => (resultList.sort = { id: sort.id as ResultColumn, dir: sort.dir })} />
+        <ColumnsMenu
+          columns={OPTIONAL.map((c) => ({
+            id: c.id,
+            label: c.label,
+            visible: !resultList.hidden.includes(c.id as ResultColumn)
+          }))}
+          ontoggle={(id, visible) => {
+            const hidden = resultList.hidden.filter((h) => h !== id);
+            resultList.hidden = visible ? hidden : [...hidden, id as ResultColumn];
+          }}
+          onreset={() => Object.assign(resultList, resultListDefaults())} />
+      {/if}
+      <InspectorToggle />
+    {/snippet}
+    {#snippet actions()}
+      <p class="flex items-center gap-1.5 text-sm text-fg-muted tabular-nums" role="status">
+        {#if running}<Spinner class="size-3.5" />{/if}
+        <!-- with a filter on, the line of filters under the toolbar carries the count -->
+        {#if !filters.length}
+          {plural(counts.files, "file", "files")} from {plural(counts.users, "user", "users")}
+          {#if counts.users !== counts.allUsers}
+            (of {formatCount(counts.allFiles)} from {formatCount(counts.allUsers)})
+          {/if}
+        {/if}
+      </p>
+    {/snippet}
+  </Filter.Bar>
   <FilterPresets bind:filter />
 </div>

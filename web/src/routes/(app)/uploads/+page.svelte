@@ -2,10 +2,11 @@
   import { page } from "$app/state";
 
   import TransfersPage from "#lib/components/transfers/TransfersPage.svelte";
+  import { showAddress } from "#lib/lists/address.svelte.js";
   import { route } from "#lib/nav.js";
 
-  // ?state=<filter> opens the list filtered, as the dashboard's figures link to it
-  const filter = $derived(route(page.url).query.get("state"));
+  // ?state=<chips> opens the list filtered, as the dashboard's figures link to it
+  const query = $derived(route(page.url).query);
 </script>
 
-<TransfersPage direction="upload" {filter} />
+<TransfersPage direction="upload" {query} onquery={(next) => void showAddress("/uploads", next)} />

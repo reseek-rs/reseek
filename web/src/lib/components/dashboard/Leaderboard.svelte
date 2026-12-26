@@ -1,5 +1,11 @@
+<script lang="ts" module>
+  import { gridView } from "#lib/lists/table.svelte.js";
+
+  /** the leaderboard's column widths, kept in this browser; its sort is the range's */
+  const view = gridView("reseek.dashboard.leaderboard", [], { id: "Count", dir: "desc" });
+</script>
+
 <script lang="ts">
-  import ArrowDownIcon from "@lucide/svelte/icons/arrow-down";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import UploadIcon from "@lucide/svelte/icons/upload";
   import { untrack } from "svelte";
@@ -7,11 +13,12 @@
   import type { Schemas } from "#lib/api/client.js";
   import Button from "#lib/components/ui/Button.svelte";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
+  import GridHeader from "#lib/components/ui/GridHeader.svelte";
   import Segmented from "#lib/components/ui/Segmented.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Username from "#lib/components/users/Username.svelte";
-  import { type RangeLabel, reports, type Window } from "#lib/dashboard/reports.js";
+  import { type RangeLabel, reports, TOP, type Window } from "#lib/dashboard/reports.js";
   import {
     columnWidth,
     formatBytes,
@@ -20,6 +27,8 @@
     plural,
     WIDEST
   } from "#lib/format.js";
+  import { Grid, type GridColumn, keptIn } from "#lib/lists/table.svelte.js";
+  import { rem, viewport } from "#lib/ui/viewport.svelte.js";
   import { reach, USER_ACTIONS } from "#lib/users/actions.js";
 
   // who moved the most with us each way, by count, bytes or speed
@@ -61,157 +70,170 @@
     });
   });
 
-  // each figure's column holds the widest value its formatter writes, and the name gives way;
-  // a phone has no room for the speed as well, so it leaves that column out. `brief` is the
-  // figure as it reads under the name, where a table too narrow for the columns puts them
-  const COLUMNS: {
-    by: Sort;
-    label: string;
-    /** the whole name, where the label shortens it */
-    title?: string;
-    widest: string;
-    value: (e: Entry) => string;
-    brief?: (e: Entry) => string;
-    phone?: false;
-  }[] = [
+  /** the columns the header can sort by, as the daemon orders the board */
+  const FIGURES: Sort[] = ["Count", "TotalBytes", "AverageSpeed"];
+  /** the figures a phone keeps, for the switch that sorts where the header can't show */
+  const SORTS = [
+    { id: "Count" as const, label: "Files" },
+    { id: "TotalBytes" as const, label: "Size" }
+  ];
+  /**
+   * a table narrower than this, about a name's room beside the figures, puts the figures under
+   * the name and moves the header's sorting into a switch by the title. In rem, so it follows
+   * the text
+   */
+  const NARROW_REM = 19;
+
+  // each figure's column holds the widest value its formatter writes, and the name gives way. A
+  // phone leaves out the speed and the browse button, the name's menu having Browse shares
+  const COLUMNS: GridColumn<Entry>[] = [
+    { id: "rank", label: "#", width: "2.5rem", end: true, fixed: true },
+    { id: "user", label: "Username", width: "6rem", grow: true },
     {
-      by: "Count",
+      id: "Count",
       label: "Files",
-      widest: WIDEST.count,
-      value: (e) => formatCount(e.count),
-      brief: (e) => plural(e.count, "file", "files")
+      width: columnWidth(WIDEST.count),
+      end: true,
+      sortable: true,
+      descFirst: true
     },
     {
-      by: "TotalBytes",
+      id: "TotalBytes",
       label: "Size",
-      title: "Total size",
-      widest: WIDEST.size,
-      value: (e) => formatBytes(e.totalBytes)
+      hint: "Total size",
+      width: columnWidth(WIDEST.size),
+      end: true,
+      sortable: true,
+      descFirst: true
     },
     {
-      by: "AverageSpeed",
+      id: "AverageSpeed",
       label: "Speed",
-      title: "Average speed",
-      widest: WIDEST.speed,
-      value: (e) => formatSpeed(e.averageSpeed),
-      phone: false
+      hint: "Average speed",
+      width: columnWidth(WIDEST.speed),
+      end: true,
+      sortable: true,
+      descFirst: true
+    },
+    { id: "actions", label: USER_ACTIONS.shares.label, width: "3rem", quiet: true, fixed: true }
+  ];
+  const DIRECTIONS = [
+    {
+      direction: "Download" as const,
+      title: `Top ${TOP} downloaded from`,
+      noun: "downloads",
+      Icon: DownloadIcon
+    },
+    {
+      direction: "Upload" as const,
+      title: `Top ${TOP} uploaded to`,
+      noun: "uploads",
+      Icon: UploadIcon
     }
   ];
-  /** the columns a phone keeps, for the switch that sorts where the header can't show */
-  const SORTS = COLUMNS.filter((c) => c.phone !== false).map((c) => ({ id: c.by, label: c.label }));
+  type Direction = (typeof DIRECTIONS)[number]["direction"];
+
+  /** each table's width, which says whether it is narrow */
+  const widths = $state<Record<Direction, number>>({ Download: 0, Upload: 0 });
+  const narrow = (d: Direction) => widths[d] > 0 && widths[d] < NARROW_REM * rem.px;
+  const columnsOf = (d: Direction) =>
+    COLUMNS.flatMap((c) => {
+      if (narrow(d) && FIGURES.includes(c.id as Sort)) return [];
+      if (viewport.phone && (c.id === "AverageSpeed" || c.id === "actions")) return [];
+      return [c.id];
+    });
+  const grids = Object.fromEntries(
+    DIRECTIONS.map(({ direction }) => [
+      direction,
+      new Grid<Entry>({
+        columns: () => COLUMNS,
+        data: () => rows?.[direction] ?? [],
+        ...keptIn(view),
+        // the board only ranks from the most, so a header sorts by its column, largest first
+        sort: () => ({ id: sortBy, dir: "desc" }),
+        setSort: (next) => (picked = { range, by: (next?.id as Sort | undefined) ?? "Count" }),
+        shown: () => columnsOf(direction),
+        presorted: true
+      })
+    ])
+  ) as Record<Direction, Grid<Entry>>;
 </script>
 
 {#if error}<p class="text-sm text-danger">{error}</p>{/if}
 <!-- the two tables sit side by side only where each gets 28rem, room for its figures and a
      name; in rem, so a larger text size needs a wider screen before they do -->
 <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] gap-section">
-  {#each
-    [
-      { direction: "Download" as const, title: "Downloads", Icon: DownloadIcon },
-      { direction: "Upload" as const, title: "Uploads", Icon: UploadIcon }
-    ] as table (table.direction)
-  }
-    <!-- below 19rem, about a name's room beside the figures, the figures go under the name and
-         the header's sorting moves into a switch by the title; in rem so it follows the text -->
-    <section class="@container flex flex-col gap-2">
-      <div class="flex items-center gap-2">
+  {#each DIRECTIONS as table (table.direction)}
+    {const grid = $derived(grids[table.direction])}
+    {const brief = $derived(narrow(table.direction))}
+    <section class="flex min-w-0 flex-col gap-2" bind:clientWidth={widths[table.direction]}>
+      <div class="flex min-h-control-sm items-center gap-2">
         <h3 class="flex items-center gap-1.5 text-sm font-medium">
           <table.Icon class="size-4" />{table.title}
           {#if loading}<Spinner class="size-3.5" />{/if}
         </h3>
-        <Segmented
-          options={SORTS}
-          bind:value={() => sortBy, (by) => (picked = { range, by })}
-          label={`Sort ${table.title.toLowerCase()} by`}
-          class="ml-auto @min-[19rem]:hidden" />
+        {#if brief}
+          <Segmented
+            options={SORTS}
+            bind:value={() => sortBy, (by) => (picked = { range, by })}
+            label={`Sort ${table.noun} by`}
+            class="ml-auto" />
+        {/if}
       </div>
-      <table class="data-table dense w-full table-fixed text-sm tabular-nums">
-        <!-- the widths are set here, where the font is the cells', so a width in ch is theirs and
-             not the smaller header's; a phone leaves out the speed and the browse button, the
-             name's menu having Browse shares, so the name keeps room -->
-        <colgroup>
-          <col class="w-8" />
-          <col />
-          {#each COLUMNS as c (c.by)}
-            <col
-              class={[c.phone === false && "max-md:hidden", "@max-[19rem]:hidden"]}
-              style:width={columnWidth(c.widest)} />
-          {/each}
-          <col class="w-12 max-md:hidden" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th class="text-right">#</th>
-            <th class="truncate">Username</th>
-            {#each COLUMNS as c (c.by)}
-              <th
-                class={[
-                  "overflow-hidden text-right @max-[19rem]:hidden",
-                  c.phone === false && "max-md:hidden"
-                ]}
-                aria-sort={sortBy === c.by ? "descending" : "none"}>
-                <Tooltip text={c.title}>
-                  {#snippet child({ props })}
-                    <button
-                      {...props}
-                      type="button"
-                      class="inline-flex max-w-full items-center gap-1"
-                      onclick={() => (picked = { range, by: c.by })}>
-                      <span class="truncate">{c.label}</span>
-                      {#if sortBy === c.by}<ArrowDownIcon class="size-3 shrink-0" />{/if}
-                    </button>
-                  {/snippet}
-                </Tooltip>
-              </th>
-            {/each}
-            <th class="max-md:hidden"><span class="sr-only">{USER_ACTIONS.shares.label}</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each rows?.[table.direction] ?? [] as entry, i (entry.username)}
-            <tr>
-              <td class="text-right text-fg-muted tabular-nums">{i + 1}</td>
-              <td class="overflow-hidden">
+      <div class="overflow-x-auto text-sm tabular-nums" role="table" aria-label={table.title}>
+        <GridHeader {grid} class="h-8 border-b text-fg-muted" />
+        <div role="rowgroup">
+          {#each grid.rows as entry, i (entry.username)}
+            <div
+              role="row"
+              class="grid min-h-8 items-center border-b last:border-b-0"
+              style={grid.row}>
+              <span role="cell" class="px-2 text-right text-fg-muted">{i + 1}</span>
+              <span role="cell" class="min-w-0 px-2">
                 <Username name={entry.username} />
-                <div class="truncate text-xs text-fg-muted @min-[19rem]:hidden">
-                  {COLUMNS.filter((c) => c.phone !== false)
-                    .map((c) => (c.brief ?? c.value)(entry))
-                    .join(" · ")}
-                </div>
-              </td>
-              {#each COLUMNS as c (c.by)}
-                <td
-                  class={[
-                    "text-right tabular-nums @max-[19rem]:hidden",
-                    c.phone === false && "max-md:hidden"
-                  ]}>
-                  {c.value(entry)}
-                </td>
-              {/each}
-              <td class="py-0.5 max-md:hidden">
-                {#each reach(entry.username, { only: ["shares"] }) as action (action.id)}
-                  <Tooltip text={action.of(entry.username)}>
-                    {#snippet child({ props })}
-                      <Button
-                        {...props}
-                        variant="ghost"
-                        size="icon-sm"
-                        href={action.href}
-                        aria-label={action.of(entry.username)}>
-                        <action.icon />
-                      </Button>
-                    {/snippet}
-                  </Tooltip>
-                {/each}
-              </td>
-            </tr>
+                {#if brief}
+                  <span class="block truncate text-xs text-fg-muted">
+                    {plural(entry.count, "file", "files")} · {formatBytes(entry.totalBytes)}
+                  </span>
+                {/if}
+              </span>
+              {#if !brief}
+                <span role="cell" class="truncate px-2 text-right">{formatCount(entry.count)}</span>
+                <span role="cell" class="truncate px-2 text-right">
+                  {formatBytes(entry.totalBytes)}
+                </span>
+                {#if !viewport.phone}
+                  <span role="cell" class="truncate px-2 text-right">
+                    {formatSpeed(entry.averageSpeed)}
+                  </span>
+                {/if}
+              {/if}
+              {#if !viewport.phone}
+                <span role="cell" class="flex justify-end px-1">
+                  {#each reach(entry.username, { only: ["shares"] }) as action (action.id)}
+                    <Tooltip text={action.of(entry.username)}>
+                      {#snippet child({ props })}
+                        <Button
+                          {...props}
+                          variant="ghost"
+                          size="icon-sm"
+                          href={action.href}
+                          aria-label={action.of(entry.username)}>
+                          <action.icon />
+                        </Button>
+                      {/snippet}
+                    </Tooltip>
+                  {/each}
+                </span>
+              {/if}
+            </div>
           {:else}
             {#if rows}
-              <EmptyRow colspan={6} text={`No ${table.title.toLowerCase()} in this range`} />
+              <EmptyRow text={`No ${table.noun} in this range`} />
             {/if}
           {/each}
-        </tbody>
-      </table>
+        </div>
+      </div>
     </section>
   {/each}
 </div>

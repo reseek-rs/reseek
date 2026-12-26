@@ -19,7 +19,8 @@
     type ActivityType,
     DOCK_HEIGHT,
     DOCK_MIN,
-    dockMax
+    dockMax,
+    KEPT
   } from "#lib/activity/activity.svelte.js";
   import { activityParts, activityText, KINDS, kindOf } from "#lib/activity/text.js";
   import Button from "#lib/components/ui/Button.svelte";
@@ -30,7 +31,7 @@
   import ResizeHandle from "#lib/components/ui/ResizeHandle.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Username from "#lib/components/users/Username.svelte";
-  import { formatBytes, getFileName } from "#lib/format.js";
+  import { formatBytes, formatCount, getFileName } from "#lib/format.js";
   import type { ActiveFilter } from "#lib/lists/filtered.js";
   import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
@@ -121,6 +122,7 @@
   {/if}
   <header class="flex flex-wrap items-center gap-2 border-b px-gutter py-1.5">
     <h2 class="text-sm font-medium">Activity</h2>
+    <span class="text-xs text-fg-muted">Latest {formatCount(KEPT)}</span>
     <div class="ml-auto flex flex-wrap items-center gap-1">
       <Filter.Panel {filters}>
         <Filter.Group label="Show">

@@ -17,28 +17,36 @@ import {
 const hitsIn = (q: string, kind: SearchKind, offset: number, limit: number) =>
   call(() => api.GET("/api/v0/messages/search", { params: { query: { q, kind, offset, limit } } }));
 
+type Hits = Outcome<{ items: MessageHit[]; total: number }>;
+
+/** what a search that reads no messages finds of them */
+const NO_HITS: Hits = { ok: true, data: { items: [], total: 0 } };
+
 /**
  * The stored messages `text` finds. A stray quote or a lone operator is no mistake in a box that
  * takes names too, so a query the daemon can't read is read again as plain words
  */
-const readHits = async (
+export const readHits = async (
   text: string,
   kind: SearchKind,
   offset: number,
   limit: number
-): Promise<Outcome<{ items: MessageHit[]; total: number }>> => {
+): Promise<Hits> => {
   const written = fullTextQuery(text);
-  if (!written) return { ok: true, data: { items: [], total: 0 } };
+  if (!written) return NO_HITS;
   const outcome = await hitsIn(written, kind, offset, limit);
   const plain = plainQuery(text);
   if (outcome.ok || outcome.status !== 400 || !plain || plain === written) return outcome;
   return hitsIn(plain, kind, offset, limit);
 };
 
+/** The stored messages a search reads with the names, the first `limit` of those in `kind` */
+type HitsRead = { kind: () => SearchKind; limit: number };
+
 /**
  * What one text finds across the chats: rooms joined or known by name, users with a conversation
- * or in the directory, and stored messages. The names held match as the text changes, and `read`
- * asks the daemon for the rest
+ * or in the directory, and, given `HitsRead`, the first stored messages. The names held match as
+ * the text changes, and `read` asks the daemon for the rest
  */
 export class ChatSearch {
   /** the rooms the server lists and those with stored messages */
@@ -47,19 +55,16 @@ export class ChatSearch {
   #users = $state.raw<UserSummary[]>([]);
   /** the stored messages that match, the newest first */
   hits = $state.raw<MessageHit[]>([]);
-  /** how many stored messages match, on every page together */
-  total = $state(0);
   /** why the messages could not be read, empty when they could */
   error = $state("");
-  /** the categories shown whole, past the first few */
-  whole = $state({ rooms: false, users: false });
+  /** the categories whose section of the results is open */
+  open = $state({ rooms: true, users: true });
   /** how far the results' list was scrolled, and its line last opened, to come back to */
   scrollTop = 0;
   line: string | null = null;
 
   #text: () => string;
-  #kind: () => SearchKind;
-  #limit: number;
+  #hits: HitsRead | undefined;
   /** what the last finished read was for */
   #read = $state("");
   #asked = 0;
@@ -88,14 +93,14 @@ export class ChatSearch {
   /** the daemon has answered for the text and the kind as they are now */
   readonly current = $derived(this.#read === this.#asking());
 
-  constructor(text: () => string, kind: () => SearchKind, limit: number) {
+  /** without `hits`, no messages are read: the results page reads them a page at a time */
+  constructor(text: () => string, hits?: HitsRead) {
     this.#text = text;
-    this.#kind = kind;
-    this.#limit = limit;
+    this.#hits = hits;
   }
 
   #asking() {
-    return `${this.#kind()}:${this.#text()}`;
+    return `${this.#hits?.kind() ?? ""}:${this.#text()}`;
   }
 
   /** Resolves once the daemon has answered for the text as it is now, room names included */
@@ -120,12 +125,11 @@ export class ChatSearch {
 
   async #readNow(asking: string) {
     const text = this.#text();
-    const kind = this.#kind();
+    const hits = this.#hits;
     const asked = ++this.#asked;
     if (!text) {
       this.#users = [];
       this.hits = [];
-      this.total = 0;
       this.error = "";
       this.#read = asking;
       return;
@@ -134,17 +138,15 @@ export class ChatSearch {
     this.#namesRead ??= this.#readNames();
     const [users, found] = await Promise.all([
       call(() => api.GET("/api/v0/users", { params: { query: { q: text, limit: CANDIDATES } } })),
-      readHits(text, kind, 0, this.#limit)
+      hits ? readHits(text, hits.kind(), 0, hits.limit) : NO_HITS
     ]);
     if (asked !== this.#asked) return;
     // a directory that can't be read leaves the users already listed
     if (users.ok) this.#users = users.data.items;
     if (found.ok) {
       this.hits = found.data.items;
-      this.total = found.data.total;
       this.error = "";
     } else this.error = found.error;
-    this.whole = { rooms: false, users: false };
     this.scrollTop = 0;
     this.line = null;
     this.#read = asking;
@@ -154,32 +156,6 @@ export class ChatSearch {
   forget = () => {
     this.#read = "";
   };
-
-  /** the read of the next page under way and the read it follows, so a page is read once */
-  #more: { asked: number; done: Promise<void> } | null = null;
-
-  /** Reads the next page of messages */
-  more = (): Promise<void> => {
-    if (this.#more?.asked === this.#asked) return this.#more.done;
-    const more = {
-      asked: this.#asked,
-      done: this.#readMore().finally(() => {
-        if (this.#more === more) this.#more = null;
-      })
-    };
-    this.#more = more;
-    return more.done;
-  };
-
-  async #readMore() {
-    const asked = this.#asked;
-    const found = await readHits(this.#text(), this.#kind(), this.hits.length, this.#limit);
-    if (asked !== this.#asked) return;
-    if (!found.ok) return void (this.error = found.error);
-    this.error = "";
-    this.hits = [...this.hits, ...found.data.items];
-    this.total = found.data.total;
-  }
 
   /**
    * Reads the rooms the daemon knows by name; the server's list needs a connection to it, so a

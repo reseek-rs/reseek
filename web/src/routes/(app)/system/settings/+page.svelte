@@ -1,8 +1,6 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import SearchIcon from "@lucide/svelte/icons/search";
-  import { tick, untrack } from "svelte";
+  import { tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { fly } from "svelte/transition";
 
@@ -11,8 +9,7 @@
   import Section from "#lib/components/settings/Section.svelte";
   import Crumbs from "#lib/components/shell/Crumbs.svelte";
   import Button from "#lib/components/ui/Button.svelte";
-  import EmptyState from "#lib/components/ui/EmptyState.svelte";
-  import Input from "#lib/components/ui/Input.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
@@ -20,10 +17,11 @@
   import { sections } from "#lib/config/sections.js";
   import { adminView } from "#lib/config/view.svelte.js";
   import { plural } from "#lib/format.js";
+  import { ListAddress, showAddress, textField } from "#lib/lists/address.svelte.js";
+  import { typedFilter } from "#lib/lists/filtered.js";
   import { href, route } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
   import { content } from "#lib/shell/content.svelte.js";
-  import { TYPING_PAUSE } from "#lib/ui/keys.js";
   import { motionFast } from "#lib/ui/motion.js";
 
   // a change from anywhere (another tab, the file, an expiry) arrives as new options
@@ -41,15 +39,7 @@
   const query = $derived(route(page.url).query);
   // ?tab=raw shows the configuration file as text
   const raw = $derived(query.get("tab") === "raw");
-  /** Changes the address in place: no history entry, and focus and scroll stay */
-  const rewrite = (change: (next: URLSearchParams) => void) => {
-    const next = new URLSearchParams(query);
-    change(next);
-    void goto(href(`/system/settings${next.size ? `?${next}` : ""}`), {
-      replace: true,
-      reset: false
-    });
-  };
+  const show = (next: URLSearchParams) => void showAddress("/system/settings", next);
 
   // ?section=<id> scrolls to that section once the page has drawn it, as links from elsewhere
   // ask, and leaves the address, so coming back to the page finds it where it was left
@@ -58,35 +48,15 @@
     if (!wanted || !view.data || raw) return;
     requestAnimationFrame(() => {
       document.getElementById(wanted)?.scrollIntoView();
-      rewrite((next) => next.delete("section"));
+      const next = new URLSearchParams(query);
+      next.delete("section");
+      show(next);
     });
   });
 
-  // the search over every option is ?q=, which links from elsewhere use and System comes back
-  // to; what is typed goes into the address once typing pauses
-  const addressed = $derived(query.get("q") ?? "");
-  // svelte-ignore state_referenced_locally
-  let typed = $state(addressed);
-  const q = $derived(typed.trim());
-  /** the search the box last put in the address, or took from it */
-  // svelte-ignore state_referenced_locally
-  let written = addressed;
-  // a link to this page with another search, as from the palette while already on it, puts
-  // its search in the box
-  $effect(() => {
-    if (addressed === written) return;
-    written = addressed;
-    typed = addressed;
-  });
-  $effect(() => {
-    const text = q;
-    if (text === untrack(() => addressed)) return;
-    const timer = setTimeout(() => {
-      written = text;
-      rewrite((next) => (text ? next.set("q", text) : next.delete("q")));
-    }, TYPING_PAUSE);
-    return () => clearTimeout(timer);
-  });
+  // the filter over every option is ?q=, which links from elsewhere use and System comes back to
+  const address = new ListAddress({ text: textField("q") }, () => query, show);
+  const q = $derived(address.at.text);
   /** how many options each section shows for the search */
   const hits = $derived(
     new Map(
@@ -101,6 +71,16 @@
     )
   );
   const matched = $derived([...hits.values()].reduce((n, h) => n + h, 0));
+  /** every option the page shows, which the filter can hide */
+  const options = $derived(
+    all.reduce(
+      (n, s) => n + s.fields.filter((f) => view.data && f.key in view.data.fields).length,
+      0
+    )
+  );
+  const SETTINGS = ["setting", "settings"] as const;
+  const filters = $derived(typedFilter(q, () => address.filter({ text: "" })));
+  let box = $state<HTMLInputElement | null>(null);
 
   /** each section's unsaved changes, as it reports them */
   const changes = new SvelteMap<string, number>();
@@ -194,12 +174,11 @@
       <!-- the categories, the one in view marked; on a wide screen they stay beside the page -->
       <aside
         class="flex flex-col gap-2 lg:sticky lg:top-gutter lg:max-h-[calc(var(--content-h)-2*var(--spacing-gutter))] lg:gap-4">
-        <Input
-          type="search"
-          icon={SearchIcon}
-          placeholder="Search settings"
-          aria-label="Search settings"
-          bind:value={typed} />
+        <Filter.Text
+          bind:value={() => address.at.text, (value) => address.filter({ text: value })}
+          bind:ref={box}
+          noun={SETTINGS}
+          class="w-full" />
         <nav
           aria-label="Settings sections"
           class="sections flex gap-1 overflow-x-auto lg:min-h-0 lg:flex-col lg:gap-5 lg:overflow-y-auto">
@@ -249,10 +228,11 @@
       <div class="flex min-w-0 flex-col gap-section">
         {#if !q}<Overview view={data} onchanged={view.load} />{/if}
         {#if q && !matched}
-          <EmptyState
-            icon={SearchIcon}
-            title="No settings match"
-            description="The search covers names, descriptions, environment variables and flags" />
+          <Filter.Empty {filters} total={options} noun={SETTINGS} refocus={() => box?.focus()}>
+            <p class="text-sm text-fg-muted">
+              The filter covers names, descriptions, environment variables and flags
+            </p>
+          </Filter.Empty>
         {/if}
         {#each all as section (section.id)}
           <Section

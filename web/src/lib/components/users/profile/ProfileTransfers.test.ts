@@ -24,7 +24,7 @@ describe("a user's transfers", () => {
     );
     const component = mount(ProfileTransfers, {
       target: document.body,
-      props: { username: "alice" }
+      props: { username: "alice", query: new URLSearchParams(), onquery: () => {} }
     });
     await flush();
     const row = () => document.querySelector("[role=rowgroup] [role=row]")!;
@@ -32,6 +32,37 @@ describe("a user's transfers", () => {
     net.frame("transfers.removed", { id: t.id, username: "alice", direction: "Download" });
     await flush();
     expect(row().classList.contains("opacity-40")).toBe(true);
+    unmount(component);
+  });
+
+  it("asks the daemon for the page and the sort shown, so the sort covers every page", async () => {
+    const net = connected((url) =>
+      url.pathname.endsWith("/users/alice/transfers")
+        ? { items: [transfer({ direction: "Upload" })], total: 300 }
+        : undefined
+    );
+    const component = mount(ProfileTransfers, {
+      target: document.body,
+      props: {
+        username: "alice",
+        query: new URLSearchParams("direction=upload&page=3&per_page=25"),
+        onquery: () => {}
+      }
+    });
+    await flush();
+    const asked = () =>
+      net.requests.filter((r) => r.url.pathname.endsWith("/transfers")).at(-1)!.url.searchParams;
+    expect(Object.fromEntries(asked())).toMatchObject({
+      direction: "Upload",
+      offset: "50",
+      limit: "25"
+    });
+    const header = [...document.querySelectorAll("[role=columnheader] button")].find((b) =>
+      b.textContent?.includes("Size")
+    ) as HTMLElement;
+    header.click();
+    await flush();
+    expect(Object.fromEntries(asked())).toMatchObject({ sort: "size", order: "asc" });
     unmount(component);
   });
 });

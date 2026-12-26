@@ -180,7 +180,7 @@ describe("the dashboard", () => {
     component = mount(Dashboard, { target: document.body });
     await flush();
     const reads = () => net.requests.filter((r) => r.url.pathname.endsWith("/leaderboard")).length;
-    const name = document.querySelector<HTMLElement>('table a[href*="alice"]')!;
+    const name = document.querySelector<HTMLElement>('[role="table"] a[href*="alice"]')!;
     name.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
     await flush();
     expect(document.querySelector('[role="dialog"][aria-label="Profile of alice"]')).not.toBeNull();

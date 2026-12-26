@@ -22,9 +22,13 @@
     tab: ProfileTab;
     /** the remote folder the Shares tab opens */
     path: string | null;
+    /** the address, which holds the place of the tab's list */
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
   };
 
-  let { username, tab, path }: Props = $props();
+  let { username, tab, path, query, onquery }: Props = $props();
 
   /** how old the stored statistics and info may be before opening the page fetches them again */
   const STALE_MS = 10 * 60_000;
@@ -98,16 +102,16 @@
     {/each}
   </nav>
   {#if tab === "shares"}
-    <BrowsePage user={username} {path} />
+    <BrowsePage user={username} {path} {query} {onquery} />
   {:else if tab === "transfers"}
-    <ProfileTransfers {username} />
+    <ProfileTransfers {username} {query} {onquery} />
   {:else if tab === "messages"}
     <div
       class="flex h-[calc(var(--content-h)-16rem)] min-h-80 overflow-hidden rounded-card border bg-surface">
       <Pane target={{ kind: "user", name: username }} />
     </div>
   {:else if tab === "activity"}
-    <ProfileActivity {username} />
+    <ProfileActivity {username} {query} {onquery} />
   {:else}
     <ProfileOverview {profile} />
   {/if}

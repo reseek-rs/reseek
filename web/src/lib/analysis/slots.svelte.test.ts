@@ -72,6 +72,22 @@ describe("the Analysis page's slots", () => {
     );
   });
 
+  it("keeps the page of recent results the address holds", () => {
+    show("#/analysis?page=3&per_page=25");
+    slots.fill("b", file("two.flac"), "two.flac");
+    expect(goto).toHaveBeenLastCalledWith("#/analysis?page=3&per_page=25&b=downloads%3Atwo.flac", {
+      reset: false,
+      replace: false
+    });
+    // from another screen the page opens on its first page
+    show("#/downloads?page=2");
+    slots.open(file("one.flac"), "one.flac");
+    expect(goto).toHaveBeenLastCalledWith(
+      "#/analysis?a=downloads%3Aone.flac&b=downloads%3Atwo.flac",
+      { reset: true, replace: false }
+    );
+  });
+
   it("goes by the address a move still on its way is headed to", () => {
     show("#/analysis?a=downloads%3Aone.flac&b=downloads%3Atwo.flac");
     slots.a = { target: file("one.flac"), name: null };

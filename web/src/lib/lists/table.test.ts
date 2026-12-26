@@ -18,9 +18,10 @@ describe("a grid", () => {
   const start = (rows: Row[], sort: Sort = null, initial: Sort = null) => {
     const source = box(rows);
     const kept = box({ sort, dragged: {} as Record<string, number> }).value;
-    component = mount(GridTable, { target: document.body, props: { source, kept, initial } });
+    const grid = mount(GridTable, { target: document.body, props: { source, kept, initial } });
+    component = grid;
     flushSync();
-    return { source, kept };
+    return { source, kept, keys: grid.keys };
   };
   const order = () =>
     [...document.querySelectorAll<HTMLElement>("[data-key]")].map((r) => r.dataset.key);
@@ -72,6 +73,12 @@ describe("a grid", () => {
     source.value[1].size = 1;
     flushSync();
     expect(order()).toEqual(["b", "c", "a"]);
+  });
+
+  it("has the new rows in the same event that changed its data", () => {
+    const { source, keys } = start(rows(), { id: "size", dir: "asc" });
+    source.value = [...source.value, { key: "d", name: "Delta", size: 1 }];
+    expect(keys()).toEqual(["d", "c", "a", "b"]);
   });
 
   it("keeps a width dragged from the column's width on screen, and none for a press alone", () => {

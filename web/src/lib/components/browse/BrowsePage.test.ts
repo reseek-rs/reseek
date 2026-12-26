@@ -7,6 +7,7 @@ import { browser } from "#lib/browse/browse.svelte.js";
 import TooltipHost from "#lib/components/ui/TooltipHost.svelte";
 import { live } from "#lib/live/live.svelte.js";
 import { session } from "#lib/session.svelte.js";
+import { trail } from "#lib/shell/crumbs.svelte.js";
 import { sharedFile } from "#lib/testing/fixtures.js";
 import { flushFaked } from "#lib/testing/flush.js";
 import { connected } from "#lib/testing/live.js";
@@ -47,7 +48,7 @@ describe("browse progress", () => {
     );
     component = mount(BrowsePage, {
       target: document.body,
-      props: { user: "alice", path: null }
+      props: { user: "alice", path: null, query: new URLSearchParams(), onquery: () => {} }
     });
     await flushFaked();
     const line = () => document.querySelector("[role=status] p")!;
@@ -103,7 +104,7 @@ describe("browse progress", () => {
     app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
     component = mount(BrowsePage, {
       target: document.body,
-      props: { user: "alice", path: null }
+      props: { user: "alice", path: null, query: new URLSearchParams(), onquery: () => {} }
     });
     await flushFaked();
     await flushFaked();
@@ -144,7 +145,10 @@ describe("browse progress", () => {
         : undefined
     );
     const host = mount(TooltipHost, { target: document.body });
-    component = mount(BrowsePage, { target: document.body, props: { user: "alice", path: null } });
+    component = mount(BrowsePage, {
+      target: document.body,
+      props: { user: "alice", path: null, query: new URLSearchParams(), onquery: () => {} }
+    });
     await flushFaked();
     await flushFaked();
     const line = (key: string) =>
@@ -177,7 +181,7 @@ describe("browse progress", () => {
     app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
     component = mount(BrowsePage, {
       target: document.body,
-      props: { user: "alice", path: null }
+      props: { user: "alice", path: null, query: new URLSearchParams(), onquery: () => {} }
     });
     await flushFaked();
     await flushFaked();
@@ -224,7 +228,10 @@ describe("browse progress", () => {
     });
     session.principal = { name: "me", role: "Administrator" } as never;
     app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
-    component = mount(BrowsePage, { target: document.body, props: { user: "alice", path: null } });
+    component = mount(BrowsePage, {
+      target: document.body,
+      props: { user: "alice", path: null, query: new URLSearchParams(), onquery: () => {} }
+    });
     await flushFaked();
     await flushFaked();
     for (;;) {
@@ -323,7 +330,9 @@ describe("browse progress", () => {
         },
         get path() {
           return address.value.path;
-        }
+        },
+        query: new URLSearchParams(),
+        onquery: () => {}
       }
     });
     await flushFaked();
@@ -341,5 +350,60 @@ describe("browse progress", () => {
     await flushFaked();
     expect(browser.username).toBe("bob");
     expect(lines()).toEqual(["folder:Music", "folder:Music\\Album", "folder:Other"]);
+  });
+  it("keeps the filter in the address when it opens on the folder the address names", async () => {
+    fakeNetwork((url) =>
+      url.pathname.endsWith("/users/alice/browse")
+        ? {
+            directories: [
+              {
+                name: "Music",
+                fileCount: 2,
+                files: [sharedFile("a.flac"), sharedFile("b.mp3")]
+              }
+            ],
+            directoryCount: 1,
+            lockedDirectories: [],
+            lockedDirectoryCount: 0
+          }
+        : undefined
+    );
+    const onquery = vi.fn();
+    component = mount(BrowsePage, {
+      target: document.body,
+      props: { user: "alice", path: "Music", query: new URLSearchParams("q=flac"), onquery }
+    });
+    await flushFaked();
+    await flushFaked();
+    const rows = [...document.querySelectorAll("[role=treegrid] [role=rowgroup] [data-line]")];
+    expect(rows.map((r) => r.getAttribute("data-line"))).toEqual(["folder:Music", "Music\\a.flac"]);
+    expect(onquery).not.toHaveBeenCalled();
+  });
+
+  it("keeps the filter on a step up the breadcrumb", async () => {
+    fakeNetwork((url) =>
+      url.pathname.endsWith("/users/alice/browse")
+        ? {
+            directories: [
+              { name: "Music", fileCount: 0, files: [] },
+              { name: "Music\\Album", fileCount: 1, files: [sharedFile("a.flac")] }
+            ],
+            directoryCount: 2,
+            lockedDirectories: [],
+            lockedDirectoryCount: 0
+          }
+        : undefined
+    );
+    const onquery = vi.fn();
+    component = mount(BrowsePage, {
+      target: document.body,
+      props: { user: "alice", path: "Music\\Album", query: new URLSearchParams("q=flac"), onquery }
+    });
+    await flushFaked();
+    await flushFaked();
+    const music = trail.page.find((c) => c.label === "Music")!;
+    music.onclick!();
+    flushSync();
+    expect(onquery).not.toHaveBeenCalled();
   });
 });

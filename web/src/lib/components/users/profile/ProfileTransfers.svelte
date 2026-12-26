@@ -1,38 +1,45 @@
 <script lang="ts" module>
+  import { choiceField } from "#lib/lists/address.svelte.js";
   import { gridView } from "#lib/lists/table.svelte.js";
+
+  /** the columns the daemon sorts a user's transfers by, and what it calls each sort */
+  const SORTS = { file: "filename", size: "size", requested: "requestedAt" } as const;
 
   /**
    * the sort and column widths of a user's transfers, kept in this browser; unsorted, they are
    * newest first
    */
-  const view = gridView("reseek.users.transfers", ["file", "size", "progress", "requested"], null);
+  const view = gridView("reseek.users.transfers", Object.keys(SORTS), null);
+
+  /** one direction, in the address as `direction`; both without it */
+  const FIELDS = { direction: choiceField("direction", ["download", "upload"]) };
 </script>
 
 <script lang="ts">
   import ArrowDownIcon from "@lucide/svelte/icons/arrow-down";
   import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
   import RepeatIcon from "@lucide/svelte/icons/repeat";
-  import { untrack } from "svelte";
 
   import { api, byUser } from "#lib/api/client.js";
   import LoadError from "#lib/components/LoadError.svelte";
   import TransferRow from "#lib/components/transfers/TransferRow.svelte";
-  import Button from "#lib/components/ui/Button.svelte";
   import ConfirmDialog from "#lib/components/ui/ConfirmDialog.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import GridHeader from "#lib/components/ui/GridHeader.svelte";
+  import PageFooter from "#lib/components/ui/PageFooter.svelte";
   import Segmented from "#lib/components/ui/Segmented.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
-  import { plural } from "#lib/format.js";
+  import { ListAddress } from "#lib/lists/address.svelte.js";
   import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
-  import { Keyed } from "#lib/lists/keyed.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
+  import { Paged } from "#lib/lists/paged.svelte.js";
+  import type { Place } from "#lib/lists/pages.js";
   import { Grid, type GridColumn, keptIn } from "#lib/lists/table.svelte.js";
-  import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
-  import { Loader } from "#lib/loader.svelte.js";
   import { call } from "#lib/request.js";
+  import { content } from "#lib/shell/content.svelte.js";
   import { act, storeOf } from "#lib/transfers/actions.js";
   import { type ColumnId, COLUMNS, PHONE_COLUMNS } from "#lib/transfers/grid/columns.js";
   import { onScreen } from "#lib/transfers/grid/grid.svelte.js";
@@ -41,49 +48,60 @@
   import { viewport } from "#lib/ui/viewport.svelte.js";
   import { blocking } from "#lib/users/block.svelte.js";
 
-  // the transfers with one user, both directions or one, newest first, live
-  let { username }: { username: string } = $props();
+  // the transfers with one user, both directions or one, a page at a time in the sort the header
+  // sets, live. The direction and the page are in the address
+  type Props = {
+    username: string;
+    /** the address, which holds the direction and the page shown */
+    query: URLSearchParams;
+    /** puts another address in its place */
+    onquery: (query: URLSearchParams) => void;
+  };
 
-  const PAGE = 100;
-  type Which = "both" | "Download" | "Upload";
+  let { username, query, onquery }: Props = $props();
 
-  const rows = new Keyed<Transfer>((t) => t.id);
-  let wanted = $state(PAGE);
-  let which = $state<Which>("both");
+  const address = new ListAddress(
+    FIELDS,
+    () => query,
+    (next) => onquery(next)
+  );
+  const direction = $derived(address.at.direction);
   let removing = $state<Transfer | null>(null);
   let confirmOpen = $state(false);
 
-  /** the turn of the last read of the list, whose answer the rows take */
-  let turn = 0;
-  /** the newest `wanted` transfers in the directions asked for, with how many there are in all */
-  const listed = new Loader(
-    async () => {
-      const direction = which === "both" ? undefined : which;
-      turn = rows.reading();
-      const outcome = await call(() =>
+  const paged = new Paged({
+    key: (t: Transfer) => t.id,
+    query: () => {
+      const sort = view.sort && SORTS[view.sort.id as keyof typeof SORTS];
+      return {
+        direction:
+          direction === "download"
+            ? ("Download" as const)
+            : direction === "upload"
+              ? ("Upload" as const)
+              : undefined,
+        ...(sort && view.sort ? { sort, order: view.sort.dir } : {})
+      };
+    },
+    place: () => address.at,
+    onplace: (place) => address.set(place),
+    read: (filter, at) =>
+      call(() =>
         api.GET("/api/v0/users/{username}/transfers", {
           params: {
             path: byUser(username).path,
-            query: { ...byUser(username).query, direction, offset: 0, limit: wanted }
+            query: { ...byUser(username).query, ...filter, ...at }
           }
         })
-      );
-      if (!outcome.ok) rows.abandon(turn);
-      return outcome;
-    },
-    (data) => rows.reconcile(data.items, turn)
-  );
-
-  keepCurrent(
-    () => void listed.load(),
-    () => "transfers",
-    rows.freeze
-  );
-  $effect(() => {
-    void which;
-    void wanted;
-    untrack(() => void listed.load());
+      ),
+    topic: () => "transfers"
   });
+  const rows = paged.rows;
+  /** Shows another page from its top */
+  const goPlace = (next: Place) => {
+    paged.go(next);
+    content.scroller?.scrollTo({ top: 0 });
+  };
   // this user's transfers change in place; a new one shows with the next load. The list holds
   // removed transfers too, so a removed one stays, marked removed
   $effect(() =>
@@ -94,7 +112,7 @@
   $effect(() => live.on("transfers.removed", (t) => rows.assign(t.id, { removed: true })));
   $effect(() =>
     live.on("transfers.added", (t) => {
-      if (t.username === username) void listed.load();
+      if (t.username === username) void paged.load();
     })
   );
 
@@ -103,25 +121,41 @@
   const grid = new Grid<Transfer>({
     columns: (): GridColumn<Transfer>[] => [
       { id: "direction", label: "Direction", width: "2rem", quiet: true, fixed: true },
-      ...COLUMNS.filter((c) => CELLS.includes(c.id)).map(onScreen)
+      // the daemon sorts, so a column sorts only where it can
+      ...COLUMNS.filter((c) => CELLS.includes(c.id)).map((c) => ({
+        ...onScreen(c),
+        value: undefined,
+        sortable: c.id in SORTS
+      }))
     ],
-    data: () => (listed.data?.items ?? []).flatMap((t) => rows.get(t.id) ?? []),
+    data: () => paged.items,
     ...keptIn(view),
-    shown: () => ["direction", ...CELLS.filter((id) => !viewport.phone || id in PHONE_COLUMNS)]
+    setSort: (next) => {
+      view.sort = next;
+      if (paged.page !== 1) paged.go({ page: 1, size: paged.size });
+    },
+    shown: () => ["direction", ...CELLS.filter((id) => !viewport.phone || id in PHONE_COLUMNS)],
+    presorted: true
   });
   const shown = $derived(grid.rows);
   /** the cells the transfer's own row draws, after its direction */
   const columns = $derived(
     grid.columns.flatMap((c) => (c.id === "direction" ? [] : [c.id as ColumnId]))
   );
-  const total = $derived(listed.data?.total ?? 0);
   const list = new ListControl<Transfer>({
     lines: () => shown,
     key: (t) => t.id,
     id: (t) => t.id
   });
+  const noun = $derived(
+    direction === "download"
+      ? (["download", "downloads"] as const)
+      : direction === "upload"
+        ? (["upload", "uploads"] as const)
+        : (["transfer", "transfers"] as const)
+  );
 
-  const direction = (t: Transfer) => (t.direction === "Upload" ? "upload" : "download");
+  const directionOf = (t: Transfer) => (t.direction === "Upload" ? "upload" : "download");
   const remove = (t: Transfer) => {
     if (!isActive(t.state)) return void act(storeOf(t), "remove", [t.id]);
     removing = t;
@@ -138,46 +172,45 @@
   };
 </script>
 
-<div class="flex flex-wrap items-center gap-inline">
+<Filter.Bar filters={[]} total={paged.loaded ? paged.total : null} {noun}>
+  <!-- which transfers the list is, rather than a filter on it -->
   <Segmented
     options={[
-      { id: "both" as Which, label: "Both" },
-      { id: "Download" as Which, label: "Downloads" },
-      { id: "Upload" as Which, label: "Uploads" }
+      { id: "both", label: "Both" },
+      { id: "download", label: "Downloads" },
+      { id: "upload", label: "Uploads" }
     ]}
     bind:value={
-      () => which,
-      (next) => {
-        which = next;
-        wanted = PAGE;
-      }
+      () => direction || "both",
+      (next) => address.filter({ direction: FIELDS.direction.read(next) })
     }
     label="Direction"
     size="sm" />
-  <span class="ml-auto text-sm text-fg-muted">{plural(total, "transfer", "transfers")}</span>
-</div>
+</Filter.Bar>
 
-<LoadError loader={listed} />
+<LoadError loader={paged} />
 
-{#if listed.loading}
+{#if !paged.loaded}
   <Skeleton class="h-40" />
 {:else if !shown.length}
-  <EmptyState icon={RepeatIcon} title="No transfers with this user" />
+  <EmptyState icon={RepeatIcon} title={`No ${noun[1]} with this user`} />
 {:else}
   <div
     class="overflow-x-auto rounded-card border bg-surface text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-accent"
     role="grid"
     aria-label={`Transfers with ${username}`}
     aria-multiselectable="true"
+    aria-rowcount={paged.total + 1}
     aria-activedescendant={list.activeId}
     tabindex="0"
     {@attach list.attach}>
-    <GridHeader {grid} class="h-9 border-b bg-surface-muted text-fg-muted" />
+    <GridHeader {grid} rowindex={1} class="h-9 border-b bg-surface-muted text-fg-muted" />
     <div role="rowgroup" {@attach freezesWhileUsed(rows.freeze)}>
       {#each shown as t, i (t.id)}
         <div
           role="row"
           {...list.line(t, i)}
+          aria-rowindex={(paged.page - 1) * paged.size + i + 2}
           class={[
             "group relative isolate grid items-center list-row row-pad",
             (t.removed || rows.removed.has(t.id)) && "opacity-40"
@@ -198,7 +231,7 @@
           </span>
           <TransferRow
             transfer={t}
-            direction={direction(t)}
+            direction={directionOf(t)}
             {columns}
             depth={0}
             showFolder
@@ -211,11 +244,11 @@
       {/each}
     </div>
   </div>
-  {#if shown.length < total}
-    <Button variant="outline" class="self-center" onclick={() => (wanted += PAGE)}>
-      Load more
-    </Button>
-  {/if}
+  <PageFooter
+    place={{ page: paged.page, size: paged.size }}
+    total={paged.total}
+    {noun}
+    onplace={goPlace} />
 {/if}
 
 <ConfirmDialog

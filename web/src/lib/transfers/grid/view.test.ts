@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 
+import { markToken } from "#lib/analysis/marks.js";
 import { transfer } from "#lib/testing/fixtures.js";
 
-import type { ViewSettings } from "./settings.svelte";
-import { activeFilters, layout, textFilter } from "./view";
+import { activeFilters, DOWNLOAD_TOKENS, layout, textFilter, type TransferFilters } from "./view";
 
 describe("the transfers view", () => {
+  it("shows in the downloads help only words the box reads", () => {
+    const words = DOWNLOAD_TOKENS.flatMap((t) => t.token.split(", "));
+    for (const word of words) expect(markToken(word), word).toBeDefined();
+  });
+
   it("filters by user, folder, extension and words", () => {
     const keep = textFilter("user:ali folder:album ext:flac one")!;
     expect(keep(transfer())).toBe(true);
@@ -100,9 +105,16 @@ describe("the transfers view", () => {
   });
 
   it("names each filter on and takes each off alone", () => {
-    const filters: ViewSettings["filters"] = { states: ["errored", "active"], analysis: "fake" };
-    let text = " flac ";
-    const on = () => activeFilters(filters, text, () => (text = ""));
+    let filters: TransferFilters = {
+      states: ["errored", "active"],
+      analysis: "fake",
+      text: " flac "
+    };
+    const on = () =>
+      activeFilters(
+        () => filters,
+        (next) => (filters = { ...filters, ...next })
+      );
     // in the order the chips stand in, then the analysis, then the text
     expect(on().map((f) => f.label)).toEqual([
       "Active",
@@ -110,12 +122,9 @@ describe("the transfers view", () => {
       "Marked fake",
       'Matching "flac"'
     ]);
-    on()[1].clear();
-    expect(filters.states).toEqual(["active"]);
-    on()[1].clear();
-    expect(filters.analysis).toBeNull();
-    on()[1].clear();
-    expect(text).toBe("");
+    // taken off in a row from one reading, as Clear filters does, each leaves the others
+    for (const f of on().slice(1)) f.clear();
+    expect(filters).toEqual({ states: ["active"], analysis: "", text: "" });
     expect(on().map((f) => f.id)).toEqual(["state:active"]);
   });
 });

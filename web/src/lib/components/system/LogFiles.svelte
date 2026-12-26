@@ -17,6 +17,7 @@
   import ErrorSegment from "#lib/components/ErrorSegment.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import GridHeader from "#lib/components/ui/GridHeader.svelte";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
@@ -75,6 +76,7 @@
 {:else if !rows.length}
   <EmptyState icon={FileTextIcon} title="No log files" />
 {:else}
+  <Filter.Bar filters={[]} total={rows.length} noun={["log file", "log files"]} />
   <div
     class="overflow-x-auto rounded-card border bg-surface text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
     role="grid"

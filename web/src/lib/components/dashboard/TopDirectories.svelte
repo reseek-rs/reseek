@@ -4,7 +4,7 @@
   import type { Schemas } from "#lib/api/client.js";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
-  import { shortDirectory } from "#lib/dashboard/reports.js";
+  import { shortDirectory, TOP } from "#lib/dashboard/reports.js";
   import { formatCount } from "#lib/format.js";
 
   // the directories peers took the most from us, null until they are known
@@ -12,7 +12,7 @@
 </script>
 
 <h3 class="flex items-center gap-1.5 text-sm font-medium">
-  <FolderOpenIcon class="size-4" />Most uploaded folders
+  <FolderOpenIcon class="size-4" />Top {TOP} uploaded folders
 </h3>
 <table class="data-table dense w-full text-sm">
   <thead>

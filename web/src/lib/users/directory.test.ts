@@ -1,18 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { directoryAt, withDirectory } from "./directory";
+import { readAddress, writeAddress } from "#lib/lists/address.svelte.js";
+
+import { DIRECTORY_FIELDS } from "./directory";
 
 describe("the directory's address", () => {
-  it("reads back every filter it writes, and leaves out what is off", () => {
+  it("spells its filters as the links to it do", () => {
     const at = {
-      ...directoryAt(new URLSearchParams("tab=all&page=4")),
+      ...readAddress(new URLSearchParams("tab=all&page=4"), DIRECTORY_FIELDS),
       q: "ann",
       blocked: true,
       presence: "Online" as const,
       hasTransfers: true
     };
-    const written = withDirectory(new URLSearchParams("tab=all&page=4"), at);
+    const written = writeAddress(new URLSearchParams("tab=all&page=4"), DIRECTORY_FIELDS, at);
     expect(written.toString()).toBe("tab=all&page=4&q=ann&blocked=1&presence=Online&has=transfers");
-    expect(directoryAt(written)).toEqual(at);
+    expect(readAddress(written, DIRECTORY_FIELDS)).toEqual(at);
   });
 });

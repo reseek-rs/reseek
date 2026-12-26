@@ -39,6 +39,9 @@ export const keepsKey = (e: KeyboardEvent): boolean => {
 /** Whether a click belongs to a control: a field, a button, a link, a checkbox */
 export const inControl = (e: MouseEvent) => inside(e, `${KEEPS_ALL},${KEEPS_PRESS},label`);
 
+/** The roles of the menus and dialogs that open over the page */
+const LAYER_ROLES = ["menu", "dialog", "alertdialog"];
+
 /**
  * Whether a menu, a dialog, a hover card or a select's list is open, which Escape closes before
  * anything under it. One closing stays in the page for its exit animation, marked
@@ -48,10 +51,14 @@ export const inControl = (e: MouseEvent) => inside(e, `${KEEPS_ALL},${KEEPS_PRES
 export const layerOpen = () =>
   !!document.querySelector(
     [
-      ...["menu", "dialog", "alertdialog"].map((r) => `[role=${r}]:not([data-state=closed])`),
+      ...LAYER_ROLES.map((r) => `[role=${r}]:not([data-state=closed])`),
       "[role=listbox][data-state=open]"
     ].join(",")
   );
+
+/** Whether `element` lies in a menu or a dialog, which while open takes the page's own keys */
+export const inLayer = (element: Element) =>
+  !!element.closest(LAYER_ROLES.map((r) => `[role=${r}]`).join(","));
 
 /** Whether the keyboard is a Mac's, whose shortcuts take Cmd where others take Ctrl */
 export const mac = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform);

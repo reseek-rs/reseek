@@ -19,7 +19,7 @@ test("shows search results as a tree and as a list walked by key", async ({ page
   await expect(tree.getByText("01 One.flac")).toBeVisible();
 
   // a filter token keeps only what it matches, and the clear button empties the box
-  const filter = page.getByLabel("Filter", { exact: true });
+  const filter = page.getByLabel("Filter files", { exact: true });
   await filter.fill("type:mp3");
   await expect(tree.getByText("03 Three.mp3")).toBeVisible();
   await expect(user("bob")).toHaveCount(0);

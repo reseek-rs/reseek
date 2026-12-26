@@ -14,9 +14,9 @@
   import type { Target } from "#lib/chat/pane.svelte.js";
   import { chatLayout } from "#lib/chat/prefs.svelte.js";
   import { chatOrder } from "#lib/chat/rooms/order.js";
-  import { resultsHref } from "#lib/chat/route.js";
-  import type { SearchKind } from "#lib/chat/search/match.js";
-  import { ChatSearch } from "#lib/chat/search/search.svelte.js";
+  import { foundHref, resultsHref } from "#lib/chat/route.js";
+  import type { MessageHit, SearchKind } from "#lib/chat/search/match.js";
+  import { ChatSearch, readHits } from "#lib/chat/search/search.svelte.js";
   import JoinRoomDialog from "#lib/components/chat/rooms/JoinRoomDialog.svelte";
   import PublicFeed from "#lib/components/chat/rooms/PublicFeed.svelte";
   import Button from "#lib/components/ui/Button.svelte";
@@ -24,6 +24,8 @@
   import ResizeHandle from "#lib/components/ui/ResizeHandle.svelte";
   import Scrim from "#lib/components/ui/Scrim.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
+  import { Paged } from "#lib/lists/paged.svelte.js";
+  import type { Place } from "#lib/lists/pages.js";
   import { chatHref, roomHref } from "#lib/nav.js";
   import { useCrumbs } from "#lib/shell/crumbs.svelte.js";
   import { CHAT } from "#lib/ui/bindings.js";
@@ -46,12 +48,11 @@
     q: string;
     /** the messages the search looks at */
     kind: SearchKind;
+    /** the page of the messages found, on the results and on a chat opened from them */
+    place: Place;
   };
 
-  let { target, at, q, kind }: Props = $props();
-
-  /** how many messages one page of the search results holds */
-  const RESULTS_PAGE = 50;
+  let { target, at, q, kind, place }: Props = $props();
 
   $effect(() => {
     columns.listShown = viewport.lg;
@@ -62,21 +63,30 @@
   let writing = $state(false);
   let writeTo = $state("");
 
+  /** the chat on show, if one is */
+  const opened = $derived(target && target !== "search" && target !== "public" ? target : null);
   /** kept while the screen is open, so coming back from a chat finds the results as they were */
-  const results = new ChatSearch(
-    () => q,
-    () => kind,
-    RESULTS_PAGE
-  );
-  const fromResults = $derived(!!q && !!target && target !== "search" && target !== "public");
+  const results = new ChatSearch(() => q);
+  /** the messages found, a page at a time, kept like the names */
+  const hits = new Paged({
+    key: (hit: MessageHit) => `${hit.kind}:${hit.localId}`,
+    query: () => ({ q, kind }),
+    place: () => place,
+    // a chat opened from the results keeps its own address and carries the place for the way back
+    onplace: (next) =>
+      void goto(
+        opened ? foundHref(opened, q, kind, at ?? undefined, next) : resultsHref(q, kind, next),
+        { replace: true, reset: false }
+      ),
+    read: (search, { offset, limit }) => readHits(search.q, search.kind, offset, limit)
+  });
+  const fromResults = $derived(!!q && !!opened);
   // the results wait only while the search is what is being followed
   $effect(() => {
     if (!q) results.forget();
   });
 
-  const current = $derived(
-    target && target !== "search" && target !== "public" ? paneKey(target.kind, target.name) : null
-  );
+  const current = $derived(opened && paneKey(opened.kind, opened.name));
   const wantsDesktop = $derived(chatWantsDesktop(notifyOptions()));
   const asking = $derived(notifier.permission === "default" && wantsDesktop);
   const insecure = $derived(notifier.permission === "insecure" && wantsDesktop);
@@ -106,7 +116,7 @@
     void goto(t.kind === "user" ? chatHref(t.name) : roomHref(t.name), { reset: false });
 
   // the chat opened from the results gives way to them, so Back passes over neither twice
-  const backToResults = () => void goto(resultsHref(q, kind), { replace: true });
+  const backToResults = () => void goto(resultsHref(q, kind, place), { replace: true });
 
   // Alt+Up and Alt+Down move to the chat above or below; Escape goes back to the search results
   // a chat was opened from, once nothing open takes it. A key the focused element handled, as a
@@ -195,7 +205,7 @@
     {/if}
     {#if target === "search"}
       {#key q}
-        <SearchResults search={results} {q} {kind} {lead} {onjoin} {onnew} />
+        <SearchResults search={results} {hits} {q} {kind} {lead} {onjoin} {onnew} />
       {/key}
     {:else if target === "public"}
       <PublicFeed {lead} />

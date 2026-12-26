@@ -36,6 +36,9 @@
     initial: startsAt,
     ties: "name"
   });
+
+  /** the keys of the grid's rows, read as a handler would, between flushes */
+  export const keys = () => grid.rows.map((r) => r.key);
 </script>
 
 <div role="grid" aria-label="Rows" data-template={grid.template}>

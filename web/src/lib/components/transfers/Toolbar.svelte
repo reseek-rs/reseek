@@ -12,17 +12,17 @@
   import { app } from "#lib/app.svelte.js";
   import ColumnsMenu from "#lib/components/files/ColumnsMenu.svelte";
   import ExpandAll from "#lib/components/files/ExpandAll.svelte";
+  import FilterHelp from "#lib/components/files/FilterHelp.svelte";
   import LayoutToggle from "#lib/components/files/LayoutToggle.svelte";
   import SortMenu from "#lib/components/files/SortMenu.svelte";
   import InspectorToggle from "#lib/components/inspector/InspectorToggle.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import * as Filter from "#lib/components/ui/filter/filter.js";
-  import Input from "#lib/components/ui/Input.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Segmented from "#lib/components/ui/Segmented.svelte";
   import SplitButton from "#lib/components/ui/SplitButton.svelte";
-  import { formatBytes, formatCount, formatSpeed, plural } from "#lib/format.js";
-  import type { ActiveFilter } from "#lib/lists/filtered.js";
+  import { formatBytes, formatCount, formatSpeed } from "#lib/format.js";
+  import type { ActiveFilter, Noun } from "#lib/lists/filtered.js";
   import { session } from "#lib/session.svelte.js";
   import { type BulkAction, SCOPES } from "#lib/transfers/bulk.js";
   import { COLUMNS, columnsFor } from "#lib/transfers/grid/columns.js";
@@ -31,7 +31,9 @@
     type GroupBy,
     groupingOf,
     type SortKey,
-    TRANSFER_PLACEHOLDER
+    DOWNLOAD_TOKENS,
+    TRANSFER_TOKENS,
+    type TransferFilters
   } from "#lib/transfers/grid/view.js";
   import {
     type ChipId,
@@ -45,17 +47,18 @@
 
   type Props = {
     direction: Direction;
-    view: ViewSettings;
+    settings: ViewSettings;
     /** which groups of the tree layout are open */
     expansion: Expansion;
-    /** how many transfers each state chip stands for, and all of them */
     /** how many transfers there are and each chip would show, null until they are known */
     counts: Record<ChipId | "all", number> | null;
     /** the filters on, the state and analysis chips' and the text's */
     filters: ActiveFilter[];
     /** how many downloads each analysis chip stands for; null on the uploads screen */
     markCounts: Record<MarkFilter, number> | null;
-    text: string;
+    /** what the filters hold */
+    on: TransferFilters;
+    onfilter: (next: Partial<TransferFilters>) => void;
     /** a bulk action is running, or there is nothing to act on */
     disabled: boolean;
     onbulk: (action: BulkAction, test: (state: TransferState) => boolean) => void;
@@ -66,12 +69,13 @@
 
   let {
     direction,
-    view,
+    settings,
     expansion,
     counts,
     filters,
     markCounts,
-    text = $bindable(),
+    on,
+    onfilter,
     disabled,
     onbulk,
     onadd,
@@ -97,15 +101,19 @@
     columnsFor(direction)
       .flatMap((c) => (c.sort ? [{ id: c.sort, label: c.label }] : []))
       .filter((s, i, all) => all.findIndex((o) => o.id === s.id) === i)
-      .filter((s) => !(s.id === "user" && groupingOf(view) === "user"))
+      .filter((s) => !(s.id === "user" && groupingOf(settings) === "user"))
   );
 
-  const reset = () => Object.assign(view, defaults(direction));
+  const reset = () => Object.assign(settings, defaults(direction));
 
-  const toggleChip = (id: ChipId) => {
-    const states = view.filters.states;
-    view.filters.states = states.includes(id) ? states.filter((s) => s !== id) : [...states, id];
-  };
+  const noun = $derived<Noun>(
+    direction === "download" ? ["download", "downloads"] : ["upload", "uploads"]
+  );
+
+  const toggleChip = (id: ChipId) =>
+    onfilter({
+      states: on.states.includes(id) ? on.states.filter((s) => s !== id) : [...on.states, id]
+    });
 
   const scoped = (action: keyof typeof SCOPES, id: string) => {
     const scope = SCOPES[action].find((s) => s.id === id)!;
@@ -114,12 +122,22 @@
 </script>
 
 <div class="flex flex-col gap-2">
-  <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+  <Filter.Bar {filters} total={counts?.all ?? null} {noun}>
+    {#snippet text()}
+      <div class="flex w-full items-center gap-1 md:w-auto">
+        <Filter.Text bind:value={() => on.text, (text) => onfilter({ text })} {noun} />
+        <FilterHelp
+          intro="Every word must appear in the user's name or the path."
+          more={
+            direction === "download" ? [...TRANSFER_TOKENS, ...DOWNLOAD_TOKENS] : TRANSFER_TOKENS
+          } />
+      </div>
+    {/snippet}
     <Filter.Panel {filters}>
       <Filter.Group label="State">
         {#each STATE_CHIPS as chip (chip.id)}
           <Filter.Chip
-            pressed={view.filters.states.includes(chip.id)}
+            pressed={on.states.includes(chip.id)}
             count={counts?.[chip.id]}
             onclick={() => toggleChip(chip.id)}>
             {chip.label}
@@ -129,87 +147,71 @@
       {#if markCounts && analyzerOffered()}
         <Filter.Group label="Analysis">
           {#each MARK_FILTERS as f (f.id)}
-            {const on = $derived(view.filters.analysis === f.id)}
+            {const pressed = $derived(on.analysis === f.id)}
             <Filter.Chip
-              pressed={on}
+              {pressed}
               count={markCounts[f.id]}
-              onclick={() => (view.filters.analysis = on ? null : f.id)}>
+              onclick={() => onfilter({ analysis: pressed ? "" : f.id })}>
               {f.label}
             </Filter.Chip>
           {/each}
         </Filter.Group>
       {/if}
     </Filter.Panel>
-    <div class="relative min-w-48 flex-1">
-      <Input
-        bind:value={text}
-        type="search"
-        aria-label="Filter"
-        placeholder={TRANSFER_PLACEHOLDER}
-        class={["h-control-sm", text.trim() && Filter.FILTERING]} />
-    </div>
-    <!-- with a filter on, the line of filters under the toolbar carries the count -->
-    {#if counts && !filters.length}
-      <span class="text-sm text-fg-muted tabular-nums">
-        {direction === "download"
-          ? plural(counts.all, "download", "downloads")
-          : plural(counts.all, "upload", "uploads")}
-      </span>
-    {/if}
-  </div>
-  <div class="flex flex-wrap items-center gap-inline">
-    <LayoutToggle bind:value={view.layout} />
-    {#if view.layout === "tree" && viewport.phone}
-      <!-- a phone has no room for the groupings side by side; the values bits-ui gives back are
-           only their ids -->
-      <Menu.Root>
-        <Menu.Trigger>
-          {#snippet child({ props })}
-            <Button icon="start" {...props} variant="outline" size="sm">
-              <GroupIcon />Group: {GROUPINGS.find((g) => g.id === view.groupBy)?.label}
-            </Button>
-          {/snippet}
-        </Menu.Trigger>
-        <Menu.Content align="start" class="min-w-48">
-          <Menu.RadioGroup
-            aria-label="Group by"
-            bind:value={() => view.groupBy, (id) => (view.groupBy = id as GroupBy)}>
-            {#each GROUPINGS as g (g.id)}
-              <Menu.RadioItem value={g.id}>{g.label}</Menu.RadioItem>
-            {/each}
-          </Menu.RadioGroup>
-        </Menu.Content>
-      </Menu.Root>
-    {:else if view.layout === "tree"}
-      <Segmented options={GROUPINGS} bind:value={view.groupBy} label="Group by" size="sm" />
-    {/if}
-    <SortMenu
-      options={SORTS}
-      sort={view.sort}
-      onsort={(sort) => (view.sort = { id: sort.id as SortKey, dir: sort.dir })}>
-      {#if viewport.phone}
-        <!-- a phone has no Columns menu, which holds this on a wider screen -->
-        <Menu.Item onSelect={reset}>Reset view</Menu.Item>
+    {#snippet view()}
+      <LayoutToggle bind:value={settings.layout} />
+      {#if settings.layout === "tree" && viewport.phone}
+        <!-- a phone has no room for the groupings side by side; the values bits-ui gives back are
+             only their ids -->
+        <Menu.Root>
+          <Menu.Trigger>
+            {#snippet child({ props })}
+              <Button icon="start" {...props} variant="outline" size="sm">
+                <GroupIcon />Group: {GROUPINGS.find((g) => g.id === settings.groupBy)?.label}
+              </Button>
+            {/snippet}
+          </Menu.Trigger>
+          <Menu.Content align="start" class="min-w-48">
+            <Menu.RadioGroup
+              aria-label="Group by"
+              bind:value={() => settings.groupBy, (id) => (settings.groupBy = id as GroupBy)}>
+              {#each GROUPINGS as g (g.id)}
+                <Menu.RadioItem value={g.id}>{g.label}</Menu.RadioItem>
+              {/each}
+            </Menu.RadioGroup>
+          </Menu.Content>
+        </Menu.Root>
+      {:else if settings.layout === "tree"}
+        <Segmented options={GROUPINGS} bind:value={settings.groupBy} label="Group by" size="sm" />
       {/if}
-    </SortMenu>
-    <!-- a phone shows a fixed few columns, so it has nothing to choose -->
-    {#if !viewport.phone}
-      <ColumnsMenu
-        columns={view.columns.flatMap((column) => {
-          const known = COLUMNS.find((c) => c.id === column.id);
-          return known && !known.always
-            ? [{ id: column.id, label: known.label, visible: column.visible }]
-            : [];
-        })}
-        ontoggle={(id, visible) => (view.columns.find((c) => c.id === id)!.visible = visible)}
-        onreset={reset} />
-    {/if}
-    {#if view.layout === "tree"}
-      <ExpandAll {expansion} />
-    {/if}
-    <InspectorToggle />
-    {#if write}
-      <div class="ml-auto flex flex-wrap items-center gap-inline">
+      <SortMenu
+        options={SORTS}
+        sort={settings.sort}
+        onsort={(sort) => (settings.sort = { id: sort.id as SortKey, dir: sort.dir })}>
+        {#if viewport.phone}
+          <!-- a phone has no Columns menu, which holds this on a wider screen -->
+          <Menu.Item onSelect={reset}>Reset view</Menu.Item>
+        {/if}
+      </SortMenu>
+      <!-- a phone shows a fixed few columns, so it has nothing to choose -->
+      {#if !viewport.phone}
+        <ColumnsMenu
+          columns={settings.columns.flatMap((column) => {
+            const known = COLUMNS.find((c) => c.id === column.id);
+            return known && !known.always
+              ? [{ id: column.id, label: known.label, visible: column.visible }]
+              : [];
+          })}
+          ontoggle={(id, visible) => (settings.columns.find((c) => c.id === id)!.visible = visible)}
+          onreset={reset} />
+      {/if}
+      {#if settings.layout === "tree"}
+        <ExpandAll {expansion} />
+      {/if}
+      <InspectorToggle />
+    {/snippet}
+    {#snippet actions()}
+      {#if write}
         {#if direction === "download"}
           <SplitButton
             options={SCOPES.retry}
@@ -246,9 +248,9 @@
         {#if direction === "download"}
           <Button icon="start" size="sm" onclick={onadd}><PlusIcon />Add</Button>
         {/if}
-      </div>
-    {/if}
-  </div>
+      {/if}
+    {/snippet}
+  </Filter.Bar>
   {#if metrics}
     <p class="text-xs text-fg-muted tabular-nums">
       {formatCount(metrics.inProgress.files)} active ·

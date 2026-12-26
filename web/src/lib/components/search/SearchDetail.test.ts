@@ -111,7 +111,10 @@ describe("search results", () => {
       return undefined;
     });
     searches.list.upsert(search({ id: ID }));
-    component = mount(SearchDetail, { target: document.body, props: { id: ID } });
+    component = mount(SearchDetail, {
+      target: document.body,
+      props: { id: ID, query: new URLSearchParams(), onquery: () => {} }
+    });
     await flushFaked();
     return net;
   };
@@ -123,7 +126,10 @@ describe("search results", () => {
     const scope: SearchScope = { type: "user", subjects: ["alice"] };
     const { id, done } = searches.start("aphex twin", scope);
     await done;
-    component = mount(SearchDetail, { target: document.body, props: { id } });
+    component = mount(SearchDetail, {
+      target: document.body,
+      props: { id, query: new URLSearchParams(), onquery: () => {} }
+    });
     await flushFaked();
     expect(document.body.textContent).toContain("Could not start the search");
     [...document.querySelectorAll<HTMLButtonElement>("button")]
@@ -345,7 +351,10 @@ describe("search results", () => {
     // leaving and coming back before the stream changes topics: no greeting, no frame
     unmount(component!);
     document.body.innerHTML = "";
-    component = mount(SearchDetail, { target: document.body, props: { id: ID } });
+    component = mount(SearchDetail, {
+      target: document.body,
+      props: { id: ID, query: new URLSearchParams(), onquery: () => {} }
+    });
     await flushFaked();
     await flushFaked();
     expect(cards()).toEqual(["folder:user:0:alice", "folder:user:0:bob"]);
@@ -364,7 +373,7 @@ describe("search results", () => {
     press(grid, "i");
     expect(details()?.querySelector("h2")?.textContent).toBe("01 One.flac");
 
-    const filter = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
+    const filter = document.querySelector<HTMLInputElement>('input[aria-label="Filter files"]')!;
     filter.value = "nothing matches";
     filter.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
@@ -442,7 +451,7 @@ describe("search results", () => {
     flushSync();
     expect(ticked()).toBe(2);
 
-    const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
+    const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter files"]')!;
     box.value = "One";
     box.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
@@ -500,14 +509,16 @@ describe("search results", () => {
     expect(text()).toContain("1 dismissed");
     expect(text()).not.toContain("hidden by filters");
 
-    // a filter that hides the rest leaves one message with one Clear filters, and no "shown"
-    const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
+    // a filter that hides the rest says so with one Clear filters, the dismissed one beside it,
+    // and no "shown"
+    const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter files"]')!;
     box.value = "nothing-matches";
     box.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
     flushSync();
-    expect(text()).toContain("All results are hidden");
-    expect(text()).toContain("1 result hidden by filters");
+    expect(text()).toContain("The filters hide all");
+    expect(text()).toContain("1 dismissed");
+    expect(text()).not.toContain("hidden by filters");
     expect(text()).not.toContain("All results shown");
     expect(button("Clear filters")).toHaveLength(1);
 
@@ -518,7 +529,8 @@ describe("search results", () => {
     button("Clear filters")[0].click();
     await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);
     flushSync();
-    expect(text()).not.toContain("hidden by filters");
+    expect(text()).not.toContain("The filters hide");
+    expect(box.value).toBe("");
   });
 
   it("count the filters' line out of what they act on, and leave the default toggle alone", async () => {
@@ -541,7 +553,7 @@ describe("search results", () => {
 
     // a dismissed user's files are not the filters' to count
     document.querySelector<HTMLButtonElement>('button[aria-label="Hide result"]')!.click();
-    const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter"]')!;
+    const box = document.querySelector<HTMLInputElement>('input[aria-label="Filter files"]')!;
     box.value = "One";
     box.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.advanceTimersByTimeAsync(FILTER_SETTLE_MS);

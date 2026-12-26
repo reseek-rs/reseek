@@ -5,6 +5,7 @@
 
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import type { OwnInterests, Side } from "#lib/users/interests.svelte.js";
 
@@ -61,7 +62,7 @@
         {/each}
       </ul>
     {:else if interests.known}
-      <p class="text-sm text-fg-muted">Nothing listed</p>
+      <EmptyRow text="Nothing listed" class="p-0 text-left" />
     {/if}
     {#if !disabled}
       <form class="flex gap-inline" onsubmit={(e) => add(e, side)}>

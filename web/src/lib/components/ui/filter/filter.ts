@@ -8,5 +8,6 @@ export { default as Group } from "./Group.svelte";
 export { default as Menu } from "./Menu.svelte";
 export { default as Panel } from "./Panel.svelte";
 export { default as Summary } from "./Summary.svelte";
+export { takeFilterShortcut } from "./shortcut";
 export { default as Text, FILTER_SETTLE_MS } from "./Text.svelte";
 export { FILTERING } from "./tint";

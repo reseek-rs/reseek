@@ -2,12 +2,10 @@
   import { page } from "$app/state";
 
   import Events from "#lib/components/system/Events.svelte";
-  import { placeIn } from "#lib/lists/pages.js";
+  import { showAddress } from "#lib/lists/address.svelte.js";
   import { route } from "#lib/nav.js";
 
   const query = $derived(route(page.url).query);
-  const place = $derived(placeIn(query));
-  const types = $derived((query.get("type") ?? "").split(",").filter(Boolean));
 </script>
 
-<Events {place} {types} />
+<Events {query} onquery={(next) => void showAddress("/system/events", next)} />

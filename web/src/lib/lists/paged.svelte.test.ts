@@ -60,6 +60,22 @@ describe("a list the daemon pages", () => {
     expect(list.items.map((r) => r.id)).toEqual(["b"]);
   });
 
+  it("says its rows answer the query before only until the new one's answer comes", async () => {
+    const { list, address, reads } = start();
+    await reads[0].answer([row("a")], 1);
+    expect(list.current).toBe(true);
+    address.q = "jazz";
+    flushSync();
+    expect(list.current).toBe(false);
+    address.q = "rock";
+    flushSync();
+    await reads[1].answer([row("b")], 1);
+    expect(list.current).toBe(false);
+    await reads[2].answer([row("c")], 1);
+    expect(list.current).toBe(true);
+    expect(list.items.map((r) => r.id)).toEqual(["c"]);
+  });
+
   it("patches a row read again in place", async () => {
     const { list, reads } = start();
     await reads[0].answer([row("a", "old"), row("b")], 2);

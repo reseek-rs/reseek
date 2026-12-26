@@ -58,14 +58,14 @@ it("keeps the keys whose words have what is typed", async () => {
   const filter = open()!.querySelector<HTMLInputElement>('input[type="search"]')!;
   filter.value = "ctrl+j";
   filter.dispatchEvent(new Event("input", { bubbles: true }));
-  flushSync();
-  expect([...open()!.querySelectorAll("dt")].map((d) => d.textContent)).toEqual([
-    "Show or hide activity log"
-  ]);
+  await vi.waitFor(() =>
+    expect([...open()!.querySelectorAll("dt")].map((d) => d.textContent)).toEqual([
+      "Show or hide activity log"
+    ])
+  );
   filter.value = "nothing like this";
   filter.dispatchEvent(new Event("input", { bubbles: true }));
-  flushSync();
-  expect(open()!.textContent).toContain("No shortcuts match");
+  await vi.waitFor(() => expect(open()!.textContent).toContain("Clear filters"));
 
   // closed and opened again, it lists every key
   press(document.activeElement!, "Escape");
@@ -73,7 +73,7 @@ it("keeps the keys whose words have what is typed", async () => {
   press(document.body, "?");
   await vi.waitFor(() => expect(open()).not.toBeNull());
   expect(open()!.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe("");
-  expect(open()!.textContent).not.toContain("No shortcuts match");
+  expect(open()!.textContent).not.toContain("Clear filters");
   unmount(sheet);
 });
 

@@ -8,11 +8,11 @@
   import Directory from "#lib/components/users/Directory.svelte";
   import GroupsPage from "#lib/components/users/groups/GroupsPage.svelte";
   import InterestsPage from "#lib/components/users/interests/InterestsPage.svelte";
+  import { showAddress } from "#lib/lists/address.svelte.js";
   import { href, route, userHref } from "#lib/nav.js";
-  import { directoryAt, withDirectory } from "#lib/users/directory.js";
   import { BUDDY } from "#lib/wording.js";
 
-  // /users is the directory, its filters and page in the address as `directoryAt` reads them;
+  // /users is the directory, its filters and page in the address as `DIRECTORY_FIELDS` spell them;
   // ?user=<name> goes to that user's profile, ?tab=buddies shows the buddies, ?tab=groups the
   // groups, ?tab=interests the recommendations and similar users, for one interest with
   // ?interest=, and ?tab=blocked the blocked users
@@ -58,10 +58,5 @@
 {:else if tab.id === "interests"}
   <InterestsPage {interest} />
 {:else}
-  <Directory
-    address={directoryAt(query)}
-    onaddress={(at) => {
-      const next = withDirectory(query, at);
-      void goto(href(`/users${next.size ? `?${next}` : ""}`), { replace: true, reset: false });
-    }} />
+  <Directory {query} onquery={(next) => void showAddress("/users", next)} />
 {/if}

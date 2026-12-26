@@ -180,6 +180,10 @@ export class Grid<T extends object> {
       get data() {
         return rows();
       },
+      // the adapter hands the table its options in an $effect.pre, so a handler reading the rows
+      // right after a change would get the old ones. The data is read live from the spec instead
+      mergeOptions: (before, after) =>
+        Object.defineProperty({ ...before, ...after }, "data", { get: rows, enumerable: true }),
       enableMultiSort: false,
       manualSorting: !!spec.presorted,
       sortDescFirst: false,

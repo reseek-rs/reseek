@@ -5,7 +5,7 @@
   import type { Schemas } from "#lib/api/client.js";
   import Button from "#lib/components/ui/Button.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
-  import Input from "#lib/components/ui/Input.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import Username from "#lib/components/users/Username.svelte";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { fileColumns, fileTemplate, fileWidth } from "#lib/files/columns.js";
@@ -15,8 +15,9 @@
     type Enqueued,
     enqueuePlan
   } from "#lib/files/downloads.js";
-  import { fileMatches, parseFilters } from "#lib/files/filters.js";
+  import { AUDIO_TOKENS, fileMatches, parseFilters } from "#lib/files/filters.js";
   import { getFileName } from "#lib/format.js";
+  import { type Noun, typedFilter } from "#lib/lists/filtered.js";
   import { session } from "#lib/session.svelte.js";
   import { Expansion } from "#lib/tree/expansion.svelte.js";
   import {
@@ -34,6 +35,7 @@
   import FileCells from "./FileCells.svelte";
   import FileHeader from "./FileHeader.svelte";
   import FileTree from "./FileTree.svelte";
+  import FilterHelp from "./FilterHelp.svelte";
   import FolderLine from "./FolderLine.svelte";
   import RemoteFileItems from "./RemoteFileItems.svelte";
   import RemoteFolderItems from "./RemoteFolderItems.svelte";
@@ -54,7 +56,11 @@
 
   let { open = $bindable(), username, folder, files, connected, searchId }: Props = $props();
 
+  // a dialog's filter lasts while it is open, so it is held here rather than in the address
   let text = $state("");
+  const FILES: Noun = ["file", "files"];
+  const filters = $derived(typedFilter(text, () => (text = "")));
+  let box = $state<HTMLInputElement | null>(null);
   const selected = new SvelteSet<string>();
   /** every folder opens, so the dialog shows every file */
   const expansion = new Expansion(true);
@@ -127,63 +133,72 @@
   {#snippet description()}
     Every file in this folder and its subfolders, from <Username name={username} />
   {/snippet}
-  <Input bind:value={text} type="search" placeholder="Filter files" aria-label="Filter" />
-  <FileTree
-    {lines}
-    {expansion}
-    label="Files"
-    columns={fileTemplate(columns)}
-    width={fileWidth(columns)}
-    height="min(55vh, 32rem)"
-    {selected}
-    idOf={(f) => f.filename}
-    nameOf={(line) => (line.kind === "folder" ? line.node.label : getFileName(line.item.filename))}
-    onopen={write ? (f) => void downloadNow([f]) : undefined}>
-    {#snippet header(all)}
-      <FileHeader {columns} {all} />
-    {/snippet}
-    {#snippet folder(node, depth)}
-      {const state = $derived(tickOf(node))}
-      <FolderLine
-        {node}
-        open={expansion.isOpen(node.key)}
-        {depth}
-        tick={{
-          checked: tickedWhole(state),
-          indeterminate: state.on > 0 && state.on < state.of,
-          ontick: (on) => {
-            for (const f of itemsUnder(node)) {
-              if (on) selected.add(f.filename);
-              else selected.delete(f.filename);
+  <div class="flex items-center gap-1">
+    <Filter.Text bind:value={text} bind:ref={box} noun={FILES} class="w-full" />
+    <FilterHelp more={AUDIO_TOKENS} />
+  </div>
+  {#if !shown.length && files.length}
+    <Filter.Empty {filters} total={files.length} noun={FILES} refocus={() => box?.focus()} />
+  {:else}
+    <FileTree
+      {lines}
+      {expansion}
+      label="Files"
+      columns={fileTemplate(columns)}
+      width={fileWidth(columns)}
+      height="min(55vh, 32rem)"
+      {selected}
+      idOf={(f) => f.filename}
+      nameOf={(line) =>
+        line.kind === "folder" ? line.node.label : getFileName(line.item.filename)
+      }
+      onopen={write ? (f) => void downloadNow([f]) : undefined}>
+      {#snippet header(all)}
+        <FileHeader {columns} {all} />
+      {/snippet}
+      {#snippet folder(node, depth)}
+        {const state = $derived(tickOf(node))}
+        <FolderLine
+          {node}
+          open={expansion.isOpen(node.key)}
+          {depth}
+          tick={{
+            checked: tickedWhole(state),
+            indeterminate: state.on > 0 && state.on < state.of,
+            ontick: (on) => {
+              for (const f of itemsUnder(node)) {
+                if (on) selected.add(f.filename);
+                else selected.delete(f.filename);
+              }
             }
-          }
-        }}>
-        {#snippet menu()}
-          {@render folderItems(node)}
-        {/snippet}
-      </FolderLine>
-    {/snippet}
-    {#snippet item(file, _depth, tick)}
-      <FileCells
-        {file}
-        {username}
-        {columns}
-        selected={selected.has(file.filename)}
-        ontick={tick}
-        ondownload={write ? () => void downloadNow([file]) : undefined} />
-    {/snippet}
-    <!-- a right-click, a long press or the menu key opens what the line's ... button offers -->
-    {#snippet menu(line)}
-      {#if line.kind === "item"}
-        <RemoteFileItems
-          path={line.item.filename}
+          }}>
+          {#snippet menu()}
+            {@render folderItems(node)}
+          {/snippet}
+        </FolderLine>
+      {/snippet}
+      {#snippet item(file, _depth, tick)}
+        <FileCells
+          {file}
           {username}
-          ondownload={write ? () => void downloadNow([line.item]) : undefined} />
-      {:else}
-        {@render folderItems(line.node)}
-      {/if}
-    {/snippet}
-  </FileTree>
+          {columns}
+          selected={selected.has(file.filename)}
+          ontick={tick}
+          ondownload={write ? () => void downloadNow([file]) : undefined} />
+      {/snippet}
+      <!-- a right-click, a long press or the menu key opens what the line's ... button offers -->
+      {#snippet menu(line)}
+        {#if line.kind === "item"}
+          <RemoteFileItems
+            path={line.item.filename}
+            {username}
+            ondownload={write ? () => void downloadNow([line.item]) : undefined} />
+        {:else}
+          {@render folderItems(line.node)}
+        {/if}
+      {/snippet}
+    </FileTree>
+  {/if}
   {#if write && chosen.length}
     <SelectionBar
       files={chosen}

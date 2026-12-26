@@ -1,20 +1,18 @@
+import { matcher } from "#lib/lists/match.js";
+
 import type { FieldView } from "./fields";
 import type { Field } from "./sections";
 
 /**
- * Whether an option answers what was typed in the settings search: every word typed is found,
+ * Whether an option answers what was typed in the settings filter: every word typed is found,
  * ignoring case, in its label, its key, its help, its environment variable or its flag.
  * Underscores and dots count as spaces, so `share downloads` finds `shares.share_downloads`
  */
 export const fieldMatches = (field: Field, info: FieldView | undefined, query: string) => {
-  const words = query.toLowerCase().replace(/[_.]/g, " ").split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
   const text = [field.label, field.key, info?.doc, info?.envVar, info?.cliFlag]
     .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  const loose = text.replace(/[_.-]/g, " ");
-  return words.every((w) => text.includes(w) || loose.includes(w));
+    .join(" ");
+  return matcher(query.replace(/[_.]/g, " "))(text, text.replace(/[_.-]/g, " "));
 };
 
 /**

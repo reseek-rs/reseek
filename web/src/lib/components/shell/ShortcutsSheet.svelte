@@ -1,34 +1,38 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import SearchIcon from "@lucide/svelte/icons/search";
 
   import Dialog from "#lib/components/ui/Dialog.svelte";
-  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
-  import Input from "#lib/components/ui/Input.svelte";
+  import * as Filter from "#lib/components/ui/filter/filter.js";
   import Keys from "#lib/components/ui/Keys.svelte";
+  import { typedFilter } from "#lib/lists/filtered.js";
   import { inList } from "#lib/lists/list.svelte.js";
+  import { matcher } from "#lib/lists/match.js";
   import { route } from "#lib/nav.js";
   import { shortcuts } from "#lib/shell/shortcuts.svelte.js";
   import { APP, SHEET } from "#lib/ui/bindings.js";
-  import { type Binding, isPressed, keepsKey, keysText, layerOpen } from "#lib/ui/keys.js";
+  import { isPressed, keepsKey, keysText, layerOpen } from "#lib/ui/keys.js";
 
   let filter = $state("");
   const path = $derived(route(page.url).path);
 
-  /** what a binding is found by: what it does and its keys, in both spellings */
-  const words = (b: Binding) =>
-    [b.label, b.typed ?? "", keysText(b, true), keysText(b, false)].join(" ").toLowerCase();
+  const SHORTCUTS = ["shortcut", "shortcuts"] as const;
+  const total = SHEET.reduce((n, g) => n + g.bindings.length, 0);
 
-  // the groups of the screen in view come first; a filter keeps the keys whose words have it
+  // the groups of the screen in view come first; a binding is found by what it does and its
+  // keys, in both spellings
   const shown = $derived.by(() => {
-    const q = filter.trim().toLowerCase();
+    const match = matcher(filter);
     return SHEET.toSorted((a, b) => Number(!!b.here?.(path)) - Number(!!a.here?.(path)))
       .map((g) => ({
         ...g,
-        bindings: q ? g.bindings.filter((b) => words(b).includes(q)) : g.bindings
+        bindings: g.bindings.filter((b) =>
+          match(b.label, b.typed, keysText(b, true), keysText(b, false))
+        )
       }))
       .filter((g) => g.bindings.length);
   });
+  const filters = $derived(typedFilter(filter, () => (filter = "")));
+  let box = $state<HTMLInputElement | null>(null);
 
   // a list reads `?` as the start of a row's name; a field, a menu or a dialog keeps it too
   const keydown = (e: KeyboardEvent) => {
@@ -52,12 +56,7 @@
   title="Keyboard shortcuts"
   returnTo={() => shortcuts.from}
   class="w-[min(48rem,calc(100vw-2rem))]">
-  <Input
-    type="search"
-    icon={SearchIcon}
-    placeholder="Filter shortcuts"
-    aria-label="Filter shortcuts"
-    bind:value={filter} />
+  <Filter.Text bind:value={filter} bind:ref={box} noun={SHORTCUTS} class="w-full" />
   {#if shown.length}
     <div class="gap-section md:columns-2">
       {#each shown as g (g.title)}
@@ -79,6 +78,6 @@
       {/each}
     </div>
   {:else}
-    <EmptyRow text="No shortcuts match" />
+    <Filter.Empty {filters} {total} noun={SHORTCUTS} refocus={() => box?.focus()} />
   {/if}
 </Dialog>

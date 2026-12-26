@@ -29,6 +29,12 @@ describe("chat routes", () => {
     expect(foundHref({ kind: "user", name: "alice" }, "x", "private")).toBe(
       "#/chat/alice?q=x&in=private"
     );
+    // the page of messages goes along, so the way back lands on it
+    const third = { page: 3, size: 100 };
+    expect(resultsHref("x", "rooms", third)).toBe("#/chat/search?q=x&in=rooms&page=3&per_page=100");
+    expect(foundHref({ kind: "room", name: "indie" }, "x", "all", 12, third)).toBe(
+      "#/chat/rooms/indie?at=12&q=x&page=3&per_page=100"
+    );
     expect(searchKind("rooms")).toBe("rooms");
     expect(searchKind("nonsense")).toBe("all");
     expect(searchKind(null)).toBe("all");
