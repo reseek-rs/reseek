@@ -4,6 +4,7 @@
   import EraserIcon from "@lucide/svelte/icons/eraser";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import PlayIcon from "@lucide/svelte/icons/play";
+  import { onDestroy } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
   import { api, type Schemas } from "#lib/api/client.js";
@@ -171,20 +172,30 @@
   /** Copies the newest `n` lines the filters show, oldest first, as a log file reads */
   const copyLast = (n: number) => void copyText(asText(shown.slice(0, n).toReversed()));
   let grid = $state<HTMLElement | null>(null);
-  let gridWidth = $state(0);
 
   /** the lines whose record is cut at six lines, and those shown whole since */
   const cut = new SvelteSet<number>();
   const opened = new SvelteSet<number>();
-  // read as the line is drawn, and again when what its record wraps at changes: the list's
-  // width, the text size and the time column beside it
+  // one observer for every record drawn. It answers once the page is laid out, so reading a
+  // record's height there lays nothing out again, and it answers again when the record's box
+  // changes, which is when its text wraps anew
+  const seqOf = new WeakMap<Element, number>();
+  const clamped = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      const seq = seqOf.get(target);
+      if (seq === undefined) continue;
+      if (target.scrollHeight > target.clientHeight) cut.add(seq);
+      else cut.delete(seq);
+    }
+  });
+  onDestroy(() => clamped.disconnect());
   const clamp = (seq: number) => (el: HTMLElement) => {
-    void gridWidth;
-    void rem.px;
-    void longestTime;
-    if (el.scrollHeight > el.clientHeight) cut.add(seq);
-    else cut.delete(seq);
-    return () => cut.delete(seq);
+    seqOf.set(el, seq);
+    clamped.observe(el);
+    return () => {
+      clamped.unobserve(el);
+      cut.delete(seq);
+    };
   };
   /** the levels hidden, then the text */
   const filters = $derived<ActiveFilter[]>([
@@ -295,7 +306,6 @@
      grid placed where the first of them starts -->
 <div
   bind:this={grid}
-  bind:clientWidth={gridWidth}
   class="max-h-[65svh] overflow-auto rounded-card border bg-surface font-mono text-xs outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-accent"
   role="grid"
   aria-label="Live log"

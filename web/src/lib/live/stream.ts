@@ -92,6 +92,8 @@ export class Stream {
   readonly topics: Topic[];
   #abort = new AbortController();
   #silence: ReturnType<typeof setTimeout> | undefined;
+  /** when the stream last sent anything, on the clock of `performance.now` */
+  #heard = 0;
   #ended = false;
   #callbacks: Callbacks;
 
@@ -120,8 +122,16 @@ export class Stream {
   }
 
   #hearing() {
-    clearTimeout(this.#silence);
-    this.#silence = setTimeout(() => this.#end({ kind: "lost" }), SILENCE_MS);
+    this.#heard = performance.now();
+    // one timer that looks again when it runs out, where one set anew for every chunk costs
+    // more than the chunk on a busy stream
+    this.#silence ??= setTimeout(() => this.#watch(), SILENCE_MS);
+  }
+
+  #watch() {
+    const left = SILENCE_MS - (performance.now() - this.#heard);
+    if (left <= 0) return this.#end({ kind: "lost" });
+    this.#silence = setTimeout(() => this.#watch(), left);
   }
 
   #end(end: End) {
