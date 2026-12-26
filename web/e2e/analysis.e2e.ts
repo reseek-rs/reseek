@@ -303,16 +303,17 @@ test("filters downloads by their analysis, by chip and by word", async ({ page }
   const shown = (name: string) => table.getByRole("button", { name: `More for ${name}` });
   await expect(shown("3.flac")).toBeVisible();
 
-  const analysis = page.getByRole("group", { name: "Analysis" });
-  await analysis.getByRole("button", { name: /^Analyzed/ }).click();
+  await page.getByRole("button", { name: "Analysis" }).click();
+  await page.getByRole("menuitemcheckbox", { name: /^Analyzed/ }).click();
   await expect(shown("2.flac")).toBeVisible();
   await expect(shown("3.flac")).toHaveCount(0);
   // a finished flac without a report is waiting to be analyzed; the running one is not
-  await analysis.getByRole("button", { name: /^Not analyzed/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /^Not analyzed/ }).click();
   await expect(shown("3.flac")).toBeVisible();
   await expect(shown("2.flac")).toHaveCount(0);
   await expect(shown("1.flac")).toHaveCount(0);
-  await analysis.getByRole("button", { name: /^Not analyzed/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /^Not analyzed/ }).click();
+  await page.keyboard.press("Escape");
 
   await page.getByRole("searchbox", { name: "Filter downloads" }).fill("analyzed:yes");
   await expect(shown("2.flac")).toBeVisible();

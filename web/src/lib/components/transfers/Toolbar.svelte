@@ -1,6 +1,6 @@
 <script lang="ts">
   import BrushCleaningIcon from "@lucide/svelte/icons/brush-cleaning";
-  import GroupIcon from "@lucide/svelte/icons/group";
+  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import MessageSquareIcon from "@lucide/svelte/icons/message-square";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import RotateCwIcon from "@lucide/svelte/icons/rotate-cw";
@@ -10,27 +10,17 @@
   import { MARK_FILTERS, type MarkFilter } from "#lib/analysis/marks.js";
   import { analyzerOffered } from "#lib/analysis/marks.svelte.js";
   import { app } from "#lib/app.svelte.js";
-  import ColumnsMenu from "#lib/components/files/ColumnsMenu.svelte";
-  import ExpandAll from "#lib/components/files/ExpandAll.svelte";
   import FilterHelp from "#lib/components/files/FilterHelp.svelte";
-  import LayoutToggle from "#lib/components/files/LayoutToggle.svelte";
-  import SortMenu from "#lib/components/files/SortMenu.svelte";
   import InspectorToggle from "#lib/components/inspector/InspectorToggle.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import * as Filter from "#lib/components/ui/filter/filter.js";
   import * as Menu from "#lib/components/ui/menu/menu.js";
-  import Segmented from "#lib/components/ui/Segmented.svelte";
-  import SplitButton from "#lib/components/ui/SplitButton.svelte";
   import { formatBytes, formatCount, formatSpeed } from "#lib/format.js";
   import type { ActiveFilter, Noun } from "#lib/lists/filtered.js";
   import { session } from "#lib/session.svelte.js";
   import { type BulkAction, SCOPES } from "#lib/transfers/bulk.js";
-  import { COLUMNS, columnsFor } from "#lib/transfers/grid/columns.js";
-  import { defaults, type ViewSettings } from "#lib/transfers/grid/settings.svelte.js";
+  import type { ViewSettings } from "#lib/transfers/grid/settings.svelte.js";
   import {
-    type GroupBy,
-    groupingOf,
-    type SortKey,
     DOWNLOAD_TOKENS,
     TRANSFER_TOKENS,
     type TransferFilters
@@ -43,7 +33,8 @@
     type TransferState
   } from "#lib/transfers/states.js";
   import type { Expansion } from "#lib/tree/expansion.svelte.js";
-  import { viewport } from "#lib/ui/viewport.svelte.js";
+
+  import ViewMenu from "./ViewMenu.svelte";
 
   type Props = {
     direction: Direction;
@@ -82,43 +73,12 @@
     onmessage
   }: Props = $props();
 
-  let retry = $state<string>(SCOPES.retry[0].id);
-  let cancel = $state<string>(SCOPES.cancel[0].id);
-  let remove = $state<string>(SCOPES.remove[0].id);
-
   const write = $derived(session.can("ReadWrite"));
   const metrics = $derived(app.metrics?.[direction === "download" ? "downloads" : "uploads"]);
-  const GROUPINGS: { id: GroupBy; label: string }[] = $derived([
-    { id: "user", label: "User › folder" },
-    { id: "folder", label: "Folder" },
-    ...(direction === "download" ? [{ id: "job" as const, label: "Queued together" }] : [])
-  ]);
-
-  // every order a column header can sort by, named after the first column that sorts by it; not
-  // the user while each user is a group, inside which their order has no effect, as the table
-  // hides that column then
-  const SORTS = $derived(
-    columnsFor(direction)
-      .flatMap((c) => (c.sort ? [{ id: c.sort, label: c.label }] : []))
-      .filter((s, i, all) => all.findIndex((o) => o.id === s.id) === i)
-      .filter((s) => !(s.id === "user" && groupingOf(settings) === "user"))
-  );
-
-  const reset = () => Object.assign(settings, defaults(direction));
 
   const noun = $derived<Noun>(
     direction === "download" ? ["download", "downloads"] : ["upload", "uploads"]
   );
-
-  const toggleChip = (id: ChipId) =>
-    onfilter({
-      states: on.states.includes(id) ? on.states.filter((s) => s !== id) : [...on.states, id]
-    });
-
-  const scoped = (action: keyof typeof SCOPES, id: string) => {
-    const scope = SCOPES[action].find((s) => s.id === id)!;
-    onbulk(action, scope.test);
-  };
 </script>
 
 <div class="flex flex-col gap-2">
@@ -134,117 +94,69 @@
       </div>
     {/snippet}
     <Filter.Panel {filters}>
-      <Filter.Group label="State">
-        {#each STATE_CHIPS as chip (chip.id)}
-          <Filter.Chip
-            pressed={on.states.includes(chip.id)}
-            count={counts?.[chip.id]}
-            onclick={() => toggleChip(chip.id)}>
-            {chip.label}
-          </Filter.Chip>
-        {/each}
-      </Filter.Group>
+      <Filter.Menu
+        label="State"
+        options={STATE_CHIPS.map((c) => ({ value: c.id, label: c.label, count: counts?.[c.id] }))}
+        chosen={on.states}
+        onchosen={(states) => onfilter({ states })} />
       {#if markCounts && analyzerOffered()}
-        <Filter.Group label="Analysis">
-          {#each MARK_FILTERS as f (f.id)}
-            {const pressed = $derived(on.analysis === f.id)}
-            <Filter.Chip
-              {pressed}
-              count={markCounts[f.id]}
-              onclick={() => onfilter({ analysis: pressed ? "" : f.id })}>
-              {f.label}
-            </Filter.Chip>
-          {/each}
-        </Filter.Group>
+        <Filter.Menu
+          label="Analysis"
+          single
+          options={MARK_FILTERS.map((f) => ({
+            value: f.id,
+            label: f.label,
+            count: markCounts[f.id]
+          }))}
+          chosen={on.analysis ? [on.analysis] : []}
+          onchosen={([analysis]) => onfilter({ analysis: analysis ?? "" })} />
       {/if}
     </Filter.Panel>
     {#snippet view()}
-      <LayoutToggle bind:value={settings.layout} />
-      {#if settings.layout === "tree" && viewport.phone}
-        <!-- a phone has no room for the groupings side by side; the values bits-ui gives back are
-             only their ids -->
-        <Menu.Root>
-          <Menu.Trigger>
-            {#snippet child({ props })}
-              <Button icon="start" {...props} variant="outline" size="sm">
-                <GroupIcon />Group: {GROUPINGS.find((g) => g.id === settings.groupBy)?.label}
-              </Button>
-            {/snippet}
-          </Menu.Trigger>
-          <Menu.Content align="start" class="min-w-48">
-            <Menu.RadioGroup
-              aria-label="Group by"
-              bind:value={() => settings.groupBy, (id) => (settings.groupBy = id as GroupBy)}>
-              {#each GROUPINGS as g (g.id)}
-                <Menu.RadioItem value={g.id}>{g.label}</Menu.RadioItem>
-              {/each}
-            </Menu.RadioGroup>
-          </Menu.Content>
-        </Menu.Root>
-      {:else if settings.layout === "tree"}
-        <Segmented options={GROUPINGS} bind:value={settings.groupBy} label="Group by" size="sm" />
-      {/if}
-      <SortMenu
-        options={SORTS}
-        sort={settings.sort}
-        onsort={(sort) => (settings.sort = { id: sort.id as SortKey, dir: sort.dir })}>
-        {#if viewport.phone}
-          <!-- a phone has no Columns menu, which holds this on a wider screen -->
-          <Menu.Item onSelect={reset}>Reset view</Menu.Item>
-        {/if}
-      </SortMenu>
-      <!-- a phone shows a fixed few columns, so it has nothing to choose -->
-      {#if !viewport.phone}
-        <ColumnsMenu
-          columns={settings.columns.flatMap((column) => {
-            const known = COLUMNS.find((c) => c.id === column.id);
-            return known && !known.always
-              ? [{ id: column.id, label: known.label, visible: column.visible }]
-              : [];
-          })}
-          ontoggle={(id, visible) => (settings.columns.find((c) => c.id === id)!.visible = visible)}
-          onreset={reset} />
-      {/if}
-      {#if settings.layout === "tree"}
-        <ExpandAll {expansion} />
-      {/if}
-      <InspectorToggle />
+      <ViewMenu {direction} {settings} {expansion} />
+      <InspectorToggle compact />
     {/snippet}
     {#snippet actions()}
       {#if write}
-        {#if direction === "download"}
-          <SplitButton
-            options={SCOPES.retry}
-            bind:chosen={retry}
-            icon={RotateCwIcon}
-            disabled={disabled || !app.isServerConnected}
-            onclick={(id) => scoped("retry", id)} />
-        {/if}
-        <SplitButton
-          options={SCOPES.cancel}
-          bind:chosen={cancel}
-          icon={XIcon}
-          {disabled}
-          onclick={(id) => scoped("cancel", id)} />
-        <SplitButton
-          options={SCOPES.remove}
-          bind:chosen={remove}
-          icon={Trash2Icon}
-          {disabled}
-          onclick={(id) => scoped("remove", id)} />
-        <Button
-          icon="start"
-          variant="outline"
-          size="sm"
-          disabled={disabled || !counts?.completed}
-          onclick={() => onbulk("remove", isSucceeded)}>
-          <BrushCleaningIcon />Clear succeeded
-        </Button>
-        {#if direction === "upload"}
-          <Button icon="start" variant="outline" size="sm" {disabled} onclick={onmessage}>
-            <MessageSquareIcon />Message all
-          </Button>
-        {/if}
+        <Menu.Root>
+          <Menu.Trigger {disabled}>
+            {#snippet child({ props })}
+              <Button icon="end" {...props} variant="outline" size="sm">
+                Actions<ChevronDownIcon />
+              </Button>
+            {/snippet}
+          </Menu.Trigger>
+          <Menu.Content align="end">
+            {#if direction === "download"}
+              {#each SCOPES.retry as scope (scope.id)}
+                <Menu.Item
+                  disabled={!app.isServerConnected}
+                  onSelect={() => onbulk("retry", scope.test)}>
+                  <RotateCwIcon />{scope.label}
+                </Menu.Item>
+              {/each}
+              <Menu.Separator />
+            {/if}
+            {#each SCOPES.cancel as scope (scope.id)}
+              <Menu.Item onSelect={() => onbulk("cancel", scope.test)}>
+                <XIcon />{scope.label}
+              </Menu.Item>
+            {/each}
+            <Menu.Separator />
+            {#each SCOPES.remove as scope (scope.id)}
+              <Menu.Item onSelect={() => onbulk("remove", scope.test)}>
+                <Trash2Icon />{scope.label}
+              </Menu.Item>
+            {/each}
+            <Menu.Item disabled={!counts?.completed} onSelect={() => onbulk("remove", isSucceeded)}>
+              <BrushCleaningIcon />Clear succeeded
+            </Menu.Item>
+            {#if direction === "upload"}
+              <Menu.Separator />
+              <Menu.Item onSelect={onmessage}><MessageSquareIcon />Message all</Menu.Item>
+            {/if}
+          </Menu.Content>
+        </Menu.Root>
         {#if direction === "download"}
           <Button icon="start" size="sm" onclick={onadd}><PlusIcon />Add</Button>
         {/if}

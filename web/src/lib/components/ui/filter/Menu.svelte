@@ -3,6 +3,7 @@
 
   import Button from "#lib/components/ui/Button.svelte";
   import * as DropdownMenu from "#lib/components/ui/menu/menu.js";
+  import { formatCount } from "#lib/format.js";
 
   import { FILTERING } from "./tint";
 
@@ -11,16 +12,21 @@
   type Props = {
     /** what the options are, as the button reads: "Type" */
     label: string;
-    options: { value: V; label: string }[];
+    /** `count` is how many rows the option stands for, shown beside it */
+    options: { value: V; label: string; count?: number }[];
     /** the options picked; none keeps every row */
     chosen: V[];
     onchosen: (chosen: V[]) => void;
+    /** at most one option is picked: another takes its place */
+    single?: boolean;
   };
 
-  let { label, options, chosen, onchosen }: Props = $props();
+  let { label, options, chosen, onchosen, single = false }: Props = $props();
 
-  const flip = (value: V) =>
-    onchosen(chosen.includes(value) ? chosen.filter((v) => v !== value) : [...chosen, value]);
+  const flip = (value: V) => {
+    if (chosen.includes(value)) onchosen(chosen.filter((v) => v !== value));
+    else onchosen(single ? [value] : [...chosen, value]);
+  };
 </script>
 
 <DropdownMenu.Root>
@@ -43,7 +49,12 @@
         closeOnSelect={false}
         checked={chosen.includes(option.value)}
         onCheckedChange={() => flip(option.value)}>
-        {option.label}
+        <span class="flex flex-1 items-baseline justify-between gap-4">
+          {option.label}
+          {#if option.count !== undefined}
+            <span class="text-fg-muted tabular-nums">{formatCount(option.count)}</span>
+          {/if}
+        </span>
       </DropdownMenu.CheckboxItem>
     {/each}
   </DropdownMenu.Content>

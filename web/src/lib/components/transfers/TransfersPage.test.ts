@@ -730,18 +730,27 @@ describe("the transfers table", () => {
     expect(row("b")).not.toBeNull();
   });
 
-  it("filters by the states its address names, and writes a chip pressed into it", async () => {
+  /** The options of the State filter's menu, opened */
+  const stateOptions = async () => {
+    [...document.querySelectorAll<HTMLButtonElement>("button[aria-haspopup=menu]")]
+      .find((b) => b.textContent.trim().startsWith("State"))!
+      .click();
+    await flushFaked();
+    return [...document.querySelectorAll<HTMLElement>("[role=menuitemcheckbox]")];
+  };
+
+  it("filters by the states its address names, and writes one picked into it", async () => {
     const moving = transfer({ id: "a", state: "InProgress" });
     const waiting = transfer({ id: "b", state: "Queued, Remotely" });
     listing = [moving, waiting];
     await start("state=queued");
     expect(row("a")).toBeNull();
     expect(row("b")).not.toBeNull();
-    const chip = (name: string) =>
-      [...document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) =>
-        b.textContent?.trim().startsWith(name)
-      )!;
-    chip("Active").click();
+    const options = await stateOptions();
+    expect(
+      options.filter((o) => o.ariaChecked === "true").map((o) => o.textContent.trim())
+    ).toEqual([expect.stringMatching(/^Queued/)]);
+    options.find((o) => o.textContent.trim().startsWith("Active"))!.click();
     await flushFaked();
     expect(address.value.get("state")).toBe("queued,active");
     expect(row("a")).not.toBeNull();
@@ -752,9 +761,10 @@ describe("the transfers table", () => {
     const b = transfer({ filename: "x\\c.flac" });
     listing = [a, b];
     const net = await start();
+    await stateOptions();
     const queued = () =>
-      [...document.querySelectorAll("button[aria-pressed]")]
-        .map((chip) => chip.textContent?.replace(/\s+/g, "") ?? "")
+      [...document.querySelectorAll("[role=menuitemcheckbox]")]
+        .map((option) => option.textContent.replace(/\s+/g, ""))
         .find((text) => text.startsWith("Queued"));
     expect(queued()).toBe("Queued2");
     const release = downloads.list.freeze.hold();

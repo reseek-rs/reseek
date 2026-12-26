@@ -26,10 +26,9 @@ test("the dashboard shows more at a glance, each figure a link to its list", asy
     .first()
     .click();
   await expect(page).toHaveURL(/#\/downloads\?state=errored$/);
-  await expect(page.getByRole("button", { name: /^Failed/ })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+  await page.getByRole("button", { name: "State" }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: /^Failed/ })).toBeChecked();
+  await page.keyboard.press("Escape");
   await open(page, "/dashboard");
   await page.getByRole("link", { name: /Users transferred with/ }).click();
   await expect(page).toHaveURL(/#\/users\?has=transfers$/);
