@@ -1,9 +1,5 @@
 <script lang="ts" module>
-  import type { PageSizes } from "#lib/lists/pages.js";
   import { gridView } from "#lib/lists/table.svelte.js";
-
-  /** the page sizes the event log offers, and the one it starts at */
-  export const EVENT_PAGES: PageSizes = { sizes: [10, 25, 50, 100], size: 25 };
 
   /** how long the first page waits after a raised event, so a burst of them is read once */
   export const RAISED_SETTLE_MS = 250;
@@ -40,7 +36,7 @@
   import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
   import { Keyed } from "#lib/lists/keyed.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
-  import { pageCount, type Place, withPlace } from "#lib/lists/pages.js";
+  import { PAGE_SIZES, pageCount, type Place, withPlace } from "#lib/lists/pages.js";
   import { Grid, keptIn } from "#lib/lists/table.svelte.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
@@ -127,11 +123,10 @@
   /** Writes the page, its size and the types into the address, which the props follow */
   const to = (next: Partial<{ page: number; perPage: number; types: string[] }>) => {
     const p = { page, perPage, types, ...next };
-    const q = withPlace(
-      new URLSearchParams(p.types.length ? { type: p.types.join(",") } : {}),
-      { page: p.page, size: p.perPage },
-      EVENT_PAGES
-    );
+    const q = withPlace(new URLSearchParams(p.types.length ? { type: p.types.join(",") } : {}), {
+      page: p.page,
+      size: p.perPage
+    });
     void goto(href(`/system/events${q.size ? `?${q}` : ""}`), { replace: true });
   };
   const toggle = (type: string) =>
@@ -186,7 +181,7 @@
       class="h-control-sm w-32"
       aria-label="Events per page"
       bind:value={() => perPage, (v) => to({ page: 1, perPage: v })}
-      options={EVENT_PAGES.sizes.map((n) => ({ value: n, label: `${n} per page` }))} />
+      options={PAGE_SIZES.map((n) => ({ value: n, label: `${n} per page` }))} />
     <Pagination {page} {pages} onpage={(p) => to({ page: p })} />
   </div>
 </div>

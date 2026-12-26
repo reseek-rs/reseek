@@ -1,8 +1,5 @@
 import type { Schemas } from "#lib/api/client.js";
-import { type PageSizes, placeIn, withPlace } from "#lib/lists/pages.js";
-
-/** the page sizes the directory offers, and the one it starts at */
-export const DIRECTORY_PAGES: PageSizes = { sizes: [25, 50, 100, 200], size: 50 };
+import { placeIn, withPlace } from "#lib/lists/pages.js";
 
 /** what the address holds of the directory: its filters and the page shown */
 export type DirectoryAddress = {
@@ -29,12 +26,12 @@ export const directoryAt = (query: URLSearchParams): DirectoryAddress => ({
   presence: PRESENCES.find((p) => p === query.get("presence")) ?? "",
   group: query.get("group") ?? "",
   hasTransfers: query.get("has") === "transfers",
-  ...placeIn(query, DIRECTORY_PAGES)
+  ...placeIn(query)
 });
 
 /** `query` with the directory's part of it written as `at` says, what is off left out */
 export const withDirectory = (query: URLSearchParams, at: DirectoryAddress) => {
-  const next = withPlace(query, at, DIRECTORY_PAGES);
+  const next = withPlace(query, at);
   const put = (name: string, value: string) => (value ? next.set(name, value) : next.delete(name));
   put("q", at.q);
   put("blocked", at.blocked ? "1" : "");

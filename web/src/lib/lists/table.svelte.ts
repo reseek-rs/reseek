@@ -76,16 +76,26 @@ type Spec<T extends object> = {
   drag: (id: string, width: number) => void;
   /** the ids of the columns shown, in order; every column when not given */
   shown?: () => string[];
-  /** a header click on a column already sorted its second way clears the sort */
-  clearable?: boolean;
+  /**
+   * the sort with nothing saved. A grid without one has an order of its own to go back to, so a
+   * header click on a column already sorted its second way clears the sort
+   */
+  initial: GridSort;
   /** the column ties are ordered by, ascending */
   ties?: string;
   /** the rows come in the sort's order, as a daemon sorts a list a page at a time */
   presorted?: boolean;
 };
 
+// a symbol key, so the sort a view starts at is never written to storage
+const startsAt = Symbol("starts at");
+
 /** A grid's sort and the widths its columns were dragged to, as a screen keeps them */
-export type GridView = { sort: GridSort; dragged: Record<string, number> };
+export type GridView = {
+  sort: GridSort;
+  dragged: Record<string, number>;
+  readonly [startsAt]: GridSort;
+};
 
 /**
  * A grid's view kept in this browser under `key`: the sort, by one of the columns `sortable`
@@ -93,7 +103,7 @@ export type GridView = { sort: GridSort; dragged: Record<string, number> };
  * saved that no longer fits is dropped. Module-level only, as `stored` is
  */
 export const gridView = (key: string, sortable: string[], sort: GridSort): GridView =>
-  stored(key, (saved) => {
+  stored<GridView>(key, (saved) => {
     const s = fields(saved);
     const kept = fields(s.sort);
     return {
@@ -107,12 +117,14 @@ export const gridView = (key: string, sortable: string[], sort: GridSort): GridV
         Object.entries(fields(s.dragged)).filter(
           (e): e is [string, number] => typeof e[1] === "number" && e[1] >= 40
         )
-      )
+      ),
+      [startsAt]: sort
     };
   });
 
 /** The parts of a grid's spec that keep its sort and widths in `view` */
 export const keptIn = (view: GridView) => ({
+  initial: view[startsAt],
   sort: () => view.sort,
   setSort: (sort: GridSort) => (view.sort = sort),
   dragged: () => view.dragged,
@@ -171,9 +183,7 @@ export class Grid<T extends object> {
       enableMultiSort: false,
       manualSorting: !!spec.presorted,
       sortDescFirst: false,
-      get enableSortingRemoval() {
-        return !!spec.clearable;
-      },
+      enableSortingRemoval: spec.initial === null,
       columnResizeMode: "onChange",
       state: {
         get sorting() {

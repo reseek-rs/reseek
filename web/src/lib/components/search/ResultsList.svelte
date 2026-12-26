@@ -36,6 +36,7 @@
     RESULT_COLUMNS,
     type ResultColumn,
     resultList,
+    resultListDefaults,
     type ResultRow
   } from "#lib/search/list.js";
   import { Expansion } from "#lib/tree/expansion.svelte.js";
@@ -80,7 +81,7 @@
       RESULT_COLUMNS.filter((c) => !resultList.hidden.includes(c.id as ResultColumn)).map(
         (c) => c.id
       ),
-    clearable: true
+    initial: resultListDefaults().sort
   });
   /** the columns shown, which the row's cells follow */
   const shows = $derived(new Set(grid.columns.map((c) => c.id)));

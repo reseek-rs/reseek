@@ -107,8 +107,7 @@
     ],
     data: () => (listed.data?.items ?? []).flatMap((t) => rows.get(t.id) ?? []),
     ...keptIn(view),
-    shown: () => ["direction", ...CELLS.filter((id) => !viewport.phone || id in PHONE_COLUMNS)],
-    clearable: true
+    shown: () => ["direction", ...CELLS.filter((id) => !viewport.phone || id in PHONE_COLUMNS)]
   });
   const shown = $derived(grid.rows);
   /** the cells the transfer's own row draws, after its direction */

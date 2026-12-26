@@ -3,7 +3,7 @@ import type { Direction, Transfer } from "#lib/transfers/states.js";
 import { viewport } from "#lib/ui/viewport.svelte.js";
 
 import { type Column, type ColumnId, columnsFor, PHONE_COLUMNS } from "./columns";
-import type { ViewSettings } from "./settings.svelte";
+import { defaults, type ViewSettings } from "./settings.svelte";
 import { groupingOf, type SortKey } from "./view";
 
 /** A column as the window shows it: a phone gives the columns it keeps fixed widths of its own */
@@ -24,6 +24,7 @@ export const transferGrid = (
   new Grid<Transfer>({
     columns: () => columnsFor(direction).map(onScreen),
     data: transfers,
+    initial: defaults(direction).sort,
     sort: () => view.sort,
     setSort: (sort) => {
       const column = columnsFor(direction).find((c) => c.id === sort?.id);

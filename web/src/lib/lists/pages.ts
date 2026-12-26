@@ -1,31 +1,51 @@
+import { formatCount, plural } from "#lib/format.js";
+
+import type { Noun } from "./filtered";
+
 /** A page of a paged list, from 1, and how many rows a page holds */
 export type Place = { page: number; size: number };
 
-/** The page sizes a paged list offers, and the one it shows where the address names none */
-export type PageSizes = { sizes: number[]; size: number };
+/** The page sizes every paged list offers */
+export const PAGE_SIZES = [25, 50, 100, 200];
 
-/** The place an address holds in `page` and `per_page`: page 1 and the list's own size without */
-export const placeIn = (query: URLSearchParams, { sizes, size }: PageSizes): Place => {
+/** The page size a list shows where the address names none */
+export const PAGE_SIZE = 50;
+
+/** The place an address holds in `page` and `per_page`: page 1 and the usual size without */
+export const placeIn = (query: URLSearchParams): Place => {
   const asked = Number(query.get("per_page"));
   const page = Math.floor(Number(query.get("page")));
   return {
     page: Number.isFinite(page) && page > 1 ? page : 1,
-    size: sizes.includes(asked) ? asked : size
+    size: PAGE_SIZES.includes(asked) ? asked : PAGE_SIZE
   };
 };
 
-/** `query` with `place` written into it, leaving out page 1 and the list's own size */
-export const withPlace = (query: URLSearchParams, place: Place, { size }: PageSizes) => {
+/** `query` with `place` written into it, leaving out page 1 and the usual size */
+export const withPlace = (query: URLSearchParams, place: Place) => {
   const next = new URLSearchParams(query);
   if (place.page > 1) next.set("page", String(place.page));
   else next.delete("page");
-  if (place.size !== size) next.set("per_page", String(place.size));
+  if (place.size !== PAGE_SIZE) next.set("per_page", String(place.size));
   else next.delete("per_page");
   return next;
 };
 
 /** How many pages `total` rows take at `size` a page, at least one */
 export const pageCount = (total: number, size: number) => Math.max(1, Math.ceil(total / size));
+
+/** The place at `size` rows a page whose page holds the first row `place` shows */
+export const resized = (place: Place, size: number): Place => ({
+  page: Math.floor(((place.page - 1) * place.size) / size) + 1,
+  size
+});
+
+/** Which rows a page shows among all of them: "26–50 of 340 users" */
+export const rangeText = ({ page, size }: Place, total: number, noun: Noun) => {
+  const first = Math.min((page - 1) * size + 1, total);
+  const last = Math.min(page * size, total);
+  return `${formatCount(first)}–${formatCount(last)} of ${plural(total, ...noun)}`;
+};
 
 /**
  * The page numbers a pager shows: the first, the last, and the pages next to `page`, with a gap
