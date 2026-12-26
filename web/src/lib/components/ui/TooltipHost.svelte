@@ -26,7 +26,7 @@
 <!-- bits-ui's default 700ms is slow for the collapsed sidebar, where the tooltip is the only label.
      Only a tooltip that waited out the delay grows in: one opened just after another closed
      shows at once, so moving along a toolbar reads its labels without waiting -->
-<Tooltip.Provider delayDuration={300}>
+<Tooltip.Provider delayDuration={200}>
   <!-- a click or a dialog moving focus opens no tooltip, so Escape reaches the dialog; keys still do -->
   <Tooltip.Root {tether} ignoreNonKeyboardFocus>
     {#snippet children({ payload })}
