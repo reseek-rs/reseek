@@ -14,7 +14,7 @@
   import { userHref } from "#lib/nav.js";
   import { clock } from "#lib/ui/clock.svelte.js";
   import { DOTS } from "#lib/ui/dots.js";
-  import { reach } from "#lib/users/actions.js";
+  import { canManage, profileOf, reach } from "#lib/users/actions.js";
   import { blockEnd } from "#lib/users/block.svelte.js";
   import { BUDDIES, buddyBadge, PRIVILEGED, queueOf } from "#lib/users/groups.js";
   import { firstLines, ownProfile, pictureOf, SHARES_UNKNOWN } from "#lib/users/profile.svelte.js";
@@ -22,6 +22,7 @@
   import { BUDDY } from "#lib/wording.js";
 
   import Avatar from "./Avatar.svelte";
+  import NotesEditor from "./profile/NotesEditor.svelte";
   import GroupBadge from "./GroupBadge.svelte";
   import Username from "./Username.svelte";
 
@@ -50,6 +51,26 @@
     menuBox = $bindable(null),
     draft
   }: Props = $props();
+
+  /**
+   * our whole note on them, once read, where this session may write one: the summary holds its
+   * first lines only, which an edit would otherwise save over the rest
+   */
+  let notes = $state<string | null>(null);
+  // a value of its own, so the state document arriving again reads the note once, not each time
+  const writable = $derived(!draft && canManage(name));
+  $effect(() => {
+    notes = null;
+    if (!writable) return;
+    let current = true;
+    void profileOf(name, false).then((profile) => {
+      // a profile that cannot be read leaves the summary's lines, read-only
+      if (current && profile.ok) notes = profile.data.notes;
+    });
+    return () => {
+      current = false;
+    };
+  });
 
   // our own name shows what peers are sent now, from our profile
   const own = $derived(!!app.state?.user.username && app.state.user.username === name);
@@ -171,7 +192,9 @@
       </p>
     {/if}
 
-    {#if user?.notes}
+    {#if notes !== null}
+      <NotesEditor username={name} {notes} disabled={false} compact />
+    {:else if user?.notes}
       <p class="line-clamp-2 text-xs whitespace-pre-line text-fg-muted">
         <span class="font-medium">Note:</span>
         {user.notes}
