@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::warn;
 
 use super::group_cache::Reported;
-use super::store::{ensure, presence_text, write_statistics};
+use super::store::{dealt_with, ensure, exists, presence_text, write_statistics};
 use reseek_shares::db::timestamp;
 
 /// How many touches may wait for the writer.
@@ -44,17 +44,20 @@ pub enum Touch {
   RoomMessage,
   /// we started browsing them
   Browse,
-  /// the server reported their presence; fills in a row, never makes one
+  /// the server reported their presence; fills in a row, never makes one, and is no dealing
+  /// with them
   Status {
     /// online, away or offline
     presence: UserPresence,
     /// whether they hold privileges
     is_privileged: bool,
   },
-  /// the server gave their statistics; fills in a row, never makes one
+  /// the server gave their statistics; fills in a row, never makes one, and is no dealing with
+  /// them
   Statistics(UserStatistics),
-  /// we asked about them for ourselves: their profile, their statistics, their upload groups or
-  /// a watch through the API
+  /// we asked the server about them for ourselves: their profile, their statistics, their
+  /// upload groups or a watch through the API. Makes a row, and is no dealing with a user who
+  /// has one
   Asked,
 }
 
@@ -147,6 +150,8 @@ impl Toucher {
 pub struct Pending {
   /// the latest touch
   pub seen_at: Option<DateTime<Utc>>,
+  /// the latest dealing with them: a transfer, a message or a browse
+  pub dealt_at: Option<DateTime<Utc>>,
   /// a touch that makes a row when there is none
   pub creates: bool,
   /// a room message was among them
@@ -161,16 +166,33 @@ impl Pending {
   /// Adds `touch`, made at `at`, to the touches folded so far.
   pub fn fold(&mut self, touch: Touch, at: DateTime<Utc>) {
     self.seen_at = Some(self.seen_at.map_or(at, |seen| seen.max(at)));
-    match touch {
-      Touch::RoomMessage => self.room = true,
+    let dealt = match touch {
+      Touch::RoomMessage => {
+        self.room = true;
+        true
+      }
       Touch::Status {
         presence,
         is_privileged,
-      } => self.status = Some((presence, is_privileged, at)),
-      Touch::Statistics(statistics) => self.statistics = Some((statistics, at)),
-      Touch::Transfer | Touch::MessageIn | Touch::MessageOut | Touch::Browse | Touch::Asked => {
-        self.creates = true;
+      } => {
+        self.status = Some((presence, is_privileged, at));
+        false
       }
+      Touch::Statistics(statistics) => {
+        self.statistics = Some((statistics, at));
+        false
+      }
+      Touch::Transfer | Touch::MessageIn | Touch::MessageOut | Touch::Browse => {
+        self.creates = true;
+        true
+      }
+      Touch::Asked => {
+        self.creates = true;
+        false
+      }
+    };
+    if dealt {
+      self.dealt_at = Some(self.dealt_at.map_or(at, |dealt| dealt.max(at)));
     }
   }
 }
@@ -234,20 +256,25 @@ pub fn write(
     };
     if pending.creates {
       ensure(&tx, username, seen_at, reported)?;
-    } else if pending.status.is_some() || pending.statistics.is_some() {
-      // what the server reports fills in a row that is there, and makes none
-      let rows = tx.execute(
-        "UPDATE users SET last_seen_at = max(last_seen_at, ?2) WHERE username = ?1",
-        params![username, timestamp(seen_at)],
-      )?;
-      if rows == 0 {
-        continue;
+    }
+    // what the server reports and what is said in a room fill in a row that is there, and make
+    // none
+    match pending.dealt_at {
+      Some(dealt_at) => {
+        if !dealt_with(&tx, username, dealt_at)? {
+          continue;
+        }
+      }
+      None => {
+        if !exists(&tx, username)? {
+          continue;
+        }
       }
     }
     // the presence's time is when it last changed, so a report of the same presence keeps it
     if pending.room {
-      let rows = tx.execute(
-        "UPDATE users SET last_seen_at = max(last_seen_at, ?2), \
+      tx.execute(
+        "UPDATE users SET \
          presence_at = CASE WHEN last_presence = ?3 THEN coalesce(presence_at, ?2) ELSE ?2 END, \
          last_presence = ?3 WHERE username = ?1",
         params![
@@ -256,9 +283,6 @@ pub fn write(
           presence_text(UserPresence::Online)
         ],
       )?;
-      if rows == 0 {
-        continue;
-      }
     }
     if let Some((presence, privileged, at)) = pending.status {
       tx.execute(
@@ -419,19 +443,30 @@ mod tests {
       pending.fold(Touch::Statistics(statistics), now);
       BTreeMap::from([("alice".to_string(), pending)])
     };
-    let (none, filled) = db
+    let met: DateTime<Utc> = "2026-01-01T00:00:00Z".parse().unwrap();
+    let (none, filled, dealt) = db
       .write(move |conn| {
         let known = Reported::default();
         let none = write(conn, &reported(), &known)?;
-        ensure(conn, "alice", Utc::now(), &known)?;
+        ensure(conn, "alice", met, &known)?;
         write(conn, &reported(), &known)?;
-        Ok((none, get(conn, "alice")?.unwrap()))
+        let filled = get(conn, "alice")?.unwrap();
+        let mut transfer = Pending::default();
+        transfer.fold(Touch::Transfer, met + chrono::Duration::hours(1));
+        write(
+          conn,
+          &BTreeMap::from([("alice".to_string(), transfer)]),
+          &known,
+        )?;
+        Ok((none, filled, get(conn, "alice")?.unwrap()))
       })
       .await
       .unwrap();
     assert!(none.is_empty(), "no row for what the server reports alone");
     assert_eq!(filled.presence.map(|(p, _)| p), Some(UserPresence::Away));
     assert!(filled.statistics.is_some());
+    assert_eq!(filled.last_seen_at, met, "a report is no dealing with them");
+    assert_eq!(dealt.last_seen_at, met + chrono::Duration::hours(1));
   }
 
   #[tokio::test]
@@ -466,6 +501,7 @@ mod tests {
     };
     let room = |when: &str| Pending {
       seen_at: Some(at(when)),
+      dealt_at: Some(at(when)),
       room: true,
       ..Pending::default()
     };
