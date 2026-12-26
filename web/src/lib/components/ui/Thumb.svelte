@@ -45,12 +45,20 @@
     last = place;
   };
 
-  // reads `value`, so it runs again on each new choice
-  $effect(() => measure(true));
+  // the first place is the observer's to read. It answers once the page is laid out, where a
+  // read as each thumb mounts lays the page out again for every one of them
+  let placed = false;
+  $effect(() => {
+    void value;
+    if (placed) measure(true);
+  });
 
   // text size, wrapping and a resized panel all change the track's size
   $effect(() => {
-    const observer = new ResizeObserver(() => measure(false));
+    const observer = new ResizeObserver(() => {
+      measure(false);
+      placed = true;
+    });
     observer.observe(thumb.parentElement!);
     return () => observer.disconnect();
   });

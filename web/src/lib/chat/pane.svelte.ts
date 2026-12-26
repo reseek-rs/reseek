@@ -26,6 +26,9 @@ let sent = 0;
 /** How long a room message the daemon took waits for the server's echo before it shows as not sent */
 export const ECHO_WAIT = 30_000;
 
+/** How far apart the reads of a chat with messages still coming are told to the daemon, in ms */
+const READ_EVERY_MS = 1_000;
+
 /** One read of stored messages, oldest first, and whether older ones are stored */
 type Page = { messages: Message[]; hasMore: boolean; gaps: Gap[] };
 
@@ -363,17 +366,25 @@ export class MessagePane {
    * asked for while another is on its way runs once that ends, for what arrived meanwhile
    */
   markRead = async () => {
+    this.#seen = this.ordered.findLast((m) => m.localId > 0)?.localId ?? this.#seen;
     if (this.#reading) return void (this.#readAgain = true);
     this.#reading = true;
     try {
-      do {
+      for (;;) {
         this.#readAgain = false;
         await this.#markRead();
-      } while (this.#readAgain);
+        if (!this.#readAgain) break;
+        // a busy room is read with every message that comes: the daemon hears of it once in a
+        // while, not once a message
+        await new Promise((resolve) => setTimeout(resolve, READ_EVERY_MS));
+      }
     } finally {
       this.#reading = false;
     }
   };
+
+  /** the newest stored message there was when the view last had it read */
+  #seen: number | undefined;
 
   /** a read is being told to the daemon */
   #reading = false;
@@ -408,7 +419,8 @@ export class MessagePane {
     // read up to the newest message unless the marker is there already; the unread counts can
     // lag behind the messages shown, so they don't decide it
     const room = chat.rooms.get(name);
-    const newest = this.ordered.findLast((m) => m.localId > 0)?.localId;
+    // what the view had read, not what came since: the marker may go out a while after
+    const newest = this.#seen;
     // a room we are not in has no marker to move
     if (room && newest !== undefined && newest > room.lastReadId) {
       await chat.markRoomRead(name, newest);
