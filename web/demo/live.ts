@@ -10,7 +10,14 @@ import type { Schemas } from "../src/lib/api/client.ts";
 import { frameText } from "../src/lib/testing/frames.ts";
 import { activityBuffer } from "./activity.ts";
 import { options, state, VERSION } from "./application.ts";
-import { joinedRooms, conversations, pins, publicMessage, unread } from "./chat.ts";
+import {
+  joinedRooms,
+  conversations,
+  pins,
+  publicMessage,
+  serverConversation,
+  unread
+} from "./chat.ts";
 import { schedules } from "./jobs.ts";
 import { logBuffer } from "./logs.ts";
 import { json, type Route } from "./router.ts";
@@ -43,7 +50,10 @@ const snapshot = (topic: string): Frame[] => {
     case "search":
       return [{ type: "search.list", data: searches() }];
     case "conversations":
-      return [{ type: "conversations.list", data: conversations() }, ...chats()];
+      return [
+        { type: "conversations.list", data: [...conversations(), serverConversation()] },
+        ...chats()
+      ];
     case "rooms":
       return [{ type: "rooms.list", data: joinedRooms() }, ...chats()];
     case "jobs":

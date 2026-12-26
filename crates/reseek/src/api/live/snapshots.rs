@@ -8,6 +8,7 @@ use tracing::warn;
 use crate::app::AppState;
 use reseek_config::view;
 use reseek_core::live::Topic;
+use soulseek_client::soulseek_proto;
 
 /// The snapshot frames of `topic`, in the order they are sent.
 #[tracing::instrument(level = "debug", name = "live_snapshot", skip_all, fields(%topic))]
@@ -35,7 +36,21 @@ pub async fn frames(topic: Topic, app: &AppState) -> Vec<LiveFrame> {
         .conversations(ConversationListQuery::default())
         .await;
       let mut frames = match listed {
-        Ok(conversations) => vec![LiveFrame::ConversationsList(conversations)],
+        Ok(mut conversations) => {
+          // the list leaves the server's notices out, and they are shown apart from it. A
+          // daemon that never got one has no such conversation
+          match app
+            .services
+            .messaging
+            .conversation(soulseek_proto::SERVER_USERNAME, false)
+            .await
+          {
+            Ok(notices) => conversations.push(notices),
+            Err(e) if e.status() == http::StatusCode::NOT_FOUND => {}
+            Err(e) => warn!(error = ?e, "server notices not read for a stream's snapshot"),
+          }
+          vec![LiveFrame::ConversationsList(conversations)]
+        }
         Err(e) => {
           warn!(error = ?e, "conversations not read for a stream's snapshot");
           Vec::new()

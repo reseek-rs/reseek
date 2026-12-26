@@ -6158,7 +6158,7 @@ export interface components {
             /** @enum {string} */
             type: "files.analysis";
         } | {
-            /** @description every conversation, on open */
+            /** @description every open conversation and the one holding the server's notices, on open */
             data: components["schemas"]["Conversation"][];
             /** @enum {string} */
             type: "conversations.list";

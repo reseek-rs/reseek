@@ -98,7 +98,7 @@ export const messageFigures = (username: string) => {
   return { counts, lastAt: messages.at(-1)?.timestamp ?? null };
 };
 
-const serverConversation = (): Schemas["Conversation"] => ({
+export const serverConversation = (): Schemas["Conversation"] => ({
   username: SERVER,
   isActive: true,
   isServerNotice: true,
