@@ -77,7 +77,7 @@ bytes = "1"
 bytesize = { version = "2", features = ["serde"] }
 # the audio analyzer, made in github.com/tetra-fox/choon; without default features, which are its
 # command-line program
-choon = { version = "0.2", default-features = false }
+choon = { version = "0.3", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 iana-time-zone = "0.1"
 crab_nat = { version = "0.8", features = ["tracing"] }
