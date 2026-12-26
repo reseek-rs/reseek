@@ -54,11 +54,6 @@ async fn run(app: AppState) {
   // the flags take a restart, so they are read as the daemon started with
   let flags = &app.startup.values.flags;
   let soulseek = &options.soulseek;
-  info!(
-    address = soulseek.listen_ip_address,
-    port = soulseek.listen_port,
-    "Listening for incoming connections"
-  );
   let proxy = &soulseek.connection.proxy;
   if proxy.enabled {
     info!(address = ?proxy.address, port = ?proxy.port, "Using Proxy");
