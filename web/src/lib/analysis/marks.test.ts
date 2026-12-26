@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type Mark, passes } from "./marks";
+import { chipOf, type Mark, passes } from "./marks";
 
 const reading: Mark = {
   verdict: "likely_transcode",
@@ -27,5 +27,20 @@ describe("filtering files by their analysis", () => {
     expect(passes("reading:likely_transcode", fake, true)).toBe(true);
     expect(passes("reading:consistent", fake, true)).toBe(false);
     expect(passes("reading:consistent", undefined, true)).toBe(false);
+  });
+
+  it("finds no reading in a report an older version made", () => {
+    const stale = { ...reading, stale: true };
+    expect(passes("reading:likely_transcode", stale, true)).toBe(false);
+    expect(passes("analyzed", stale, true)).toBe(true);
+  });
+});
+
+describe("a file's chip", () => {
+  it("names the reading, the user's judgment over it, and no reading for an old report", () => {
+    expect(chipOf(reading)).toEqual({ label: "Transcode", tone: "danger" });
+    expect(chipOf(fake)).toEqual({ label: "Fake", tone: "danger" });
+    expect(chipOf({ ...reading, judgment: "legit", stale: true }).label).toBe("Genuine");
+    expect(chipOf({ ...reading, stale: true }).label).toBe("Analyzed");
   });
 });

@@ -7,7 +7,7 @@
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import XIcon from "@lucide/svelte/icons/x";
 
-  import { MARK_FILTERS, type MarkFilter } from "#lib/analysis/marks.js";
+  import { FILE_FILTERS, type MarkFilter } from "#lib/analysis/marks.js";
   import { analyzerOffered } from "#lib/analysis/marks.svelte.js";
   import { app } from "#lib/app.svelte.js";
   import FilterHelp from "#lib/components/files/FilterHelp.svelte";
@@ -103,7 +103,7 @@
         <Filter.Menu
           label="Analysis"
           single
-          options={MARK_FILTERS.map((f) => ({
+          options={FILE_FILTERS.map((f) => ({
             value: f.id,
             label: f.label,
             count: markCounts[f.id]

@@ -1,3 +1,4 @@
+import { WIDEST_CHIP } from "#lib/analysis/marks.js";
 import { columnWidth, dateTime, getFileName, WIDEST } from "#lib/format.js";
 import type { GridColumn } from "#lib/lists/table.svelte.js";
 import type { Direction, Transfer } from "#lib/transfers/states.js";
@@ -37,8 +38,11 @@ export type Column = GridColumn<Transfer> & {
 /** How wide the select column is, in rem; a phone leaves it out */
 export const SELECT_REM = 2.5;
 
-/** The room an analysis mark takes after a name: its word, at most "Analyzed", and the gap */
-export const MARK_REM = 5;
+/**
+ * The room an analysis mark takes after a name, in rem: its longest word, each character of the
+ * badge's 0.75rem text at most 0.6 of that wide, and 1.5rem for its padding and the gap
+ */
+export const MARK_REM = WIDEST_CHIP.length * 0.75 * 0.6 + 1.5;
 
 /**
  * How far a row's file cell sets its icon and name in at `depth` under group headers, past the

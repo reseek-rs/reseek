@@ -5,7 +5,7 @@
   import { SvelteSet } from "svelte/reactivity";
 
   import { analyzableDownload, analyzeBatch, downloadCandidate } from "#lib/analysis/batch.js";
-  import { MARK_FILTERS, type MarkFilter, passes } from "#lib/analysis/marks.js";
+  import { FILE_FILTERS, type MarkFilter, passes } from "#lib/analysis/marks.js";
   import { analyzerOffered, marks } from "#lib/analysis/marks.svelte.js";
   import MessageAll from "#lib/components/chat/MessageAll.svelte";
   import ErrorSegment from "#lib/components/ErrorSegment.svelte";
@@ -93,7 +93,7 @@
       ),
       analysis: choiceField(
         "analysis",
-        MARK_FILTERS.map((f) => f.id)
+        FILE_FILTERS.map((f) => f.id)
       )
     },
     () => query,
@@ -141,7 +141,7 @@
   const markCounts = $derived.by(() => {
     if (!markLookup) return null;
     const result = {} as Record<MarkFilter, number>;
-    for (const f of MARK_FILTERS) result[f.id] = counted.filter(marked(markLookup, f.id)).length;
+    for (const f of FILE_FILTERS) result[f.id] = counted.filter(marked(markLookup, f.id)).length;
     return result;
   });
   /** the filters as the address holds them; the uploads screen has no analysis to filter by */

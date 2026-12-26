@@ -1,4 +1,4 @@
-import { type Judgment, JUDGMENTS, type Report, VERDICTS } from "./analysis";
+import { type Judgment, JUDGMENTS, type Report } from "./analysis";
 
 /** What a list shows of a file's analysis: the user's judgment, or else the analyzer's reading */
 export type Mark = {
@@ -20,15 +20,44 @@ export const markOf = (r: Report): Mark => ({
   stale: r.stale
 });
 
-/** What a mark's chip says when it is pointed at */
+/** What a file's chip says, and its color as `Badge` names it */
+type Chip = { label: string; tone: "danger" | "warning" | "success" | "neutral" };
+
+/** The chip of each reading of the analyzer, worst first */
+const READINGS = {
+  likely_transcode: { label: "Transcode", tone: "danger" },
+  mixed_sources: { label: "Mixed sources", tone: "danger" },
+  possibly_lossy: { label: "Possibly lossy", tone: "warning" },
+  consistent: { label: "Consistent", tone: "neutral" },
+  inconclusive: { label: "Inconclusive", tone: "neutral" }
+} as const satisfies Record<Report["verdict"], Chip>;
+
+/** The chip of each of the user's judgments */
+const JUDGED = {
+  legit: { label: JUDGMENTS.legit, tone: "success" },
+  fake: { label: JUDGMENTS.fake, tone: "danger" }
+} as const satisfies Record<Judgment, Chip>;
+
+// an older analyzer's reading is kept but not shown as one, so its chip names no reading
+const STALE_CHIP: Chip = { label: "Analyzed", tone: "neutral" };
+
+/** A mark's chip: the user's judgment, or else the analyzer's reading */
+export const chipOf = (m: Mark): Chip => {
+  if (m.judgment) return JUDGED[m.judgment];
+  if (m.stale) return STALE_CHIP;
+  return READINGS[m.verdict];
+};
+
+/** The longest word a chip shows, which lists make room for */
+export const WIDEST_CHIP = [...Object.values(READINGS), ...Object.values(JUDGED), STALE_CHIP]
+  .map((c) => c.label)
+  .reduce((a, b) => (b.length > a.length ? b : a));
+
+/** What a mark's chip says when it is pointed at, beside what the chip shows */
 export const markHint = (m: Mark) => {
-  if (m.judgment) {
-    const marked = `Marked ${JUDGMENTS[m.judgment].toLowerCase()}`;
-    return m.note ? `${marked}: ${m.note}` : marked;
-  }
-  if (m.stale) return "Analyzed by an older version of reseek";
-  const reading = VERDICTS[m.verdict].toLowerCase();
-  return `Analyzer reading: ${reading}${m.profile ? `, ${m.profile}` : ""}`;
+  if (m.judgment) return m.note ? `Your judgment: ${m.note}` : "Your judgment";
+  if (m.stale) return "By an older version of reseek";
+  return m.profile ? `Analyzer reading, matches ${m.profile}` : "Analyzer reading";
 };
 
 /** A filter over files by their analysis; `reading:` ones go by the analyzer's verdict */
@@ -39,21 +68,16 @@ export type MarkFilter =
   | "unanalyzed"
   | `reading:${Report["verdict"]}`;
 
-/** The filters offered wherever files are listed */
-export const MARK_FILTERS: { id: MarkFilter; label: string }[] = [
+/** The filters by the analyzer's reading, named as its chip names it */
+const READING_FILTERS: { id: MarkFilter; label: string }[] = (
+  Object.keys(READINGS) as Report["verdict"][]
+).map((v) => ({ id: `reading:${v}`, label: `Analyzer: ${READINGS[v].label.toLowerCase()}` }));
+
+/** Every filter offered wherever files are listed */
+export const FILE_FILTERS: { id: MarkFilter; label: string }[] = [
   { id: "fake", label: "Marked fake" },
   { id: "analyzed", label: "Analyzed" },
-  { id: "unanalyzed", label: "Not analyzed" }
-];
-
-/** The filters by the analyzer's reading, offered on the Files screen */
-export const READING_FILTERS: { id: MarkFilter; label: string }[] = (
-  Object.keys(VERDICTS) as Report["verdict"][]
-).map((v) => ({ id: `reading:${v}`, label: `Analyzer: ${VERDICTS[v].toLowerCase()}` }));
-
-/** Every filter the Files screen offers */
-export const FILE_FILTERS: { id: MarkFilter; label: string }[] = [
-  ...MARK_FILTERS,
+  { id: "unanalyzed", label: "Not analyzed" },
   { id: "genuine", label: "Marked genuine" },
   ...READING_FILTERS
 ];
@@ -73,7 +97,8 @@ export const passes = (filter: MarkFilter, mark: Mark | undefined, analyzable: b
     case "unanalyzed":
       return mark === undefined && analyzable;
     default:
-      return mark?.verdict === filter.slice("reading:".length);
+      // a stale mark's chip names no reading, so no reading filter finds it
+      return !!mark && !mark.stale && mark.verdict === filter.slice("reading:".length);
   }
 };
 

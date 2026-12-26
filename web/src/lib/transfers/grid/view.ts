@@ -1,6 +1,6 @@
 import {
   type Mark,
-  MARK_FILTERS,
+  FILE_FILTERS,
   type MarkFilter,
   markToken,
   passes
@@ -99,7 +99,7 @@ export const activeFilters = (
     label: c.label,
     clear: () => set({ states: read().states.filter((s) => s !== c.id) })
   }));
-  const mark = MARK_FILTERS.find((f) => f.id === analysis);
+  const mark = FILE_FILTERS.find((f) => f.id === analysis);
   if (mark) on.push({ id: "analysis", label: mark.label, clear: () => set({ analysis: "" }) });
   return [...on, ...typedFilter(text, () => set({ text: "" }))];
 };

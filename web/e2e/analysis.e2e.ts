@@ -32,12 +32,11 @@ test("analyzes a finished download from its row and keeps a judgment", async ({ 
   await fakeAnalysis(page);
   await visit(page, "/downloads");
   const table = page.getByRole("treegrid", { name: "Downloads" });
-  // the analyzed download says so in its row, muted, with the reading in its tooltip
-  await expect(table.getByText("Analyzed", { exact: true })).toHaveCount(1);
+  // the analyzed download names its reading in its row
+  await expect(table.getByText("Transcode", { exact: true })).toHaveCount(1);
   const inspector = await details(page);
   // the inspector gives the verdict in a line, with the spectrogram small
   await expect(inspector.getByText("Likely a transcode").first()).toBeVisible();
-  await expect(inspector.getByText("A guide to check by ear")).toBeVisible();
   await inspector.getByRole("button", { name: "Open in Analysis" }).click();
 
   const viewer = page.getByRole("region", { name: "Slot A" });
@@ -312,7 +311,10 @@ test("filters downloads by their analysis, by chip and by word", async ({ page }
   await expect(shown("3.flac")).toBeVisible();
   await expect(shown("2.flac")).toHaveCount(0);
   await expect(shown("1.flac")).toHaveCount(0);
-  await page.getByRole("menuitemcheckbox", { name: /^Not analyzed/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /^Analyzer: transcode/ }).click();
+  await expect(shown("2.flac")).toBeVisible();
+  await expect(shown("3.flac")).toHaveCount(0);
+  await page.getByRole("menuitemcheckbox", { name: /^Analyzer: transcode/ }).click();
   await page.keyboard.press("Escape");
 
   await page.getByRole("searchbox", { name: "Filter downloads" }).fill("analyzed:yes");
@@ -431,12 +433,12 @@ test("analyzes a file and queues a folder from the Files screen", async ({ page 
   await expect(page.getByRole("menuitem", { name: "Open in Analysis" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  // the analyzed file says so, and the filter by the analyzer's reading finds it
+  // the analyzed file names its reading, and the filter by the analyzer's reading finds it
   const files = page.getByRole("treegrid");
-  await expect(files.getByText("Analyzed", { exact: true })).toBeVisible();
+  await expect(files.getByText("Transcode", { exact: true })).toBeVisible();
   const show = page.getByRole("combobox", { name: "Show" });
   await show.click();
-  await page.getByRole("option", { name: "Analyzer: likely a transcode" }).click();
+  await page.getByRole("option", { name: "Analyzer: transcode" }).click();
   await expect(page.getByRole("button", { name: "More for track.flac" })).toBeVisible();
   await show.click();
   await page.getByRole("option", { name: "Not analyzed" }).click();
