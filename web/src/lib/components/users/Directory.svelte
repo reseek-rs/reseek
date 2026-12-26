@@ -184,7 +184,7 @@
   $effect(() => live.on("users.removed", ({ username }) => rows.remove(username)));
 
   // every group with members, for the filter and the selection's group actions
-  const groupList = new Loader(() => call(() => api.GET("/api/v0/groups")));
+  const groupList = Loader.keyed("groups", () => call(() => api.GET("/api/v0/groups")));
   void groupList.load();
   $effect(() => live.on("application.options", () => void groupList.load()));
   const groupNames = $derived.by(() => {

@@ -42,4 +42,20 @@ describe("Loader", () => {
     expect(kept).toEqual([1, 2, 3]);
     expect(pending).toHaveLength(0);
   });
+
+  it("starts a keyed loader from the last answer under its key, until the session ends", async () => {
+    const first = slowFetch();
+    const before = Loader.keyed("numbers", first.fetch);
+    void before.load();
+    first.answer({ ok: true, data: 7 });
+    await flush();
+
+    const kept: number[] = [];
+    const again = Loader.keyed("numbers", slowFetch().fetch, (data) => kept.push(data));
+    expect([again.data, again.loading, kept]).toEqual([7, false, [7]]);
+
+    Loader.forget();
+    const after = Loader.keyed("numbers", slowFetch().fetch);
+    expect([after.data, after.loading]).toEqual([undefined, true]);
+  });
 });

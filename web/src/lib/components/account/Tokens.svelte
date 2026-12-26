@@ -39,11 +39,11 @@
   const keyOf = (t: Listed) => (t.source === "api" ? t.id : `config:${t.name}`);
 
   const rows = new Keyed<Listed>(keyOf);
-  const loader = new Loader(async () => {
-    const outcome = await call(() => api.GET("/api/v0/tokens"));
-    if (outcome.ok) rows.reconcile(outcome.data);
-    return outcome;
-  });
+  const loader = Loader.keyed(
+    "tokens",
+    () => call(() => api.GET("/api/v0/tokens")),
+    (listed) => rows.reconcile(listed)
+  );
   onMount(() => void loader.load());
 
   const busy = new Busy();

@@ -9,6 +9,7 @@ import { valueAt, withValueAt } from "#lib/config/values.js";
 import { toast } from "#lib/feedback/toast.svelte.js";
 import { jobs } from "#lib/jobs/jobs.svelte.js";
 import { FALLBACK_MS, live } from "#lib/live/live.svelte.js";
+import { Loader } from "#lib/loader.svelte.js";
 import { call } from "#lib/request.js";
 import { searches } from "#lib/search/searches.svelte.js";
 import { wishlist } from "#lib/search/wishlist.svelte.js";
@@ -256,6 +257,7 @@ class App {
     unseen.clear();
     waits.clear();
     jobs.clear();
+    Loader.forget();
     analysisJobs.clear();
     marks.clear();
     activity.clear();

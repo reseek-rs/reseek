@@ -2,11 +2,10 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import SearchIcon from "@lucide/svelte/icons/search";
-  import { onMount, tick, untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { fly } from "svelte/transition";
 
-  import { api } from "#lib/api/client.js";
   import LoadError from "#lib/components/LoadError.svelte";
   import Overview from "#lib/components/settings/Overview.svelte";
   import Section from "#lib/components/settings/Section.svelte";
@@ -19,28 +18,17 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { currentSection, fieldMatches } from "#lib/config/find.js";
   import { sections } from "#lib/config/sections.js";
+  import { adminView } from "#lib/config/view.svelte.js";
   import { plural } from "#lib/format.js";
-  import { live } from "#lib/live/live.svelte.js";
-  import { Loader } from "#lib/loader.svelte.js";
   import { href, route } from "#lib/nav.js";
-  import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
   import { content } from "#lib/shell/content.svelte.js";
   import { TYPING_PAUSE } from "#lib/ui/keys.js";
   import { motionFast } from "#lib/ui/motion.js";
 
-  const view = new Loader(() => call(() => api.GET("/api/v0/options/view")));
-  const admin = $derived(session.can("Administrator"));
-
-  onMount(() => {
-    if (admin) void view.load();
-  });
   // a change from anywhere (another tab, the file, an expiry) arrives as new options
-  $effect(() =>
-    live.on("application.options", () => {
-      if (admin) void view.load();
-    })
-  );
+  const view = adminView();
+  const admin = $derived(session.can("Administrator"));
 
   const all = $derived(view.data ? sections : []);
   /** the sections of the side list by their headings, in the order they come on the page */

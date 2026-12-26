@@ -5,7 +5,6 @@
   import UsersIcon from "@lucide/svelte/icons/users";
   import { untrack } from "svelte";
 
-  import { api } from "#lib/api/client.js";
   import LoadError from "#lib/components/LoadError.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Card from "#lib/components/ui/Card.svelte";
@@ -15,10 +14,9 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import InterestsEditor from "#lib/components/users/profile/InterestsEditor.svelte";
   import { pageNotice } from "#lib/config/editability.js";
+  import { adminView } from "#lib/config/view.svelte.js";
   import { plural } from "#lib/format.js";
-  import { Loader } from "#lib/loader.svelte.js";
   import { href } from "#lib/nav.js";
-  import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
   import {
     INTERESTS_HINT,
@@ -38,10 +36,7 @@
 
   const admin = $derived(session.can("Administrator"));
   // the lists are options, so whether they can be changed from here is the configuration's
-  const view = new Loader(() => call(() => api.GET("/api/v0/options/view")));
-  $effect(() => {
-    if (admin) untrack(() => void view.load());
-  });
+  const view = adminView();
   const edit = $derived(view.data ? interestsEditability(view.data) : null);
   const canMark = $derived(admin && !!edit && edit.mode !== "locked");
   const notice = $derived(view.data ? pageNotice(view.data, edit) : null);

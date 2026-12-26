@@ -12,7 +12,7 @@ import { session } from "#lib/session.svelte.js";
  * it while the component is being set up
  */
 export const adminView = () => {
-  const view = new Loader(() => call(() => api.GET("/api/v0/options/view")));
+  const view = Loader.keyed("options/view", () => call(() => api.GET("/api/v0/options/view")));
   const admin = $derived(session.can("Administrator"));
   $effect(() => {
     if (admin) untrack(() => void view.load());

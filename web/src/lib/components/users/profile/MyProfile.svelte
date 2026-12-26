@@ -13,10 +13,10 @@
   import { editability, pageNotice } from "#lib/config/editability.js";
   import type { OptionKey } from "#lib/config/keys.js";
   import { valueAt } from "#lib/config/values.js";
+  import { adminView } from "#lib/config/view.svelte.js";
   import { changedText, changedUnder } from "#lib/config/write.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { plural } from "#lib/format.js";
-  import { Loader } from "#lib/loader.svelte.js";
   import { call, type Outcome } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
   import { ownName } from "#lib/users/actions.js";
@@ -40,10 +40,7 @@
   // others see it always in view, beside the editors or above them on a phone
 
   const admin = $derived(session.can("Administrator"));
-  const view = new Loader(() => call(() => api.GET("/api/v0/options/view")));
-  $effect(() => {
-    if (admin) untrack(() => void view.load());
-  });
+  const view = adminView();
   ownProfile.need();
   const interests = new OwnInterests();
 

@@ -30,7 +30,7 @@
   /** files larger than this are offered for saving only */
   const MAX_VIEW = 50 * 1024 * 1024;
 
-  const files = new Loader(async () => {
+  const files = Loader.keyed("logs/files", async () => {
     const outcome = await call(() => api.GET("/api/v0/logs/files"));
     // no log directory yet is no files
     return !outcome.ok && outcome.status === 404 ? { ok: true as const, data: [] } : outcome;

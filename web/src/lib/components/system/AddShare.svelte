@@ -2,7 +2,6 @@
   import CheckIcon from "@lucide/svelte/icons/check";
   import FolderIcon from "@lucide/svelte/icons/folder";
   import FolderPlusIcon from "@lucide/svelte/icons/folder-plus";
-  import { untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
 
   import { api, type Schemas } from "#lib/api/client.js";
@@ -18,14 +17,13 @@
   import { editability, managerOf } from "#lib/config/editability.js";
   import type { OptionKey } from "#lib/config/keys.js";
   import { valueAt } from "#lib/config/values.js";
+  import { adminView } from "#lib/config/view.svelte.js";
   import { writeFromPage } from "#lib/config/write.js";
   import { Busy } from "#lib/feedback/busy.svelte.js";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { FILE_ACTIONS as A } from "#lib/files/actions.js";
   import { same } from "#lib/lists/keyed.svelte.js";
-  import { live } from "#lib/live/live.svelte.js";
-  import { Loader } from "#lib/loader.svelte.js";
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
   import {
@@ -52,15 +50,7 @@
   let { explain = true, onadded }: Props = $props();
 
   const admin = $derived(session.can("Administrator"));
-  const view = new Loader(() => call(() => api.GET("/api/v0/options/view")));
-  $effect(() => {
-    if (admin) untrack(() => void view.load());
-  });
-  $effect(() =>
-    live.on("application.options", () => {
-      if (admin) void view.load();
-    })
-  );
+  const view = adminView();
   const data = $derived(view.data);
   const remote = $derived(valueAt(data?.values, "remote_configuration") === true);
   const edit = $derived(data ? editability(data, KEY) : null);
