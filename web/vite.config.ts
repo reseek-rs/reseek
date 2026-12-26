@@ -10,8 +10,9 @@ import { bundledPackages } from "./scripts/licenses/bundled.ts";
 const licenses = process.env.RESEEK_WEB_LICENSES;
 
 export default defineConfig(async ({ command, mode }) => {
-  // `vite dev --mode demo` answers the API from web/demo instead of a daemon. Loaded only then,
-  // so a build or a test never evaluates the fixtures
+  // `vite dev --mode demo` answers the API from web/demo instead of a daemon, and so does
+  // `vite preview --mode demo` for the built UI. Loaded only then, so a build or a test never
+  // evaluates the fixtures
   const demoing = command === "serve" && mode === "demo";
   const demo = demoing ? (await import("./demo/plugin.ts")).demo() : [];
   return {

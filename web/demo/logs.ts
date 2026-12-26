@@ -30,18 +30,21 @@ const LINES: [Level, string, string, string?][] = [
   ["Warning", "reseek_users::pictures", "picture larger than the limit, not kept", USERS[22]]
 ];
 
-/** The log records, oldest first, as the logs topic opens with */
-export const logBuffer = (): Schemas["LogRecord"][] =>
-  Array.from({ length: 240 }, (_, i) => {
-    const [level, context, message, subContext] = LINES[(i * 7) % LINES.length];
-    return {
-      timestamp: ago((240 - i) * 0.7),
-      level,
-      context,
-      message,
-      subContext: subContext ?? null
-    };
-  });
+/**
+ * The log records, oldest first, as the logs topic opens with. Stamped once, so the read and
+ * the stream tell of the same records
+ */
+const BUFFER: Schemas["LogRecord"][] = Array.from({ length: 240 }, (_, i) => {
+  const [level, context, message, subContext] = LINES[(i * 7) % LINES.length];
+  return {
+    timestamp: ago((240 - i) * 0.7),
+    level,
+    context,
+    message,
+    subContext: subContext ?? null
+  };
+});
+export const logBuffer = () => BUFFER;
 
 const LOG_FILES: Schemas["FilesystemFile"][] = Array.from({ length: 9 }, (_, i) => {
   const day = new Date(Date.parse(ago(i * 60 * 24))).toISOString().slice(0, 10);

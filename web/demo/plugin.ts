@@ -1,14 +1,14 @@
 /**
  * The demo: a Vite plugin that answers every `/api` request of the dev server itself, from the
  * fixtures beside it, so the whole UI can be walked with no daemon running. `vite dev --mode demo`
- * turns it on; a build never includes it
+ * turns it on, and `vite preview --mode demo` for the built UI; a build never includes it
  */
 
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 
-import type { Logger, Plugin } from "vite";
+import type { Logger, Plugin, PreviewServer, ViteDevServer } from "vite";
 
 import { follow } from "./live.ts";
 import type { Bytes, Route } from "./router.ts";
@@ -208,16 +208,16 @@ const handler = (root: string, logger: Logger) => {
 };
 
 /** Answers the API from the fixtures, in place of the proxy to a daemon */
-export const demo = (): Plugin => ({
-  name: "reseek-demo",
-  configureServer(server) {
-    const answer = handler(server.config.root, server.config.logger);
-    server.middlewares.use((request, response, next) => {
+export const demo = (): Plugin => {
+  const serve = ({ config, middlewares, httpServer }: ViteDevServer | PreviewServer) => {
+    const answer = handler(config.root, config.logger);
+    middlewares.use((request, response, next) => {
       if (!request.url?.startsWith("/api/")) return next();
       answer(request, response).catch(next);
     });
-    server.httpServer?.once("listening", () =>
-      server.config.logger.info("demo: the API is answered from web/demo, no daemon is used")
+    httpServer?.once("listening", () =>
+      config.logger.info("demo: the API is answered from web/demo, no daemon is used")
     );
-  }
-});
+  };
+  return { name: "reseek-demo", configureServer: serve, configurePreviewServer: serve };
+};
