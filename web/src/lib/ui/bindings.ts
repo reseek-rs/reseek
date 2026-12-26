@@ -64,6 +64,11 @@ export const LIST = group("Lists and trees", {
   cancelDrag: bind("Cancel drag", ESCAPE)
 });
 
+export const FILTER = group("Lists with a filter box", {
+  // taken before a list's type-ahead, so it works from a row too
+  focus: bind("Go to filter box", key("/"))
+});
+
 export const DETAILS = group("Lists with details", {
   details: bind("Show or hide details", key(" ", { shift: false }), key("i", { shift: false })),
   select: bind("Select row", key(" ", { shift: true }))

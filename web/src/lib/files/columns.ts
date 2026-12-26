@@ -1,8 +1,8 @@
 import { columnWidth, WIDEST } from "#lib/format.js";
 import { TICK_REM } from "#lib/tree/indent.js";
 
-/** The cells a remote file's row can have, in the order they are drawn */
-export type FileColumn = "tick" | "name" | "size" | "quality" | "length" | "menu";
+/** The cells a file's row can have, in the order they are drawn */
+export type FileColumn = "tick" | "name" | "modified" | "size" | "quality" | "length" | "menu";
 
 /** The least room a file's name keeps; past it the list scrolls sideways */
 const NAME_MIN = "6rem";
@@ -11,6 +11,7 @@ const NAME_MIN = "6rem";
 export const FILE_COLUMNS: Record<FileColumn, { label: string; width: string; least: string }> = {
   tick: { label: "Select", width: `${TICK_REM}rem`, least: `${TICK_REM}rem` },
   name: { label: "Name", width: `minmax(${NAME_MIN}, 1fr)`, least: NAME_MIN },
+  modified: { label: "Modified", width: "10rem", least: "10rem" },
   size: { label: "Size", width: columnWidth(WIDEST.size), least: columnWidth(WIDEST.size) },
   quality: { label: "Quality", width: "9rem", least: "9rem" },
   length: { label: "Length", width: columnWidth(WIDEST.length), least: columnWidth(WIDEST.length) },

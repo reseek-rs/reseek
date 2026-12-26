@@ -89,8 +89,7 @@
     data: () => rows.rows,
     ...keptIn(view),
     shown: () =>
-      viewport.phone ? ["who", "actions"] : ["who", "role", "created", "seen", "from", "actions"],
-    clearable: true
+      viewport.phone ? ["who", "actions"] : ["who", "role", "created", "seen", "from", "actions"]
   });
   const shown = $derived(grid.rows);
   const list = new ListControl<Session>({ lines: () => shown, key: (s) => s.id, id: (s) => s.id });

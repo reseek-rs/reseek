@@ -14,10 +14,11 @@ describe("a grid", () => {
     document.body.innerHTML = "";
   });
 
-  const start = (rows: Row[], sort: { id: string; dir: "asc" | "desc" } | null = null) => {
+  type Sort = { id: string; dir: "asc" | "desc" } | null;
+  const start = (rows: Row[], sort: Sort = null, initial: Sort = null) => {
     const source = box(rows);
     const kept = box({ sort, dragged: {} as Record<string, number> }).value;
-    component = mount(GridTable, { target: document.body, props: { source, kept } });
+    component = mount(GridTable, { target: document.body, props: { source, kept, initial } });
     flushSync();
     return { source, kept };
   };
@@ -54,6 +55,15 @@ describe("a grid", () => {
     // names ignore case, and equal ones keep the order they came in
     click("Name");
     expect(order()).toEqual(["b", "c", "a"]);
+  });
+
+  it("never clears the sort of a grid that has one of its own", () => {
+    const size = { id: "size", dir: "desc" } as const;
+    const { kept } = start(rows(), size, size);
+    click("Size");
+    expect(kept.sort).toEqual({ id: "size", dir: "asc" });
+    click("Size");
+    expect(kept.sort).toEqual(size);
   });
 
   it("sorts again when a sorted value changes in place", () => {

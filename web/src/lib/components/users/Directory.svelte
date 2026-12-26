@@ -42,8 +42,8 @@
   import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
   import { Keyed } from "#lib/lists/keyed.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
-  import { pageCount, type Place } from "#lib/lists/pages.js";
-  import { Grid, type GridColumn } from "#lib/lists/table.svelte.js";
+  import { PAGE_SIZES, pageCount, type Place, resized } from "#lib/lists/pages.js";
+  import { Grid, type GridColumn, keptIn } from "#lib/lists/table.svelte.js";
   import { wakeOnPointer } from "#lib/lists/wake.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
@@ -57,7 +57,7 @@
   import { viewport } from "#lib/ui/viewport.svelte.js";
   import { canManage, configBlocked, reach, setBuddy, setGroups } from "#lib/users/actions.js";
   import { blocking, toggleBlock, unblockMany } from "#lib/users/block.svelte.js";
-  import { DIRECTORY_PAGES, type DirectoryAddress } from "#lib/users/directory.js";
+  import { type DirectoryAddress } from "#lib/users/directory.js";
   import { BUDDIES, chosenGroups, queueOf, withGroup, withoutGroup } from "#lib/users/groups.js";
   import { pictureOf } from "#lib/users/profile.svelte.js";
   import { type UserSummary, users as usersStore } from "#lib/users/users.svelte.js";
@@ -342,13 +342,12 @@
   const grid = new Grid<UserSummary>({
     columns: () => COLUMNS,
     data: () => shown,
+    ...keptIn(view),
     sort: () => sort,
     setSort: (next) => {
       view.sort = next;
       if (place.page !== 1) moveTo({ page: 1, size: place.size });
     },
-    dragged: () => view.dragged,
-    drag: (id, width) => (view.dragged[id] = width),
     shown: () => COLUMNS.flatMap((c) => (c.id !== "group" || viewport.xxl ? [c.id] : [])),
     presorted: true
   });
@@ -577,21 +576,17 @@
       {/each}
     </div>
   </div>
-  {#if total > DIRECTORY_PAGES.sizes[0]}
+  {#if total > PAGE_SIZES[0]}
     <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
       <Pagination
         page={place.page}
         pages={pageCount(total, place.size)}
         onpage={(page) => goPlace({ page, size: place.size })} />
-      <!-- a new size goes to the page that holds the first row shown -->
       <Select
         class="h-control-sm w-32"
         aria-label="Users per page"
-        bind:value={
-          () => place.size,
-          (size) => goPlace({ page: Math.floor(((place.page - 1) * place.size) / size) + 1, size })
-        }
-        options={DIRECTORY_PAGES.sizes.map((n) => ({ value: n, label: `${n} per page` }))} />
+        bind:value={() => place.size, (size) => goPlace(resized(place, size))}
+        options={PAGE_SIZES.map((n) => ({ value: n, label: `${n} per page` }))} />
     </div>
   {/if}
 {/if}

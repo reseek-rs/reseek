@@ -97,7 +97,6 @@
     ],
     data: () => blocked.data?.users ?? [],
     ...keptIn(view),
-    clearable: true,
     ties: "user"
   });
   const entries = $derived(grid.rows);

@@ -105,8 +105,7 @@
     shown: () =>
       viewport.phone
         ? ["name", "actions"]
-        : ["name", "prefix", "role", "created", "expires", "used", "actions"],
-    clearable: true
+        : ["name", "prefix", "role", "created", "expires", "used", "actions"]
   });
   const shown = $derived(grid.rows);
   const list = new ListControl<Listed>({ lines: () => shown, key: keyOf, id: keyOf });

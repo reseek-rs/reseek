@@ -8,16 +8,20 @@
   // reads them, for the grid's tests
   let {
     source,
-    kept
+    kept,
+    initial = null
   }: {
     source: { value: Row[] };
     kept: { sort: GridSort; dragged: Record<string, number> };
+    initial?: GridSort;
   } = $props();
 
   // svelte-ignore state_referenced_locally
   const rows = source;
   // svelte-ignore state_referenced_locally
   const state = kept;
+  // svelte-ignore state_referenced_locally
+  const startsAt = initial;
   const grid = new Grid<Row>({
     columns: () => [
       { id: "pick", label: "Select", width: "2rem", quiet: true, fixed: true },
@@ -29,7 +33,7 @@
     setSort: (sort) => (state.sort = sort),
     dragged: () => state.dragged,
     drag: (id, width) => (state.dragged[id] = width),
-    clearable: true,
+    initial: startsAt,
     ties: "name"
   });
 </script>

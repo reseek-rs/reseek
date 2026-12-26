@@ -136,7 +136,6 @@
     ],
     data: () => rows.rows.filter((r) => !r.isExcluded),
     ...keptIn(sharesView),
-    clearable: true,
     ties: "path"
   });
   const shared = $derived(grid.rows);
