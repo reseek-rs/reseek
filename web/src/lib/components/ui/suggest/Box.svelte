@@ -51,7 +51,19 @@
 
   /** what the dropdown reports as picked, emptied at once so an entry can be picked again */
   let picked = $state("");
-  const highlight = $state<Highlight>({ lit: null });
+  let lit = $state<string | null>(null);
+  // the first entry as it was when the highlight last moved. an entry reports its highlight a
+  // moment after it appears, so one lit under an earlier first entry says nothing of the keys
+  let litUnder: string | null = null;
+  const highlight: Highlight = {
+    get lit() {
+      return lit;
+    },
+    set lit(entry) {
+      lit = entry;
+      litUnder = first;
+    }
+  };
   shareHighlight(highlight);
 
   // no name has spaces around it, so what is around the text is no part of it
@@ -70,7 +82,7 @@
    * typed while it waits is a new search, which the Enter was not for
    */
   const enter = async () => {
-    if (shown && highlight.lit !== null && highlight.lit !== first) return choose(highlight.lit);
+    if (shown && lit !== null && lit !== first && litUnder === first) return choose(lit);
     const asked = text;
     const answer = settle?.();
     if (answer) await answer;

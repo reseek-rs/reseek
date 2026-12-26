@@ -44,6 +44,26 @@ describe("the chat store", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps a wait on a read that a newer one overtook until the newer one answers", async () => {
+    const asks: ((rooms: unknown) => void)[] = [];
+    fakeNetwork((url) => {
+      if (url.pathname.endsWith("/rooms/joined")) return new Promise((done) => asks.push(done));
+      if (url.pathname.endsWith("/conversations")) return [];
+      return undefined;
+    });
+    const first = chat.load();
+    void chat.load();
+    await vi.waitFor(() => expect(asks.length).toBe(2));
+    let waited = false;
+    void first.then(() => (waited = true));
+    asks[0]([]);
+    await flush();
+    expect(waited).toBe(false);
+    asks[1]([joinedRoom("indie")]);
+    await first;
+    expect(chat.rooms.rows.map((r) => r.name)).toEqual(["indie"]);
+  });
+
   it("reads the conversation peers' summaries with the conversations, on any screen", async () => {
     fakeNetwork((url) => {
       if (url.pathname.endsWith("/api/v0/conversations")) {

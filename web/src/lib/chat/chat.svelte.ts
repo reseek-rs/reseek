@@ -184,9 +184,10 @@ class Chat {
       this.#readNotices(),
       pins.read()
     ]);
-    // a read that began after this one answers with what is newer, and says why it failed; the
-    // two turns begin together, so one check covers both
-    if (!this.conversations.latest(turns.conversations)) return;
+    // a read that began after this one answers with what is newer, and says why it failed, so
+    // whoever waits on this one waits on that. the two turns begin together, so one check
+    // covers both. nothing is read once the session is cleared
+    if (!this.conversations.latest(turns.conversations)) return this.#loading ?? undefined;
     if (conversations.ok) {
       this.conversations.reconcile(conversations.data, turns.conversations);
       this.#peers();

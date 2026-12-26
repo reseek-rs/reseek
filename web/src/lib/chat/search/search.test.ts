@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { chat } from "#lib/chat/chat.svelte.js";
+import { flush } from "#lib/testing/flush.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 
 import { ChatSearch } from "./search.svelte";
@@ -17,6 +18,8 @@ const hit = {
 
 const answers = (url: URL) => {
   if (url.pathname.endsWith("/rooms/available")) return [];
+  if (url.pathname.endsWith("/rooms/joined")) return [];
+  if (url.pathname.endsWith("/conversations")) return [];
   if (url.pathname.endsWith("/rooms/history")) return { rooms: [] };
   if (url.pathname.endsWith("/users")) return { items: [], total: 0 };
   return undefined;
@@ -38,6 +41,26 @@ describe("a chat search", () => {
     expect(searches(net).length).toBe(1);
     expect(search.current).toBe(true);
     expect(search.hits).toEqual([hit]);
+  });
+
+  it("has Enter wait for the joined rooms too, which name a room exactly", async () => {
+    let join!: (rooms: unknown) => void;
+    const joined = new Promise((done) => (join = done));
+    fakeNetwork((url) => {
+      if (url.pathname.endsWith("/rooms/joined")) return joined;
+      return answers(url) ?? { items: [], total: 0 };
+    });
+    void chat.load();
+    const search = new ChatSearch(() => "indie");
+    let named: string[] | undefined;
+    const settled = search.settled().then(() => {
+      named = search.found.rooms.map((r) => r.name);
+    });
+    await flush();
+    expect(named).toBeUndefined();
+    join([{ name: "indie", userCount: 2, unread: 0, mentions: 0 }]);
+    await settled;
+    expect(named).toEqual(["indie"]);
   });
 
   it("reads a query the daemon refuses again as plain words, with no error", async () => {
