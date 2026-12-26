@@ -30,8 +30,8 @@
   // with the frequency scale, zoom and playback above it, the guide lines' legend, a strip of the
   // whole file and what the cursor is on. The plots stretch to the height given, with the spectrum
   // and what the caller adds in a column beside them that scrolls on its own, under them on a
-  // phone. This is the one place reseek plays a file: it goes when its slot is cleared or the page
-  // left, and the sound with it
+  // phone. This is the one place reseek plays a file: it goes when the screen is left or shows
+  // another file, and the sound with it
   type Props = {
     scope: Scope;
     /** the file to play, null when it can't be played */

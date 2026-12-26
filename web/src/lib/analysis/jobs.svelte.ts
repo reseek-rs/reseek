@@ -119,13 +119,6 @@ class Jobs {
     if (!outcome.ok) toast(`Could not cancel the analysis: ${outcome.error}`, "error");
   }
 
-  /** Takes every waiting file off the queue, with the backlog; the running ones go on */
-  async cancelWaiting() {
-    const outcome = await call(() => api.DELETE("/api/v0/analysis/jobs"));
-    void this.refresh();
-    return outcome;
-  }
-
   /** How many files wait or run, the backlog with them */
   get count() {
     return this.list.length + this.backlog;

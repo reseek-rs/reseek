@@ -593,16 +593,6 @@ export const fakeAnalysis = async (page: Page, { stale = false, duration = 30.5 
       if (pathname.endsWith("/analysis/jobs")) {
         return route.fulfill({ json: { jobs: [], backlog: 0 } satisfies Schemas["AnalysisQueue"] });
       }
-      if (pathname.endsWith("/analysis/uploads")) {
-        return route.fulfill({
-          status: 201,
-          json: {
-            root: "temporary",
-            path: "1f2e3d4c/mine.flac",
-            size: 2048
-          } satisfies Schemas["AnalysisUpload"]
-        });
-      }
       // the list the chips and filters read: the download's report, and one of a file in Files
       if (pathname.endsWith("/api/v0/analysis")) {
         return route.fulfill({

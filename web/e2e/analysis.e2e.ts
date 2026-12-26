@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import type { Schemas } from "../src/lib/api/client";
 import { newId } from "../src/lib/ids";
-import { openSlot, rect, settled } from "./support/analysis";
+import { openSpectrogram, rect, settled } from "./support/analysis";
 import {
   ANALYZED_DOWNLOAD,
   fakeAnalysis,
@@ -37,12 +37,12 @@ test("analyzes a finished download from its row and keeps a judgment", async ({ 
   const inspector = await details(page);
   // the inspector gives the verdict in a line, with the spectrogram small
   await expect(inspector.getByText("Likely a transcode").first()).toBeVisible();
-  await inspector.getByRole("button", { name: "Open in Analysis" }).click();
+  await inspector.getByRole("button", { name: "View spectrogram" }).click();
 
-  const viewer = page.getByRole("region", { name: "Slot A" });
+  const viewer = page.getByRole("region", { name: "Spectrogram" });
   const plot = viewer.getByRole("slider", { name: "Cursor" });
   await expect(plot).toBeVisible();
-  // the guide opens from the toolbar with the disclaimer
+  // the guide opens from the screen's header with the disclaimer
   await page.getByRole("button", { name: "Guide" }).click();
   await expect(page.getByText(/The analysis is a guide\./)).toBeVisible();
   await page.keyboard.press("Escape");
@@ -102,13 +102,9 @@ test("analyzes a finished download from its row and keeps a judgment", async ({ 
   await page.reload();
   await expect(scales.getByRole("radio", { name: "Mel" })).toHaveAttribute("aria-checked", "true");
 
-  // the file's line in the recent results, which an empty slot A shows, has the user's judgment
-  await viewer.getByRole("button", { name: "Clear slot A" }).click();
-  const recent = page.getByRole("region", { name: "Recent results" });
-  await expect(recent.getByText("Fake", { exact: true })).toBeVisible();
-
-  // and the list's row shows the judgment
-  await open(page, "/downloads");
+  // Back returns to the list, whose row shows the judgment
+  await viewer.getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/#\/downloads/);
   await expect(table.getByText("Fake", { exact: true })).toBeVisible();
 });
 
@@ -118,7 +114,7 @@ test("dragging the cursor on the waveform moves it on the spectrogram and the sp
   await fakeDownloads(page);
   await fakeAnalysis(page);
   await visit(page, "/downloads");
-  const viewer = await openSlot(page);
+  const viewer = await openSpectrogram(page);
   const plot = viewer.getByRole("slider", { name: "Cursor" });
   const spectrum = viewer
     .getByRole("img", { name: /^Spectrum at/ })
@@ -150,7 +146,7 @@ test("zooms around the pointer, pans, and loads the detail in view", async ({ pa
     if (tile !== null && r.url().includes("/analysis/spectrogram")) tiles.add(tile);
   });
   await visit(page, "/downloads");
-  const viewer = await openSlot(page);
+  const viewer = await openSpectrogram(page);
   const plot = viewer.getByRole("slider", { name: "Cursor" });
   await expect(plot).toHaveAttribute("data-view", "0.000 300.000");
   // the wheel zooms at the pointer
@@ -246,7 +242,7 @@ test("the cursor follows playback and a click seeks it", async ({ page }) => {
     });
   });
   await visit(page, "/downloads");
-  const viewer = await openSlot(page);
+  const viewer = await openSpectrogram(page);
   const plot = viewer.getByRole("slider", { name: "Cursor" });
   await plot.focus();
   await page.keyboard.press("ArrowRight");
@@ -267,9 +263,9 @@ test("the cursor follows playback and a click seeks it", async ({ page }) => {
   await expect(audio).toHaveJSProperty("paused", false);
   expect(await position()).toBeGreaterThan(3.9);
   await expect.poll(now).toBeGreaterThan(4.2);
-  // the sound belongs to the slot and goes with it
-  await viewer.getByRole("button", { name: "Clear slot A" }).click();
-  await expect(viewer.getByText("Add a file to analyze")).toBeVisible();
+  // the sound belongs to the screen and goes with it
+  await viewer.getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/#\/downloads/);
   await expect(audio).toHaveCount(0);
 });
 
@@ -281,17 +277,17 @@ test("a report an older version made asks to be analyzed again", async ({ page }
     if (r.method() === "POST" && r.url().includes("/analysis")) queued.push(r.url());
   });
   await visit(page, "/downloads");
-  const slot = await openSlot(page);
+  const viewer = await openSpectrogram(page);
   await expect(
-    slot.getByText("Results from an older version of reseek can't be shown")
+    viewer.getByText("Results from an older version of reseek can't be shown")
   ).toBeVisible();
   // it offers, and does not start by itself
   expect(queued).toHaveLength(0);
-  await slot.getByRole("button", { name: "Analyze again" }).click();
+  await viewer.getByRole("button", { name: "Analyze again" }).click();
   await expect.poll(() => queued.length).toBe(1);
   // the judgment is the user's and outlives the report; there is no spectrogram to show with it
-  await expect(slot.getByRole("radiogroup", { name: "Your judgment" })).toBeVisible();
-  await expect(slot.getByRole("slider", { name: "Cursor" })).toHaveCount(0);
+  await expect(viewer.getByRole("radiogroup", { name: "Your judgment" })).toBeVisible();
+  await expect(viewer.getByRole("slider", { name: "Cursor" })).toHaveCount(0);
 });
 
 test("filters downloads by their analysis, by chip and by word", async ({ page }) => {
@@ -430,7 +426,7 @@ test("analyzes a file and queues a folder from the Files screen", async ({ page 
   await visit(page, "/system/files");
   await expect(page.getByRole("button", { name: "More for notes.txt" })).toBeVisible();
   await page.getByRole("button", { name: "More for notes.txt" }).click();
-  await expect(page.getByRole("menuitem", { name: "Open in Analysis" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "View spectrogram" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // the analyzed file names its reading, and the filter by the analyzer's reading finds it
@@ -472,117 +468,45 @@ test("analyzes a file and queues a folder from the Files screen", async ({ page 
   await page.getByRole("button", { name: "More for 01.flac" }).click();
   await page.getByRole("menuitem", { name: "Details" }).click();
   await expect(inspector.getByText("Waiting in queue")).toBeVisible();
-  await inspector.getByRole("button", { name: "Open in Analysis" }).click();
-  // the toolbar counts the queue and opens it
-  await page.getByRole("button", { name: /^Queue/ }).click();
-  await expect(page.getByRole("heading", { name: "Analysis queue" })).toBeVisible();
+  await inspector.getByRole("button", { name: "View spectrogram" }).click();
+  const viewer = page.getByRole("region", { name: "Spectrogram" });
+  await expect(viewer.getByText("Waiting in queue")).toBeVisible();
+  // Back returns to the folder it was opened from
+  await viewer.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByRole("button", { name: "More for 01.flac" })).toBeVisible();
 });
 
-test("opens a file, compares a second, and clears them, with the address following", async ({
+test("names the file in the address, and Back leaves for the list", async ({ page }) => {
+  await fakeDownloads(page);
+  await fakeAnalysis(page);
+  await visit(page, "/downloads");
+  const viewer = await openSpectrogram(page);
+  const plot = viewer.getByRole("slider", { name: "Cursor" });
+  await expect(plot).toBeVisible();
+  await expect(page).toHaveURL(/#\/analysis\?file=download%3A/);
+
+  // a reload keeps the file, and Back still returns to the list it came from
+  await page.reload();
+  await expect(plot).toBeVisible();
+  await viewer.getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/#\/downloads$/);
+  await page.goForward();
+  await expect(plot).toBeVisible();
+});
+
+test("a file a link names goes Back to its list, and no file points at the lists", async ({
   page
 }) => {
   await fakeDownloads(page);
   await fakeAnalysis(page);
-  await visit(page, "/downloads");
-  await page.getByRole("button", { name: "More for 2.flac" }).click();
-  // with nothing to compare to, a list offers only to open
-  await expect(page.getByRole("menuitem", { name: "Compare" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  const a = await openSlot(page);
-  const b = page.getByRole("region", { name: "Slot B" });
-  await expect(a.getByRole("slider", { name: "Cursor" })).toBeVisible();
-  await expect(b.getByRole("button", { name: "Add from Downloads" })).toBeVisible();
-  await expect(page).toHaveURL(/#\/analysis\?a=download/);
-  const compare = page.getByRole("button", { name: "Compare" });
-  await expect(compare).toBeDisabled();
+  await visit(page, `/analysis?file=download%3A${ANALYZED_DOWNLOAD}%3Aalice`);
+  const viewer = page.getByRole("region", { name: "Spectrogram" });
+  await expect(viewer.getByRole("slider", { name: "Cursor" })).toBeVisible();
+  await viewer.getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/#\/downloads$/);
 
-  // Compare is there now, and fills the second slot
-  await page.getByRole("link", { name: "Downloads" }).click();
-  await page.getByRole("button", { name: "More for 2.flac" }).click();
-  await page.getByRole("menuitem", { name: "Compare" }).click();
-  await expect(b.getByRole("slider", { name: "Cursor" })).toBeVisible();
-  await expect(page).toHaveURL(/#\/analysis\?a=download.*&b=download/);
-  await compare.click();
-  await expect(
-    page.getByRole("table").getByRole("rowheader", { name: "Sample rate" })
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  // the two views move together until they are unlinked
-  const view = (slot: Locator) => slot.getByRole("slider", { name: "Cursor" });
-  await a.getByRole("button", { name: "Zoom in" }).click();
-  await expect(view(a)).toHaveAttribute("data-view", "0.000 15.250");
-  await expect(view(b)).toHaveAttribute("data-view", "0.000 15.250");
-  // a file shown again beside the other takes that one's view, and leaves it as it was
-  await a.getByRole("button", { name: "Clear slot A" }).click();
-  await expect(page).not.toHaveURL(/\?a=/);
-  await page.goBack();
-  await expect(view(a)).toHaveAttribute("data-view", "0.000 15.250");
-  await expect(view(b)).toHaveAttribute("data-view", "0.000 15.250");
-  await page.getByText("Link zoom and scroll").click();
-  await expect(page.getByRole("switch")).toHaveAttribute("aria-checked", "false");
-  const held = await view(b).getAttribute("data-view");
-  await a.getByRole("button", { name: "Zoom in" }).click();
-  await expect(view(a)).not.toHaveAttribute("data-view", held!);
-  await expect(view(b)).toHaveAttribute("data-view", held!);
-
-  // a reload restores both, from the address
-  await page.reload();
-  await expect(view(a)).toBeVisible();
-  await expect(view(b)).toBeVisible();
-
-  // a slot cleared goes from the address too, and Back brings it back
-  await b.getByRole("button", { name: "Clear slot B" }).click();
-  await expect(b.getByRole("button", { name: "Add from Downloads" })).toBeVisible();
-  await expect(b).toBeFocused();
-  await expect(page).not.toHaveURL(/&b=/);
-  await page.goBack();
-  await expect(view(b)).toBeVisible();
-  await a.getByRole("button", { name: "Clear slot A" }).click();
-  await b.getByRole("button", { name: "Clear slot B" }).click();
-  await expect(a.getByText("Add a file to analyze")).toBeVisible();
-  await expect(b.getByText("Add a file to compare")).toBeVisible();
-  await expect(page).toHaveURL(/#\/analysis$/);
-});
-
-test("a local file is tagged and unjudged, and stays out of the address", async ({ page }) => {
-  await fakeDownloads(page);
-  await fakeAnalysis(page);
-  await visit(page, "/analysis");
-  const a = page.getByRole("region", { name: "Slot A" });
-  await a
-    .getByLabel("Upload a file to slot A")
-    .setInputFiles({ name: "mine.flac", mimeType: "audio/flac", buffer: Buffer.alloc(2048) });
-  await expect(a.getByRole("slider", { name: "Cursor" })).toBeVisible();
-  await expect(a.getByText("Local file")).toBeVisible();
-  await expect(a.getByRole("radiogroup", { name: "Your judgment" })).toHaveCount(0);
-  await expect(page).toHaveURL(/#\/analysis$/);
-});
-
-test("picks a file from the panel of the daemon's files", async ({ page }) => {
-  await fakeAnalysis(page);
-  await page.route("**/api/v0/files/downloads/directories?recursive=true", (route) =>
-    route.fulfill({
-      json: listedFolder("", "downloads", {
-        directories: [],
-        files: [
-          listedFile("track.flac"),
-          listedFile("Album/01.flac"),
-          listedFile("Album/cover.jpg")
-        ]
-      })
-    })
-  );
-  await visit(page, "/analysis");
-  const a = page.getByRole("region", { name: "Slot A" });
-  await a.getByRole("button", { name: "Add from Downloads" }).click();
-  const tree = a.getByRole("treegrid");
-  await expect(tree.getByText("track.flac")).toBeVisible();
-  await a.getByRole("searchbox", { name: "Filter files" }).fill("01");
-  await expect(tree.getByText("01.flac")).toBeVisible();
-  await expect(tree.getByText("track.flac")).toHaveCount(0);
-  await tree.getByText("01.flac").click();
-  await expect(tree).toHaveCount(0);
-  await expect(a).toBeFocused();
-  await expect(page).toHaveURL(/#\/analysis\?a=downloads%3AAlbum%2F01\.flac$/);
+  await open(page, "/analysis");
+  await expect(page.getByText("No file open")).toBeVisible();
+  await page.getByRole("link", { name: "Files" }).click();
+  await expect(page).toHaveURL(/#\/system\/files$/);
 });

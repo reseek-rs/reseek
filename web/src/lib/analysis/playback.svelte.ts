@@ -2,7 +2,7 @@ import { toast } from "#lib/feedback/toast.svelte.js";
 import { audioType, needsWav } from "#lib/files/kinds.js";
 import type { Outcome } from "#lib/request.js";
 
-/** A file the Analysis page can play */
+/** A file the spectrogram screen can play */
 export type Track = {
   /** its name or path */
   filename: string;
@@ -34,12 +34,10 @@ const refusal = async (url: string): Promise<string | null> => {
 };
 
 /**
- * The file being checked, played in its slot on the Analysis page: the audio element is in the
- * slot, so the sound stops when the slot is cleared or the page left, and nothing else plays
+ * The file being checked, played on the spectrogram screen: the audio element is in the viewer, so
+ * the sound stops when the screen is left or shows another file, and nothing else plays
  */
 export class Playback {
-  /** the slot playing now, which stops when another starts */
-  static #sounding: Playback | null = null;
   /** the element that plays, there once a URL is */
   element = $state.raw<HTMLAudioElement | null>(null);
   /** the URL the element plays, set the first time Play is pressed */
@@ -70,8 +68,6 @@ export class Playback {
   apply = () => {
     if (!this.element || !this.src) return;
     if (this.playing) {
-      if (Playback.#sounding && Playback.#sounding !== this) Playback.#sounding.playing = false;
-      Playback.#sounding = this;
       this.element.play().catch(() => {
         // refused, as a browser does without a user's click; a file that fails is reported by
         // the element's error event

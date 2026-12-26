@@ -1,4 +1,3 @@
-import AudioLinesIcon from "@lucide/svelte/icons/audio-lines";
 import ChartColumnIcon from "@lucide/svelte/icons/chart-column";
 import CircleUserIcon from "@lucide/svelte/icons/circle-user";
 import DownloadIcon from "@lucide/svelte/icons/download";
@@ -67,7 +66,6 @@ export const navItems: NavItem[] = [
   { title: "Search", path: "/searches", icon: SearchIcon },
   { title: "Downloads", path: "/downloads", icon: DownloadIcon },
   { title: "Uploads", path: "/uploads", icon: UploadIcon },
-  { title: "Analysis", path: "/analysis", icon: AudioLinesIcon },
   { title: "Jobs", path: "/jobs", icon: ListChecksIcon },
   { title: "Chat", path: "/chat", icon: MessageSquareIcon },
   { title: "Users", path: "/users", icon: UsersIcon }
@@ -103,7 +101,7 @@ export const navCurrent = (path: string): NavItem | undefined =>
 
 /**
  * Whether a screen fills the content area edge to edge rather than sitting in the page's padded
- * column: chat, like a desktop chat app, and the Analysis page, for its long time axes
+ * column: chat, like a desktop chat app, and the spectrogram screen, for its long time axes
  */
 export const fillsContent = (path: string): boolean =>
   path === "/analysis" || path === "/chat" || path.startsWith("/chat/");

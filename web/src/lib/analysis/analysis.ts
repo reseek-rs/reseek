@@ -9,7 +9,7 @@ export type Job = Schemas["AnalysisJob"];
 export type Judgment = Schemas["Judgment"];
 export type Scale = Layout["scale"];
 
-/** The caution that goes with every reading, in the Analysis page's guide */
+/** The caution that goes with every reading, in the spectrogram screen's guide */
 export const DISCLAIMER =
   "The analysis is a guide. Genuine audio can end below the top of the graph, as speech, old masters and vinyl rips often do, and a careful transcode can reach the top. Listen before deciding.";
 

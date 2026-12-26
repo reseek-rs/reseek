@@ -5,7 +5,7 @@
 
   import type { Target } from "#lib/analysis/analysis.js";
   import { FileReport } from "#lib/analysis/report.svelte.js";
-  import { slots } from "#lib/analysis/slots.svelte.js";
+  import { shown } from "#lib/analysis/shown.svelte.js";
   import AnalysisSection from "#lib/components/analysis/AnalysisSection.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
@@ -31,7 +31,7 @@
     /** how far it has moved, while it moves */
     percent?: number | null;
     username?: string;
-    /** the main actions, before Open in Analysis */
+    /** the main actions, before View spectrogram */
     actions?: Snippet;
     /** the rest of the file's actions, a menu's content */
     menu?: Snippet;
@@ -113,18 +113,9 @@
   <div class="flex flex-wrap gap-inline empty:hidden" {@attach keepsFocus}>
     {@render actions?.()}
     {#if analysis}
-      <Button icon="start" variant="outline" size="sm" onclick={() => slots.open(analysis, name)}>
-        <A.openAnalysis.icon />{A.openAnalysis.label}
+      <Button icon="start" variant="outline" size="sm" onclick={() => shown.open(analysis, name)}>
+        <A.spectrogram.icon />{A.spectrogram.label}
       </Button>
-      {#if slots.occupied}
-        <Button
-          icon="start"
-          variant="outline"
-          size="sm"
-          onclick={() => slots.compare(analysis, name)}>
-          <A.compare.icon />{A.compare.label}
-        </Button>
-      {/if}
     {/if}
   </div>
 </div>

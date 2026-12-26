@@ -158,7 +158,7 @@ export const USERNAMES = group("Usernames", {
 });
 
 export const ANALYSIS = group(
-  "Analysis",
+  "Spectrogram",
   {
     cursor: bind(
       "Previous or next window",

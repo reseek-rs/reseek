@@ -255,11 +255,6 @@ export const analysisRoutes: Route[] = [
     refused: [],
     jobId: "5e1d2c3b-4a59-4687-9a0b-000000000001"
   })),
-  json("post", "/api/v0/analysis/uploads", () => ({
-    root: "temporary",
-    path: "1f2e3d4c/upload.flac",
-    size: 31_457_280
-  })),
   get("/api/v0/files/{root}/files/{path}/analysis", ({ path }) => byFile(path.root, path.path)),
   get("/api/v0/transfers/downloads/{username}/{id}/analysis", ({ path }) => byDownload(path.id)),
   json("post", "/api/v0/files/{root}/files/{path}/analysis", () => ({ jobId: QUEUE.jobs[0].id })),

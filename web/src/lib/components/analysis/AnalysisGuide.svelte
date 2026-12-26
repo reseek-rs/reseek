@@ -3,8 +3,7 @@
   import Keys from "#lib/components/ui/Keys.svelte";
   import { ANALYSIS } from "#lib/ui/bindings.js";
 
-  // what holds for every spectrogram on the page: the mouse and keyboard controls and the
-  // disclaimer
+  // what holds for every spectrogram: the mouse and keyboard controls and the disclaimer
   const MOUSE = [
     ["Click", "Place cursor"],
     ["Drag line", "Move cursor"],

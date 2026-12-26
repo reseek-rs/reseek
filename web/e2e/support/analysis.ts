@@ -26,9 +26,9 @@ export const settled = async (locator: Locator) => {
   return last!;
 };
 
-/** Opens a download on the Analysis page from its row, and gives its slot */
-export const openSlot = async (page: Page) => {
+/** Opens a download's spectrogram from its row, and gives the screen */
+export const openSpectrogram = async (page: Page) => {
   await page.getByRole("button", { name: "More for 2.flac" }).click();
-  await page.getByRole("menuitem", { name: "Open in Analysis" }).click();
-  return page.getByRole("region", { name: "Slot A" });
+  await page.getByRole("menuitem", { name: "View spectrogram" }).click();
+  return page.getByRole("region", { name: "Spectrogram" });
 };

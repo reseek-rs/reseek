@@ -121,9 +121,6 @@ const extensions = $derived.by(() => {
 /** Whether the analyzer is offered for any kind of file */
 export const analyzerOffered = () => extensions.size > 0;
 
-/** The file types to offer when picking a file for the analyzer, as an `accept` attribute says */
-export const analyzedTypes = () => [...extensions].map((x) => `.${x}`).join(",");
-
 /** Whether the analyzer is offered for a file, by its name's extension */
 export const analyzable = (name: string) =>
   extensions.has(name.split(".").pop()?.toLowerCase() ?? "");

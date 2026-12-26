@@ -1,7 +1,7 @@
 <script lang="ts">
   import { NOT_ANALYZED, STALE, type Target, VERDICTS } from "#lib/analysis/analysis.js";
   import type { FileReport } from "#lib/analysis/report.svelte.js";
-  import { slots } from "#lib/analysis/slots.svelte.js";
+  import { shown } from "#lib/analysis/shown.svelte.js";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
 
   import AnalysisProgress from "./AnalysisProgress.svelte";
@@ -11,7 +11,7 @@
 
   // a file's analysis in the inspector: how far it is in the queue, the verdict in a line, the
   // spectrogram small, and the user's judgment and the analyzer's reading. Everything else is on
-  // the Analysis page, which the small spectrogram opens
+  // the spectrogram screen, which the small spectrogram opens
   type Props = { analyzed: FileReport; target: Target; name: string };
 
   let { analyzed, target, name }: Props = $props();
@@ -37,7 +37,7 @@
       <span class="font-medium">{VERDICTS[report.verdict]}</span>
       <span class="text-fg-muted">· {Math.round(report.confidence * 100)}% confidence</span>
     </p>
-    {#if scope}<Thumbnail {scope} onopen={() => slots.open(target, name)} />{/if}
+    {#if scope}<Thumbnail {scope} onopen={() => shown.open(target, name)} />{/if}
   {/if}
 
   {#if report}

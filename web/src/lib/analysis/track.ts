@@ -4,7 +4,7 @@ import { contentUrl } from "#lib/transfers/content.js";
 import type { Target } from "./analysis";
 import type { Track } from "./playback.svelte";
 
-/** A file as its slot plays it */
+/** A file as the spectrogram screen plays it */
 export const trackOf = (t: Target, filename: string): Track => ({
   filename,
   url: (as) =>

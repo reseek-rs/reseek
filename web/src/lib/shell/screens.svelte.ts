@@ -1,4 +1,3 @@
-import { slots } from "#lib/analysis/slots.svelte.js";
 import { href, route, systemTabs } from "#lib/nav.js";
 import { fields, stored } from "#lib/stored.svelte.js";
 
@@ -42,8 +41,7 @@ export const visited = (path: string, query: URLSearchParams) => {
 export const leftAt = (screen: string): string | null => left[screen] ?? null;
 
 /**
- * The link to a screen of the navigation: Analysis, System and Users come back as they were
- * left, the others at their start
+ * The link to a screen of the navigation: System and Users come back as they were left, the
+ * others at their start
  */
-export const screenHref = (path: string) =>
-  path === "/analysis" ? slots.href : href(leftAt(path) ?? path);
+export const screenHref = (path: string) => href(leftAt(path) ?? path);
