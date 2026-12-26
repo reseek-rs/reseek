@@ -318,7 +318,7 @@
     { id: "presence", label: "Presence", width: "5.5rem" },
     { id: "group", label: "Queue", width: "8.5rem" },
     { id: "groups", label: "Groups", width: "8rem" },
-    { id: "lastSeen", label: "Last seen", width: "7rem", sortable: true, descFirst: true },
+    { id: "lastSeen", label: "Last contact", width: "7rem", sortable: true, descFirst: true },
     {
       id: "uploads",
       label: "Uploads",

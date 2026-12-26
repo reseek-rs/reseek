@@ -174,11 +174,14 @@
       {#if p.known}
         <p class="text-xs text-fg-muted">
           {[
-            p.firstSeenAt && `First seen ${ago(p.firstSeenAt, clock.now)}`,
-            p.lastSeenAt && `last seen ${ago(p.lastSeenAt, clock.now)}`
+            p.presence === "Offline" &&
+              p.presenceAt &&
+              `Last online ${ago(p.presenceAt, clock.now)}`,
+            p.firstSeenAt && `First contact ${ago(p.firstSeenAt, clock.now)}`,
+            p.lastSeenAt && `Last contact ${ago(p.lastSeenAt, clock.now)}`
           ]
             .filter(Boolean)
-            .join(", ")}
+            .join(" · ")}
         </p>
         <p class="text-xs text-fg-muted">
           {@render facts([

@@ -54,7 +54,7 @@ export const HIDING: { key: HideKey; chip: string; label: string; hint?: string 
     key: "hideOffline",
     chip: "Offline users",
     label: "Offline users hidden",
-    hint: "Users who were offline when last seen"
+    hint: "Users who were offline when last checked"
   },
   {
     key: "hideLongQueues",

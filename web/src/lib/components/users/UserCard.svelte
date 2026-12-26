@@ -66,7 +66,7 @@
     }
     return {
       dot: "bg-fg-subtle",
-      text: user?.presenceAt ? `Offline, last seen ${ago(user.presenceAt, clock.now)}` : "Offline"
+      text: user?.presenceAt ? `Offline, last online ${ago(user.presenceAt, clock.now)}` : "Offline"
     };
   });
   const stats = $derived(
@@ -166,7 +166,7 @@
         {plural(figures.downloads.succeeded + figures.downloads.active, "download", "downloads")} ·
         {plural(figures.messages.in + figures.messages.out, "message", "messages")}
         {#if figures.messages.unread}({formatCount(figures.messages.unread)} unread){/if}
-        {#if user.firstSeenAt}<br />First seen {ago(user.firstSeenAt, clock.now)}{/if}
+        {#if user.firstSeenAt}<br />First contact {ago(user.firstSeenAt, clock.now)}{/if}
       </p>
     {/if}
 
