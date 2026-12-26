@@ -19,11 +19,14 @@
   import { type ActiveFilter, typedFilter } from "#lib/lists/filtered.js";
   import { Freeze, freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
+  import { ListWindow } from "#lib/lists/virtual.svelte.js";
+  import { Woken } from "#lib/lists/wake.js";
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
   import { call } from "#lib/request.js";
   import { isShown, LEVELS, type Line, logLine, logTime, numbered } from "#lib/system/logs.js";
   import { clock } from "#lib/ui/clock.svelte.js";
+  import { rem } from "#lib/ui/viewport.svelte.js";
 
   // the daemon's newest log records as they are written, newest first
   const MAX = 500;
@@ -115,7 +118,46 @@
   const list = new ListControl<Line>({
     lines: () => shown,
     key: (l) => String(l.seq),
-    id: (l) => String(l.seq)
+    id: (l) => String(l.seq),
+    rendered: (index) => view.isDrawn(index),
+    reveal: (index) => view.scrollTo(index)
+  });
+  /** the view is at the newest line, which it then follows */
+  let atTop = $state(true);
+  // the log keeps hundreds of lines, so the window draws those in view. A line is as tall as its
+  // record wraps to, measured as it is drawn. A view reading older lines stays on them as new
+  // ones come above
+  const view: ListWindow<Line> = new ListWindow(
+    () => shown,
+    (l) => String(l.seq),
+    () => ({
+      estimateSize: () => 1.25 * rem.px + 1,
+      sizes: rem.px,
+      overscan: 10,
+      anchor: atTop ? undefined : () => true,
+      onchange: () => list.scrolled()
+    })
+  );
+  /** the lines a mouse or a pen has come to, which then mount their tooltips */
+  const woken = new Woken();
+  $effect(() => woken.keep(view.drawn.map((d) => d.key)));
+  /**
+   * the longest time among the lines shown, which the time column is as wide as: a time has its
+   * day before it when it is not today's, and only the lines in view are there to widen it
+   */
+  const longestTime = $derived.by(() => {
+    const now = clock.now;
+    const minutes = new Set<string>();
+    let longest = "";
+    for (const { record } of shown) {
+      // the records of one minute are of one day, so their times are as long as each other
+      const minute = record.timestamp.slice(0, 16);
+      if (minutes.has(minute)) continue;
+      minutes.add(minute);
+      const time = logTime(record.timestamp, now);
+      if (time.length > longest.length) longest = time;
+    }
+    return longest;
   });
   // the selection counts the rows the filters hide too, as the transfers grid does
   const chosen = $derived(lines.filter((l) => list.selected.has(String(l.seq))));
@@ -129,20 +171,20 @@
   /** Copies the newest `n` lines the filters show, oldest first, as a log file reads */
   const copyLast = (n: number) => void copyText(asText(shown.slice(0, n).toReversed()));
   let grid = $state<HTMLElement | null>(null);
+  let gridWidth = $state(0);
 
   /** the lines whose record is cut at six lines, and those shown whole since */
   const cut = new SvelteSet<number>();
   const opened = new SvelteSet<number>();
+  // read as the line is drawn, and again when what its record wraps at changes: the list's
+  // width, the text size and the time column beside it
   const clamp = (seq: number) => (el: HTMLElement) => {
-    const observer = new ResizeObserver(() => {
-      if (el.scrollHeight > el.clientHeight) cut.add(seq);
-      else cut.delete(seq);
-    });
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      cut.delete(seq);
-    };
+    void gridWidth;
+    void rem.px;
+    void longestTime;
+    if (el.scrollHeight > el.clientHeight) cut.add(seq);
+    else cut.delete(seq);
+    return () => cut.delete(seq);
   };
   /** the levels hidden, then the text */
   const filters = $derived<ActiveFilter[]>([
@@ -248,64 +290,82 @@
   noun={["line", "lines"]}
   refocus={() => grid?.focus()} />
 
-<!-- the rows share the container's columns, so the time column is as wide as the widest time,
-     which has a date before today -->
+<!-- the rows share one grid's columns, so the time column is as wide as the widest time, which
+     has a date before today. Only the lines in view are drawn, in the order they are in, their
+     grid placed where the first of them starts -->
 <div
   bind:this={grid}
-  class="grid max-h-[65svh] grid-cols-[auto_2.5rem_minmax(0,1fr)] content-start gap-x-2 overflow-auto rounded-card border bg-surface font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-accent"
+  bind:clientWidth={gridWidth}
+  class="max-h-[65svh] overflow-auto rounded-card border bg-surface font-mono text-xs outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-accent"
   role="grid"
   aria-label="Live log"
   aria-multiselectable="true"
+  aria-rowcount={shown.length}
   aria-activedescendant={list.activeId}
   tabindex="0"
+  onscroll={(e) => (atTop = e.currentTarget.scrollTop === 0)}
+  {@attach view.attach}
   {@attach list.attach}
   {@attach freezesWhileUsed(freeze)}>
-  {#each shown as l, i (l.seq)}
-    {const level = $derived(LEVELS.find((x) => x.level === l.record.level))}
-    {const whole = $derived(opened.has(l.seq))}
-    <div
-      role="row"
-      {...list.line(l, i)}
-      class={["col-span-3 grid grid-cols-subgrid list-row px-2 py-0.5", level?.row]}>
-      <span role="gridcell" class="whitespace-nowrap text-fg-muted">
-        {logTime(l.record.timestamp, clock.now)}
-      </span>
-      <span role="gridcell">{level?.short ?? l.record.level}</span>
-      <span role="gridcell" class="flex min-w-0 flex-col items-start">
-        <span
-          class={["max-w-full wrap-anywhere whitespace-pre-wrap", !whole && "line-clamp-6"]}
-          {@attach !whole && clamp(l.seq)}>
-          <Tooltip text={l.record.context} dense>
-            {#snippet child({ props })}
-              <span {...props} class="text-fg-muted">
-                {l.record.context.split("::").pop()}{l.record.subContext
-                  ? `[${l.record.subContext}]`
-                  : ""}
-              </span>
-            {/snippet}
-          </Tooltip>
-          <span dir="auto">{l.record.message}</span>
+  {#if shown.length}
+    <div class="relative" style:height={`${view.total}px`}>
+      <div
+        role="rowgroup"
+        class="absolute inset-x-0 top-0 grid grid-cols-[auto_2.5rem_minmax(0,1fr)] content-start gap-x-2"
+        style:transform={`translateY(${view.drawn[0]?.start ?? 0}px)`}>
+        <span class="invisible h-0 overflow-hidden pl-2 whitespace-nowrap" aria-hidden="true">
+          {longestTime}
         </span>
-        {#if !whole && cut.has(l.seq)}
-          <button
-            type="button"
-            class="font-sans text-accent hover:underline"
-            onclick={() => opened.add(l.seq)}>
-            Show all
-          </button>
-        {/if}
-      </span>
+        {#each view.drawn as { line: l, key, index } (key)}
+          {const level = $derived(LEVELS.find((x) => x.level === l.record.level))}
+          {const whole = $derived(opened.has(l.seq))}
+          <div
+            role="row"
+            {...list.line(l, index)}
+            aria-rowindex={index + 1}
+            data-index={index}
+            {@attach view.measure}
+            onpointerenter={woken.onenter(key)}
+            class={["col-span-3 grid grid-cols-subgrid list-row px-2 py-0.5", level?.row]}>
+            <span role="gridcell" class="whitespace-nowrap text-fg-muted">
+              {logTime(l.record.timestamp, clock.now)}
+            </span>
+            <span role="gridcell">{level?.short ?? l.record.level}</span>
+            <span role="gridcell" class="flex min-w-0 flex-col items-start">
+              <span
+                class={["max-w-full wrap-anywhere whitespace-pre-wrap", !whole && "line-clamp-6"]}
+                {@attach !whole && clamp(l.seq)}>
+                <Tooltip text={l.record.context} dense dormant={woken.dormant(key)}>
+                  {#snippet child({ props })}
+                    <span {...props} class="text-fg-muted">
+                      {l.record.context.split("::").pop()}{l.record.subContext
+                        ? `[${l.record.subContext}]`
+                        : ""}
+                    </span>
+                  {/snippet}
+                </Tooltip>
+                <span dir="auto">{l.record.message}</span>
+              </span>
+              {#if !whole && cut.has(l.seq)}
+                <button
+                  type="button"
+                  class="font-sans text-accent hover:underline"
+                  onclick={() => opened.add(l.seq)}>
+                  Show all
+                </button>
+              {/if}
+            </span>
+          </div>
+        {/each}
+      </div>
     </div>
+  {:else if lines.length}
+    <Filter.Empty
+      {filters}
+      total={lines.length}
+      noun={["line", "lines"]}
+      refocus={() => grid?.focus()} />
   {:else}
-    {#if lines.length}
-      <Filter.Empty
-        {filters}
-        total={lines.length}
-        noun={["line", "lines"]}
-        refocus={() => grid?.focus()}
-        class="col-span-full" />
-    {:else}
-      <EmptyRow text="No log lines" class="col-span-full" />
-    {/if}
-  {/each}
+    <EmptyRow text="No log lines" />
+  {/if}
 </div>

@@ -1,7 +1,8 @@
 import { mount, unmount } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { app } from "#lib/app.svelte.js";
+import { ListWindow } from "#lib/lists/virtual.svelte.js";
 import { live } from "#lib/live/live.svelte.js";
 import { flush } from "#lib/testing/flush.js";
 import { connected } from "#lib/testing/live.js";
@@ -12,6 +13,7 @@ describe("the public room feed", () => {
   afterEach(() => {
     live.stop();
     app.state = null;
+    vi.restoreAllMocks();
     document.body.innerHTML = "";
   });
 
@@ -34,7 +36,7 @@ describe("the public room feed", () => {
     said("jazz", "bob", "coltrane all night");
     await flush();
     const lines = () =>
-      [...document.querySelectorAll('[role="log"] > div')].map((l) => l.textContent);
+      [...document.querySelectorAll('[role="log"] [data-index]')].map((l) => l.textContent);
     expect(lines()).toHaveLength(2);
     expect(lines()[0]).toContain("#indie");
 
@@ -67,21 +69,15 @@ describe("the public room feed", () => {
     };
     await say();
     const log = document.querySelector<HTMLElement>('[role="log"]')!;
-    // the times the feed was taken to its newest message
-    let followed = 0;
-    Object.defineProperty(log, "scrollTop", {
-      get: () => 0,
-      set: () => {
-        followed += 1;
-      }
-    });
+    // the feed is taken to its newest message through its window
+    const followed = vi.spyOn(ListWindow.prototype, "scrollToEnd").mockImplementation(() => {});
     log
       .querySelector("a[href]:not([href*='rooms'])")!
       .dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
     await flush();
     expect(document.querySelector('[role="dialog"][aria-label="Profile of alice"]')).not.toBeNull();
     await say();
-    expect(followed).toBe(0);
+    expect(followed).not.toHaveBeenCalled();
     document
       .querySelector('[role="dialog"]')!
       .dispatchEvent(
@@ -89,7 +85,7 @@ describe("the public room feed", () => {
       );
     await flush();
     await say();
-    expect(followed).toBeGreaterThan(0);
+    expect(followed).toHaveBeenCalled();
     unmount(feed);
   });
 

@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** the order of names in the browser's language, made once for every comparison of a sort */
+  const byName = new Intl.Collator();
+</script>
+
 <script lang="ts">
   import { goto } from "$app/navigation";
   import CrownIcon from "@lucide/svelte/icons/crown";
@@ -21,10 +26,12 @@
   import { formatCount, formatSpeed, plural } from "#lib/format.js";
   import { freezesWhileUsed, heldOrder } from "#lib/lists/interaction.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
-  import { keepsScroll } from "#lib/lists/scroll.svelte.js";
+  import { ListWindow } from "#lib/lists/virtual.svelte.js";
+  import { Woken } from "#lib/lists/wake.js";
   import { userHref } from "#lib/nav.js";
   import type { Outcome } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
+  import { rem } from "#lib/ui/viewport.svelte.js";
   import { users } from "#lib/users/users.svelte.js";
 
   // who is in a room: operators then members, online first, a filter and the counts; in a private
@@ -37,15 +44,13 @@
 
   let typed = $state("");
   let adding = $state("");
-  /** the row whose menu is open, which holds the list still */
-  let menuFor = $state<string | null>(null);
 
   const PRESENCE = { Online: 0, Away: 1, Offline: 2 } as const;
   const blocked = (name: string) => users.blocked.has(name);
   const order = (a: RoomUser, b: RoomUser) =>
     Number(blocked(a.username)) - Number(blocked(b.username)) ||
     PRESENCE[a.status] - PRESENCE[b.status] ||
-    a.username.localeCompare(b.username);
+    byName.compare(a.username, b.username);
 
   const all = $derived(members.users.rows);
   const online = $derived(all.filter((u) => u.status === "Online").length);
@@ -55,7 +60,6 @@
   // the list holds still while it is pressed, selected in or a name's card or menu is open from it
   // svelte-ignore state_referenced_locally
   const hold = heldOrder<Line>((l) => l.key, members.users.freeze);
-  $effect(() => (menuFor ? members.users.freeze.hold() : undefined));
   const lines = $derived.by(() => {
     const filter = typed.trim().toLowerCase();
     const shown = all.filter((u) => !filter || u.username.toLowerCase().includes(filter));
@@ -79,17 +83,6 @@
 
   void users.loadBlocked();
 
-  const list = new ListControl<Line>({
-    lines: () => lines,
-    key: (l) => l.key,
-    id: (l) => (l.kind === "user" ? l.user.username : null),
-    // a section's own users: Ctrl+A on one selects its section, Space on a header toggles it
-    group: (l) => l.names,
-    onopen: (l) => {
-      if (l.kind === "user") void goto(userHref(l.user.username));
-    }
-  });
-
   /** What the owner or an operator may do to `name` in a private room */
   const powers = (name: string) => {
     if (!role || name === us || name === room?.owner) return null;
@@ -101,6 +94,40 @@
       demote: role === "owner" && operator
     };
   };
+
+  const list = new ListControl<Line>({
+    lines: () => lines,
+    key: (l) => l.key,
+    id: (l) => (l.kind === "user" ? l.user.username : null),
+    // a section's own users: Ctrl+A on one selects its section, Space on a header toggles it
+    group: (l) => l.names,
+    onopen: (l) => {
+      if (l.kind === "user") void goto(userHref(l.user.username));
+    },
+    rendered: (index) => view.isDrawn(index),
+    reveal: (index) => view.scrollTo(index)
+  });
+  // a busy room has thousands of members, so the window draws those in view. A line is guessed
+  // as tall as a fine pointer draws it and measured once drawn, as a touch screen's menu button
+  // is taller
+  const view: ListWindow<Line> = new ListWindow(
+    () => lines,
+    (l) => l.key,
+    () => ({
+      estimateSize: (index) => {
+        const line = lines[index];
+        if (line.kind === "header") return 1.625 * rem.px;
+        return (powers(line.user.username) ? 1.625 : 1.5) * rem.px + 2;
+      },
+      overscan: 10,
+      place: `chat.members.${members.name}`,
+      sizes: rem.px,
+      onchange: () => list.scrolled()
+    })
+  );
+  /** the members whose rows a mouse or a pen has come to, which then mount their tooltips */
+  const woken = new Woken();
+  $effect(() => woken.keep(view.drawn.map((d) => d.key)));
 
   const report = (done: string) => (outcome: Outcome<unknown>) =>
     toast(outcome.ok ? done : outcome.error, outcome.ok ? "info" : "error");
@@ -219,62 +246,73 @@
     role="grid"
     aria-label="Room members"
     aria-multiselectable="true"
+    aria-rowcount={lines.length}
     aria-activedescendant={list.activeId}
     tabindex="0"
+    {@attach view.attach}
     {@attach list.attach}
-    {@attach freezesWhileUsed(members.users.freeze)}
-    {@attach keepsScroll(`chat.members.${members.name}`)}>
-    {#each lines as line, i (line.key)}
-      {#if line.kind === "header"}
-        <div
-          role="row"
-          {...list.line(line, i)}
-          class="px-1 pt-2 pb-0.5 text-xs font-medium text-fg-muted">
-          <span role="columnheader">{line.title}</span>
-        </div>
-      {:else}
-        {const u = $derived(line.user)}
-        {const can = $derived(powers(u.username))}
-        <div
-          role="row"
-          {...list.line(line, i)}
-          class={[
-            "group flex items-center gap-1.5 pick-row rounded-badge px-1 py-0.5 text-sm",
-            members.users.removed.has(u.username) && "opacity-40"
-          ]}>
-          <span role="none" class="name-stats flex-1">
-            <span role="gridcell" class="flex items-center gap-1.5">
-              <Presence presence={u.status} />
-              <!-- the slot stays without a flag, so the names line up -->
-              <span class="flex w-5 shrink-0 justify-center"><Flag code={u.countryCode} /></span>
-              <span class={["min-w-0 truncate", blocked(u.username) && "line-through"]}>
-                <Username name={u.username} card />
+    {@attach freezesWhileUsed(members.users.freeze)}>
+    <div role="rowgroup" class="relative" style:height={`${view.total}px`}>
+      {#each view.drawn as { line, index, start } (line.key)}
+        {#if line.kind === "header"}
+          <div
+            role="row"
+            {...list.line(line, index)}
+            aria-rowindex={index + 1}
+            data-index={index}
+            {@attach view.measure}
+            class="absolute inset-x-0 top-0 px-1 pt-2 pb-0.5 text-xs font-medium text-fg-muted"
+            style:transform={`translateY(${start}px)`}>
+            <span role="columnheader">{line.title}</span>
+          </div>
+        {:else}
+          {const u = $derived(line.user)}
+          {const can = $derived(powers(u.username))}
+          {const dormant = $derived(woken.dormant(line.key))}
+          <div
+            role="row"
+            {...list.line(line, index)}
+            aria-rowindex={index + 1}
+            data-index={index}
+            {@attach view.measure}
+            onpointerenter={woken.onenter(line.key)}
+            class={[
+              "group absolute inset-x-0 top-0 flex items-center gap-1.5 pick-row rounded-badge px-1 py-0.5 text-sm",
+              members.users.removed.has(u.username) && "opacity-40"
+            ]}
+            style:transform={`translateY(${start}px)`}>
+            <span role="none" class="name-stats flex-1">
+              <span role="gridcell" class="flex items-center gap-1.5">
+                <Presence presence={u.status} {dormant} />
+                <!-- the slot stays without a flag, so the names line up -->
+                <span class="flex w-5 shrink-0 justify-center">
+                  <Flag code={u.countryCode} {dormant} />
+                </span>
+                <span class={["min-w-0 truncate", blocked(u.username) && "line-through"]}>
+                  <Username name={u.username} card />
+                </span>
+                {#if u.username === room?.owner}
+                  <CrownIcon class="size-3 shrink-0 text-warning-icon" aria-label="Owner" />
+                {/if}
+                {#if blocked(u.username)}
+                  <Tooltip text="Blocked" dense spoken {dormant}>
+                    {#snippet child({ props })}
+                      <span {...props} class="size-2 shrink-0 rounded-full bg-danger"></span>
+                    {/snippet}
+                  </Tooltip>
+                {/if}
+                {#if u.self}<span class="text-xs text-accent">you</span>{/if}
               </span>
-              {#if u.username === room?.owner}
-                <CrownIcon class="size-3 shrink-0 text-warning-icon" aria-label="Owner" />
-              {/if}
-              {#if blocked(u.username)}
-                <Tooltip text="Blocked" dense spoken>
-                  {#snippet child({ props })}
-                    <span {...props} class="size-2 shrink-0 rounded-full bg-danger"></span>
-                  {/snippet}
-                </Tooltip>
-              {/if}
-              {#if u.self}<span class="text-xs text-accent">you</span>{/if}
+              <!-- a narrow panel gives the names its width; the card on a name has the figures -->
+              <span
+                role="gridcell"
+                class="text-right text-xs text-fg-muted tabular-nums @max-[22rem]:hidden">
+                {formatSpeed(u.averageSpeed)} · {plural(u.fileCount, "file", "files")}
+              </span>
             </span>
-            <!-- a narrow panel gives the names its width; the card on a name has the figures -->
-            <span
-              role="gridcell"
-              class="text-right text-xs text-fg-muted tabular-nums @max-[22rem]:hidden">
-              {formatSpeed(u.averageSpeed)} · {plural(u.fileCount, "file", "files")}
-            </span>
-          </span>
-          {#if can}
-            <Menu.Root
-              open={menuFor === u.username}
-              onOpenChange={(o) => (menuFor = o ? u.username : null)}>
-              <Menu.Trigger>
-                {#snippet child({ props })}
+            {#if can}
+              <Menu.LazyRoot>
+                {#snippet trigger({ props })}
                   <Button
                     {...props}
                     variant="ghost"
@@ -284,38 +322,38 @@
                     <EllipsisIcon />
                   </Button>
                 {/snippet}
-              </Menu.Trigger>
-              <Menu.Content align="end" class="min-w-48">
-                {#if can.promote}
-                  <Menu.Item
-                    onSelect={() =>
-                      void members
-                        .addOperator(u.username)
-                        .then(report(`${u.username} is now an operator`))
-                    }>
-                    <ShieldIcon />Make operator
-                  </Menu.Item>
-                {/if}
-                {#if can.demote}
-                  <Menu.Item
-                    onSelect={() =>
-                      void members
-                        .removeOperator(u.username)
-                        .then(report(`${u.username} is no longer an operator`))
-                    }>
-                    <ShieldIcon />Remove as operator
-                  </Menu.Item>
-                {/if}
-                {#if can.remove}
-                  <Menu.Item onSelect={() => remove(u.username)}>
-                    <UserMinusIcon />Remove from room
-                  </Menu.Item>
-                {/if}
-              </Menu.Content>
-            </Menu.Root>
-          {/if}
-        </div>
-      {/if}
-    {/each}
+                <Menu.Content align="end" class="min-w-48">
+                  {#if can.promote}
+                    <Menu.Item
+                      onSelect={() =>
+                        void members
+                          .addOperator(u.username)
+                          .then(report(`${u.username} is now an operator`))
+                      }>
+                      <ShieldIcon />Make operator
+                    </Menu.Item>
+                  {/if}
+                  {#if can.demote}
+                    <Menu.Item
+                      onSelect={() =>
+                        void members
+                          .removeOperator(u.username)
+                          .then(report(`${u.username} is no longer an operator`))
+                      }>
+                      <ShieldIcon />Remove as operator
+                    </Menu.Item>
+                  {/if}
+                  {#if can.remove}
+                    <Menu.Item onSelect={() => remove(u.username)}>
+                      <UserMinusIcon />Remove from room
+                    </Menu.Item>
+                  {/if}
+                </Menu.Content>
+              </Menu.LazyRoot>
+            {/if}
+          </div>
+        {/if}
+      {/each}
+    </div>
   </div>
 </aside>

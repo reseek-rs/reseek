@@ -15,10 +15,23 @@
 
 <script lang="ts">
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
+  import { wakeOnPointer } from "#lib/lists/wake.js";
 
   // a country as an image of its flag, since Windows has no flag emoji, with its name as the label
   // and tooltip; nothing for a code with no flag
-  let { code }: { code: string | null | undefined } = $props();
+  type Props = {
+    code: string | null | undefined;
+    /**
+     * its tooltip waits for its row to wake, as `Tooltip`'s `dormant`. Left out, it waits for a
+     * mouse or a pen to come to the flag itself, so a list of flags mounts no tooltip of its own
+     */
+    dormant?: boolean;
+  };
+
+  let { code, dormant }: Props = $props();
+
+  let asleep = $state(true);
+  const wake = wakeOnPointer(() => (asleep = false));
 
   const country = $derived(code?.toUpperCase() ?? "");
   const url = $derived(FLAGS.get(country));
@@ -26,9 +39,10 @@
 
 {#if url}
   {const name = $derived(NAMES.of(country))}
-  <Tooltip text={name} dense>
+  <Tooltip text={name} dense dormant={dormant ?? asleep}>
     {#snippet child({ props })}
       <img
+        onpointerenter={dormant === undefined ? wake : undefined}
         {...props}
         src={url}
         alt={name}

@@ -25,6 +25,7 @@ export type WindowSpec<L> = Pick<Options, "estimateSize"> &
       | "followOnAppend"
       | "scrollEndThreshold"
       | "rangeExtractor"
+      | "paddingStart"
       | "paddingEnd"
     >
   > & {
