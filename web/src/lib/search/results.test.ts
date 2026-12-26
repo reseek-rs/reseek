@@ -33,7 +33,13 @@ const following = {
   epoch: "first",
   serverTime: "2026-10-26T10:00:00Z",
   topics: ["search", `search:${ID}`],
-  version: { current: "0.1.0", full: "0.1.0", isCanary: false, isDevelopment: true }
+  version: {
+    current: "0.1.0",
+    full: "0.1.0",
+    isCanary: false,
+    isDevelopment: true,
+    install: "standalone" as const
+  }
 };
 
 describe("a running search's results", () => {

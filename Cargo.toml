@@ -79,6 +79,7 @@ bytesize = { version = "2", features = ["serde"] }
 # command-line program
 choon = { version = "0.2", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+iana-time-zone = "0.1"
 crab_nat = { version = "0.8", features = ["tracing"] }
 crc32fast = "1"
 directories = "6"

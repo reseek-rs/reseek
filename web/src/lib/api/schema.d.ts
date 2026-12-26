@@ -223,6 +223,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/application/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest release with its notes, as the last check of the release feed found it. */
+        get: operations["get_release"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v0/application/status": {
         parameters: {
             query?: never;
@@ -5560,6 +5577,11 @@ export interface components {
             queueDepth: number;
         };
         /**
+         * @description How the running copy was installed.
+         * @enum {string}
+         */
+        InstallKind: "standalone" | "docker" | "nix";
+        /**
          * @description What a user likes and hates, each in the order listed: ours in `GET /profile` and the body of
          *     `PUT /profile/interests`, another user's in the reply of `GET /users/{username}/interests`.
          */
@@ -6975,6 +6997,12 @@ export interface components {
              */
             pid: number;
             /**
+             * @description the time zone the daemon's local time follows, as an IANA name, which its log lines and
+             *     its schedules' times of day are in; null when the system names none
+             * @example Europe/Berlin
+             */
+            timeZone?: string | null;
+            /**
              * Format: int64
              * @description the largest file, in bytes, taken from a browser upload for analysis, as the options in
              *     effect set it
@@ -7256,6 +7284,26 @@ export interface components {
          * @enum {string}
          */
         RelayUploadOutcome: "succeeded" | "cancelled" | "failed";
+        /** @description The latest release, as the last check of the release feed found it. */
+        Release: {
+            /** @description its notes, in Markdown; empty when it has none */
+            notes: string;
+            /**
+             * Format: date-time
+             * @description when it was published
+             */
+            publishedAt?: string | null;
+            /**
+             * @description its page
+             * @example https://github.com/reseek-rs/reseek/releases/tag/v0.1.0
+             */
+            url?: string | null;
+            /**
+             * @description its version, without a leading `v`
+             * @example 0.1.0
+             */
+            version: string;
+        };
         /**
          * @description What a principal may do. Each role may do everything the one before it may.
          * @enum {string}
@@ -9157,6 +9205,8 @@ export interface components {
              * @example 0.1.0 (0.1.0+a1b2c3d)
              */
             full: string;
+            /** @description how this copy was installed, which decides how it is updated */
+            install: components["schemas"]["InstallKind"];
             /** @description a canary build, which is not checked for updates */
             isCanary: boolean;
             /** @description a development build, which is not checked for updates */
@@ -9165,6 +9215,11 @@ export interface components {
             isUpdateAvailable?: boolean | null;
             /** @description the latest released version, null until the release feed was read */
             latest?: string | null;
+            /**
+             * @description the page of the latest release, null until the release feed was read
+             * @example https://github.com/reseek-rs/reseek/releases/tag/v0.1.0
+             */
+            latestUrl?: string | null;
         };
         /** @description How a request's identity was established. */
         Via: {
@@ -9972,6 +10027,41 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

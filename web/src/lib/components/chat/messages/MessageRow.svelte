@@ -13,7 +13,7 @@
   import Avatar from "#lib/components/users/Avatar.svelte";
   import Username from "#lib/components/users/Username.svelte";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
-  import { chatTime, formatDate, shortTime } from "#lib/format.js";
+  import { chatTime, formatDate, shortTime, exactTime } from "#lib/format.js";
   import type { MenuAnchor } from "#lib/lists/linemenu.svelte.js";
   import { wakeOnPointer } from "#lib/lists/wake.js";
   import { MESSAGES } from "#lib/ui/bindings.js";
@@ -168,7 +168,7 @@
     {#if head}
       <Avatar name={m.author} pictureUrl={pictureOf(m.author)} class="mt-0.5 size-9 text-sm" />
     {:else}
-      <Tooltip text={formatDate(m.timestamp)} dense dormant={!awake}>
+      <Tooltip text={exactTime(m.timestamp)} dense dormant={!awake}>
         {#snippet child({ props })}
           <time
             {...props}
@@ -189,7 +189,7 @@
     {#if head}
       <div class="flex items-baseline gap-2 leading-5">
         <Username name={m.author} card class="text-sm" />
-        <Tooltip text={formatDate(m.timestamp)} dense dormant={!awake}>
+        <Tooltip text={exactTime(m.timestamp)} dense dormant={!awake}>
           {#snippet child({ props })}
             <time
               {...props}

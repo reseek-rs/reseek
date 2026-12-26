@@ -23,7 +23,13 @@ export const connected = (
       epoch,
       serverTime: "2026-10-26T10:00:00Z",
       topics: [],
-      version: { current: "0.1.0", full: "0.1.0", isCanary: false, isDevelopment: true }
+      version: {
+        current: "0.1.0",
+        full: "0.1.0",
+        isCanary: false,
+        isDevelopment: true,
+        install: "standalone"
+      }
     });
   live.start();
   greet();

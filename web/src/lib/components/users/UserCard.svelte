@@ -8,6 +8,7 @@
   import Flag from "#lib/components/ui/Flag.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { ago, chatTime, formatCount, formatSpeed, plural } from "#lib/format.js";
   import { userHref } from "#lib/nav.js";
@@ -153,7 +154,7 @@
         {plural(stats.directoryCount, "folder", "folders")} ·
         {formatSpeed(stats.averageSpeed)}
         {#if stats.fetchedAt}
-          <span class="text-fg-muted">· {ago(stats.fetchedAt, clock.now)}</span>
+          <span class="text-fg-muted">· <Time at={stats.fetchedAt} /></span>
         {/if}
       {:else}
         <span class="text-fg-muted">{SHARES_UNKNOWN}</span>
@@ -166,7 +167,7 @@
         {plural(figures.downloads.succeeded + figures.downloads.active, "download", "downloads")} ·
         {plural(figures.messages.in + figures.messages.out, "message", "messages")}
         {#if figures.messages.unread}({formatCount(figures.messages.unread)} unread){/if}
-        {#if user.firstSeenAt}<br />First contact {ago(user.firstSeenAt, clock.now)}{/if}
+        {#if user.firstSeenAt}<br />First contact <Time at={user.firstSeenAt} />{/if}
       </p>
     {/if}
 

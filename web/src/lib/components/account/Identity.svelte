@@ -1,6 +1,7 @@
 <script lang="ts">
   import InfoList from "#lib/components/system/InfoList.svelte";
   import Card from "#lib/components/ui/Card.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import { dateTime } from "#lib/format.js";
   import { session } from "#lib/session.svelte.js";
 
@@ -29,9 +30,9 @@
       {/if}
       {#if principal.session}
         <dt>Since</dt>
-        <dd>{dateTime(principal.session.createdAt)}</dd>
+        <dd><Time at={principal.session.createdAt} as="dateTime" /></dd>
         <dt>Session ends</dt>
-        <dd>{dateTime(principal.session.expiresAt)}</dd>
+        <dd><Time at={principal.session.expiresAt} as="dateTime" /></dd>
       {/if}
     </InfoList>
   </Card>

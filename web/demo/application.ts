@@ -4,6 +4,7 @@ import type { Schemas } from "../src/lib/api/client.ts";
 import view from "../src/lib/config/fixtures/view.json" with { type: "json" };
 import { REDACTED } from "../src/lib/config/tables.ts";
 import { valueAt, withValueAt } from "../src/lib/config/values.ts";
+import { REPOSITORY } from "../src/lib/shell/project.ts";
 import { joinedRooms } from "./chat.ts";
 import { ago, ahead, STARTED } from "./clock.ts";
 import { address, BRANCH, CHILDREN, ME } from "./names.ts";
@@ -25,7 +26,35 @@ export const VERSION: Schemas["VersionInfo"] = {
   latest: "0.1.2",
   isUpdateAvailable: true,
   isCanary: false,
-  isDevelopment: false
+  isDevelopment: false,
+  latestUrl: `${REPOSITORY}/releases/tag/v0.1.2`,
+  install: "docker"
+};
+
+/** The release the demo daemon's last check read, with notes long enough to be cut */
+const RELEASE: Schemas["Release"] = {
+  version: "0.1.2",
+  url: VERSION.latestUrl,
+  publishedAt: "2026-12-20T18:30:00Z",
+  notes: `## Added
+
+- Notes on a user can be written from their card
+- Every time shows the exact moment on hover, in the time zone you choose
+- Release notes show here before you update
+
+## Fixed
+
+- The file editor colors TOML, and the state and event views color JSON
+- Sections that fold all open and close the same way
+- A search that drew no results no longer keeps its place in the list
+- Uploads to a user who went offline are retried when they return
+
+## Changed
+
+- \`schedules.release_check\` now waits at least an hour between checks
+- The share scan reads large folders in less memory
+
+See the [full changelog](${REPOSITORY}/compare/v0.1.1...v0.1.2).`
 };
 
 export const SHARED = [
@@ -177,6 +206,7 @@ export const state = (): Schemas["State"] => ({
     arch: "x86_64",
     os: "linux",
     pid: 48213,
+    timeZone: "Europe/Berlin",
     memoryBytes: 187_400_000,
     autoAnalysisWorkers: 4,
     uploadMaxBytes: 2_000_000_000
@@ -260,6 +290,7 @@ export const state = (): Schemas["State"] => ({
 export const applicationRoutes: Route[] = [
   get("/api/v0/application", state),
   get("/api/v0/application/version/latest", () => VERSION),
+  get("/api/v0/application/release", () => RELEASE),
   get("/api/v0/application/privileges", () => state().user.privileges),
   get("/api/v0/application/data", () =>
     ["state", "transfers", "messages", "events", "shares", "users", "jobs"].map((name, i) => ({

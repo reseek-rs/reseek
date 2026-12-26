@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Schemas } from "#lib/api/client.js";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import { formatDate, formatDuration } from "#lib/format.js";
   import { settling } from "#lib/inspector/inspector.svelte.js";
   import { storeOf } from "#lib/transfers/actions.js";
@@ -52,7 +53,7 @@
   <ol class="flex flex-col gap-1">
     {#each history as change, i (`${change.at}:${change.state}`)}
       <li class="flex gap-2">
-        <span class="text-fg-muted tabular-nums">{formatDate(change.at)}</span>
+        <span class="text-fg-muted tabular-nums"><Time at={change.at} as="full" /></span>
         <span class="min-w-0 flex-1">{stateName(change.state)}</span>
         {#if i > 0}
           <span class="text-xs text-fg-muted">

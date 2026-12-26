@@ -178,10 +178,27 @@ fn initial(loaded: &Loaded<Options>, paths: &Paths) -> State {
       pid: std::process::id(),
       os: std::env::consts::OS.to_string(),
       arch: std::env::consts::ARCH.to_string(),
+      time_zone: time_zone(),
       memory_bytes: 0,
       auto_analysis_workers: reseek_config::Workers::auto(),
       upload_max_bytes: loaded.values.analysis.upload_max_bytes.as_u64(),
     },
     listeners: Vec::new(),
+  }
+}
+
+/// The zone local time follows: `TZ` where it is set, as chrono's local clock reads it, else the
+/// system's.
+fn time_zone() -> Option<String> {
+  match std::env::var("TZ") {
+    Ok(named) if !named.is_empty() => Some(named.trim_start_matches(':').to_string()),
+    // unset, or not text: the system's zone is what the local clock falls back to
+    _ => match iana_time_zone::get_timezone() {
+      Ok(zone) => Some(zone),
+      Err(error) => {
+        tracing::debug!(%error, "the system names no time zone");
+        None
+      }
+    },
   }
 }

@@ -765,6 +765,44 @@
         }
       }
     },
+    "/api/v0/application/release": {
+      "get": {
+        "tags": [
+          "application"
+        ],
+        "summary": "The latest release with its notes, as the last check of the release feed found it.",
+        "operationId": "get_release",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v0/application/status": {
       "put": {
         "tags": [
@@ -20708,6 +20746,15 @@
           }
         }
       },
+      "InstallKind": {
+        "type": "string",
+        "description": "How the running copy was installed.",
+        "enum": [
+          "standalone",
+          "docker",
+          "nix"
+        ]
+      },
       "Interests": {
         "type": "object",
         "description": "What a user likes and hates, each in the order listed: ours in `GET /profile` and the body of\n`PUT /profile/interests`, another user's in the reply of `GET /users/{username}/interests`.",
@@ -23982,6 +24029,14 @@
             "description": "the process id",
             "minimum": 0
           },
+          "timeZone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the time zone the daemon's local time follows, as an IANA name, which its log lines and\nits schedules' times of day are in; null when the system names none",
+            "example": "Europe/Berlin"
+          },
           "uploadMaxBytes": {
             "type": "integer",
             "format": "int64",
@@ -24499,6 +24554,41 @@
           "cancelled",
           "failed"
         ]
+      },
+      "Release": {
+        "type": "object",
+        "description": "The latest release, as the last check of the release feed found it.",
+        "required": [
+          "version",
+          "notes"
+        ],
+        "properties": {
+          "notes": {
+            "type": "string",
+            "description": "its notes, in Markdown; empty when it has none"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "when it was published"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "its page",
+            "example": "https://github.com/reseek-rs/reseek/releases/tag/v0.1.0"
+          },
+          "version": {
+            "type": "string",
+            "description": "its version, without a leading `v`",
+            "example": "0.1.0"
+          }
+        }
       },
       "Role": {
         "type": "string",
@@ -28048,7 +28138,8 @@
           "full",
           "current",
           "isCanary",
-          "isDevelopment"
+          "isDevelopment",
+          "install"
         ],
         "properties": {
           "current": {
@@ -28060,6 +28151,10 @@
             "type": "string",
             "description": "the version with its build information",
             "example": "0.1.0 (0.1.0+a1b2c3d)"
+          },
+          "install": {
+            "$ref": "#/components/schemas/InstallKind",
+            "description": "how this copy was installed, which decides how it is updated"
           },
           "isCanary": {
             "type": "boolean",
@@ -28082,6 +28177,14 @@
               "null"
             ],
             "description": "the latest released version, null until the release feed was read"
+          },
+          "latestUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the page of the latest release, null until the release feed was read",
+            "example": "https://github.com/reseek-rs/reseek/releases/tag/v0.1.0"
           }
         }
       },

@@ -27,6 +27,7 @@
   import { ROW_MENU } from "#lib/components/ui/menu/switch.js";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Avatar from "#lib/components/users/Avatar.svelte";
   import Username from "#lib/components/users/Username.svelte";
@@ -394,7 +395,9 @@
                 {#if room?.refused}<Badge class="-my-px py-0">not joined</Badge>{/if}
               </span>
               <span class="row-meta text-right text-xs text-fg-muted">
-                <span>{at ? ago(at, clock.now) : ""}</span>
+                <span>
+                  {#if at}<Time {at} />{/if}
+                </span>
               </span>
             </span>
             <span class="flex items-center gap-2">

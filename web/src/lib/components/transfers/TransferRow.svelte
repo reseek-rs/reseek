@@ -36,7 +36,8 @@
     getDirectoryName,
     getFileName,
     NONE,
-    plural
+    plural,
+    exactTime
   } from "#lib/format.js";
   import { wakeOnPointer } from "#lib/lists/wake.js";
   import { session } from "#lib/session.svelte.js";
@@ -356,7 +357,7 @@
         column === "requested" ? t.requestedAt : column === "started" ? t.startedAt : t.endedAt
       )}
       {#if at}
-        <Tooltip text={ago(at, clock.now)} dense {dormant}>
+        <Tooltip text={exactTime(at)} dense {dormant}>
           {#snippet child({ props })}
             <span {...props} class="truncate">
               {dateTime(at)}

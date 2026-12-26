@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { gridView } from "#lib/lists/table.svelte.js";
 
@@ -97,14 +98,14 @@
             </Tooltip>
             {#if viewport.phone}
               <span class="truncate text-xs text-fg-muted tabular-nums">
-                {dateTime(f.modifiedAt)}, {formatBytes(f.length)}
+                <Time at={f.modifiedAt} as="dateTime" />, {formatBytes(f.length)}
               </span>
             {/if}
           </span>
         </span>
         {#if !viewport.phone}
           <span role="gridcell" class="truncate px-2 text-xs text-fg-muted">
-            {dateTime(f.modifiedAt)}
+            <Time at={f.modifiedAt} as="dateTime" />
           </span>
           <span role="gridcell" class="truncate px-2 text-right tabular-nums">
             {formatBytes(f.length)}

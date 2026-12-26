@@ -26,7 +26,7 @@
   import { BLOCKING } from "#lib/config/sections.js";
   import { adminView } from "#lib/config/view.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
-  import { ago, dateTime, formatCount, listText, plural } from "#lib/format.js";
+  import { ago, dateTime, formatCount, listText, plural, exactTime } from "#lib/format.js";
   import { Freeze, freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
   import { Grid, keptIn } from "#lib/lists/table.svelte.js";
@@ -251,7 +251,7 @@
               </span>
             {/snippet}
           </Tooltip>
-          <Tooltip text={b.expiresAt ? dateTime(b.expiresAt) : undefined} dense>
+          <Tooltip text={b.expiresAt ? exactTime(b.expiresAt) : undefined} dense>
             {#snippet child({ props })}
               <span {...props} role="gridcell" class="truncate px-2 text-xs">
                 {!b.expiresAt
@@ -262,7 +262,7 @@
               </span>
             {/snippet}
           </Tooltip>
-          <Tooltip text={b.createdAt ? dateTime(b.createdAt) : undefined} dense>
+          <Tooltip text={b.createdAt ? exactTime(b.createdAt) : undefined} dense>
             {#snippet child({ props })}
               <span {...props} role="gridcell" class="truncate px-2 text-xs text-fg-muted">
                 {b.createdAt ? ago(b.createdAt, clock.now) : ""}

@@ -7,7 +7,8 @@
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
-  import { formatDate, getFileName, plural } from "#lib/format.js";
+  import Time from "#lib/components/ui/Time.svelte";
+  import { dayOf, formatDate, getFileName, plural } from "#lib/format.js";
   import { Loader } from "#lib/loader.svelte.js";
   import { call } from "#lib/request.js";
   import { endingText, isSucceeded, type TransferState } from "#lib/transfers/states.js";
@@ -74,7 +75,7 @@
     if (messages.ok) {
       const days = new Map<string, { at: string; n: number }>();
       for (const m of messages.data) {
-        const day = new Date(m.timestamp).toDateString();
+        const day = dayOf(m.timestamp);
         const seen = days.get(day);
         if (!seen) days.set(day, { at: m.timestamp, n: 1 });
         else {
@@ -137,7 +138,7 @@
     {#each entries as entry (entry.key)}
       <li class="flex gap-4 border-b px-4 py-2 text-sm last:border-b-0">
         <time class="w-40 shrink-0 text-xs text-fg-muted" datetime={entry.at}>
-          {formatDate(entry.at)}
+          <Time at={entry.at} as="full" />
         </time>
         <span class="min-w-0 wrap-anywhere">{entry.text}</span>
       </li>

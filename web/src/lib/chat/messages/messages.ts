@@ -1,5 +1,6 @@
 import type { Schemas } from "#lib/api/client.js";
 import { SERVER } from "#lib/chat/notices.js";
+import { dayOf as day } from "#lib/format.js";
 
 /** One message of a room or a conversation, as the message list shows it */
 export type Message = {
@@ -74,8 +75,6 @@ export const fromRoom = (m: Schemas["RoomMessage"]): Message => ({
  * stored one: each run of line breaks is one space, and trailing whitespace goes
  */
 export const oneLine = (text: string) => text.replace(/[\r\n]+/g, " ").trimEnd();
-
-const day = (iso: string) => new Date(iso).toDateString();
 
 /**
  * The list's lines for messages in the order they arrived: a day line where the day changes, a

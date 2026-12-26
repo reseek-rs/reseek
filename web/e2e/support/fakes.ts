@@ -22,7 +22,9 @@ export const helloFrame = (
     latest: null,
     isUpdateAvailable: false,
     isCanary: false,
-    isDevelopment: false
+    isDevelopment: false,
+    latestUrl: null,
+    install: "standalone"
   },
   serverTime = at(30),
   stream = 1

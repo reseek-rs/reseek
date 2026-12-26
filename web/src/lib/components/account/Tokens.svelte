@@ -21,9 +21,10 @@
   import Card from "#lib/components/ui/Card.svelte";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import GridHeader from "#lib/components/ui/GridHeader.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { Busy } from "#lib/feedback/busy.svelte.js";
-  import { ago, dateTime } from "#lib/format.js";
+  import { ago, dateTime, exactTime } from "#lib/format.js";
   import { Keyed } from "#lib/lists/keyed.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
   import { Grid, keptIn } from "#lib/lists/table.svelte.js";
@@ -120,11 +121,11 @@
   {#if !t.expiresAt}
     Never
   {:else if expired(t)}
-    <Tooltip text={dateTime(t.expiresAt)} dense>
+    <Tooltip text={exactTime(t.expiresAt)} dense>
       {#snippet child({ props })}<span {...props} class="text-danger">Expired</span>{/snippet}
     </Tooltip>
   {:else}
-    {dateTime(t.expiresAt)}
+    <Time at={t.expiresAt} as="dateTime" />
   {/if}
 {/snippet}
 
@@ -194,12 +195,14 @@
               <span role="gridcell" class="truncate px-2">{roleOf(t)}</span>
             {/if}
             {#if t.source === "api"}
-              <span role="gridcell" class="truncate px-2">{dateTime(t.createdAt)}</span>
+              <span role="gridcell" class="truncate px-2">
+                <Time at={t.createdAt} as="dateTime" />
+              </span>
               <span role="gridcell" class="truncate px-2">{@render expiry(t)}</span>
               {#if t.lastUsedAt}
                 {const used = $derived(t.lastUsedAt)}
                 <Tooltip
-                  text={`${dateTime(used)} from ${t.lastUsedIp ?? "an unknown address"}`}
+                  text={`${exactTime(used)} from ${t.lastUsedIp ?? "an unknown address"}`}
                   dense>
                   {#snippet child({ props })}
                     <span {...props} role="gridcell" class="truncate px-2">

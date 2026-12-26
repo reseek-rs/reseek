@@ -64,6 +64,10 @@ pub struct ProcessState {
   /// the processor architecture
   #[schema(example = "x86_64")]
   pub arch: String,
+  /// the time zone the daemon's local time follows, as an IANA name, which its log lines and
+  /// its schedules' times of day are in; null when the system names none
+  #[schema(example = "Europe/Berlin")]
+  pub time_zone: Option<String>,
   /// the memory the process holds in RAM, in bytes, sampled every 30 seconds
   pub memory_bytes: u64,
   /// how many files are analyzed at once when the analysis workers option is `auto`: half of
@@ -94,6 +98,39 @@ pub struct VersionInfo {
   pub is_canary: bool,
   /// a development build, which is not checked for updates
   pub is_development: bool,
+  /// the page of the latest release, null until the release feed was read
+  #[schema(example = "https://github.com/reseek-rs/reseek/releases/tag/v0.1.0")]
+  pub latest_url: Option<String>,
+  /// how this copy was installed, which decides how it is updated
+  pub install: InstallKind,
+}
+
+/// How the running copy was installed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum InstallKind {
+  /// a binary put in place by hand
+  Standalone,
+  /// the container image
+  Docker,
+  /// a package in the Nix store
+  Nix,
+}
+
+/// The latest release, as the last check of the release feed found it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Release {
+  /// its version, without a leading `v`
+  #[schema(example = "0.1.0")]
+  pub version: String,
+  /// its page
+  #[schema(example = "https://github.com/reseek-rs/reseek/releases/tag/v0.1.0")]
+  pub url: Option<String>,
+  /// its notes, in Markdown; empty when it has none
+  pub notes: String,
+  /// when it was published
+  pub published_at: Option<DateTime<Utc>>,
 }
 
 /// The state of the connection to the Soulseek server.

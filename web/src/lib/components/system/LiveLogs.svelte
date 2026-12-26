@@ -14,6 +14,7 @@
   import Input from "#lib/components/ui/Input.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Notice from "#lib/components/ui/Notice.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
   import { formatCount } from "#lib/format.js";
@@ -338,7 +339,7 @@
             onpointerenter={woken.onenter(key)}
             class={["col-span-3 grid grid-cols-subgrid list-row px-2 py-0.5", level?.row]}>
             <span role="gridcell" class="whitespace-nowrap text-fg-muted">
-              {logTime(l.record.timestamp, clock.now)}
+              <Time at={l.record.timestamp} as="log" />
             </span>
             <span role="gridcell">{level?.short ?? l.record.level}</span>
             <span role="gridcell" class="flex min-w-0 flex-col items-start">

@@ -7,6 +7,7 @@
   import Button from "#lib/components/ui/Button.svelte";
   import EmptyState from "#lib/components/ui/EmptyState.svelte";
   import Input from "#lib/components/ui/Input.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Username from "#lib/components/users/Username.svelte";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { ago, formatCount } from "#lib/format.js";
@@ -82,7 +83,7 @@
             <Username name={line.username} card class="text-xs" />
             {#if line.at}
               <span class="ml-auto shrink-0 text-xs text-fg-muted">
-                {ago(new Date(line.at).toISOString(), clock.now)}
+                <Time at={new Date(line.at).toISOString()} />
               </span>
             {/if}
           </div>

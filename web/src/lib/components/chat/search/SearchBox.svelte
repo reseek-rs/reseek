@@ -21,7 +21,7 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import UserEntry from "#lib/components/users/UserEntry.svelte";
   import Username from "#lib/components/users/Username.svelte";
-  import { ago, dateTime } from "#lib/format.js";
+  import { ago, dateTime, exactTime } from "#lib/format.js";
   import { chatHref, roomHref } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
   import { snippetParts } from "#lib/text.js";
@@ -162,7 +162,7 @@
                   <Username name={chat.name} plain />
                 {/if}
               </span>
-              <Tooltip text={dateTime(hit.timestamp)} dense>
+              <Tooltip text={exactTime(hit.timestamp)} dense>
                 {#snippet child({ props })}
                   <time {...props} class="ml-auto shrink-0" datetime={hit.timestamp}>
                     {ago(hit.timestamp, clock.now)}
