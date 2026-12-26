@@ -9,6 +9,7 @@
   </head>
   <body>
     <noscript>JavaScript is required to run reseek.</noscript>
-    <div style="display: contents">%sveltekit.body%</div>
+    <!-- a link's screen loads its code as the pointer comes to it, ahead of the click -->
+    <div style="display: contents" data-sveltekit-preload-code="hover">%sveltekit.body%</div>
   </body>
 </html>

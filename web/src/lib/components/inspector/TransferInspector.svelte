@@ -25,7 +25,7 @@
     type Field,
     inspector,
     inspectorPrefs,
-    SETTLE_MS
+    settling
   } from "#lib/inspector/inspector.svelte.js";
   import { session } from "#lib/session.svelte.js";
   import { act, denyAndBlock, open, storeOf } from "#lib/transfers/actions.js";
@@ -66,24 +66,24 @@
 
   /** where the peer can be reached, asked for only while the section that shows it is open */
   let address = $state<string | null>(null);
+  const settledAddress = settling();
+  const settledWait = settling();
   $effect(() => {
     const name = t.username;
     address = null;
     if (!inspectorPrefs.sections.technical) return;
-    const timer = setTimeout(() => {
+    return settledAddress(() => {
       void endpoint(name).then((o) => {
         if (o.ok && name === t.username) address = `${o.data.address}:${o.data.port}`;
       });
-    }, SETTLE_MS);
-    return () => clearTimeout(timer);
+    });
   });
   // an upload's place is asked of the daemon, a download's comes with the transfer
   const waiting = $derived(direction === "upload" && isQueued(t.state));
   $effect(() => {
     if (!waiting) return;
     const shown = t;
-    const timer = setTimeout(() => void waits.load(shown), SETTLE_MS);
-    return () => clearTimeout(timer);
+    return settledWait(() => void waits.load(shown));
   });
   const wait = $derived(waiting ? waits.get(t.id) : undefined);
 

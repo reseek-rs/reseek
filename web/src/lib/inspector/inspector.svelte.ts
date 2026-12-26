@@ -21,6 +21,26 @@ export const paneMax = () => Math.max(PANE_MIN, Math.round((innerWidth.current ?
  */
 export const SETTLE_MS = 150;
 
+/**
+ * Makes what asks the daemon about the file focus is on. The returned function runs `ask` at
+ * once when focus had rested, as when the inspector opens or another file is clicked, and after
+ * `SETTLE_MS` when it moved a moment ago; it returns what calls the wait off
+ */
+export const settling = () => {
+  let moved = -Infinity;
+  return (ask: () => void): (() => void) => {
+    const now = performance.now();
+    const rested = now - moved >= SETTLE_MS;
+    moved = now;
+    if (rested) {
+      ask();
+      return () => {};
+    }
+    const timer = setTimeout(ask, SETTLE_MS);
+    return () => clearTimeout(timer);
+  };
+};
+
 /** The folded sections and whether each starts open */
 const SECTIONS = { details: true, analysis: true, history: true, technical: false };
 export type SectionId = keyof typeof SECTIONS;

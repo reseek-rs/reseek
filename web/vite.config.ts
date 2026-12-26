@@ -28,7 +28,29 @@ export default defineConfig(async ({ command, mode }) => {
       demo
     ],
     // `just web-perf` builds with source maps, so a profile names the functions of the source
-    build: process.env.PERF ? { sourcemap: true } : undefined,
+    build: {
+      sourcemap: !!process.env.PERF,
+      rolldownOptions: {
+        output: {
+          // code several screens share is cut by which screens use it, which left a hundred files
+          // of an icon or a helper each. Those are merged into the nearest larger one, so a
+          // screen asks for a few files, at the cost of some code it does not run. A merged file
+          // and the one it came from can need each other, and a module that runs code as it
+          // loads then finds the other half not there yet: the order of the source is kept
+          strictExecutionOrder: true,
+          codeSplitting: {
+            groups: [
+              {
+                name: "shared",
+                minShareCount: 2,
+                entriesAware: true,
+                entriesAwareMergeThreshold: 50_000
+              }
+            ]
+          }
+        }
+      }
+    },
     // the svelte client build, which component tests mount into jsdom
     resolve: process.env.VITEST ? { conditions: ["browser"] } : undefined,
     test: {

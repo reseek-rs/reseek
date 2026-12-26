@@ -9,7 +9,6 @@
   import { api } from "#lib/api/client.js";
   import LoadError from "#lib/components/LoadError.svelte";
   import Overview from "#lib/components/settings/Overview.svelte";
-  import RawFile from "#lib/components/settings/RawFile.svelte";
   import Section from "#lib/components/settings/Section.svelte";
   import Crumbs from "#lib/components/shell/Crumbs.svelte";
   import Button from "#lib/components/ui/Button.svelte";
@@ -193,7 +192,14 @@
   </nav>
   <LoadError loader={view} />
   {#if raw}
-    <RawFile view={data} />
+    <!-- the text editor is the heaviest code of the page, and most visits never open it -->
+    {#await import("#lib/components/settings/RawFile.svelte")}
+      <Skeleton class="h-96" />
+    {:then { default: RawFile }}
+      <RawFile view={data} />
+    {:catch}
+      <Notice kind="error">Could not load the editor. Reload the page</Notice>
+    {/await}
   {:else}
     <div
       class="grid grid-cols-[minmax(0,1fr)] gap-section lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start">
