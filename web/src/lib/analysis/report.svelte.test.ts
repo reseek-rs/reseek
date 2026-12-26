@@ -36,13 +36,11 @@ describe("a file's report", () => {
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
     await flushFaked();
 
+    // focus had rested on a, so b is asked about at once, and a's answer comes after b's
     target.value = file("b.flac");
     flushSync();
-    answerA();
     await flushFaked();
-    expect(report.report).toBeUndefined();
-
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    answerA();
     await flushFaked();
     expect(report.report?.relativePath).toBe("b.flac");
     stop();

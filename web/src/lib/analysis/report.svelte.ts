@@ -1,7 +1,7 @@
 import { untrack } from "svelte";
 
 import { toast } from "#lib/feedback/toast.svelte.js";
-import { SETTLE_MS } from "#lib/inspector/inspector.svelte.js";
+import { settling } from "#lib/inspector/inspector.svelte.js";
 import { session } from "#lib/session.svelte.js";
 
 import { loadReport, queue, type Report, type Target, targetKey } from "./analysis";
@@ -47,6 +47,7 @@ export class FileReport {
     this.#starts = starts;
 
     $effect(() => (this.#any ? jobs.retain() : undefined));
+    const settled = settling();
     // a new file starts over, drops an answer still on its way for the last one, and is read
     // once focus has rested on it
     $effect(() => {
@@ -58,8 +59,7 @@ export class FileReport {
         this.#started = null;
         return;
       }
-      const timer = setTimeout(() => void this.load(), SETTLE_MS);
-      return () => clearTimeout(timer);
+      return settled(() => void this.load());
     });
     // the report is read again whenever an analysis finishes
     $effect(() => {

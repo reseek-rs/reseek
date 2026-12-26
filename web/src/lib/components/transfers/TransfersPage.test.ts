@@ -685,11 +685,17 @@ describe("the transfers table", () => {
     press(grid(), "Enter");
     const histories = () =>
       net.requests.filter((r) => r.url.searchParams.get("includeHistory") === "true");
+    // the file the inspector opened on is asked about at once
+    await vi.advanceTimersByTimeAsync(0);
+    expect(histories().map((r) => r.url.pathname.split("/").at(-1))).toEqual([files[0].id]);
     press(grid(), "ArrowDown");
     await vi.advanceTimersByTimeAsync(SETTLE_MS / 2);
     press(grid(), "ArrowDown");
     await settle();
-    expect(histories().map((r) => r.url.pathname.split("/").at(-1))).toEqual([files[2].id]);
+    expect(histories().map((r) => r.url.pathname.split("/").at(-1))).toEqual([
+      files[0].id,
+      files[2].id
+    ]);
   });
   it("shows one download job's files when the Jobs page links to it", async () => {
     listing = [

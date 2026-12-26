@@ -2,7 +2,7 @@
   import type { Schemas } from "#lib/api/client.js";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import { formatDate, formatDuration } from "#lib/format.js";
-  import { SETTLE_MS } from "#lib/inspector/inspector.svelte.js";
+  import { settling } from "#lib/inspector/inspector.svelte.js";
   import { storeOf } from "#lib/transfers/actions.js";
   import { stateName, type Transfer } from "#lib/transfers/states.js";
 
@@ -15,6 +15,7 @@
 
   /** the last history asked for, so an answer to an earlier ask is dropped */
   let asked = 0;
+  const settled = settling();
   let historyOf: string | null = null;
   // the history is asked for once focus rests on a transfer and again at each of its new states;
   // the one shown stays until the new one arrives, unless it is another transfer's, whose answer
@@ -28,7 +29,7 @@
       error = "";
     }
     historyOf = shown.id;
-    const timer = setTimeout(() => {
+    return settled(() => {
       const ask = ++asked;
       void storeOf(shown)
         .history(shown)
@@ -37,8 +38,7 @@
           error = o.ok ? "" : o.error;
           if (o.ok) history = o.data.stateHistory ?? [];
         });
-    }, SETTLE_MS);
-    return () => clearTimeout(timer);
+    });
   });
 </script>
 

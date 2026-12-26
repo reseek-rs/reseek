@@ -45,13 +45,11 @@ describe("a transfer's history", () => {
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
     await flushFaked();
 
+    // focus had rested on a, so b is asked about at once, and a's answer comes after b's
     shown.value = b;
     flushSync();
-    answerA();
     await flushFaked();
-    expect(document.body.textContent).toContain("Loading");
-
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    answerA();
     await flushFaked();
     expect(document.body.textContent).toContain("Could not read the history: boom");
     unmount(component);
