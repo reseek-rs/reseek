@@ -1,4 +1,7 @@
-/** How close the lines of every file list sit, one choice for the whole UI */
+/**
+ * How close the lines of every list sit, one choice for the whole UI. A file list takes a line's
+ * height from `LINE_REM`, every other list the room around a line from `--row-pad` in app.css
+ */
 export type Density = "comfortable" | "compact";
 
 /** Each density's name as the UI shows it */

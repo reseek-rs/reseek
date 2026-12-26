@@ -26,6 +26,7 @@
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
   import { call } from "#lib/request.js";
+  import { settings } from "#lib/settings.svelte.js";
   import { isShown, LEVELS, type Line, logLine, logTime, numbered } from "#lib/system/logs.js";
   import { clock } from "#lib/ui/clock.svelte.js";
   import { rem } from "#lib/ui/viewport.svelte.js";
@@ -134,7 +135,7 @@
     (l) => String(l.seq),
     () => ({
       estimateSize: () => 1.25 * rem.px + 1,
-      sizes: rem.px,
+      sizes: `${rem.px} ${settings.density}`,
       overscan: 10,
       anchor: atTop ? undefined : () => true,
       onchange: () => list.scrolled()
@@ -337,7 +338,7 @@
             data-index={index}
             {@attach view.measure}
             onpointerenter={woken.onenter(key)}
-            class={["col-span-3 grid grid-cols-subgrid list-row px-2 py-0.5", level?.row]}>
+            class={["col-span-3 grid grid-cols-subgrid list-row px-2 row-pad", level?.row]}>
             <span role="gridcell" class="whitespace-nowrap text-fg-muted">
               <Time at={l.record.timestamp} as="log" />
             </span>

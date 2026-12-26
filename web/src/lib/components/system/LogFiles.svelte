@@ -86,7 +86,11 @@
     {@attach list.attach}>
     <GridHeader {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
     {#each rows as f, i (f.name)}
-      <div role="row" {...list.line(f, i)} class="grid items-center list-row py-1" style={grid.row}>
+      <div
+        role="row"
+        {...list.line(f, i)}
+        class="grid items-center list-row row-pad"
+        style={grid.row}>
         <span role="gridcell" class="flex min-w-0 items-center gap-1.5 px-2">
           <FileIcon class="size-4 shrink-0 text-fg-muted" />
           <span class="flex min-w-0 flex-col">

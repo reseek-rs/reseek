@@ -127,7 +127,7 @@
         <div
           role="row"
           {...list.line(s, i)}
-          class="grid items-center list-row py-1.5"
+          class="grid items-center list-row row-pad"
           style={grid.row}>
           <span role="gridcell" class="flex min-w-0 flex-col px-2">
             <span class="flex min-w-0 items-center gap-1.5">
