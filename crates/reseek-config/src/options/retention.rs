@@ -136,8 +136,8 @@ impl Default for MessageRetention {
   fn default() -> Self {
     let days = |n: u64| Duration::from_secs(n * 24 * 3600);
     Self {
-      private: days(90),
-      max_per_conversation: 100_000,
+      private: Duration::ZERO,
+      max_per_conversation: 0,
       rooms: days(90),
       mentions: days(180),
       max_per_room: 100_000,
