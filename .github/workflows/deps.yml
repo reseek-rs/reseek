@@ -6,13 +6,18 @@
 # repository with one committer rather than holding every bump for a manual rebase
 name: deps
 
-on: pull_request
+on:
+  pull_request:
+  # after the weekly bumps have merged
+  schedule:
+    - cron: "30 12 * * *"
+  workflow_dispatch:
 
 permissions: {}
 
 jobs:
   test:
-    if: github.actor == 'dependabot[bot]'
+    if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     # the three ci jobs' checks one after another: 20 to 46 minutes
     timeout-minutes: 120
@@ -132,7 +137,7 @@ jobs:
       # the release notes take the subject, which names the group, or the one dependency and its
       # new version; dependabot's own titles run past 50 characters. github reports mergeable as
       # UNKNOWN until it has computed it for the pushes above, and refuses the merge until then.
-      # the repository deletes the merged branch. gh's --delete-branch would also switch this
+      # the branches job deletes the merged branch. gh's --delete-branch would also switch this
       # shallow checkout to main, which it lacks, and fail the step after the merge
       - name: Merge
         run: |
@@ -156,3 +161,10 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  branches:
+    if: github.event_name != 'pull_request'
+    uses: tetra-fox/ci/.github/workflows/dependabot-branches.yml@main
+    permissions:
+      contents: write
+      pull-requests: read
