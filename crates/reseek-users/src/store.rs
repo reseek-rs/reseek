@@ -196,8 +196,27 @@ pub fn get(conn: &Connection, username: &str) -> rusqlite::Result<Option<Stored>
     .optional()
 }
 
-/// Makes sure `username` has a row, seen at `now` unless they were seen later. Writes do not
-/// come in the order of what they record, as touches wait up to a second and info does not. A
+/// Whether `username` has a row.
+pub fn exists(conn: &Connection, username: &str) -> rusqlite::Result<bool> {
+  conn.query_row(
+    "SELECT EXISTS (SELECT 1 FROM users WHERE username = ?1)",
+    [username],
+    |row| row.get(0),
+  )
+}
+
+/// Marks that we dealt with `username` at `at`, unless we dealt with them later. Writes do not
+/// come in the order of what they record, as touches wait up to a second and info does not.
+/// Says whether there was a row to mark.
+pub fn dealt_with(conn: &Connection, username: &str, at: DateTime<Utc>) -> rusqlite::Result<bool> {
+  let rows = conn.execute(
+    "UPDATE users SET last_seen_at = max(last_seen_at, ?2) WHERE username = ?1",
+    params![username, timestamp(at)],
+  )?;
+  Ok(rows > 0)
+}
+
+/// Makes sure `username` has a row, first and last dealt with at `now` when it is made here. A
 /// row made here starts with what `reported` holds for a new row of the user, since a report
 /// that came before the row had no row to fill in.
 pub fn ensure(
@@ -213,10 +232,6 @@ pub fn ensure(
     params![username, seen],
   )? > 0;
   if !made {
-    conn.execute(
-      "UPDATE users SET last_seen_at = max(last_seen_at, ?2) WHERE username = ?1",
-      params![username, seen],
-    )?;
     return Ok(());
   }
   let Some(facts) = reported.for_new_row(username) else {

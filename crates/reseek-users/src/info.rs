@@ -9,7 +9,7 @@ use tracing::{debug, warn};
 use super::Directory;
 use super::group_cache::Reported;
 use super::service::picture_tag;
-use super::store::{Info, ensure};
+use super::store::{Info, dealt_with, ensure};
 use reseek_shares::db::timestamp;
 
 /// What a peer said about itself.
@@ -82,6 +82,8 @@ fn write(
   if creates {
     ensure(&tx, username, info.at, reported)?;
   }
+  // their client gave us this, which is a dealing with them
+  dealt_with(&tx, username, info.at)?;
   let rows = tx.execute(
     "UPDATE users SET description = ?2, has_picture = ?3, picture = ?4, picture_tag = ?5, \
      upload_slots = ?6, queue_length = ?7, has_free_slot = ?8, info_at = ?9 WHERE username = ?1",
