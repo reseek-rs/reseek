@@ -1,21 +1,25 @@
 import { curveMonotoneX } from "d3-shape";
 
-import { formatBytes, formatCount, formatSpeed, formatWait } from "#lib/format.js";
+import {
+  axisDate,
+  formatBytes,
+  formatCount,
+  formatSpeed,
+  formatWait,
+  sameYear,
+  shortTime
+} from "#lib/format.js";
 
 /** What a series measures, which decides how its values read */
 export type Unit = "bytes" | "count" | "rate" | "ratio" | "seconds" | "speed";
 
 const DAY = 24 * 60 * 60_000;
 
-const TIME = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit" });
-const DATE = new Intl.DateTimeFormat([], { day: "numeric", month: "short" });
-const DATE_YEAR = new Intl.DateTimeFormat([], { day: "numeric", month: "short", year: "2-digit" });
-
 /** How a time on the axis reads: the time of day within a day, else the date */
 export const timeLabel = (min: number, max: number) => {
-  if (max - min <= DAY) return (t: number) => TIME.format(t);
-  const years = new Date(min).getFullYear() !== new Date(max).getFullYear();
-  return (t: number) => (years ? DATE_YEAR : DATE).format(t);
+  if (max - min <= DAY) return (t: number) => shortTime(t);
+  const years = !sameYear(min, max);
+  return (t: number) => axisDate(t, years);
 };
 
 /**

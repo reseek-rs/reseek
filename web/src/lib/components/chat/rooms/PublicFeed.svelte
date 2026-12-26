@@ -14,7 +14,7 @@
   import Input from "#lib/components/ui/Input.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Username from "#lib/components/users/Username.svelte";
-  import { formatCount, formatDate, shortTime } from "#lib/format.js";
+  import { formatCount, formatDate, shortTime, exactTime } from "#lib/format.js";
   import { Freeze, heldBy } from "#lib/lists/interaction.svelte.js";
   import { ListWindow } from "#lib/lists/virtual.svelte.js";
   import { Woken } from "#lib/lists/wake.js";
@@ -142,7 +142,7 @@
               data-index={index}
               onpointerenter={woken.onenter(key)}
               {@attach view.measure}>
-              <Tooltip text={formatDate(line.receivedAt)} dense dormant={woken.dormant(key)}>
+              <Tooltip text={exactTime(line.receivedAt)} dense dormant={woken.dormant(key)}>
                 {#snippet child({ props })}
                   <time
                     {...props}

@@ -6,7 +6,7 @@ use api_types::application::{DatabaseFile, DisconnectReason, StatusChange, Versi
 use api_types::auth::Role;
 use api_types::files::ContentQuery;
 use api_types::logs::LogRecord;
-use api_types::state::{ServerState, State as StateDocument, VersionInfo};
+use api_types::state::{Release, ServerState, State as StateDocument, VersionInfo};
 use api_types::transfers::DebugTransfers;
 use axum::Router;
 use axum::extract::State;
@@ -31,6 +31,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(get_state, shut_down, restart))
     .routes(routes!(get_version))
     .routes(routes!(get_latest_version))
+    .routes(routes!(get_release))
     .routes(routes!(get_server, connect, disconnect))
     .routes(routes!(set_status))
     .routes(routes!(get_live_logs))
@@ -133,6 +134,24 @@ async fn get_latest_version(
     );
   }
   Ok(Json(app.services.application.check_version().await?))
+}
+
+/// The latest release with its notes, as the last check of the release feed found it.
+#[utoipa::path(
+  get, path = "/application/release", tag = "application",
+  responses(
+    (status = 200, body = Release), (status = 401, body = api_types::ErrorBody),
+    (status = 404, body = api_types::ErrorBody)
+  )
+)]
+async fn get_release(
+  State(app): State<AppState>,
+  _caller: Authorized<AnyRole>,
+) -> Result<Json<Release>, ApiError> {
+  match app.releases.release() {
+    Some(release) => Ok(Json(release)),
+    None => Err(ServiceError::not_found("No release was read yet").into()),
+  }
 }
 
 /// The connection to the Soulseek server.

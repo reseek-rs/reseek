@@ -35,6 +35,7 @@
   import Select from "#lib/components/ui/Select.svelte";
   import SelectAll from "#lib/components/ui/SelectAll.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
   import { confirmation } from "#lib/feedback/confirm.svelte.js";
@@ -605,7 +606,7 @@
           {/if}
           {#if layout === "wide"}
             <span class="ml-auto w-40 shrink-0 text-xs text-fg-muted">
-              {e?.modifiedAt ? dateTime(e.modifiedAt) : ""}
+              {#if e?.modifiedAt}<Time at={e.modifiedAt} as="dateTime" />{/if}
             </span>
           {/if}
           {#if layout !== "phone"}
@@ -648,7 +649,7 @@
           </span>
           {#if layout === "wide"}
             <span role="gridcell" class="text-xs text-fg-muted">
-              {e.modifiedAt ? dateTime(e.modifiedAt) : ""}
+              {#if e.modifiedAt}<Time at={e.modifiedAt} as="dateTime" />{/if}
             </span>
           {/if}
           {#if layout !== "phone"}

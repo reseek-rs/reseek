@@ -1,3 +1,5 @@
+import { shownZone } from "./timezone";
+
 const UNITS = ["B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"] as const;
 
 /**
@@ -159,33 +161,61 @@ export const ago = (iso: string, now = Date.now()): string => {
   return relative.format(Math.round(secs / size), unit);
 };
 
-/** An instant from the API in the browser's time zone, for a details view */
-export const formatDate = (iso: string): string => new Date(iso).toLocaleString();
+/** An instant from the API, or one in milliseconds */
+type Instant = string | number;
 
-// made once: a list row formats several instants and numbers, and each toLocaleString call with
+const HM = { hour: "2-digit", minute: "2-digit" } as const;
+const MD = { month: "short", day: "numeric" } as const;
+
+/** Every way an instant is written, in one time zone: the browser's own when none is named */
+const formatsIn = (timeZone: string | undefined) => {
+  const made = (options: Intl.DateTimeFormatOptions, locale: string | string[] = []) =>
+    new Intl.DateTimeFormat(locale, { ...options, timeZone });
+  return {
+    full: made({ dateStyle: "short", timeStyle: "medium" }),
+    exact: made({ year: "numeric", ...MD, ...HM, second: "2-digit", timeZoneName: "short" }),
+    dateTime: made({ ...MD, ...HM }),
+    dateTimeYear: made({ year: "numeric", ...MD, ...HM }),
+    date: made(MD),
+    dateYear: made({ year: "numeric", ...MD }),
+    dateShortYear: made({ year: "2-digit", ...MD }),
+    time: made(HM),
+    day: made({ weekday: "long", year: "numeric", month: "long", day: "numeric" }),
+    // these two are read by code, so their shape is fixed whatever the browser's language
+    clock: made({ ...HM, second: "2-digit", hourCycle: "h23" }, "en-GB"),
+    dayKey: made({ year: "numeric", month: "2-digit", day: "2-digit" }, "en-CA")
+  };
+};
+
+// made once per zone: a list row formats several instants, and each toLocaleString call with
 // options builds its formatter anew
-const DATE_TIME = new Intl.DateTimeFormat([], {
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit"
-});
-const DATE_TIME_YEAR = new Intl.DateTimeFormat([], {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit"
-});
-const DATE = new Intl.DateTimeFormat([], { month: "short", day: "numeric" });
-const DATE_YEAR = new Intl.DateTimeFormat([], { year: "numeric", month: "short", day: "numeric" });
-const TIME = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit" });
-const DAY = new Intl.DateTimeFormat([], {
-  weekday: "long",
-  year: "numeric",
-  month: "long",
-  day: "numeric"
-});
+const made = new Map<string | undefined, ReturnType<typeof formatsIn>>();
+const formats = () => {
+  const zone = shownZone();
+  let known = made.get(zone);
+  if (!known) made.set(zone, (known = formatsIn(zone)));
+  return known;
+};
+
+/** An instant in the shown time zone, with its date and seconds, for a details view */
+export const formatDate = (at: Instant): string => formats().full.format(new Date(at));
+
+/**
+ * An instant to the second with its date and the name of its time zone, as a timestamp's
+ * tooltip says it: "Mar 14, 2026, 09:05:01 CET"
+ */
+export const exactTime = (at: Instant): string => formats().exact.format(new Date(at));
+
+/** The day an instant falls on in the shown time zone, as `2026-03-14` */
+export const dayOf = (at: Instant): string => formats().dayKey.format(new Date(at));
+
+/** Whether two instants fall on one day in the shown time zone */
+export const sameDay = (a: Instant, b: Instant): boolean => dayOf(a) === dayOf(b);
+
+/** Whether two instants fall in one year in the shown time zone */
+export const sameYear = (a: Instant, b: Instant): boolean =>
+  dayOf(a).slice(0, 4) === dayOf(b).slice(0, 4);
+
 const NUMBER = new Intl.NumberFormat();
 
 /** A count with the browser's digit grouping: "1,200" */
@@ -195,34 +225,39 @@ export const formatCount = (n: number): string => NUMBER.format(n);
 export const badgeCount = (n: number, most = 999): string =>
   n > most ? `${formatCount(most)}+` : formatCount(n);
 
-const thisYear = (date: Date, now: number) => date.getFullYear() === new Date(now).getFullYear();
-
 /**
- * An instant in the browser's time zone, short, for tables: "Mar 14, 09:05", with the year when
- * it is not this year's
+ * An instant in the shown time zone, short, for tables: "Mar 14, 09:05", with the year when it
+ * is not this year's
  */
-export const dateTime = (iso: string, now = Date.now()): string => {
-  const date = new Date(iso);
-  return (thisYear(date, now) ? DATE_TIME : DATE_TIME_YEAR).format(date);
+export const dateTime = (at: Instant, now = Date.now()): string => {
+  const f = formats();
+  return (sameYear(at, now) ? f.dateTime : f.dateTimeYear).format(new Date(at));
 };
 
 /** The day of an instant, short: "Mar 14", with the year when it is not this year's */
-export const shortDate = (iso: string, now = Date.now()): string => {
-  const date = new Date(iso);
-  return (thisYear(date, now) ? DATE : DATE_YEAR).format(date);
+export const shortDate = (at: Instant, now = Date.now()): string => {
+  const f = formats();
+  return (sameYear(at, now) ? f.date : f.dateYear).format(new Date(at));
 };
 
-/** The time of day of an instant in the browser's time zone: "09:05" */
-export const shortTime = (iso: string): string => TIME.format(new Date(iso));
+/** The day of an instant, short, where a row of them all show the year or none does: "Mar 14, 26" */
+export const axisDate = (at: Instant, year: boolean): string => {
+  const f = formats();
+  return (year ? f.dateShortYear : f.date).format(new Date(at));
+};
+
+/** The time of day of an instant in the shown time zone: "09:05" */
+export const shortTime = (at: Instant): string => formats().time.format(new Date(at));
+
+/** The time of day of an instant to the second, on a 24-hour clock: "09:05:01" */
+export const clockTime = (at: Instant): string => formats().clock.format(new Date(at));
 
 /** The day of an instant, written out, for the line between two days of chat */
-export const formatDay = (iso: string): string => DAY.format(new Date(iso));
+export const formatDay = (at: Instant): string => formats().day.format(new Date(at));
 
 /** A chat message's time: the time of day for today, with the date before today */
-export const chatTime = (iso: string, now = Date.now()): string =>
-  new Date(iso).toDateString() === new Date(now).toDateString()
-    ? shortTime(iso)
-    : dateTime(iso, now);
+export const chatTime = (at: Instant, now = Date.now()): string =>
+  sameDay(at, now) ? shortTime(at) : dateTime(at, now);
 
 /** What a file's attributes say about its quality: "16/44.1kHz", "320 kbps", "245 kbps, VBR" */
 export const formatAttributes = (file: {

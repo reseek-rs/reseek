@@ -34,7 +34,8 @@
     formatCount,
     formatSpeed,
     plural,
-    WIDEST
+    WIDEST,
+    exactTime
   } from "#lib/format.js";
   import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
   import { Keyed } from "#lib/lists/keyed.svelte.js";
@@ -295,7 +296,7 @@
             <Username name={u.username} />
             {#if u.block}<Badge tone="danger">blocked</Badge>{/if}
           </span>
-          <Tooltip text={u.presenceAt ? dateTime(u.presenceAt) : undefined} dense>
+          <Tooltip text={u.presenceAt ? exactTime(u.presenceAt) : undefined} dense>
             {#snippet child({ props })}
               <span
                 {...props}

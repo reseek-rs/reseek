@@ -12,6 +12,7 @@
   import Button from "#lib/components/ui/Button.svelte";
   import Segmented from "#lib/components/ui/Segmented.svelte";
   import Textarea from "#lib/components/ui/Textarea.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { dateTime } from "#lib/format.js";
   import { session } from "#lib/session.svelte.js";
@@ -91,7 +92,9 @@
         <CheckIcon class="size-4" />Saved
       </span>
     {:else if report.override}
-      <span class="text-xs text-fg-muted">Saved {dateTime(report.override.at)}</span>
+      <span class="text-xs text-fg-muted">
+        Saved <Time at={report.override.at} as="dateTime" />
+      </span>
     {/if}
   </div>
 </fieldset>

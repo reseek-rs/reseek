@@ -37,7 +37,7 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
-  import { ago, badgeCount, dateTime, formatCount, plural } from "#lib/format.js";
+  import { ago, badgeCount, dateTime, formatCount, plural, exactTime } from "#lib/format.js";
   import { type ActiveFilter, typedFilter } from "#lib/lists/filtered.js";
   import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
   import { Keyed } from "#lib/lists/keyed.svelte.js";
@@ -495,7 +495,7 @@
               </Tooltip>
             {/if}
           </span>
-          <Tooltip text={u.lastSeenAt ? dateTime(u.lastSeenAt) : undefined} dense {dormant}>
+          <Tooltip text={u.lastSeenAt ? exactTime(u.lastSeenAt) : undefined} dense {dormant}>
             {#snippet child({ props })}
               <span {...props} role="gridcell" class="truncate px-2 text-xs">
                 {u.lastSeenAt ? ago(u.lastSeenAt, clock.now) : "never"}

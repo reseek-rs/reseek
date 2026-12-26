@@ -1,6 +1,6 @@
 <script lang="ts">
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
-  import { ago, dateTime } from "#lib/format.js";
+  import { ago, dateTime, exactTime } from "#lib/format.js";
   import { clock } from "#lib/ui/clock.svelte.js";
   import { queueOf } from "#lib/users/groups.js";
   import { nameParts, type UserFound } from "#lib/users/match.js";
@@ -35,7 +35,7 @@
         <Presence presence={summary.presence} worded />{summary.presence ?? "Unknown"}
       </span>
       {#if queue}<GroupBadge group={queue} queue class="max-w-full" />{/if}
-      <Tooltip text={summary.lastSeenAt ? dateTime(summary.lastSeenAt) : undefined} dense>
+      <Tooltip text={summary.lastSeenAt ? exactTime(summary.lastSeenAt) : undefined} dense>
         {#snippet child({ props })}
           <span {...props} class="min-w-0 truncate">
             {summary.lastSeenAt

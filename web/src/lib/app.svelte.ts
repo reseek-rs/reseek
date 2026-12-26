@@ -14,6 +14,7 @@ import { call } from "#lib/request.js";
 import { searches } from "#lib/search/searches.svelte.js";
 import { wishlist } from "#lib/search/wishlist.svelte.js";
 import { session } from "#lib/session.svelte.js";
+import { serverZoneFrom } from "#lib/timezone.js";
 import { downloads, uploads } from "#lib/transfers/transfers.svelte.js";
 import { unseen } from "#lib/transfers/unseen.svelte.js";
 import { waits } from "#lib/transfers/why.svelte.js";
@@ -73,6 +74,7 @@ class App {
   #boot = 0;
 
   constructor() {
+    serverZoneFrom(() => this.state?.process.timeZone ?? null);
     live.on("application.state", (data) => (this.state = data));
     live.on("application.options", (document) => this.#tookOptions(document));
     live.on("metrics.update", (data) => (this.metrics = data));

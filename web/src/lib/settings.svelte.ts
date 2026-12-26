@@ -1,13 +1,17 @@
 import type { Density } from "./lists/density";
 import { readLayout } from "./lists/layout";
 import { fields, stored } from "./stored.svelte";
+import type { TimeZoneChoice } from "./timezone";
 
 /** The UI's own preferences in this browser */
 export const settings = stored("reseek.ui.settings", (saved) => {
   const s = fields(saved);
   return {
     sidebar: s.sidebar === "collapsed" ? ("collapsed" as const) : ("expanded" as const),
-    density: (s.density === "compact" ? "compact" : "comfortable") as Density
+    density: (s.density === "compact" ? "compact" : "comfortable") as Density,
+    timeZone: (s.timeZone === "server" || s.timeZone === "utc"
+      ? s.timeZone
+      : "browser") as TimeZoneChoice
   };
 });
 

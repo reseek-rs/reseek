@@ -14,6 +14,7 @@
   import Button from "#lib/components/ui/Button.svelte";
   import Card from "#lib/components/ui/Card.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Username from "#lib/components/users/Username.svelte";
   import { Busy } from "#lib/feedback/busy.svelte.js";
@@ -201,7 +202,7 @@
         {/if}
         {#if s.configuration.lastReloadAt}
           <dt>Configuration loaded</dt>
-          <dd>{ago(s.configuration.lastReloadAt, clock.now)}</dd>
+          <dd><Time at={s.configuration.lastReloadAt} /></dd>
         {/if}
         {#if s.configuration.lastReloadError}
           <dt>Last reload error</dt>
@@ -248,7 +249,7 @@
         <dd>
           {s.connectionWatchdog.isEnabled ? "On" : "Off"}
           {#if s.connectionWatchdog.nextAttemptAt}
-            , next {ago(s.connectionWatchdog.nextAttemptAt, clock.now)}
+            , next <Time at={s.connectionWatchdog.nextAttemptAt} />
           {/if}
         </dd>
       </InfoList>
@@ -306,7 +307,7 @@
                     {/snippet}
                   </Tooltip>
                   <span class="text-fg-muted">
-                    {agent.ipAddress}, connected {ago(agent.connectedAt, clock.now)},
+                    {agent.ipAddress}, connected <Time at={agent.connectedAt} />,
                     {agent.ready
                       ? `shares from ${agent.sharesUpdatedAt ? ago(agent.sharesUpdatedAt, clock.now) : "?"}`
                       : "sending shares"}

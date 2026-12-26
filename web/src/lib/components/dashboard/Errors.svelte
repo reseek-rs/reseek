@@ -7,6 +7,7 @@
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
   import Segmented from "#lib/components/ui/Segmented.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Username from "#lib/components/users/Username.svelte";
   import {
@@ -219,7 +220,7 @@
       <tbody>
         {#each recent ?? [] as row (row.id)}
           <tr>
-            <td>{dateTime(row.endedAt)}</td>
+            <td><Time at={row.endedAt} as="dateTime" /></td>
             <td>{row.direction}</td>
             <td class="overflow-hidden"><Username name={row.username} /></td>
             <td>
@@ -272,17 +273,17 @@
       <dt class="text-fg-muted">State</dt>
       <dd>{d.state}</dd>
       <dt class="text-fg-muted">Requested</dt>
-      <dd>{formatDate(d.requestedAt)}</dd>
+      <dd><Time at={d.requestedAt} as="full" /></dd>
       {#if d.enqueuedAt}
         <dt class="text-fg-muted">Queued</dt>
-        <dd>{formatDate(d.enqueuedAt)}</dd>
+        <dd><Time at={d.enqueuedAt} as="full" /></dd>
       {/if}
       {#if d.startedAt}
         <dt class="text-fg-muted">Started</dt>
-        <dd>{formatDate(d.startedAt)}</dd>
+        <dd><Time at={d.startedAt} as="full" /></dd>
       {/if}
       <dt class="text-fg-muted">Ended</dt>
-      <dd>{formatDate(d.endedAt)}</dd>
+      <dd><Time at={d.endedAt} as="full" /></dd>
       <dt class="text-fg-muted">Speed</dt>
       <dd>{formatSpeed(d.averageSpeed)}</dd>
       {#if d.exception}

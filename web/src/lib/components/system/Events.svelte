@@ -31,6 +31,7 @@
   import Pagination from "#lib/components/ui/Pagination.svelte";
   import Select from "#lib/components/ui/Select.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Username from "#lib/components/users/Username.svelte";
   import { dateTime, plural } from "#lib/format.js";
@@ -244,11 +245,9 @@
               {/snippet}
             </Tooltip>
           </span>
-          <Tooltip text={e.timestamp} dense>
-            {#snippet child({ props })}
-              <span {...props} role="gridcell" class="truncate px-2">{dateTime(e.timestamp)}</span>
-            {/snippet}
-          </Tooltip>
+          <span role="gridcell" class="truncate px-2">
+            <Time at={e.timestamp} as="dateTime" />
+          </span>
           <Tooltip text={e.type} clipped>
             {#snippet child({ props })}
               <span {...props} role="gridcell" class="truncate px-2">{e.type}</span>
@@ -260,7 +259,9 @@
             {#if viewport.phone}
               <span class="flex min-w-0 gap-2">
                 <span class="truncate">{e.type}</span>
-                <span class="ml-auto shrink-0 text-fg-muted">{dateTime(e.timestamp)}</span>
+                <span class="ml-auto shrink-0 text-fg-muted">
+                  <Time at={e.timestamp} as="dateTime" />
+                </span>
               </span>
             {/if}
             <span class="flex min-w-0 items-center gap-2">

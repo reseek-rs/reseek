@@ -234,6 +234,8 @@ mod tests {
         is_update_available: None,
         is_canary: false,
         is_development: true,
+        latest_url: None,
+        install: api_types::state::InstallKind::Standalone,
       },
       principal: PrincipalSummary {
         name: "admin".into(),

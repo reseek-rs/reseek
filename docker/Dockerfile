@@ -15,8 +15,10 @@ COPY reseek-${TARGETARCH} /usr/bin/reseek
 COPY reseek-third-party-licenses.json /usr/share/doc/reseek/third-party-licenses.json
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-# SHELL is what scripts that name no program run in
+# SHELL is what scripts that name no program run in. RESEEK_DOCKER_IMAGE tells the daemon it runs
+# from the image, which is updated by pulling a new one
 ENV RESEEK_APP_DIR=/app \
+    RESEEK_DOCKER_IMAGE=1 \
     RESEEK_HTTP_PORT=5030 \
     RESEEK_HTTPS_PORT=5031 \
     RESEEK_SLSK_LISTEN_PORT=50300 \

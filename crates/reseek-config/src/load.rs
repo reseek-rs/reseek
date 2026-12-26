@@ -23,7 +23,7 @@ const NOT_OPTIONS: &[&str] = &[
   "RESEEK_UMASK",
 ];
 
-/// Variables starting with this are build information nothing reads.
+/// Variables starting with this describe the container image and are read outside the options.
 const BUILD_INFO_PREFIX: &str = "RESEEK_DOCKER_";
 
 /// Everything the layers are read from.

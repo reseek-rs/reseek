@@ -18,9 +18,10 @@
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import GridHeader from "#lib/components/ui/GridHeader.svelte";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { Busy } from "#lib/feedback/busy.svelte.js";
-  import { ago, dateTime } from "#lib/format.js";
+  import { ago, dateTime, exactTime } from "#lib/format.js";
   import { Keyed } from "#lib/lists/keyed.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
   import { Grid, keptIn } from "#lib/lists/table.svelte.js";
@@ -139,14 +140,16 @@
             </span>
             {#if viewport.phone}
               <span class="truncate text-xs text-fg-muted">
-                {s.role}, last used {ago(s.lastSeenAt, clock.now)}
+                {s.role}, last used <Time at={s.lastSeenAt} />
               </span>
             {/if}
           </span>
           {#if !viewport.phone}
             <span role="gridcell" class="truncate px-2">{s.role}</span>
-            <span role="gridcell" class="truncate px-2">{dateTime(s.createdAt)}</span>
-            <Tooltip text={dateTime(s.lastSeenAt)} dense>
+            <span role="gridcell" class="truncate px-2">
+              <Time at={s.createdAt} as="dateTime" />
+            </span>
+            <Tooltip text={exactTime(s.lastSeenAt)} dense>
               {#snippet child({ props })}
                 <span {...props} role="gridcell" class="truncate px-2">
                   {ago(s.lastSeenAt, clock.now)}

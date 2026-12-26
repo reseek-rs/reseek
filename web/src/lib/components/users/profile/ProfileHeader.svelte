@@ -24,6 +24,7 @@
   import Flag from "#lib/components/ui/Flag.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Spinner from "#lib/components/ui/Spinner.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Avatar from "#lib/components/users/Avatar.svelte";
   import GroupBadge from "#lib/components/users/GroupBadge.svelte";
@@ -167,7 +168,7 @@
           <Spinner class="size-3.5" label="Refreshing" />
         {:else if stats}
           <span class="text-xs whitespace-nowrap text-fg-muted">
-            {ago(stats.fetchedAt, clock.now)}
+            <Time at={stats.fetchedAt} />
           </span>
         {/if}
       </p>
