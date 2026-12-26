@@ -58,7 +58,7 @@ test("the search box lists users best first, picks one, and closes on Escape and
   await visit(page, "/users");
 
   await searchBox(page).fill("bob");
-  await expect(options(page)).toHaveText([/\bbob\b.*Online.*Last seen/, /\bbobby\b/]);
+  await expect(options(page)).toHaveText([/\bbob\b.*Online.*Last contact/, /\bbobby\b/]);
   // the list under the box filters too, by groups as well, and the look-up entry stays away from
   // a name the directory holds
   await expect(page.locator('[data-line="alice"]')).toBeVisible();
@@ -164,11 +164,11 @@ test("a user's card offers Message and Browse shares, and the row Add buddy", as
   await visit(page, "/users");
   const row = page.locator('[data-line="alice"]');
   await expect(row).toBeVisible();
-  // the card on hover, with the actions as buttons and when they were last seen
+  // the card on hover, with the actions as buttons and when they were last online
   await row.getByRole("link", { name: "alice", exact: true }).hover();
   const card = page.getByRole("dialog", { name: "Profile of alice" });
   await expect(card).toBeVisible();
-  await expect(card).toContainText("last seen");
+  await expect(card).toContainText("last online");
   await expect(card.getByRole("link", { name: "Message" })).toBeVisible();
   await expect(card.getByRole("link", { name: "Browse shares" })).toBeVisible();
   await page.mouse.move(5, 5);

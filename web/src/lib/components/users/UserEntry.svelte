@@ -38,7 +38,9 @@
       <Tooltip text={summary.lastSeenAt ? dateTime(summary.lastSeenAt) : undefined} dense>
         {#snippet child({ props })}
           <span {...props} class="min-w-0 truncate">
-            {summary.lastSeenAt ? `Last seen ${ago(summary.lastSeenAt, clock.now)}` : "Never seen"}
+            {summary.lastSeenAt
+              ? `Last contact ${ago(summary.lastSeenAt, clock.now)}`
+              : "No contact yet"}
           </span>
         {/snippet}
       </Tooltip>
