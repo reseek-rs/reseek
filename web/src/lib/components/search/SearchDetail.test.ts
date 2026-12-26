@@ -95,7 +95,10 @@ describe("search results", () => {
     const net = connected(async (url) => {
       if (url.pathname.endsWith("/api/v0/users")) {
         const names = typeof blocked === "function" ? await blocked() : blocked;
-        return { users: names.map((username) => userSummary(username)), total: names.length };
+        const users = names.map((username) =>
+          userSummary(username, { block: { username, reason: "" } as Schemas["Block"] })
+        );
+        return { users, total: names.length };
       }
       if (url.pathname.endsWith(`/searches/${ID}/responses`)) {
         const state = searches.list.get(ID)?.state;
