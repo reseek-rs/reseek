@@ -104,8 +104,12 @@ pub(super) fn directories_under(
       if entry.depth() == 0 {
         return true;
       }
+      // files are judged when their directory is read, so only directories are looked at
+      if !entry.file_type().is_dir() {
+        return false;
+      }
       let metadata = entry.metadata().ok();
-      if !entry.file_type().is_dir() || entries::left_out(entry.file_name(), metadata.as_ref()) {
+      if entries::left_out(entry.file_name(), metadata.as_ref()) {
         return false;
       }
       let path = entry.path();

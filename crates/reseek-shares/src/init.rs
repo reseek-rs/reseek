@@ -124,8 +124,8 @@ fn handed(left: &Phase) -> (bool, ScanOrigin) {
 
 impl Shares {
   /// Loads the index, or scans when it cannot be trusted. A loaded index is served at once:
-  /// the shares are watched, the engine is marked initialized, and one scan reusing the loaded
-  /// rows runs in the background to find what changed while reseek was not running. Otherwise
+  /// the engine is marked initialized, then in the background the shares are watched and one
+  /// scan reusing the loaded rows finds what changed while reseek was not running. Otherwise
   /// the engine is marked initialized once the scan is done. The load holds the scan slot, and
   /// a scan that holds it first is left to fill the index.
   async fn initialize(self: &Arc<Self>, force: bool, mode: StorageMode) {
@@ -151,11 +151,15 @@ impl Shares {
           // filled and counted
           self.changed.send_modify(|n| *n += 1);
           let shares = self.clone();
-          self.watch_shares(settings).await;
           self.initialized.send_replace(true);
           tokio::spawn(
-            async move { shares.run_scan(force, origin, cancel).await }
-              .instrument(info_span!("scan", force)),
+            async move {
+              // watched before the scan starts, so the scan finds what changed before the
+              // watches and the watches what changes after
+              shares.watch_shares(settings).await;
+              shares.run_scan(force, origin, cancel).await
+            }
+            .instrument(info_span!("scan", force)),
           );
           return;
         }

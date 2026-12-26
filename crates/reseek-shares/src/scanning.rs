@@ -168,7 +168,7 @@ impl Shares {
     self.check_unmatched();
     self.refresh_browse_caches().await;
     *lock(&self.browse_throttle.last) = Some(Instant::now());
-    if matches!(completed, ScanEnded::Completed(_)) {
+    if matches!(completed, ScanEnded::Completed(_)) && !self.watches_cover(&settings) {
       self.watch_shares(settings).await;
     }
     completed
@@ -261,6 +261,21 @@ impl Shares {
       debug!("the share watches are retired: the scan shares by other options");
       watching.retire();
     }
+  }
+
+  /// Whether every share `settings` covers is watched already, by settings that share what
+  /// they do. Watching again walks every shared directory, which a scan that changed neither
+  /// the options nor the watched shares has no need of.
+  fn watches_cover(&self, settings: &Settings) -> bool {
+    let content = settings.snapshot.get("content");
+    lock(&self.watches).as_ref().is_some_and(|w| {
+      w.settings.snapshot.get("content") == content
+        && settings
+          .shares
+          .iter()
+          .filter(|s| !s.excluded)
+          .all(|s| w.roots.iter().any(|r| share::same_path(r, &s.local_path)))
+    })
   }
 
   /// Starts watching the shares `settings` covers, in place of what was watched before.
