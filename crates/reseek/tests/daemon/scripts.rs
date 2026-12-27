@@ -92,6 +92,8 @@ test "$RESEEK_SCRIPT_RESULT" = succeeded || exit 3"#;
   );
 }
 
+// asks the system whether the process the script started still runs, by its unix pid
+#[cfg(unix)]
 #[tokio::test]
 async fn a_script_past_its_timeout_is_killed_with_what_it_started() {
   let command = r#"sleep 30 & echo $! > started.pid; echo waiting; sleep 30"#;

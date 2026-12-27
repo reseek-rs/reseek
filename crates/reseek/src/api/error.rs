@@ -52,3 +52,49 @@ impl IntoResponse for ApiError {
     response
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use reseek_shares::testing::logged;
+
+  use super::*;
+
+  fn sent(error: ServiceError) -> (Response, String) {
+    logged(|| ApiError::from(error).into_response())
+  }
+
+  #[test]
+  fn a_failure_is_logged_as_an_error_with_the_reason_it_does_not_send() {
+    let (response, log) = sent(ServiceError::internal("the disk is full"));
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let line = log.lines().next().unwrap();
+    assert!(
+      line.contains("ERROR") && line.contains("the disk is full"),
+      "{log}"
+    );
+  }
+
+  #[test]
+  fn a_refusal_is_logged_for_debugging_with_the_detail_meant_for_the_log() {
+    let refusal = ServiceError::bad_request("Unknown token").logged_with("token named by id");
+    let (_, log) = sent(refusal);
+    let line = log.lines().next().unwrap();
+    assert!(
+      line.contains("DEBUG") && line.contains("token named by id"),
+      "{log}"
+    );
+  }
+
+  #[test]
+  fn an_error_its_handler_logged_is_not_logged_again() {
+    let (_, log) = sent(ServiceError::internal("told already").logged());
+    assert_eq!(log, "");
+  }
+
+  #[test]
+  fn busy_tells_the_client_to_try_again_in_a_second() {
+    let (response, _) = sent(ServiceError::busy("The queue is full"));
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(response.headers()[header::RETRY_AFTER], "1");
+  }
+}
