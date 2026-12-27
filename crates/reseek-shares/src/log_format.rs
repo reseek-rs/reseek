@@ -70,7 +70,7 @@ where
     write!(writer, "[")?;
     match self.clock {
       Clock::Time => write!(writer, "{} ", now.format("%H:%M:%S"))?,
-      Clock::DateTime => write!(writer, "{} ", now.format("%Y-%m-%dT%H:%M:%S%.3f"))?,
+      Clock::DateTime => write!(writer, "{} ", now.format("%Y-%m-%dT%H:%M:%S%.3f%:z"))?,
       Clock::Off => {}
     }
     let level = *event.metadata().level();
