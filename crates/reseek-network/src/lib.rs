@@ -140,7 +140,7 @@ impl Network {
   pub fn new(
     config: &Watcher<Options>,
     answers: impl Handler,
-    shares: Arc<Shares>,
+    shares: &Shares,
     state: StateOwner,
     shutdown: CancellationToken,
   ) -> Result<Arc<Self>, String> {
@@ -173,7 +173,7 @@ impl Network {
       client.clone(),
       config.clone(),
       state.clone(),
-      shares,
+      shares.initialization(),
       shutdown,
     );
     Ok(Arc::new(Self {

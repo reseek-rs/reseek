@@ -416,6 +416,12 @@ impl Shares {
     drop(done.wait_for(|done| *done).await);
   }
 
+  /// What [`Shares::initialized`] waits on, true once the shares are loaded or scanned at
+  /// startup, for a caller that waits without holding the engine.
+  pub fn initialization(&self) -> watch::Receiver<bool> {
+    self.initialized.subscribe()
+  }
+
   /// The local host's index, for the list of databases.
   pub fn database(&self) -> Database {
     self.db.clone()

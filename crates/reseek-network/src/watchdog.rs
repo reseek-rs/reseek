@@ -27,7 +27,16 @@ use tracing::{Instrument, Span, debug, error, info, info_span, warn};
 
 use reseek_config::Options;
 use reseek_core::state::StateOwner;
-use reseek_shares::Shares;
+
+/// Waits until the shares are loaded or scanned at startup, so the client logs in with them in
+/// place.
+async fn initialized(mut ready: watch::Receiver<bool>) {
+  if ready.wait_for(|ready| *ready).await.is_err() {
+    // the share engine is gone before it was ready, as at a shutdown, so there is nothing to
+    // log in with. the attempt's cancel ends the wait
+    std::future::pending::<()>().await;
+  }
+}
 
 /// How often the timer starts a loop while the watchdog is on and no loop runs.
 const BACKSTOP: Duration = Duration::from_millis(100);
@@ -62,7 +71,8 @@ struct Inner {
   client: Client,
   config: Watcher<Options>,
   state: StateOwner,
-  shares: Arc<Shares>,
+  /// true once the shares are loaded or scanned at startup
+  shares_ready: watch::Receiver<bool>,
   shutdown: CancellationToken,
   /// whether the watchdog is on, and what may turn it on
   mode: watch::Sender<Mode>,
@@ -182,13 +192,13 @@ struct Status {
 }
 
 impl Watchdog {
-  /// A watchdog that is off, for `client`, connecting with the current `config` once `shares`
-  /// are initialized. Its timer stops with `shutdown`.
+  /// A watchdog that is off, for `client`, connecting with the current `config` once
+  /// `shares_ready` holds true, as the shares' `initialization` does. Its timer stops with `shutdown`.
   pub fn new(
     client: Client,
     config: Watcher<Options>,
     state: StateOwner,
-    shares: Arc<Shares>,
+    shares_ready: watch::Receiver<bool>,
     shutdown: CancellationToken,
   ) -> Self {
     let watchdog = Self {
@@ -196,7 +206,7 @@ impl Watchdog {
         client,
         config,
         state,
-        shares,
+        shares_ready,
         shutdown,
         mode: watch::Sender::new(Mode::Off),
         running: Arc::new(tokio::sync::Mutex::new(())),
@@ -542,7 +552,7 @@ impl Watchdog {
         debug!("Reconnection attempt canceled");
         return Attempt::Canceled;
       }
-      () = inner.shares.initialized() => {}
+      () = initialized(inner.shares_ready.clone()) => {}
     }
     let options = inner.config.current();
     let soulseek = &options.values.soulseek;
@@ -695,41 +705,19 @@ mod tests {
     assert_eq!(turns.count(&token, true), Some(1));
   }
 
-  /// A watchdog that is off, of a client of its own with the default options and no daemon
-  /// around it; the directory holds what its shares keep.
-  async fn watchdog() -> (Watchdog, tempfile::TempDir) {
-    let dir = tempfile::tempdir().unwrap();
+  /// A watchdog that is off, of a client of its own with the default options, its shares
+  /// ready, and no daemon around it.
+  fn watchdog() -> Watchdog {
     let config = Watcher::new(cascade::Layers::<Options>::new()).unwrap();
-    let setup = reseek_shares::Setup {
-      cache: dir.path().join("cache"),
-      backups: dir.path().join("backups"),
-      downloads: dir.path().join("downloads"),
-      scan_at_startup: false,
-      force_scan: false,
-      volatile: true,
-      case_sensitive: false,
-      rescan_on_schedule: false,
-      browse_caches: false,
-      scans: Box::new(|_| Box::pin(async {})),
-      publish: Box::new(|_| {}),
-    };
-    let shares = Shares::open(
-      &config,
-      |options: &Options| &options.shares,
-      setup,
-      CancellationToken::new(),
-    )
-    .await
-    .unwrap();
     let client = Client::new(soulseek_client::Config::default());
     let state = reseek_core::testing::state();
-    let watchdog = Watchdog::new(client, config, state, shares, CancellationToken::new());
-    (watchdog, dir)
+    let ready = watch::Sender::new(true).subscribe();
+    Watchdog::new(client, config, state, ready, CancellationToken::new())
   }
 
   #[tokio::test]
   async fn a_refused_login_of_a_turn_a_restart_canceled_leaves_the_watchdog_on() {
-    let (watchdog, _dir) = watchdog().await;
+    let watchdog = watchdog();
     // the test holds the loop's lock and runs the turn itself, so neither a start nor the timer
     // runs one
     let _running = watchdog.inner.running.clone().try_lock_owned().unwrap();
@@ -752,7 +740,7 @@ mod tests {
   async fn each_failure_warns_once_until_a_login_and_then_again() {
     use soulseek_client::error::ConnectionKind;
 
-    let (watchdog, _dir) = watchdog().await;
+    let watchdog = watchdog();
     let refused = ClientError::new(ErrorKind::Connection(ConnectionKind::Other), "refused");
     let unreachable = ClientError::new(ErrorKind::Connection(ConnectionKind::Other), "unreachable");
     let logging = reseek_shares::testing::Logging::at(tracing::Level::DEBUG);

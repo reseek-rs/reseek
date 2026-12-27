@@ -26,5 +26,5 @@ pub fn unconnected(
   state: StateOwner,
   shutdown: CancellationToken,
 ) -> Arc<Network> {
-  Network::new(config, NoAnswers, shares, state, shutdown).unwrap()
+  Network::new(config, NoAnswers, &shares, state, shutdown).unwrap()
 }

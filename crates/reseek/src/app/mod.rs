@@ -281,7 +281,7 @@ impl AppState {
     let network = Network::new(
       &config,
       Answers::new(peers.clone()),
-      shares.clone(),
+      &shares,
       state.clone(),
       shutdown.clone(),
     )
