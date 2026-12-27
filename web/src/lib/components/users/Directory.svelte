@@ -20,7 +20,6 @@
   import UserPlusIcon from "@lucide/svelte/icons/user-plus";
   import UsersIcon from "@lucide/svelte/icons/users";
   import { untrack } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
 
   import { api, type Schemas } from "#lib/api/client.js";
   import LoadError from "#lib/components/LoadError.svelte";
@@ -45,7 +44,7 @@
   import { Paged } from "#lib/lists/paged.svelte.js";
   import type { Place } from "#lib/lists/pages.js";
   import { Grid, type GridColumn, keptIn } from "#lib/lists/table.svelte.js";
-  import { wakeOnPointer } from "#lib/lists/wake.js";
+  import { Woken } from "#lib/lists/wake.js";
   import { live } from "#lib/live/live.svelte.js";
   import { Loader } from "#lib/loader.svelte.js";
   import { userHref } from "#lib/nav.js";
@@ -91,7 +90,7 @@
   const SHOWN_GROUPS = 3;
 
   /** the users whose rows a mouse or a pen has come to, which then mount their tooltips */
-  const awake = new SvelteSet<string>();
+  const woken = new Woken();
   /** the daemon sorts the users, by the column the header sets */
   const sort = $derived(view.sort ?? { id: "lastSeen", dir: "desc" as const });
 
@@ -145,12 +144,7 @@
   ]);
 
   // a row that leaves the page sleeps again, so only the rows shown are ever awake
-  $effect(() => {
-    const on = new Set(shown.map((u) => u.username));
-    untrack(() => {
-      for (const name of awake) if (!on.has(name)) awake.delete(name);
-    });
-  });
+  $effect(() => woken.keep(shown.map((u) => u.username)));
 
   const list = new ListControl<UserSummary>({
     lines: () => shown,
@@ -370,12 +364,12 @@
       {#each shown as u, i (u.username)}
         {const listed = $derived(u.groups.filter((g) => g.name !== BUDDIES))}
         {const queue = $derived(queueOf(u))}
-        {const dormant = $derived(!awake.has(u.username))}
+        {const dormant = $derived(woken.dormant(u.username))}
         <div
           role="row"
           {...list.line(u, i)}
           aria-rowindex={(paged.page - 1) * paged.size + i + 2}
-          onpointerenter={wakeOnPointer(() => awake.add(u.username))}
+          onpointerenter={woken.onenter(u.username)}
           class={[
             "grid items-center list-row row-pad",
             u.block && "bg-danger-soft/40",
