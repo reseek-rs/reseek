@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import type { Schemas } from "../../src/lib/api/client";
 import { EPOCH, frameText } from "../../src/lib/testing/frames.ts";
 import { layout, spectra, spectrogram, waveform } from "./pictures.ts";
+import type { FakeStream } from "./scale/stream.ts";
 
 /** A time on the evening the fakes take place */
 const at = (minute: number, second = 0) =>
@@ -150,8 +151,13 @@ const privateMessage = (
     ...rest
   }) satisfies Schemas["PrivateMessage"];
 
-/** Answers the chat calls with one room, "indie", one conversation, with "alice", and two notices */
-export const fakeChat = async (page: Page) => {
+/**
+ * Answers the chat calls with one room, "indie", one conversation, with "alice", and two notices.
+ * The daemon's own event stream lists no room and no conversation, and its lists replace what
+ * the calls answered whenever they come after them: a spec that needs the two to stay is given
+ * a `stream`, which then opens with the same ones
+ */
+export const fakeChat = async (page: Page, stream?: FakeStream) => {
   const said: [string, string][] = [
     ["alice", "anyone have the new boards of canada rip?"],
     ["bob", "yes, slsk://bob/Music/Boards%20of%20Canada/Tomorrow's%20Harvest/ in flac"],
@@ -206,8 +212,8 @@ export const fakeChat = async (page: Page) => {
   });
   const alice = conversation("alice");
   const notices = [
-    "user portapuppy hasn't enabled private room add. please message them and ask them to do so before trying to add them again.",
-    "User portapuppy is now a member of room reseek_private_test"
+    "user carol hasn't enabled private room add. please message them and ask them to do so before trying to add them again.",
+    "User carol is now a member of room tape-traders"
   ].map((message, n) => privateMessage(n + 1, at(20 + n), "server", "In", message));
   const messages = (
     [
@@ -232,6 +238,8 @@ export const fakeChat = async (page: Page) => {
     if (url.pathname.endsWith("/messages")) return route.fulfill({ json: messages });
     return route.fulfill({ json: alice });
   });
+  stream?.snapshot("rooms", () => [{ type: "rooms.list", data: joined }]);
+  stream?.snapshot("conversations", () => [{ type: "conversations.list", data: [alice] }]);
 };
 
 /** The id of the finished search `fakeSearch` answers for */

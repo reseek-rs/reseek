@@ -35,7 +35,7 @@ const state = {
 
 const record = (n: number, level: Schemas["LogLevel"]): Schemas["LogRecord"] => ({
   timestamp: `2026-10-27T18:00:${String(n % 60).padStart(2, "0")}Z`,
-  context: "reseek::network",
+  context: "reseek_network",
   subContext: null,
   level,
   message: `line ${n}\nwith a stack`

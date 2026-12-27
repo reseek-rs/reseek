@@ -1,9 +1,6 @@
 <script lang="ts" module>
   import { gridView } from "#lib/lists/table.svelte.js";
 
-  /** how long the first page waits after a raised event, so a burst of them is read once */
-  export const RAISED_SETTLE_MS = 250;
-
   /** the event log's column widths, kept in this browser; the daemon orders it, newest first */
   const view = gridView("reseek.system.events", [], null);
 </script>
@@ -34,7 +31,7 @@
   import { Grid, keptIn } from "#lib/lists/table.svelte.js";
   import { live } from "#lib/live/live.svelte.js";
   import { call } from "#lib/request.js";
-  import { EVENT_TYPES, eventSummary, payloadText } from "#lib/system/events.js";
+  import { EVENT_TYPES, eventSummary, payloadText, RAISED_SETTLE_MS } from "#lib/system/events.js";
   import { kept } from "#lib/ui/kept.svelte.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
 

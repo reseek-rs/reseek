@@ -1,7 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { fakeChat } from "./support/fakes";
 import { open, visit } from "./support/login";
+import { type FakeStream, test } from "./support/scale/stream";
 
 const box = (page: Page) => page.getByRole("combobox", { name: "Search chats" });
 const options = (page: Page) => page.getByRole("option");
@@ -47,8 +48,8 @@ const HITS = [
  * Adds to `fakeChat`: a long room "jazz" known from the server's list, read a page at a time, a
  * user in the directory, and a search whose messages hold "floyd"
  */
-const fakeSearch = async (page: Page) => {
-  await fakeChat(page);
+const fakeSearch = async (page: Page, stream: FakeStream) => {
+  await fakeChat(page, stream);
   await page.route("**/api/v0/rooms/available", (route) =>
     route.fulfill({
       json: [
@@ -112,9 +113,10 @@ const fakeSearch = async (page: Page) => {
 };
 
 test("typing lists rooms, users and messages in categories, walked by the arrows", async ({
-  page
+  page,
+  stream
 }) => {
-  await fakeSearch(page);
+  await fakeSearch(page, stream);
   await visit(page, "/chat");
   await box(page).fill("floyd");
   const list = page.getByRole("listbox");
@@ -147,8 +149,8 @@ test("typing lists rooms, users and messages in categories, walked by the arrows
   await expect(page).toHaveURL(/#\/chat\/rooms\/floydians$/);
 });
 
-test("an exact name opens its chat from the box, by Enter or a click", async ({ page }) => {
-  await fakeSearch(page);
+test("an exact name opens its chat from the box, by Enter or a click", async ({ page, stream }) => {
+  await fakeSearch(page, stream);
   await visit(page, "/chat");
   await box(page).fill("indie");
   await expect(options(page).first()).toContainText("indie");
@@ -167,9 +169,10 @@ test("an exact name opens its chat from the box, by Enter or a click", async ({ 
 });
 
 test("Enter opens the results, walked by key, and Back and Escape return from a message", async ({
-  page
+  page,
+  stream
 }) => {
-  await fakeSearch(page);
+  await fakeSearch(page, stream);
   await visit(page, "/chat");
   await box(page).fill("floyd");
   await page.keyboard.press("Enter");
@@ -246,8 +249,8 @@ test("Enter opens the results, walked by key, and Back and Escape return from a 
   await expect(results(page)).toBeVisible();
 });
 
-test("the messages can be narrowed, and the address keeps it", async ({ page }) => {
-  await fakeSearch(page);
+test("the messages can be narrowed, and the address keeps it", async ({ page, stream }) => {
+  await fakeSearch(page, stream);
   await visit(page, "/chat");
   await open(page, "/chat/search?q=floyd");
   await expect(results(page)).toContainText("have you heard");
@@ -274,9 +277,10 @@ test("the messages can be narrowed, and the address keeps it", async ({ page }) 
 });
 
 test("the messages come a page at a time, and the way back from one lands on its page", async ({
-  page
+  page,
+  stream
 }) => {
-  await fakeSearch(page);
+  await fakeSearch(page, stream);
   await visit(page, "/chat");
   await open(page, "/chat/search?q=line");
   await expect(part(page, "Messages")).toContainText("line 50");
@@ -293,8 +297,8 @@ test("the messages come a page at a time, and the way back from one lands on its
   await expect(page.getByText("51–100 of 120 matches")).toBeVisible();
 });
 
-test("Jump to latest leaves the older messages for the newest", async ({ page }) => {
-  await fakeSearch(page);
+test("Jump to latest leaves the older messages for the newest", async ({ page, stream }) => {
+  await fakeSearch(page, stream);
   await visit(page, "/chat");
   await open(page, "/chat/rooms/jazz?at=150&q=floyd");
   const log = page.getByRole("log");
@@ -305,8 +309,8 @@ test("Jump to latest leaves the older messages for the newest", async ({ page })
   await expect(page.getByRole("button", { name: "Jump to latest" })).toHaveCount(0);
 });
 
-test("a search that finds nothing says so, and offers the name", async ({ page }) => {
-  await fakeSearch(page);
+test("a search that finds nothing says so, and offers the name", async ({ page, stream }) => {
+  await fakeSearch(page, stream);
   await visit(page, "/chat");
   await box(page).fill("zzz");
   await expect(page.getByRole("listbox")).toContainText("No rooms, users or messages match");

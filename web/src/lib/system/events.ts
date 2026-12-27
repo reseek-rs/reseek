@@ -1,6 +1,9 @@
 import type { Schemas } from "#lib/api/client.js";
 import { getFileName, plural } from "#lib/format.js";
 
+/** how long the events page waits after a raised event, so a burst of them is read once */
+export const RAISED_SETTLE_MS = 250;
+
 // one entry per type the daemon raises; the record's type makes a missing or stale one an error
 const TYPES: Record<Schemas["EventType"], true> = {
   DownloadFileComplete: true,

@@ -2,12 +2,13 @@ import { mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { live } from "#lib/live/live.svelte.js";
+import { RAISED_SETTLE_MS } from "#lib/system/events.js";
 import { flushFaked } from "#lib/testing/flush.js";
 import { press, ticked } from "#lib/testing/keys.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 import { box } from "#lib/testing/state.svelte.js";
 
-import Events, { RAISED_SETTLE_MS } from "./Events.svelte";
+import Events from "./Events.svelte";
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 
