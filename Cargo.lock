@@ -4785,9 +4785,9 @@ dependencies = [
 
 [[package]]
 name = "soulseek-client"
-version = "0.4.0"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a77355ce07ce8f20944f46ae9a5d1f58942dbc99ae7bfa7f0e001ae741585397"
+checksum = "7735e454c094b28f8297e8fa8778c33682932b8766ebd577fa72d3c6e172c585"
 dependencies = [
  "bitflags",
  "futures-core",
