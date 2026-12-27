@@ -56,6 +56,7 @@ serde_html_form = "0.4"
 serde_json.workspace = true
 serde_path_to_error.workspace = true
 sha2.workspace = true
+socket2.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
 time = "0.3"
