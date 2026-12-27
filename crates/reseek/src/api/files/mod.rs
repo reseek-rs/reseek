@@ -25,7 +25,7 @@ use super::error::ApiError;
 use super::extract::{Id, Json, NamedUser, Path, Query};
 use super::validate;
 use crate::app::AppState;
-use crate::auth::{AnyRole, Authentication, Authorized, ReadWrite};
+use crate::http::auth::{AnyRole, Authentication, Authorized, ReadWrite};
 use reseek_core::error::ServiceError;
 use reseek_files::{ContentRequest, FileTarget};
 

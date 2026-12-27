@@ -19,7 +19,7 @@ use super::error::ApiError;
 use super::extract::{Json, Path, Query};
 use super::validate;
 use crate::app::AppState;
-use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::http::auth::{AnyRole, Authorized, ReadWrite};
 use reseek_core::error::ServiceError;
 use reseek_searches::Canceled;
 

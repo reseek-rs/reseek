@@ -599,7 +599,7 @@ fn presented_credential(headers: &HeaderMap) -> Option<&str> {
 mod tests {
   use reseek_shares::testing::eventually;
 
-  use crate::auth::tests::{CONFIG, with_header};
+  use crate::http::auth::tests::{CONFIG, with_header};
   use crate::testing::{OUTSIDE, app, request};
 
   #[tokio::test]

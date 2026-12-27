@@ -20,7 +20,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::Json;
 use crate::api::options::remote;
 use crate::app::AppState;
-use crate::auth::{Administrator, Authorized};
+use crate::http::auth::{Administrator, Authorized};
 use reseek_core::error::ServiceError;
 
 /// The option that holds the password.

@@ -26,7 +26,7 @@ use uuid::Uuid;
 use super::error::ApiError;
 use super::extract::{Json, Path};
 use crate::app::AppState;
-use crate::auth::{Administrator, AnyRole, Authorized, Presented, ReadWrite};
+use crate::http::auth::{Administrator, AnyRole, Authorized, Presented, ReadWrite};
 use reseek_auth::caller::Client;
 use reseek_config::Options;
 use reseek_core::error::ServiceError;

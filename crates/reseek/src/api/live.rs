@@ -17,7 +17,7 @@ use utoipa_axum::routes;
 use super::error::ApiError;
 use super::extract::{Json, Query};
 use crate::app::AppState;
-use crate::auth::{AnyRole, Authorized, Check, Presented, identify, is_interactive};
+use crate::http::auth::{AnyRole, Authorized, Check, Presented, identify, is_interactive};
 use reseek_core::error::ServiceError;
 use reseek_core::live::{self, Opening, Revalidate, Topic, topics};
 
@@ -740,7 +740,7 @@ mod tests {
     };
     let mut headers = axum::http::HeaderMap::new();
     headers.insert("cookie", cookie.parse().unwrap());
-    let presented = crate::auth::Presented::read(
+    let presented = crate::http::auth::Presented::read(
       &peer,
       &"/api/v0/live".parse().unwrap(),
       &headers,

@@ -19,7 +19,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, Query};
 use crate::api::validate;
 use crate::app::AppState;
-use crate::auth::{AnyRole, Authorized};
+use crate::http::auth::{AnyRole, Authorized};
 use reseek_core::error::ServiceError;
 
 /// The most characters a message search query has.

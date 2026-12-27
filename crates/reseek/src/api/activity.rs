@@ -7,7 +7,7 @@ use utoipa_axum::routes;
 
 use super::extract::Json;
 use crate::app::AppState;
-use crate::auth::{AnyRole, Authorized};
+use crate::http::auth::{AnyRole, Authorized};
 
 /// The activity routes in the API document.
 pub fn routes() -> OpenApiRouter<AppState> {

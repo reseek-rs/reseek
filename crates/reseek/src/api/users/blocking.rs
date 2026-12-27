@@ -20,7 +20,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, NamedUser, Query, read_json};
 use crate::api::validate;
 use crate::app::AppState;
-use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
+use crate::http::auth::{Administrator, AnyRole, Authorized, ReadWrite};
 use reseek_core::error::ServiceError;
 use reseek_files::essence;
 use reseek_users::BlockImport;

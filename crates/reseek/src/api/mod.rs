@@ -128,7 +128,7 @@ pub fn router(state: AppState) -> Router {
     })
     .layer(middleware::from_fn_with_state(
       state.clone(),
-      crate::auth::authenticate,
+      crate::http::auth::authenticate,
     ))
     .with_state(state)
 }

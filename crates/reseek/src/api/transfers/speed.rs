@@ -9,7 +9,7 @@ use utoipa_axum::routes;
 use crate::api::error::ApiError;
 use crate::api::extract::Json;
 use crate::app::AppState;
-use crate::auth::{Authorized, ReadWrite};
+use crate::http::auth::{Authorized, ReadWrite};
 
 /// The speed limits route.
 pub fn routes() -> OpenApiRouter<AppState> {

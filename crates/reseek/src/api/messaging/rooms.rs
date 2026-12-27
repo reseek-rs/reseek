@@ -20,7 +20,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, NamedRoom, NamedUser, Query};
 use crate::api::validate;
 use crate::app::AppState;
-use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::http::auth::{AnyRole, Authorized, ReadWrite};
 use reseek_core::error::ServiceError;
 use reseek_messaging::Joined;
 

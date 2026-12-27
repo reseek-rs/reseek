@@ -13,7 +13,7 @@ use utoipa_axum::routes;
 use crate::api::error::ApiError;
 use crate::api::extract::{Json, NamedUser};
 use crate::app::AppState;
-use crate::auth::{Administrator, AnyRole, Authorized};
+use crate::http::auth::{Administrator, AnyRole, Authorized};
 use reseek_core::error::ServiceError;
 
 /// Seconds in one day of privileges.

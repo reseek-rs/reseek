@@ -13,7 +13,7 @@ use super::error::ApiError;
 use super::extract::{Json, Path, Query};
 use super::options::remote;
 use crate::app::AppState;
-use crate::auth::{Administrator, AnyRole, Authorized, ReadWrite};
+use crate::http::auth::{Administrator, AnyRole, Authorized, ReadWrite};
 
 /// The shares routes.
 pub fn routes() -> OpenApiRouter<AppState> {

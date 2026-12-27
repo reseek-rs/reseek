@@ -11,7 +11,7 @@ use utoipa_axum::routes;
 use crate::api::error::ApiError;
 use crate::api::extract::{Json, Path};
 use crate::app::AppState;
-use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::http::auth::{AnyRole, Authorized, ReadWrite};
 
 /// The groups routes.
 pub fn routes() -> OpenApiRouter<AppState> {

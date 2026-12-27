@@ -146,7 +146,7 @@ async fn settle_sessions(app: AppState) {
           }
         };
         settled = true;
-        if let Err(e) = crate::auth::end_sessions_without_role(&app).await {
+        if let Err(e) = crate::http::auth::end_sessions_without_role(&app).await {
           warn!(error = ?e, "the sessions of users with no role now were not ended");
         }
         let compared = match passwords::compare(&app.auth.db, &standing, &history, started).await {
@@ -167,7 +167,7 @@ async fn settle_sessions(app: AppState) {
             info!(account = subject, "local account password changed back; the sessions begun with another end");
           }
           let ended =
-            crate::auth::end_sessions_for_new_password(&app, subject, &account.ended, &setters);
+            crate::http::auth::end_sessions_for_new_password(&app, subject, &account.ended, &setters);
           if let Err(e) = ended.await {
             warn!(error = ?e, account = subject, "the sessions of an account with a new password were not ended");
             failed.push(subject.clone());
@@ -258,7 +258,7 @@ async fn forward_logs(app: AppState) {
 /// and closing the event streams they opened.
 pub(crate) async fn end_lapsed_sessions(app: &AppState) {
   let db = &app.auth.db;
-  let ended = match sessions::lapsed(db, crate::auth::idle(app)).await {
+  let ended = match sessions::lapsed(db, crate::http::auth::idle(app)).await {
     Ok(ids) => sessions::revoke(db, ids).await,
     Err(e) => Err(e),
   };

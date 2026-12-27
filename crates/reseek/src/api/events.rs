@@ -14,7 +14,7 @@ use super::error::ApiError;
 use super::extract::{Json, Path, Query};
 use super::validate;
 use crate::app::AppState;
-use crate::auth::{Administrator, AnyRole, Authorized};
+use crate::http::auth::{Administrator, AnyRole, Authorized};
 use reseek_core::error::ServiceError;
 
 /// The events routes.

@@ -24,7 +24,7 @@ use cascade::Watcher;
 use super::{Peer, Transport, exposition, idle, spanned};
 use crate::api::{self, error::ApiError};
 use crate::app::AppState;
-use crate::auth::{self, Presented, client};
+use crate::http::auth::{self, Presented, client};
 use crate::logging::spans;
 use crate::ui::{self, Ui};
 use reseek_auth::networks;

@@ -20,8 +20,8 @@ use utoipa_axum::routes;
 use crate::api::error::ApiError;
 use crate::api::extract::{Path, Query};
 use crate::app::AppState;
-use crate::auth::cookies::{self, Scope};
-use crate::auth::{
+use crate::http::auth::cookies::{self, Scope};
+use crate::http::auth::{
   Administrator, Authorized, Presented, RequestSession, end_sessions, session_cookie, start_session,
 };
 use reseek_auth::oidc::flow::{self, LOGIN_TIME, NotSignedIn, is_local_path};

@@ -33,7 +33,7 @@ use super::error::ApiError;
 use super::extract::{Json, Query};
 use super::options::{kept, remote};
 use crate::app::AppState;
-use crate::auth::{Administrator, AnyRole, Authorized, require_interactive};
+use crate::http::auth::{Administrator, AnyRole, Authorized, require_interactive};
 use reseek_config::{Options, view};
 use reseek_core::error::ServiceError;
 use reseek_files::essence;

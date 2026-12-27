@@ -1,5 +1,7 @@
-//! The HTTP host: the listeners, serving connections on them, and the request pipeline.
+//! The HTTP host: the listeners, serving connections on them, the request pipeline, and who a
+//! request is.
 
+pub mod auth;
 pub mod exposition;
 pub(crate) mod idle;
 mod listen;

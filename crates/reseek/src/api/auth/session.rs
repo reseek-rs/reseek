@@ -18,8 +18,8 @@ use utoipa_axum::routes;
 use crate::api::error::ApiError;
 use crate::api::extract::Json;
 use crate::app::AppState;
-use crate::auth::cookies::{self, Scope};
-use crate::auth::{
+use crate::http::auth::cookies::{self, Scope};
+use crate::http::auth::{
   Administrator, AnyRole, Authentication, Authorized, Presented, RequestSession, end_sessions,
   session_cookie, start_session,
 };
@@ -320,7 +320,7 @@ async fn list(
 ) -> Result<Json<Vec<Session>>, ApiError> {
   let current = current.map(|Extension(RequestSession(session))| session.id);
   let whose = (!is_admin(&caller)).then(|| caller.principal.subject.clone());
-  let active = sessions::active(&app.auth.db, whose, crate::auth::idle(&app))
+  let active = sessions::active(&app.auth.db, whose, crate::http::auth::idle(&app))
     .await
     .map_err(ServiceError::internal)?;
   let options = app.config.current();
@@ -356,7 +356,7 @@ async fn revoke(
   let found = sessions::find(&app.auth.db, &id)
     .await
     .map_err(ServiceError::internal)?
-    .filter(|session| session.active(chrono::Utc::now(), crate::auth::idle(&app)))
+    .filter(|session| session.active(chrono::Utc::now(), crate::http::auth::idle(&app)))
     .filter(|session| is_admin(&caller) || session.subject == caller.principal.subject);
   let Some(session) = found else {
     return Err(ServiceError::not_found("No such session").into());
@@ -385,7 +385,7 @@ async fn revoke_others(
   current: Option<Extension<RequestSession>>,
 ) -> Result<StatusCode, ApiError> {
   let keep = current.map(|Extension(RequestSession(session))| session.id);
-  let others: Vec<String> = sessions::active(&app.auth.db, None, crate::auth::idle(&app))
+  let others: Vec<String> = sessions::active(&app.auth.db, None, crate::http::auth::idle(&app))
     .await
     .map_err(ServiceError::internal)?
     .into_iter()

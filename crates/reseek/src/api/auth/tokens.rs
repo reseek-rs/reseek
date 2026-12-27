@@ -22,8 +22,8 @@ use uuid::Uuid;
 
 use crate::api::error::ApiError;
 use crate::app::AppState;
-use crate::auth::{AnyRole, Authorized, ReadWrite, owner_role, require_interactive};
 use crate::db::{latest, shifted};
+use crate::http::auth::{AnyRole, Authorized, ReadWrite, owner_role, require_interactive};
 use reseek_auth::forwarded::Forwarded;
 use reseek_auth::keys::PRIMARY;
 use reseek_auth::sessions::{self, lifetime};

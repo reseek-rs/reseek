@@ -18,7 +18,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, NamedRoom, Query};
 use crate::api::validate;
 use crate::app::AppState;
-use crate::auth::{AnyRole, Authorized, ReadWrite};
+use crate::http::auth::{AnyRole, Authorized, ReadWrite};
 
 /// The room history routes.
 pub fn routes() -> OpenApiRouter<AppState> {
