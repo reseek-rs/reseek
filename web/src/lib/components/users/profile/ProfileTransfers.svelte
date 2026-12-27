@@ -196,7 +196,7 @@
   <EmptyState icon={RepeatIcon} title={`No ${noun[1]} with this user`} />
 {:else}
   <div
-    class="overflow-x-auto rounded-card border bg-surface text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    class="overflow-clip rounded-card border bg-surface text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-accent"
     role="grid"
     aria-label={`Transfers with ${username}`}
     aria-multiselectable="true"
@@ -204,8 +204,8 @@
     aria-activedescendant={list.activeId}
     tabindex="0"
     {@attach list.attach}>
-    <GridHeader {grid} rowindex={1} class="h-9 border-b bg-surface-muted text-fg-muted" />
-    <div role="rowgroup" {@attach freezesWhileUsed(rows.freeze)}>
+    <GridHeader pinned {grid} rowindex={1} class="h-9 border-b bg-surface-muted text-fg-muted" />
+    <div role="rowgroup" class="overflow-x-auto" {@attach freezesWhileUsed(rows.freeze)}>
       {#each shown as t, i (t.id)}
         <div
           role="row"

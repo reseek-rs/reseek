@@ -347,7 +347,7 @@
   <!-- one page of the users is in the grid; the rows count and place themselves among all of
        them, the header row first -->
   <div
-    class="overflow-x-auto rounded-card border bg-surface text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    class="overflow-clip rounded-card border bg-surface text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
     role="grid"
     aria-label="Users"
     aria-multiselectable="true"
@@ -356,11 +356,12 @@
     tabindex="0"
     {@attach list.attach}>
     <GridHeader
+      pinned
       {grid}
       all={list.allTick}
       rowindex={1}
       class="h-9 border-b bg-surface-muted text-fg-muted" />
-    <div role="rowgroup" {@attach freezesWhileUsed(rows.freeze)}>
+    <div role="rowgroup" class="overflow-x-auto" {@attach freezesWhileUsed(rows.freeze)}>
       {#each shown as u, i (u.username)}
         {const listed = $derived(u.groups.filter((g) => g.name !== BUDDIES))}
         {const queue = $derived(queueOf(u))}

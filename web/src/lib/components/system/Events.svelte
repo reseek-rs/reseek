@@ -140,7 +140,7 @@
   <EmptyState icon={CalendarCheckIcon} title="No events" />
 {:else}
   <div
-    class="overflow-x-auto rounded-card border bg-surface text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    class="overflow-clip rounded-card border bg-surface text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
     role="grid"
     aria-label="Events"
     aria-multiselectable="true"
@@ -148,75 +148,77 @@
     tabindex="0"
     {@attach list.attach}
     {@attach freezesWhileUsed(paged.rows.freeze)}>
-    <GridHeader {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
-    {#each events as e, i (e.id)}
-      {const summary = $derived(eventSummary(e))}
-      <div
-        role="row"
-        {...list.line(e, i)}
-        class="grid items-center list-row row-pad font-mono text-xs"
-        style={grid.row}>
-        {#if !viewport.phone}
-          <span role="gridcell" class="flex px-2">
-            <Tooltip text={e.id} dense>
-              {#snippet child({ props })}
-                <InfoIcon {...props} class="size-4 text-fg-muted" aria-label={e.id} />
-              {/snippet}
-            </Tooltip>
-          </span>
-          <span role="gridcell" class="truncate px-2">
-            <Time at={e.timestamp} as="dateTime" />
-          </span>
-          <Tooltip text={e.type} clipped>
-            {#snippet child({ props })}
-              <span {...props} role="gridcell" class="truncate px-2">{e.type}</span>
-            {/snippet}
-          </Tooltip>
-        {/if}
-        <span role="gridcell" class="flex min-w-0 items-center gap-2 pr-1 pl-2">
-          <span class="flex min-w-0 flex-1 flex-col">
-            {#if viewport.phone}
-              <span class="flex min-w-0 gap-2">
-                <span class="truncate">{e.type}</span>
-                <span class="ml-auto shrink-0 text-fg-muted">
-                  <Time at={e.timestamp} as="dateTime" />
-                </span>
-              </span>
-            {/if}
-            <span class="flex min-w-0 items-center gap-2">
-              {#if summary.user}
-                <span class="flex max-w-1/2 min-w-0 shrink-0 font-sans">
-                  <Username name={summary.user} />
-                </span>
-              {/if}
-              <Tooltip text={summary.text} clipped>
+    <GridHeader pinned {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
+    <div role="rowgroup" class="overflow-x-auto">
+      {#each events as e, i (e.id)}
+        {const summary = $derived(eventSummary(e))}
+        <div
+          role="row"
+          {...list.line(e, i)}
+          class="grid items-center list-row row-pad font-mono text-xs"
+          style={grid.row}>
+          {#if !viewport.phone}
+            <span role="gridcell" class="flex px-2">
+              <Tooltip text={e.id} dense>
                 {#snippet child({ props })}
-                  <span
-                    {...props}
-                    class="min-w-0 flex-1 truncate font-sans text-fg-muted"
-                    dir="auto">
-                    {summary.text}
-                  </span>
+                  <InfoIcon {...props} class="size-4 text-fg-muted" aria-label={e.id} />
                 {/snippet}
               </Tooltip>
             </span>
+            <span role="gridcell" class="truncate px-2">
+              <Time at={e.timestamp} as="dateTime" />
+            </span>
+            <Tooltip text={e.type} clipped>
+              {#snippet child({ props })}
+                <span {...props} role="gridcell" class="truncate px-2">{e.type}</span>
+              {/snippet}
+            </Tooltip>
+          {/if}
+          <span role="gridcell" class="flex min-w-0 items-center gap-2 pr-1 pl-2">
+            <span class="flex min-w-0 flex-1 flex-col">
+              {#if viewport.phone}
+                <span class="flex min-w-0 gap-2">
+                  <span class="truncate">{e.type}</span>
+                  <span class="ml-auto shrink-0 text-fg-muted">
+                    <Time at={e.timestamp} as="dateTime" />
+                  </span>
+                </span>
+              {/if}
+              <span class="flex min-w-0 items-center gap-2">
+                {#if summary.user}
+                  <span class="flex max-w-1/2 min-w-0 shrink-0 font-sans">
+                    <Username name={summary.user} />
+                  </span>
+                {/if}
+                <Tooltip text={summary.text} clipped>
+                  {#snippet child({ props })}
+                    <span
+                      {...props}
+                      class="min-w-0 flex-1 truncate font-sans text-fg-muted"
+                      dir="auto">
+                      {summary.text}
+                    </span>
+                  {/snippet}
+                </Tooltip>
+              </span>
+            </span>
+            <Tooltip text="Show full payload">
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  variant="ghost"
+                  size="icon-sm"
+                  class="shrink-0"
+                  aria-label="Show full payload"
+                  onclick={() => (shown = e)}>
+                  <Maximize2Icon />
+                </Button>
+              {/snippet}
+            </Tooltip>
           </span>
-          <Tooltip text="Show full payload">
-            {#snippet child({ props })}
-              <Button
-                {...props}
-                variant="ghost"
-                size="icon-sm"
-                class="shrink-0"
-                aria-label="Show full payload"
-                onclick={() => (shown = e)}>
-                <Maximize2Icon />
-              </Button>
-            {/snippet}
-          </Tooltip>
-        </span>
-      </div>
-    {/each}
+        </div>
+      {/each}
+    </div>
   </div>
   <PageFooter
     place={{ page: paged.page, size: paged.size }}

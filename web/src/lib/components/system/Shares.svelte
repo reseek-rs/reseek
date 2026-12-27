@@ -257,7 +257,7 @@
     {/snippet}
     {#snippet flush()}
       <div
-        class="overflow-x-auto border-t text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+        class="overflow-clip border-t text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
         role="grid"
         aria-label="Shared folders"
         aria-multiselectable="true"
@@ -265,79 +265,81 @@
         tabindex="0"
         {@attach sharedList.attach}
         {@attach freezesWhileUsed(rows.freeze)}>
-        <GridHeader {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
-        {#each shared as r, i (key(r))}
-          <div
-            role="row"
-            {...sharedList.line(r, i)}
-            class={["grid items-center list-row row-pad", r.derivedFrom && "text-fg-muted"]}
-            style={grid.row}>
-            <Tooltip text={r.host} clipped>
-              {#snippet child({ props })}
-                <span {...props} role="gridcell" class="truncate px-2">{r.host}</span>
-              {/snippet}
-            </Tooltip>
-            <span role="gridcell" class="min-w-0 px-2">
-              <!-- shares often sit side by side in one folder, so a path is cut in the middle -->
-              <Tooltip text={r.localPath} dense>
+        <GridHeader pinned {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
+        <div role="rowgroup" class="overflow-x-auto">
+          {#each shared as r, i (key(r))}
+            <div
+              role="row"
+              {...sharedList.line(r, i)}
+              class={["grid items-center list-row row-pad", r.derivedFrom && "text-fg-muted"]}
+              style={grid.row}>
+              <Tooltip text={r.host} clipped>
                 {#snippet child({ props })}
-                  <button
-                    {...props}
-                    type="button"
-                    class="flex max-w-full items-center gap-1.5 text-left font-mono text-xs text-accent hover:underline"
-                    onclick={() => (open = r)}>
-                    <FolderIcon class="size-4 shrink-0" />
-                    <MiddleTruncate text={r.localPath} path />
-                  </button>
+                  <span {...props} role="gridcell" class="truncate px-2">{r.host}</span>
                 {/snippet}
               </Tooltip>
-              {#if r.derivedFrom}
-                <span class="text-xs">
-                  Shared because
-                  <a href={href("/system/settings")} class="underline">Share downloads folder</a>
-                  is on (<code>{r.derivedFrom}</code>)
-                </span>
-              {/if}
-            </span>
-            {#each [r.directories, r.files] as count, at (at)}
-              {const text = $derived(count == null ? "?" : formatCount(count))}
-              <Tooltip {text} clipped>
+              <span role="gridcell" class="min-w-0 px-2">
+                <!-- shares often sit side by side in one folder, so a path is cut in the middle -->
+                <Tooltip text={r.localPath} dense>
+                  {#snippet child({ props })}
+                    <button
+                      {...props}
+                      type="button"
+                      class="flex max-w-full items-center gap-1.5 text-left font-mono text-xs text-accent hover:underline"
+                      onclick={() => (open = r)}>
+                      <FolderIcon class="size-4 shrink-0" />
+                      <MiddleTruncate text={r.localPath} path />
+                    </button>
+                  {/snippet}
+                </Tooltip>
+                {#if r.derivedFrom}
+                  <span class="text-xs">
+                    Shared because
+                    <a href={href("/system/settings")} class="underline">Share downloads folder</a>
+                    is on (<code>{r.derivedFrom}</code>)
+                  </span>
+                {/if}
+              </span>
+              {#each [r.directories, r.files] as count, at (at)}
+                {const text = $derived(count == null ? "?" : formatCount(count))}
+                <Tooltip {text} clipped>
+                  {#snippet child({ props })}
+                    <span {...props} role="gridcell" class="truncate px-2 text-right tabular-nums">
+                      {text}
+                    </span>
+                  {/snippet}
+                </Tooltip>
+              {/each}
+              <Tooltip text={r.alias} clipped>
                 {#snippet child({ props })}
-                  <span {...props} role="gridcell" class="truncate px-2 text-right tabular-nums">
-                    {text}
+                  <span {...props} role="gridcell" class="truncate px-2">{r.alias}</span>
+                {/snippet}
+              </Tooltip>
+              <Tooltip text={r.remotePath} dense>
+                {#snippet child({ props })}
+                  <span {...props} role="gridcell" class="flex min-w-0 px-2 font-mono text-xs">
+                    <MiddleTruncate text={r.remotePath} path />
                   </span>
                 {/snippet}
               </Tooltip>
-            {/each}
-            <Tooltip text={r.alias} clipped>
-              {#snippet child({ props })}
-                <span {...props} role="gridcell" class="truncate px-2">{r.alias}</span>
-              {/snippet}
-            </Tooltip>
-            <Tooltip text={r.remotePath} dense>
-              {#snippet child({ props })}
-                <span {...props} role="gridcell" class="flex min-w-0 px-2 font-mono text-xs">
-                  <MiddleTruncate text={r.remotePath} path />
-                </span>
-              {/snippet}
-            </Tooltip>
-            <span role="gridcell" class="px-2">
-              {#if settable}
-                <AudiencePicker
-                  value={r.visibleTo}
-                  {choices}
-                  label={`Who sees ${r.alias}`}
-                  disabled={showing}
-                  class="w-full"
-                  onchange={(groups) => void showTo(r, groups)} />
-              {:else}
-                <span class="truncate">{audienceText(r.visibleTo)}</span>
-              {/if}
-            </span>
-          </div>
-        {:else}
-          <EmptyRow text="No shares" />
-        {/each}
+              <span role="gridcell" class="px-2">
+                {#if settable}
+                  <AudiencePicker
+                    value={r.visibleTo}
+                    {choices}
+                    label={`Who sees ${r.alias}`}
+                    disabled={showing}
+                    class="w-full"
+                    onchange={(groups) => void showTo(r, groups)} />
+                {:else}
+                  <span class="truncate">{audienceText(r.visibleTo)}</span>
+                {/if}
+              </span>
+            </div>
+          {:else}
+            <EmptyRow text="No shares" />
+          {/each}
+        </div>
       </div>
     {/snippet}
   </Card>

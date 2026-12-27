@@ -139,110 +139,112 @@
   <LoadError {loader} />
   {#snippet flush()}
     <div
-      class="overflow-x-auto border-t text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+      class="overflow-clip border-t text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
       role="grid"
       aria-label="API tokens"
       aria-multiselectable="true"
       aria-activedescendant={list.activeId}
       tabindex="0"
       {@attach list.attach}>
-      <GridHeader {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
-      {#each shown as t, i (keyOf(t))}
-        <div
-          role="row"
-          {...list.line(t, i)}
-          class={["grid items-center list-row row-pad", t.source === "config" && "text-fg-muted"]}
-          style={grid.row}>
-          <span role="gridcell" class="flex min-w-0 flex-col px-2">
-            <span class="flex min-w-0 items-center gap-1.5">
-              <Tooltip text={t.name} clipped>
-                {#snippet child({ props })}
-                  <span {...props} class="truncate" dir="auto">{t.name}</span>
-                {/snippet}
-              </Tooltip>
-              <!-- a key from the configuration is listed for reference; it is changed there -->
-              {#if t.source === "config"}<Badge tone="outline">config</Badge>{/if}
-            </span>
-            {#if viewport.phone}
-              <span class="truncate text-xs text-fg-muted">
-                {roleOf(t)}, {t.source === "api" ? expiryText(t) : `from ${t.cidr}`}
+      <GridHeader pinned {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
+      <div role="rowgroup" class="overflow-x-auto">
+        {#each shown as t, i (keyOf(t))}
+          <div
+            role="row"
+            {...list.line(t, i)}
+            class={["grid items-center list-row row-pad", t.source === "config" && "text-fg-muted"]}
+            style={grid.row}>
+            <span role="gridcell" class="flex min-w-0 flex-col px-2">
+              <span class="flex min-w-0 items-center gap-1.5">
+                <Tooltip text={t.name} clipped>
+                  {#snippet child({ props })}
+                    <span {...props} class="truncate" dir="auto">{t.name}</span>
+                  {/snippet}
+                </Tooltip>
+                <!-- a key from the configuration is listed for reference; it is changed there -->
+                {#if t.source === "config"}<Badge tone="outline">config</Badge>{/if}
               </span>
-            {/if}
-          </span>
-          {#if !viewport.phone}
-            <span role="gridcell" class="truncate px-2">
-              {#if t.source === "api"}<code class="text-xs">slsk_{t.prefix}...</code>{/if}
+              {#if viewport.phone}
+                <span class="truncate text-xs text-fg-muted">
+                  {roleOf(t)}, {t.source === "api" ? expiryText(t) : `from ${t.cidr}`}
+                </span>
+              {/if}
             </span>
-            {#if t.source === "api" && t.role !== t.grantedRole}
-              <Tooltip
-                text={
-                  t.role
-                    ? `Made as ${t.grantedRole}, held to its owner's role`
-                    : "Refused, its owner has no role now"
-                }
-                dense>
-                {#snippet child({ props })}
-                  <span
-                    {...props}
-                    role="gridcell"
-                    class={["truncate px-2", !t.role && "text-danger"]}>
-                    {roleOf(t)}
-                  </span>
-                {/snippet}
-              </Tooltip>
-            {:else}
-              <span role="gridcell" class="truncate px-2">{roleOf(t)}</span>
-            {/if}
-            {#if t.source === "api"}
+            {#if !viewport.phone}
               <span role="gridcell" class="truncate px-2">
-                <Time at={t.createdAt} as="dateTime" />
+                {#if t.source === "api"}<code class="text-xs">slsk_{t.prefix}...</code>{/if}
               </span>
-              <span role="gridcell" class="truncate px-2">{@render expiry(t)}</span>
-              {#if t.lastUsedAt}
-                {const used = $derived(t.lastUsedAt)}
+              {#if t.source === "api" && t.role !== t.grantedRole}
                 <Tooltip
-                  text={`${exactTime(used)} from ${t.lastUsedIp ?? "an unknown address"}`}
+                  text={
+                    t.role
+                      ? `Made as ${t.grantedRole}, held to its owner's role`
+                      : "Refused, its owner has no role now"
+                  }
                   dense>
                   {#snippet child({ props })}
-                    <span {...props} role="gridcell" class="truncate px-2">
-                      {ago(used, clock.now)}
+                    <span
+                      {...props}
+                      role="gridcell"
+                      class={["truncate px-2", !t.role && "text-danger"]}>
+                      {roleOf(t)}
                     </span>
                   {/snippet}
                 </Tooltip>
               {:else}
-                <span role="gridcell" class="truncate px-2">Never</span>
+                <span role="gridcell" class="truncate px-2">{roleOf(t)}</span>
               {/if}
-            {:else}
-              <Tooltip text={`From ${t.cidr}`} clipped>
-                {#snippet child({ props })}
-                  <span {...props} role="gridcell" class="col-span-3 truncate px-2">
-                    From {t.cidr}
-                  </span>
-                {/snippet}
-              </Tooltip>
+              {#if t.source === "api"}
+                <span role="gridcell" class="truncate px-2">
+                  <Time at={t.createdAt} as="dateTime" />
+                </span>
+                <span role="gridcell" class="truncate px-2">{@render expiry(t)}</span>
+                {#if t.lastUsedAt}
+                  {const used = $derived(t.lastUsedAt)}
+                  <Tooltip
+                    text={`${exactTime(used)} from ${t.lastUsedIp ?? "an unknown address"}`}
+                    dense>
+                    {#snippet child({ props })}
+                      <span {...props} role="gridcell" class="truncate px-2">
+                        {ago(used, clock.now)}
+                      </span>
+                    {/snippet}
+                  </Tooltip>
+                {:else}
+                  <span role="gridcell" class="truncate px-2">Never</span>
+                {/if}
+              {:else}
+                <Tooltip text={`From ${t.cidr}`} clipped>
+                  {#snippet child({ props })}
+                    <span {...props} role="gridcell" class="col-span-3 truncate px-2">
+                      From {t.cidr}
+                    </span>
+                  {/snippet}
+                </Tooltip>
+              {/if}
             {/if}
-          {/if}
-          <span role="gridcell" class="flex min-h-control-sm justify-end px-1">
-            {#if t.source === "api"}
-              <Tooltip text={`Revoke ${t.name}`}>
-                {#snippet child({ props })}
-                  <Button
-                    {...props}
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Revoke ${t.name}`}
-                    disabled={busy.running}
-                    onclick={() => revoke(t.id, t.name)}>
-                    <Trash2Icon />
-                  </Button>
-                {/snippet}
-              </Tooltip>
-            {/if}
-          </span>
-        </div>
-      {:else}
-        {#if loader.data}<EmptyRow text="No API tokens" />{/if}
-      {/each}
+            <span role="gridcell" class="flex min-h-control-sm justify-end px-1">
+              {#if t.source === "api"}
+                <Tooltip text={`Revoke ${t.name}`}>
+                  {#snippet child({ props })}
+                    <Button
+                      {...props}
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Revoke ${t.name}`}
+                      disabled={busy.running}
+                      onclick={() => revoke(t.id, t.name)}>
+                      <Trash2Icon />
+                    </Button>
+                  {/snippet}
+                </Tooltip>
+              {/if}
+            </span>
+          </div>
+        {:else}
+          {#if loader.data}<EmptyRow text="No API tokens" />{/if}
+        {/each}
+      </div>
     </div>
   {/snippet}
 </Card>

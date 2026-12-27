@@ -114,76 +114,78 @@
   <LoadError {loader} />
   {#snippet flush()}
     <div
-      class="overflow-x-auto border-t text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+      class="overflow-clip border-t text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
       role="grid"
       aria-label="Sessions"
       aria-multiselectable="true"
       aria-activedescendant={list.activeId}
       tabindex="0"
       {@attach list.attach}>
-      <GridHeader {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
-      {#each shown as s, i (s.id)}
-        <div
-          role="row"
-          {...list.line(s, i)}
-          class="grid items-center list-row row-pad"
-          style={grid.row}>
-          <span role="gridcell" class="flex min-w-0 flex-col px-2">
-            <span class="flex min-w-0 items-center gap-1.5">
-              <Tooltip text={s.name} clipped>
-                {#snippet child({ props })}
-                  <span {...props} class="truncate" dir="auto">{s.name}</span>
-                {/snippet}
-              </Tooltip>
-              {#if s.current}<Badge tone="accent">this browser</Badge>{/if}
-            </span>
-            {#if viewport.phone}
-              <span class="truncate text-xs text-fg-muted">
-                {s.role}, last used <Time at={s.lastSeenAt} />
+      <GridHeader pinned {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
+      <div role="rowgroup" class="overflow-x-auto">
+        {#each shown as s, i (s.id)}
+          <div
+            role="row"
+            {...list.line(s, i)}
+            class="grid items-center list-row row-pad"
+            style={grid.row}>
+            <span role="gridcell" class="flex min-w-0 flex-col px-2">
+              <span class="flex min-w-0 items-center gap-1.5">
+                <Tooltip text={s.name} clipped>
+                  {#snippet child({ props })}
+                    <span {...props} class="truncate" dir="auto">{s.name}</span>
+                  {/snippet}
+                </Tooltip>
+                {#if s.current}<Badge tone="accent">this browser</Badge>{/if}
               </span>
-            {/if}
-          </span>
-          {#if !viewport.phone}
-            <span role="gridcell" class="truncate px-2">{s.role}</span>
-            <span role="gridcell" class="truncate px-2">
-              <Time at={s.createdAt} as="dateTime" />
+              {#if viewport.phone}
+                <span class="truncate text-xs text-fg-muted">
+                  {s.role}, last used <Time at={s.lastSeenAt} />
+                </span>
+              {/if}
             </span>
-            <Tooltip text={exactTime(s.lastSeenAt)} dense>
-              {#snippet child({ props })}
-                <span {...props} role="gridcell" class="truncate px-2">
-                  {ago(s.lastSeenAt, clock.now)}
-                </span>
-              {/snippet}
-            </Tooltip>
-            <Tooltip text={fromText(s)} dense>
-              {#snippet child({ props })}
-                <span {...props} role="gridcell" class="flex min-w-0 px-2">
-                  <MiddleTruncate text={s.ip ?? "?"} />
-                </span>
-              {/snippet}
-            </Tooltip>
-          {/if}
-          <span role="gridcell" class="flex min-h-control-sm justify-end px-1">
-            {#if !s.current}
-              <Tooltip text={`Log out ${s.name}'s session`}>
+            {#if !viewport.phone}
+              <span role="gridcell" class="truncate px-2">{s.role}</span>
+              <span role="gridcell" class="truncate px-2">
+                <Time at={s.createdAt} as="dateTime" />
+              </span>
+              <Tooltip text={exactTime(s.lastSeenAt)} dense>
                 {#snippet child({ props })}
-                  <Button
-                    {...props}
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Log out ${s.name}'s session`}
-                    disabled={busy.running}
-                    onclick={() => revoke(s.id)}>
-                    <LogOutIcon />
-                  </Button>
+                  <span {...props} role="gridcell" class="truncate px-2">
+                    {ago(s.lastSeenAt, clock.now)}
+                  </span>
+                {/snippet}
+              </Tooltip>
+              <Tooltip text={fromText(s)} dense>
+                {#snippet child({ props })}
+                  <span {...props} role="gridcell" class="flex min-w-0 px-2">
+                    <MiddleTruncate text={s.ip ?? "?"} />
+                  </span>
                 {/snippet}
               </Tooltip>
             {/if}
-          </span>
-        </div>
-      {:else}
-        {#if loader.data}<EmptyRow text="No sessions" />{/if}
-      {/each}
+            <span role="gridcell" class="flex min-h-control-sm justify-end px-1">
+              {#if !s.current}
+                <Tooltip text={`Log out ${s.name}'s session`}>
+                  {#snippet child({ props })}
+                    <Button
+                      {...props}
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Log out ${s.name}'s session`}
+                      disabled={busy.running}
+                      onclick={() => revoke(s.id)}>
+                      <LogOutIcon />
+                    </Button>
+                  {/snippet}
+                </Tooltip>
+              {/if}
+            </span>
+          </div>
+        {:else}
+          {#if loader.data}<EmptyRow text="No sessions" />{/if}
+        {/each}
+      </div>
     </div>
   {/snippet}
 </Card>
