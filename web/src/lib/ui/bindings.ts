@@ -85,6 +85,14 @@ export const TRANSFERS = group(
   (path) => path === "/downloads" || path === "/uploads"
 );
 
+export const SEARCHES = group(
+  "Searches",
+  {
+    remove: bind("Delete", key("Delete"))
+  },
+  (path) => path === "/searches"
+);
+
 export const FILES = group(
   "Files",
   {

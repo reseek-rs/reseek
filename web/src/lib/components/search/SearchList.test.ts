@@ -7,6 +7,7 @@ import { searches } from "#lib/search/searches.svelte.js";
 import { session } from "#lib/session.svelte.js";
 import { search } from "#lib/testing/fixtures.js";
 import { flushFaked } from "#lib/testing/flush.js";
+import { press } from "#lib/testing/keys.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 
 import SearchList from "./SearchList.svelte";
@@ -94,5 +95,24 @@ describe("the searches list", () => {
     expect(row("c")).not.toBeNull();
     expect(searches.hidden.has("a")).toBe(true);
     expect(searches.hidden.has("c")).toBe(false);
+  });
+
+  it("deletes the focused finished search on Delete and leaves a running one", async () => {
+    const done = { state: "Completed, TimedOut" } as const;
+    fakeNetwork((url) =>
+      url.pathname.endsWith("/api/v0/searches") ? [listed("a", 1, done), listed("b", 2)] : undefined
+    );
+    component = mount(SearchList, { target: document.body });
+    await flushFaked();
+    const grid = document.querySelector('[role="grid"]')!;
+    // the newest search, still running, is first
+    press(grid, "ArrowDown");
+    press(grid, "Delete");
+    press(grid, "ArrowDown");
+    press(grid, "Delete");
+    await flushFaked();
+
+    expect(searches.hidden.has("b")).toBe(false);
+    expect(searches.hidden.has("a")).toBe(true);
   });
 });

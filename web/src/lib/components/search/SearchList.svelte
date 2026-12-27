@@ -43,7 +43,9 @@
   } from "#lib/search/searches.svelte.js";
   import { session } from "#lib/session.svelte.js";
   import { settings } from "#lib/settings.svelte.js";
+  import { SEARCHES } from "#lib/ui/bindings.js";
   import { footBars } from "#lib/ui/footbars.svelte.js";
+  import { isPressed } from "#lib/ui/keys.js";
   import { rem, viewport } from "#lib/ui/viewport.svelte.js";
 
   import StatusIcon from "./StatusIcon.svelte";
@@ -128,6 +130,7 @@
     id: (s) => s.id,
     onopen: (s) => void goto(href(`/searches/${s.id}`)),
     typeahead: (s) => s.searchText,
+    onkey: (e, s) => removeOnKey(e, s),
     rendered: (index) => lines.isDrawn(index),
     reveal: (index) => lines.scrollTo(index)
   });
@@ -162,6 +165,18 @@
     // an Undo brings the rows back unselected, so a second Delete never takes them along
     for (const id of ids) list.selected.delete(id);
     searches.removeLater(ids);
+  };
+  /**
+   * Delete removes the selection when the focused row is in it, else the focused row alone.
+   * A search still running stays, as it does for the Delete button
+   */
+  const removeOnKey = (e: KeyboardEvent, focused: Search) => {
+    if (!isPressed(SEARCHES.remove, e) || !canWrite) return false;
+    const chosen = list.selected.has(focused.id) ? picked : [focused];
+    const done = chosen.filter((s) => isDone(s.state));
+    if (!done.length) return false;
+    remove(done.map((s) => s.id));
+    return true;
   };
 </script>
 
