@@ -53,10 +53,7 @@ fn enabled(options: &Options) -> Result<(), ServiceError> {
   if options.relay.enabled {
     return Ok(());
   }
-  Err(ServiceError::disabled(
-    "relay_disabled",
-    "Relay mode is disabled on this instance",
-  ))
+  Err(reseek_relay::disabled())
 }
 
 /// Refuses a principal that is not an API key or token, unless authentication is off.
@@ -395,7 +392,7 @@ async fn socket(
       debug!(error = %e, "relay socket upgrade refused");
       ServiceError::upgrade_required(e.body_text())
     })?;
-  let controller = app.relay.controller().clone();
+  let controller = app.relay.controller()?.clone();
   Ok(
     upgrade
       .protocols([RELAY_SUBPROTOCOL])

@@ -77,24 +77,26 @@ pub trait RelayService: Send + Sync {
 }
 
 impl Relay {
-  /// The controller, which runs once the daemon started with relay mode on, as the relay routes
-  /// check before they call it.
-  pub fn controller(&self) -> &Arc<Controller> {
-    self
-      .controller
-      .as_ref()
-      .expect("the relay routes answer only with relay mode on")
+  /// The controller, which runs once the daemon started with relay mode on; [`disabled`]
+  /// without it.
+  pub fn controller(&self) -> Result<&Arc<Controller>, ServiceError> {
+    self.controller.as_ref().ok_or_else(disabled)
   }
+}
+
+/// What every relay call answers on a daemon that did not start with relay mode on.
+pub fn disabled() -> ServiceError {
+  ServiceError::disabled("relay_disabled", "Relay mode is disabled on this instance")
 }
 
 #[async_trait]
 impl RelayService for Relay {
   async fn agents(&self) -> Result<Vec<RelayAgentState>, ServiceError> {
-    Ok(self.controller().agents())
+    Ok(self.controller()?.agents())
   }
 
   async fn kick(&self, name: &str) -> Result<(), ServiceError> {
-    if self.controller().kick(name) {
+    if self.controller()?.kick(name) {
       Ok(())
     } else {
       Err(ServiceError::not_found(format!(
@@ -109,7 +111,7 @@ impl RelayService for Relay {
     agent: AgentCredential,
     form: Form,
   ) -> Result<(), ServiceError> {
-    self.controller().receive_shares(token, agent, form).await
+    self.controller()?.receive_shares(token, agent, form).await
   }
 
   async fn receive_file(
@@ -118,7 +120,7 @@ impl RelayService for Relay {
     agent: AgentCredential,
     form: Form,
   ) -> Result<RelayFileUploadResult, ServiceError> {
-    self.controller().receive_file(token, agent, form).await
+    self.controller()?.receive_file(token, agent, form).await
   }
 
   async fn serve_download(
@@ -128,7 +130,7 @@ impl RelayService for Relay {
     filename: String,
   ) -> Result<Response<Streamed>, ServiceError> {
     self
-      .controller()
+      .controller()?
       .serve_download(token, agent, filename)
       .await
   }

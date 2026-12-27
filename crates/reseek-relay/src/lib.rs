@@ -22,7 +22,7 @@ pub use controller::{
   AgentSocket, CloseFrame, Controller, Form, FormError, Frame, Part, Piece, RelayStream,
   SocketError,
 };
-pub use service::{AgentCredential, RelayService};
+pub use service::{AgentCredential, RelayService, disabled};
 
 use reseek_config::Options;
 use reseek_config::paths::Paths;
