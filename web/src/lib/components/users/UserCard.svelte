@@ -10,7 +10,7 @@
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
-  import { ago, chatTime, formatCount, formatSpeed, plural } from "#lib/format.js";
+  import { formatCount, formatSpeed, plural } from "#lib/format.js";
   import { userHref } from "#lib/nav.js";
   import { clock } from "#lib/ui/clock.svelte.js";
   import { DOTS } from "#lib/ui/dots.js";
@@ -83,12 +83,16 @@
     if (p === "Away") {
       return {
         dot: DOTS.warning,
-        text: user?.presenceAt ? `Away since ${chatTime(user.presenceAt, clock.now)}` : "Away"
+        text: user?.presenceAt ? "Away since" : "Away",
+        at: user?.presenceAt,
+        as: "chat" as const
       };
     }
     return {
       dot: "bg-fg-subtle",
-      text: user?.presenceAt ? `Offline, last online ${ago(user.presenceAt, clock.now)}` : "Offline"
+      text: user?.presenceAt ? "Offline, last online" : "Offline",
+      at: user?.presenceAt,
+      as: "ago" as const
     };
   });
   const stats = $derived(
@@ -132,6 +136,7 @@
       <span class="flex items-center gap-1.5 text-xs text-fg-muted">
         <span class={["size-2 rounded-full", presence.dot]}></span>
         {presence.text}
+        {#if presence.at}<Time at={presence.at} as={presence.as} />{/if}
         <Flag code={user?.countryCode} />
       </span>
     </div>

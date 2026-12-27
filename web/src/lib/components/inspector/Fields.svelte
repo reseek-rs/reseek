@@ -2,6 +2,7 @@
   import CopyIcon from "@lucide/svelte/icons/copy";
 
   import Button from "#lib/components/ui/Button.svelte";
+  import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
   import type { Field } from "#lib/inspector/inspector.svelte.js";
@@ -46,7 +47,9 @@
   <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
     {#each shown as field (field.label)}
       <dt class="text-fg-muted">{field.label}</dt>
-      <dd class="wrap-anywhere">{field.value}</dd>
+      <dd class="wrap-anywhere">
+        {#if field.time}<Time at={field.value} as={field.time} />{:else}{field.value}{/if}
+      </dd>
     {/each}
   </dl>
 {/if}

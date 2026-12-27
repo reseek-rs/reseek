@@ -7,7 +7,7 @@
   import Button from "#lib/components/ui/Button.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import { FILE_ACTIONS as A } from "#lib/files/actions.js";
-  import { dateTime, formatBytes } from "#lib/format.js";
+  import { formatBytes } from "#lib/format.js";
   import type { Entry } from "#lib/system/explorer.js";
   import type { Root } from "#lib/system/localfiles.js";
 
@@ -65,7 +65,7 @@
   {menu}
   details={[
     { label: "Folder", value: folder },
-    { label: "Modified", value: entry.modifiedAt ? dateTime(entry.modifiedAt) : null }
+    { label: "Modified", value: entry.modifiedAt, time: "dateTime" }
   ]}
   {analysis}
   technical={[{ label: "Path", value: entry.path }]} />

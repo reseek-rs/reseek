@@ -46,7 +46,12 @@ const SECTIONS = { details: true, analysis: true, history: true, technical: fals
 export type SectionId = keyof typeof SECTIONS;
 
 /** One line of a section, left out when it has no value */
-export type Field = { label: string; value: string | null | undefined };
+export type Field = {
+  label: string;
+  value: string | null | undefined;
+  /** the value is an instant, written this way with its exact time on hover */
+  time?: "ago" | "dateTime";
+};
 
 /** The inspector's open state, width and open sections as `saved` holds them */
 export const readPrefs = (saved: unknown) => {

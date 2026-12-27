@@ -12,7 +12,6 @@
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import {
-    ago,
     formatBytes,
     formatBytesTransferred,
     formatCount,
@@ -100,7 +99,7 @@
       label: "Queue place",
       value: wait ? placeText(wait) : place === null ? null : formatCount(place)
     },
-    { label: "Next attempt", value: t.nextAttemptAt ? ago(t.nextAttemptAt) : null }
+    { label: "Next attempt", value: t.nextAttemptAt, time: "ago" }
   ]);
   const technical = $derived<Field[]>([
     { label: "State", value: t.state },

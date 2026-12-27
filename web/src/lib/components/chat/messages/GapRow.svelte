@@ -1,16 +1,18 @@
 <script lang="ts">
   import type { Gap } from "#lib/chat/messages/messages.js";
-  import { dateTime, sameDay, shortTime } from "#lib/format.js";
-  import { gapNotice } from "#lib/wording.js";
+  import Time from "#lib/components/ui/Time.svelte";
+  import { sameDay } from "#lib/format.js";
+  import { gapReason } from "#lib/wording.js";
 
   // a stretch of room history reseek wasn't there to receive
   let { gap }: { gap: Gap } = $props();
 
-  const within = $derived(!!gap.to && sameDay(gap.from, gap.to));
-  const time = (iso: string) => (within ? shortTime(iso) : dateTime(iso));
-  const span = $derived(
-    gap.to ? `from ${time(gap.from)} to ${time(gap.to)}` : `from ${dateTime(gap.from)}`
-  );
+  // both ends on one day are written as times of day
+  const way = $derived(gap.to && sameDay(gap.from, gap.to) ? "time" : "dateTime");
 </script>
 
-<p role="note" class="px-3 py-2 text-center text-xs text-fg-muted">{gapNotice(span, gap.reason)}</p>
+<p role="note" class="px-3 py-2 text-center text-xs text-fg-muted">
+  Chat history unavailable from <Time at={gap.from} as={way} />
+  {#if gap.to}to <Time at={gap.to} as={way} />{/if}
+  ({gapReason(gap.reason)})
+</p>

@@ -24,7 +24,7 @@
   import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { Busy } from "#lib/feedback/busy.svelte.js";
-  import { ago, dateTime, exactTime } from "#lib/format.js";
+  import { ago, exactTime } from "#lib/format.js";
   import { Keyed } from "#lib/lists/keyed.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
   import { Grid, keptIn } from "#lib/lists/table.svelte.js";
@@ -111,9 +111,6 @@
   const list = new ListControl<Listed>({ lines: () => shown, key: keyOf, id: keyOf });
 
   const expired = (t: ApiToken) => !!t.expiresAt && Date.parse(t.expiresAt) <= clock.now;
-  /** a token's expiry in a few words, for the line under its name */
-  const expiryText = (t: ApiToken) =>
-    !t.expiresAt ? "never expires" : expired(t) ? "expired" : `expires ${dateTime(t.expiresAt)}`;
 </script>
 
 {#snippet expiry(t: ApiToken)}
@@ -166,7 +163,16 @@
               </span>
               {#if viewport.phone}
                 <span class="truncate text-xs text-fg-muted">
-                  {roleOf(t)}, {t.source === "api" ? expiryText(t) : `from ${t.cidr}`}
+                  {roleOf(t)},
+                  {#if t.source !== "api"}
+                    from {t.cidr}
+                  {:else if !t.expiresAt}
+                    never expires
+                  {:else if expired(t)}
+                    expired
+                  {:else}
+                    expires <Time at={t.expiresAt} as="dateTime" />
+                  {/if}
                 </span>
               {/if}
             </span>
