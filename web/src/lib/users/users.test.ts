@@ -29,6 +29,23 @@ describe("user summaries", () => {
   };
   const blocked = () => !!users.get("alice")?.block;
 
+  it("says a user is arriving only until their first summary is here", async () => {
+    const { reads } = held();
+    expect(users.arriving("alice")).toBe(false);
+    const first = users.load("alice");
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+    expect(users.arriving("alice")).toBe(true);
+    reads[0](false);
+    await first;
+    expect(users.arriving("alice")).toBe(false);
+    // a later read has a summary to show meanwhile
+    const again = users.load("alice", { fresh: true });
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    expect(users.arriving("alice")).toBe(false);
+    reads[1](false);
+    await again;
+  });
+
   it("read fresh after a block show it, though a read from before answers last", async () => {
     const { reads } = held();
     const before = users.load("alice");

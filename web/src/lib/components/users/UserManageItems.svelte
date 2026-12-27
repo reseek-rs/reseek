@@ -18,6 +18,9 @@
 
   const user = $derived(users.get(name));
   $effect(() => void users.load(name));
+  // until their summary is here the items would say what is true of a stranger, so they wait.
+  // A summary that can't be read leaves them as a stranger's, and the daemon decides
+  const arriving = $derived(users.arriving(name));
 
   const busy = new Busy();
   const write = (change: () => ReturnType<typeof befriend>) =>
@@ -28,7 +31,7 @@
     });
 </script>
 
-<Menu.Item onSelect={() => write(() => setBuddy(name, !user?.buddy))}>
+<Menu.Item disabled={arriving} onSelect={() => write(() => setBuddy(name, !user?.buddy))}>
   {#if user?.buddy}<UserCheckIcon />{BUDDY.remove}{:else}<UserPlusIcon />{BUDDY.add}{/if}
 </Menu.Item>
 {#if user?.buddy}
@@ -48,7 +51,7 @@
   {#snippet child({ props })}
     <Menu.Item
       {...props}
-      disabled={configBlocked(user?.block)}
+      disabled={arriving || configBlocked(user?.block)}
       onSelect={() => toggleBlock(name, !!user?.block)}>
       {#if user?.block}<ShieldCheckIcon />Unblock{:else}<BanIcon />Block{/if}
     </Menu.Item>

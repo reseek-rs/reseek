@@ -32,6 +32,9 @@ type Reading = { now?: number; fresh?: boolean };
 class Users {
   #entries = new SvelteMap<string, Entry>();
   #loading = new Map<string, Promise<void>>();
+  /** the users nothing is held for whose first summary is on its way. `load` never reads it, so
+   * an effect that loads does not run again when it changes */
+  #arriving = new SvelteSet<string>();
   /** the last number taken by a read or a frame */
   #turn = 0;
   /** the number of what each user's summary was last taken from */
@@ -65,6 +68,11 @@ class Users {
     return this.#entries.get(username)?.summary;
   }
 
+  /** Whether nothing is held for `username` yet and their first summary is on its way */
+  arriving(username: string): boolean {
+    return this.#arriving.has(username);
+  }
+
   /**
    * Fetches the summary unless one younger than a minute is held, or `fresh` asks for it anyway.
    * A fetch already on its way is joined, except by a fresh one, which wants what is true from
@@ -84,9 +92,12 @@ class Users {
         if (outcome.ok) this.#put(outcome.data, turn);
       })
       .finally(() => {
-        if (this.#loading.get(username) === loading) this.#loading.delete(username);
+        if (this.#loading.get(username) !== loading) return;
+        this.#loading.delete(username);
+        this.#arriving.delete(username);
       });
     this.#loading.set(username, loading);
+    if (!entry) this.#arriving.add(username);
     return loading;
   }
 
@@ -180,6 +191,7 @@ class Users {
     this.#entries.clear();
     for (const roster of Object.values(this.#rosters)) roster.forget();
     this.#loading.clear();
+    this.#arriving.clear();
     this.#taken.clear();
     this.#cleared = this.#turn;
   }
