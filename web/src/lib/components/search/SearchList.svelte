@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { goto } from "$app/navigation";
+  import BrushCleaningIcon from "@lucide/svelte/icons/brush-cleaning";
   import CircleStopIcon from "@lucide/svelte/icons/circle-stop";
   import LockIcon from "@lucide/svelte/icons/lock";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
@@ -202,7 +203,7 @@
             size="sm"
             disabled={!completed.length}
             onclick={() => remove(completed.map((c) => c.id))}>
-            <Trash2Icon />Delete completed searches
+            <BrushCleaningIcon />Clear completed
           </Button>
         {/if}
       </div>

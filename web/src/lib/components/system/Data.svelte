@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BrushCleaningIcon from "@lucide/svelte/icons/brush-cleaning";
   import DatabaseIcon from "@lucide/svelte/icons/database";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
 
@@ -195,10 +196,10 @@
   {#if write}
     <div class="flex flex-wrap gap-inline">
       <Button icon="start" disabled={busy.running} onclick={() => clearCompleted("uploads")}>
-        <Trash2Icon />Clear finished uploads
+        <BrushCleaningIcon />Clear finished uploads
       </Button>
       <Button icon="start" disabled={busy.running} onclick={() => clearCompleted("downloads")}>
-        <Trash2Icon />Clear finished downloads
+        <BrushCleaningIcon />Clear finished downloads
       </Button>
     </div>
   {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BrushCleaningIcon from "@lucide/svelte/icons/brush-cleaning";
   import ListChecksIcon from "@lucide/svelte/icons/list-checks";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import { tick, untrack } from "svelte";
@@ -165,7 +166,7 @@
           variant="outline"
           disabled={busy.running}
           onclick={clearEnded}>
-          <Trash2Icon />Clear finished
+          <BrushCleaningIcon />Clear finished
         </Button>
       {/if}
     {/snippet}
