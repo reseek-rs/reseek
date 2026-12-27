@@ -12,7 +12,7 @@ use reseek_shares::lock;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
 
-use super::MessageFiguresRead;
+use super::MessagingReads;
 use reseek_shares::db::{Database, DbError, read_timestamp};
 use reseek_transfer_records::categories::{
   COMPLETED, FAILED, IN_PROGRESS, QUEUED, SUCCESSFUL, condition,
@@ -68,27 +68,18 @@ pub async fn figures(transfers: &Database, username: &str) -> Result<UserFigures
 }
 
 /// Figures computed lately, by username, each kept for five seconds.
+#[derive(Default)]
 pub struct FigureCache {
-  /// reads what our private messages with a user add up to from `messaging.db`
-  read: MessageFiguresRead,
   entries: Mutex<HashMap<String, (Instant, UserFigures)>>,
 }
 
 impl FigureCache {
-  /// An empty cache whose message counts are read with `read`.
-  pub fn new(read: MessageFiguresRead) -> Self {
-    Self {
-      read,
-      entries: Mutex::default(),
-    }
-  }
-
   /// `username`'s figures from `transfers` and `messaging`, computed again when the kept ones
   /// are older than five seconds.
   pub async fn get(
     &self,
     transfers: &Database,
-    messaging: &Database,
+    messaging: &MessagingReads,
     username: &str,
   ) -> Result<UserFigures, DbError> {
     let kept = lock(&self.entries)
@@ -99,8 +90,7 @@ impl FigureCache {
       return Ok(figures);
     }
     let mut fresh = figures(transfers, username).await?;
-    let (name, read) = (username.to_string(), self.read);
-    (fresh.messages, fresh.last_message_at) = messaging.read(move |conn| read(conn, &name)).await?;
+    (fresh.messages, fresh.last_message_at) = (messaging.figures)(username).await?;
     let mut entries = lock(&self.entries);
     entries.retain(|_, (at, _)| at.elapsed() < FIGURES_FOR);
     entries.insert(username.to_string(), (Instant::now(), fresh.clone()));

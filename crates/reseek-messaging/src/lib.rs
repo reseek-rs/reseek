@@ -45,7 +45,7 @@ use reseek_core::state::StateOwner;
 use reseek_network::Network;
 use reseek_shares::db::{self, Database, DbError, Location, Schema};
 use reseek_shares::lock;
-use reseek_users::Directory;
+use reseek_users::{Directory, MessagingReads};
 use soulseek_client::{Client, Event, session};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -53,10 +53,30 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, info_span, trace, warn};
 
-pub use conversations::store::{figures as message_figures, summary as conversation_summary};
 pub use messaging_service::{Joined, MessagingService};
 
 use rooms::Rooms;
+
+/// What the users directory reads of `messaging`, the `messaging.db` the engine is opened on.
+pub fn reads(messaging: &Database) -> MessagingReads {
+  let (conversations, figures) = (messaging.clone(), messaging.clone());
+  MessagingReads {
+    conversation: Box::new(move |username| {
+      let (db, name) = (conversations.clone(), username.to_string());
+      Box::pin(async move {
+        db.read(move |conn| conversations::store::summary(conn, &name))
+          .await
+      })
+    }),
+    figures: Box::new(move |username| {
+      let (db, name) = (figures.clone(), username.to_string());
+      Box::pin(async move {
+        db.read(move |conn| conversations::store::figures(conn, &name))
+          .await
+      })
+    }),
+  }
+}
 
 /// `messaging.db`: conversations, private and room messages, room settings, the pinned chats and
 /// the sessions.

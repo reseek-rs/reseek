@@ -10,7 +10,8 @@ use crate::live::Live;
 use crate::state::StateOwner;
 
 /// A state document of its own, for a daemon with the default options, for an engine tested
-/// without the rest of the daemon.
+/// without the rest of the daemon. The directories it names are gone: a test that needs them
+/// makes the state from its own configuration.
 pub fn state() -> StateOwner {
   let config = temp_config("");
   StateOwner::new(

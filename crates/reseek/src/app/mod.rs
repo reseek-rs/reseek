@@ -251,9 +251,7 @@ impl AppState {
       &location,
       reseek_users::Parts {
         transfers: transfers.clone(),
-        messaging: messaging_db.clone(),
-        conversation_summary: reseek_messaging::conversation_summary,
-        message_figures: reseek_messaging::message_figures,
+        messaging: reseek_messaging::reads(&messaging_db),
         config: config.clone(),
         state: state.clone(),
         live: live.clone(),

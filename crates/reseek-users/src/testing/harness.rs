@@ -7,10 +7,8 @@
 
 use std::sync::Arc;
 
-use api_types::messaging::conversations::ConversationSummary;
 use api_types::users::MessageCounts;
 use cascade::Watcher;
-use chrono::{DateTime, Utc};
 use reseek_config::Options;
 use reseek_config::paths::Paths;
 use reseek_config::testing::{TempConfig, temp_config};
@@ -19,10 +17,9 @@ use reseek_core::live::Live;
 use reseek_core::state::StateOwner;
 use reseek_shares::db::{Database, Location};
 use reseek_shares::{Setup, Shares};
-use rusqlite::Connection;
 use tokio_util::sync::CancellationToken;
 
-use crate::{ConversationRead, Directory, MessageFiguresRead, Parts};
+use crate::{Directory, MessagingReads, Parts};
 
 /// An empty `users.db` in memory.
 pub async fn users_db() -> Database {
@@ -61,17 +58,12 @@ impl Harness {
   }
 }
 
-/// No conversation with anyone: these tests keep no `messaging.db`.
-fn no_conversation(_: &Connection, _: &str) -> rusqlite::Result<Option<ConversationSummary>> {
-  Ok(None)
-}
-
-/// No messages with anyone.
-fn no_messages(
-  _: &Connection,
-  _: &str,
-) -> rusqlite::Result<(MessageCounts, Option<DateTime<Utc>>)> {
-  Ok((MessageCounts::default(), None))
+/// No conversation and no messages with anyone: these tests keep no `messaging.db`.
+fn no_messaging() -> MessagingReads {
+  MessagingReads {
+    conversation: Box::new(|_| Box::pin(async { Ok(None) })),
+    figures: Box::new(|_| Box::pin(async { Ok((MessageCounts::default(), None)) })),
+  }
 }
 
 /// A directory whose `config.toml` holds `config`, with no Soulseek client attached and no
@@ -84,36 +76,20 @@ pub async fn directory(config: &str) -> Harness {
 /// A directory on `config`, with no Soulseek client attached and no `messaging.db`, which reads
 /// its figures from `transfers`: the database of the engine a test builds over it.
 pub async fn directory_with_transfers(config: TempConfig, transfers: Database) -> Harness {
-  // the stand-in reads never look at it
-  let messaging = users_db().await;
-  open(config, transfers, messaging, no_conversation, no_messages).await
+  open(config, transfers, no_messaging()).await
 }
 
 /// A directory whose `config.toml` holds `config`, with no Soulseek client attached, which
-/// reads `messaging` with the two reads of the engine a test builds over it.
-pub async fn directory_reading(
-  config: &str,
-  messaging: Database,
-  conversation_summary: ConversationRead,
-  message_figures: MessageFiguresRead,
-) -> Harness {
+/// reads `messaging.db` with `messaging`, the reads of the engine a test builds over it.
+pub async fn directory_reading(config: &str, messaging: MessagingReads) -> Harness {
   let transfers = reseek_transfer_records::fixtures::transfers().await;
-  open(
-    temp_config(config),
-    transfers,
-    messaging,
-    conversation_summary,
-    message_figures,
-  )
-  .await
+  open(temp_config(config), transfers, messaging).await
 }
 
 async fn open(
   TempConfig { config, paths, dir }: TempConfig,
   transfers: Database,
-  messaging: Database,
-  conversation_summary: ConversationRead,
-  message_figures: MessageFiguresRead,
+  messaging: MessagingReads,
 ) -> Harness {
   let shutdown = CancellationToken::new();
   // as the daemon opens them when told not to scan at startup
@@ -134,13 +110,11 @@ async fn open(
     .await
     .unwrap();
   let events = EventBus::new();
-  let state = reseek_core::testing::state();
   let live = Live::new(shutdown.clone());
+  let state = StateOwner::new(&config.current(), &paths, live.clone());
   let parts = Parts {
     transfers: transfers.clone(),
     messaging,
-    conversation_summary,
-    message_figures,
     config: config.clone(),
     state: state.clone(),
     live: live.clone(),

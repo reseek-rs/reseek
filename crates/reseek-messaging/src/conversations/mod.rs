@@ -508,21 +508,18 @@ impl Messaging {
 
 #[cfg(test)]
 mod tests {
-  use std::sync::{Mutex, mpsc};
+  use std::sync::Mutex;
   use std::time::SystemTime;
 
-  use api_types::users::MessageCounts;
-  use chrono::{DateTime, Utc};
   use http::StatusCode;
-  use reseek_shares::db::{Database, Location};
+  use reseek_shares::db::Database;
   use reseek_shares::lock;
-  use reseek_users::UserService;
-  use rusqlite::Connection;
+  use reseek_users::{MessagingReads, UserService};
   use tokio::sync::oneshot;
 
-  use super::one_line;
+  use super::{one_line, store};
   use crate::harness::{Harness, messaging, messaging_reading};
-  use crate::{SCHEMA, message_figures};
+  use crate::{SCHEMA, reads};
 
   // the clock stands still, so the user touch writer, which gathers for a second, never writes
   #[tokio::test(start_paused = true)]
@@ -544,63 +541,39 @@ mod tests {
     assert_eq!(after.figures.messages.inbound, 2);
   }
 
-  /// A user whose next read of their message figures a test holds once it has read.
-  struct Held {
-    username: &'static str,
-    /// told when the read has read
-    has_read: oneshot::Sender<()>,
-    /// what the read then waits for
-    go_on: mpsc::Receiver<()>,
-  }
-
-  static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
-
-  /// The engine's read of a user's message figures, which waits after it read for the test
-  /// holding that user.
-  fn held_figures(
-    conn: &Connection,
-    username: &str,
-  ) -> rusqlite::Result<(MessageCounts, Option<DateTime<Utc>>)> {
-    let read = message_figures(conn, username);
-    let held = {
-      let mut held = lock(&HELD);
-      let at = held.iter().position(|held| held.username == username);
-      at.map(|at| held.swap_remove(at))
-    };
-    if let Some(held) = held {
-      held.has_read.send(()).expect("the test waits for the read");
-      held.go_on.recv().expect("the test lets the read go on");
-    }
-    read
-  }
-
-  /// A message from `username` stored while `reading`, a read of theirs that takes their
-  /// figures, has read them and not kept them yet; their summary after counts the message.
+  /// A message from alice stored while `reading`, a read of hers that takes her figures, has
+  /// read them and not kept them yet; her summary after counts the message.
   async fn a_message_stored_during_a_figure_read_is_counted_after_it(
-    username: &'static str,
     reading: impl AsyncFnOnce(&Harness),
   ) {
-    // in a file, as the daemon's is: reads have connections of their own there, so a message
-    // is stored while one of them is held
-    let dir = tempfile::tempdir().unwrap();
-    let db = Database::open(&SCHEMA, &Location::on_disk(dir.path()))
-      .await
-      .unwrap();
-    let harness = messaging_reading("", db.clone(), held_figures).await;
+    let db = Database::memory(&SCHEMA).await;
+    let real = reads(&db);
+    let (has_read, got_there) = oneshot::channel();
+    let (go_on, resume) = oneshot::channel::<()>();
+    // the first read of the figures says it has read and waits before it gives them
+    let held = Mutex::new(Some((has_read, resume)));
+    let held_reads = MessagingReads {
+      conversation: real.conversation,
+      figures: Box::new(move |username| {
+        let (read, held) = ((real.figures)(username), lock(&held).take());
+        Box::pin(async move {
+          let read = read.await;
+          if let Some((has_read, resume)) = held {
+            has_read.send(()).expect("the test waits for the read");
+            resume.await.expect("the test lets the read go on");
+          }
+          read
+        })
+      }),
+    };
+    let harness = messaging_reading("", db.clone(), held_reads).await;
     let message = soulseek_client::PrivateMessage {
       id: 1,
       timestamp: SystemTime::now(),
-      username: username.into(),
+      username: "alice".into(),
       message: "hello".into(),
       replayed: false,
     };
-    let (has_read, got_there) = oneshot::channel();
-    let (go_on, resume) = mpsc::channel();
-    lock(&HELD).push(Held {
-      username,
-      has_read,
-      go_on: resume,
-    });
     let storing = async {
       got_there.await.unwrap();
       let stored = harness.messaging.received(message);
@@ -608,7 +581,7 @@ mod tests {
       // asks for the user's figures to be forgotten
       let waited = async {
         loop {
-          let read = db.read(move |conn| message_figures(conn, username));
+          let read = db.read(|conn| store::figures(conn, "alice"));
           if read.await.unwrap().0.inbound == 1 {
             break;
           }
@@ -618,26 +591,25 @@ mod tests {
       tokio::join!(stored, waited);
     };
     tokio::join!(reading(&harness), storing);
-    let summary = harness.users.summary(username).await.unwrap();
+    let summary = harness.users.summary("alice").await.unwrap();
     assert_eq!(summary.unread_messages, 1);
   }
 
-  // the clock stands still, so the user touch writer never writes. each test has a user of its
-  // own, since the held reads are found by user
+  // the clock stands still, so the user touch writer never writes
   #[tokio::test(start_paused = true)]
   async fn figures_a_profile_read_before_a_message_was_stored_are_not_kept_after_it() {
     let profile = async |harness: &Harness| {
       harness.users.profile("alice", false).await.unwrap();
     };
-    a_message_stored_during_a_figure_read_is_counted_after_it("alice", profile).await;
+    a_message_stored_during_a_figure_read_is_counted_after_it(profile).await;
   }
 
   #[tokio::test(start_paused = true)]
   async fn a_summary_built_before_a_message_was_stored_is_not_kept_after_it() {
     let summary = async |harness: &Harness| {
-      harness.users.summary("bob").await.unwrap();
+      harness.users.summary("alice").await.unwrap();
     };
-    a_message_stored_during_a_figure_read_is_counted_after_it("bob", summary).await;
+    a_message_stored_during_a_figure_read_is_counted_after_it(summary).await;
   }
 
   #[tokio::test]

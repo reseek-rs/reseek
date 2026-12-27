@@ -44,6 +44,7 @@ pub use interests::{HATED, LIKED};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::IpAddr;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -55,7 +56,6 @@ use api_types::users::{KnownUser, MessageCounts, UserEndpoint, UserRemoved, User
 use cascade::{Loaded, Watcher};
 use chrono::{DateTime, Utc};
 use reseek_shares::lock;
-use rusqlite::Connection;
 use soulseek_client::Client;
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
@@ -86,13 +86,18 @@ use store::Stored;
 use touch::Toucher;
 use transfers::FigureCache;
 
-/// Reads the state of our conversation with a user from `messaging.db`, when there is one.
-pub type ConversationRead = fn(&Connection, &str) -> rusqlite::Result<Option<ConversationSummary>>;
+/// A read of `messaging.db` about a user, by username.
+pub type MessagingRead<T> =
+  Box<dyn Fn(&str) -> Pin<Box<dyn Future<Output = Result<T, DbError>> + Send>> + Send + Sync>;
 
-/// Reads the counts of our messages with a user from `messaging.db`, and when the latest was
-/// sent.
-pub type MessageFiguresRead =
-  fn(&Connection, &str) -> rusqlite::Result<(MessageCounts, Option<DateTime<Utc>>)>;
+/// What the directory reads of `messaging.db`. The messaging engine, which keeps the database,
+/// makes them.
+pub struct MessagingReads {
+  /// the state of our conversation with a user, when there is one
+  pub conversation: MessagingRead<Option<ConversationSummary>>,
+  /// the counts of our messages with a user, and when the latest was sent
+  pub figures: MessagingRead<(MessageCounts, Option<DateTime<Utc>>)>,
+}
 
 /// How long a summary is served again without being built anew.
 const SUMMARY_FOR: Duration = Duration::from_secs(60);
@@ -103,10 +108,8 @@ const STOPPING: Duration = Duration::from_secs(5);
 pub struct Directory {
   db: Database,
   transfers: Database,
-  /// `messaging.db`, for our conversation with a user and what our private messages add up to
-  messaging: Database,
-  /// reads our conversation with a user from `messaging`
-  conversation_summary: ConversationRead,
+  /// our conversations with users and what our private messages add up to
+  messaging: MessagingReads,
   /// the Soulseek client, once the network is built
   client: OnceLock<Client>,
   /// the statistics fetched again and the buddies watched in the background, so the stop waits
@@ -156,12 +159,9 @@ struct CachedSummary {
 pub struct Parts {
   /// `transfers.db`, for what each user's transfers add up to
   pub transfers: Database,
-  /// `messaging.db`, for our conversation with a user and what our private messages add up to
-  pub messaging: Database,
-  /// reads our conversation with a user from `messaging`
-  pub conversation_summary: ConversationRead,
-  /// reads what our private messages with a user add up to from `messaging`
-  pub message_figures: MessageFiguresRead,
+  /// the reads of `messaging.db`, for our conversation with a user and what our private
+  /// messages add up to
+  pub messaging: MessagingReads,
   /// the configuration, whose blocks, groups and blocklist the directory follows
   pub config: Watcher<Options>,
   /// the daemon's state, which says which speed limits are in force
@@ -186,8 +186,6 @@ impl Directory {
     let Parts {
       transfers,
       messaging,
-      conversation_summary,
-      message_figures,
       config,
       state,
       live,
@@ -221,7 +219,6 @@ impl Directory {
       db,
       transfers,
       messaging,
-      conversation_summary,
       client: OnceLock::new(),
       tasks: TaskTracker::new(),
       config,
@@ -234,7 +231,7 @@ impl Directory {
       groups: GroupCache::new(memberships),
       unknown_share_groups: Mutex::new(BTreeSet::new()),
       unknown_sender_groups: Mutex::new(BTreeSet::new()),
-      figures: FigureCache::new(message_figures),
+      figures: FigureCache::default(),
       summaries: Mutex::new(HashMap::new()),
       summary_turns: Turns::default(),
       known,
@@ -334,9 +331,7 @@ impl Directory {
   /// them.
   async fn with_network_and_conversation(&self, mut user: KnownUser) -> KnownUser {
     user.endpoint = self.endpoint_of(&user.username);
-    let name = user.username.clone();
-    let read = self.conversation_summary;
-    match self.messaging.read(move |conn| read(conn, &name)).await {
+    match (self.messaging.conversation)(&user.username).await {
       Ok(conversation) => user.conversation = conversation,
       Err(e) => warn!(username = user.username, error = %e, "conversation not read for a user"),
     }
