@@ -63,7 +63,9 @@
         </div>
         <div class="flex min-w-0 flex-col gap-0.5 text-xs max-md:col-start-1">
           {#if s.running}
-            <span class="flex items-center gap-1.5 text-fg"><Spinner class="size-3" />Running</span>
+            <span class="flex items-center gap-1.5 text-fg">
+              <Spinner class="size-3" label={null} />Running
+            </span>
           {:else if s.lastRunAt}
             <span class="flex flex-wrap items-center gap-1.5">
               <span>

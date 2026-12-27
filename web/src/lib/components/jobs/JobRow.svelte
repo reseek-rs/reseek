@@ -124,9 +124,7 @@
     <div class="flex min-w-0 flex-col gap-1 max-md:col-start-2">
       <span class="flex flex-wrap items-center gap-1.5">
         <Badge tone={toneOf(job)}>
-          {#if job.state === "running"}<Spinner class="size-3" label="Running" />{/if}{stateText(
-            job
-          )}
+          {#if job.state === "running"}<Spinner class="size-3" label={null} />{/if}{stateText(job)}
         </Badge>
         {#if counted}<span class="text-xs text-fg-muted tabular-nums">{counted}</span>{/if}
       </span>

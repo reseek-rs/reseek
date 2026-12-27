@@ -217,6 +217,7 @@
           ]}
           style={grid.row}>
           <span role="gridcell" class="flex px-2">
+            {#if t.removed || rows.removed.has(t.id)}<span class="sr-only">Removed</span>{/if}
             <Tooltip text={t.direction} dense spoken>
               {#snippet child({ props })}
                 <span {...props} class="inline-flex">

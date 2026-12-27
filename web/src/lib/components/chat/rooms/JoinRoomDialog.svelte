@@ -195,7 +195,7 @@
   </div>
   {#if available.loading}
     <div class="flex items-center justify-center gap-2 py-8 text-sm text-fg-muted">
-      <Spinner class="size-5" />Loading rooms...
+      <Spinner class="size-5" label={null} />Loading rooms...
     </div>
   {:else if available.error}
     <Notice kind="error">{available.error}</Notice>
