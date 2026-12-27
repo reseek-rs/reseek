@@ -503,10 +503,19 @@ async fn a_file_gone_while_its_upload_waits_for_its_slot_fails_it_when_the_slot_
   let silent = silent_app().await;
   let app = &silent.app;
   let second = "Music\\Album\\02.mp3";
-  // alice's upload takes the one slot and waits on her client
-  assert_eq!(asked(app, "alice", SHARED).await, None);
-  assert_eq!(asked(app, "bob", second).await, None);
   let client = app.state.network.client();
+  // alice's upload takes the one slot and waits on her client. the slot goes to the upload
+  // that asks for it first, which is hers only once it has it before bob's is queued
+  assert_eq!(asked(app, "alice", SHARED).await, None);
+  eventually("alice's upload never took the slot", async || {
+    client
+      .transfers()
+      .uploads()
+      .iter()
+      .any(|t| t.username == "alice" && t.state == soulseek_client::transfer::State::Requested)
+  })
+  .await;
+  assert_eq!(asked(app, "bob", second).await, None);
   let within = std::time::Duration::from_secs(10);
   tokio::time::timeout(within, async {
     while !client
