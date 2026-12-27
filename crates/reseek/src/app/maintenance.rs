@@ -492,8 +492,6 @@ mod tests {
   use api_types::transfers::TransferOutcome;
   use reseek_transfer_records::state::State;
 
-  use reseek_shares::lock;
-
   use super::*;
   use crate::testing::{TRUSTED, app};
   use reseek_transfer_records::{Record, store};
@@ -591,7 +589,7 @@ mod tests {
   #[tokio::test]
   async fn run_again_of_a_cleanup_going_on_is_refused() {
     let app = app(TRUSTED, &[]).await;
-    lock(&app.state.jobs.running_schedules).insert(ScheduleName::Cleanup);
+    assert!(app.state.jobs.begin_schedule(ScheduleName::Cleanup));
     let cleanup = serde_json::json!({ "run": "cleanup" });
     let refused = run_again(&app.state, Uuid::new_v4(), Some(cleanup))
       .await

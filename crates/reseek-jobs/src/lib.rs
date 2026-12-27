@@ -144,11 +144,11 @@ pub struct Jobs {
   /// left there
   summarizing: tokio::sync::Mutex<()>,
   /// woken when a schedule's last run or what it shows changed, for the schedules to be pushed
-  pub schedules_changed: tokio::sync::Notify,
+  schedules_changed: tokio::sync::Notify,
   /// the schedules with a run going on
-  pub running_schedules: Mutex<std::collections::HashSet<ScheduleName>>,
+  running_schedules: Mutex<std::collections::HashSet<ScheduleName>>,
   /// when the scheduler started, which a schedule that never ran counts from
-  pub scheduler_started: DateTime<Utc>,
+  scheduler_started: DateTime<Utc>,
 }
 
 impl Jobs {
@@ -556,6 +556,36 @@ impl Jobs {
       .publish(LiveFrame::JobsRemoved(JobsRemoved { ids: ids.to_vec() }));
     self.schedules_changed.notify_one();
     self.summarize().await;
+  }
+
+  /// When the scheduler started, which a schedule that never ran counts from.
+  pub fn scheduler_started(&self) -> DateTime<Utc> {
+    self.scheduler_started
+  }
+
+  /// Waits until a schedule's last run or what it shows changed since the last wait.
+  pub async fn schedules_changed(&self) {
+    self.schedules_changed.notified().await;
+  }
+
+  /// Has the schedules pushed again.
+  pub fn push_schedules(&self) {
+    self.schedules_changed.notify_one();
+  }
+
+  /// Marks a run of `schedule` as going on; false when one already is.
+  pub fn begin_schedule(&self, schedule: ScheduleName) -> bool {
+    lock(&self.running_schedules).insert(schedule)
+  }
+
+  /// Marks the run of `schedule` as over.
+  pub fn end_schedule(&self, schedule: ScheduleName) {
+    lock(&self.running_schedules).remove(&schedule);
+  }
+
+  /// Whether a run of `schedule` is going on.
+  pub fn schedule_running(&self, schedule: ScheduleName) -> bool {
+    lock(&self.running_schedules).contains(&schedule)
   }
 
   /// The last run of every schedule that ran, by name.

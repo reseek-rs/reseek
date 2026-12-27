@@ -13,7 +13,6 @@ use api_types::jobs::{JobEnding, JobSchedule, JobStarter, ScheduleName};
 use api_types::live::LiveFrame;
 use chrono::{DateTime, Local, Utc};
 use reseek_shares::ScanOrigin;
-use reseek_shares::lock;
 use reseek_shares::schedule::Schedule as Timing;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::MissedTickBehavior;
@@ -144,7 +143,7 @@ async fn due(
     },
     // what a release check found is in the state, which a restart empties, so a check made
     // before this start does not count
-    ScheduleName::ReleaseCheck => scheduled.filter(|at| *at >= app.jobs.scheduler_started),
+    ScheduleName::ReleaseCheck => scheduled.filter(|at| *at >= app.jobs.scheduler_started()),
     ScheduleName::Cleanup | ScheduleName::Vacuum | ScheduleName::Wishlist => scheduled,
   };
   entry
@@ -162,7 +161,7 @@ async fn cards_with(app: &AppState, last_runs: &HashMap<String, LastRun>) -> Vec
   let options = app.config.current();
   let now = Utc::now();
   let mut cards = Vec::new();
-  for entry in entries(app, &options.values, app.jobs.scheduler_started) {
+  for entry in entries(app, &options.values, app.jobs.scheduler_started()) {
     let last = last_runs.get(entry.schedule.as_str());
     let running = running(app, entry.schedule);
     let next_run_at = due(app, &entry, last, now).await;
@@ -206,7 +205,7 @@ pub async fn run(app: AppState) {
     let options = app.config.current();
     let now = Utc::now();
     let mut next: Option<DateTime<Utc>> = None;
-    for entry in entries(&app, &options.values, app.jobs.scheduler_started) {
+    for entry in entries(&app, &options.values, app.jobs.scheduler_started()) {
       // while any scan runs the rescan waits, and the scan's end wakes the loop
       if running(&app, entry.schedule) {
         continue;
@@ -236,7 +235,7 @@ pub async fn run(app: AppState) {
     tokio::select! {
       () = app.shutdown.cancelled() => return,
       () = tokio::time::sleep(wait) => {}
-      () = app.jobs.schedules_changed.notified() => {}
+      () = app.jobs.schedules_changed() => {}
       change = changes.recv() => match change {
         Ok(_) | Err(RecvError::Lagged(_)) => {}
         Err(RecvError::Closed) => return,
@@ -249,7 +248,7 @@ pub async fn run(app: AppState) {
 /// no such schedule, 409 while it runs.
 pub async fn run_now(app: &AppState, name: &str) -> Result<(), ServiceError> {
   let options = app.config.current();
-  let entry = entries(app, &options.values, app.jobs.scheduler_started)
+  let entry = entries(app, &options.values, app.jobs.scheduler_started())
     .into_iter()
     .find(|entry| entry.schedule.as_str() == name)
     .ok_or_else(|| ServiceError::not_found(format!("No schedule named {name}")))?;
@@ -283,7 +282,7 @@ fn running(app: &AppState, schedule: ScheduleName) -> bool {
     ScheduleName::Cleanup
     | ScheduleName::Vacuum
     | ScheduleName::ReleaseCheck
-    | ScheduleName::Wishlist => lock(&app.jobs.running_schedules).contains(&schedule),
+    | ScheduleName::Wishlist => app.jobs.schedule_running(schedule),
   }
 }
 
@@ -310,7 +309,7 @@ async fn start(app: &AppState, schedule: ScheduleName, starter: JobStarter) {
     ScheduleName::ReleaseCheck => Box::pin(async move { release_check(&run).await }),
     ScheduleName::Wishlist => Box::pin(async move { run.searches.wishlist_turn().await }),
   };
-  if !lock(&app.jobs.running_schedules).insert(schedule) {
+  if !app.jobs.begin_schedule(schedule) {
     return;
   }
   let started_at = Utc::now();
@@ -320,14 +319,14 @@ async fn start(app: &AppState, schedule: ScheduleName, starter: JobStarter) {
       .update_last_run(schedule, move |last| last.scheduled_at = Some(started_at))
       .await;
   } else {
-    app.jobs.schedules_changed.notify_one();
+    app.jobs.push_schedules();
   }
   let app = app.clone();
   tokio::spawn(
     async move {
       let outcome = work.await;
       let ended_at = Utc::now();
-      lock(&app.jobs.running_schedules).remove(&schedule);
+      app.jobs.end_schedule(schedule);
       app
         .jobs
         .update_last_run(schedule, move |last| {
@@ -445,7 +444,7 @@ mod tests {
 
     // the release check's result lives in the state, so a run before this start does not count
     let release = entry(ScheduleName::ReleaseCheck, half_day);
-    let started = state.jobs.scheduler_started;
+    let started = state.jobs.scheduler_started();
     let before = LastRun {
       scheduled_at: Some(started - chrono::Duration::hours(2)),
       ..LastRun::default()
