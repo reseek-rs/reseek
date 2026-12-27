@@ -10,10 +10,14 @@ default-run = "reseek"
 [[bin]]
 name = "reseek"
 path = "src/main.rs"
+# the library `reseek` documents under the same name
+doc = false
 
 [[bin]]
 name = "reseek-agent"
 path = "src/agent.rs"
+# the library `reseek-agent` documents under the same name
+doc = false
 
 [dependencies]
 reseek.workspace = true

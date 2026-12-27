@@ -180,7 +180,8 @@ api: web-install
 
 # regenerate web/src/lib/config/fixtures/view.json, the settings view of the default configuration
 config-fixture:
-    {{ just_executable() }} --justfile {{ justfile() }} config-view > web/src/lib/config/fixtures/view.json
+    @view="$({{ just_executable() }} --justfile {{ justfile() }} config-view)" || exit 1; \
+      printf '%s\n' "$view" > web/src/lib/config/fixtures/view.json
 
 # the test profile, where `just test` has already compiled what the example needs
 [private]
