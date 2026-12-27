@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use reseek::testing::soulseek::Server;
-use reseek::testing::{SCAN, TestApp, app, request, speed_kept};
+use reseek::testing::{SCAN, TestApp, app, speed_kept, text_request};
 use reseek_core::wording::CANCELED;
 use reseek_peers::{enqueue_download, place_in_queue, user_info};
 use reseek_transfer_records::fixtures::{Row, insert};
@@ -902,11 +902,7 @@ async fn blocking_a_user_or_importing_their_block_cancels_their_queued_uploads()
   assert!(cancel.is_cancelled());
   assert!(!kept.is_cancelled());
   assert_eq!(uploads.cancel_reason(queued), Some("Blocked"));
-  let mut import = request("POST", "/api/v0/users/blocked/import", None);
-  *import.body_mut() = axum::body::Body::from("alice\n");
-  import
-    .headers_mut()
-    .insert("content-type", "text/plain".parse().unwrap());
+  let import = text_request("POST", "/api/v0/users/blocked/import", "alice\n");
   assert_eq!(app.send(import).await.status, 200);
   assert!(kept.is_cancelled(), "an imported block cancels them too");
 }

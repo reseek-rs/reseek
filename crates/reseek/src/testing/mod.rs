@@ -386,6 +386,17 @@ pub fn request(method: &str, uri: &str, body: Option<serde_json::Value>) -> Requ
   }
 }
 
+/// A request to `uri` with `Host: localhost` and the plain text `body`.
+pub fn text_request(method: &str, uri: &str, body: &'static str) -> Request<Body> {
+  Request::builder()
+    .method(method)
+    .uri(uri)
+    .header("host", "localhost")
+    .header("content-type", "text/plain")
+    .body(Body::from(body))
+    .unwrap()
+}
+
 /// What `bucket` grants in a fresh 100 ms: on a paused clock moved past the next refill, so the
 /// limit in force then decides it, and `u32::MAX` for no limit.
 pub async fn grants(bucket: &reseek_transfer_records::bucket::TokenBucket) -> u32 {

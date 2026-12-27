@@ -14,7 +14,7 @@ use api_types::transfers::{TransferOutcome, TransferStates};
 use api_types::users::blocking::BlockScope;
 use api_types::users::{BuddyChange, UserPresence};
 use chrono::Utc;
-use reseek::testing::{app, request};
+use reseek::testing::{app, request, text_request};
 use reseek_transfer_records::fixtures::{Row, insert};
 use reseek_users::BlockingService;
 use reseek_users::Touch;
@@ -301,11 +301,11 @@ async fn an_import_counts_what_it_added_and_skipped() {
   app
     .call("PUT", "/api/v0/users/carol/block", Some(json!({})))
     .await;
-  let mut import = request("POST", "/api/v0/users/blocked/import", None);
-  *import.body_mut() = axum::body::Body::from("alice\n# spam\nme\ncarol\nbob\n");
-  import
-    .headers_mut()
-    .insert("content-type", "text/plain".parse().unwrap());
+  let import = text_request(
+    "POST",
+    "/api/v0/users/blocked/import",
+    "alice\n# spam\nme\ncarol\nbob\n",
+  );
   let answer = app.send(import).await;
   assert_eq!(answer.status, 200);
   assert_eq!(answer.json(), json!({ "added": 2, "skipped": 2 }));
