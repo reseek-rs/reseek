@@ -195,9 +195,6 @@ pub struct Downloads {
   asked: Mutex<HashMap<Uuid, Instant>>,
   /// the places in queue peers sent on their own, written one at a time in the order they came
   places: mpsc::Sender<queue::SentPlace>,
-  /// held by a test to keep an arrived file's move from starting
-  #[cfg(any(test, feature = "testing"))]
-  move_gate: tokio::sync::Mutex<()>,
 }
 
 impl Downloads {
@@ -258,8 +255,6 @@ impl Downloads {
       resuming: tokio::sync::Mutex::default(),
       asked: Mutex::new(HashMap::new()),
       places,
-      #[cfg(any(test, feature = "testing"))]
-      move_gate: tokio::sync::Mutex::new(()),
     });
     let slots = |options: &Options| options.transfers.download.slots.map(|n| n as usize);
     engine

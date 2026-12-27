@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use reseek_shares::lock;
-use tokio::sync::{MutexGuard, watch};
+use tokio::sync::watch;
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -22,14 +22,8 @@ impl Downloads {
     lock(&self.in_flight).contains_key(&id)
   }
 
-  /// Holds the move of every arrived file until the guard is dropped. A test pauses, cancels or
-  /// stops a download in the middle of its move, which no real move lasts long enough for.
-  pub async fn hold_moves(&self) -> MutexGuard<'_, ()> {
-    self.move_gate.lock().await
-  }
-
-  /// How many arrived files are being moved. A test sees a move waiting at the gate of
-  /// [`Downloads::hold_moves`], which neither the record nor the API shows.
+  /// How many arrived files are being moved. A test sees a download handed to its move, which
+  /// neither the record nor the API shows.
   pub fn moving_files(&self) -> usize {
     self.moving.len()
   }

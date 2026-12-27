@@ -513,12 +513,20 @@ async fn a_resume_sent_while_the_download_stops_to_be_paused_waits_and_resumes_i
   assert!(!read(&app, id).await.paused);
 }
 
-/// Resumes a paused download of alice's whose whole file is in the incomplete directory, so it
-/// arrives at once, and holds its move at the gate until the guard is dropped.
-async fn moving(app: &TestApp) -> (Uuid, tokio::sync::MutexGuard<'_, ()>) {
+/// A daemon whose databases are in memory, where a database has one connection, so a write
+/// under way holds its reads.
+async fn one_connection_app() -> TestApp {
+  app(TRUSTED, &[("RESEEK_VOLATILE", "true")]).await
+}
+
+/// Resumes a paused download of alice's, found by a search, whose whole file is in the
+/// incomplete directory, so it arrives at once. Its move waits to read its search behind a
+/// write that lasts until the returned sender is dropped.
+async fn moving(app: &TestApp) -> (Uuid, std::sync::mpsc::Sender<()>) {
   let downloads = &app.state.downloads;
   let mut held = Record::download("alice", "@@a\\Album\\1.flac", 10);
   held.paused = true;
+  held.search_id = Some(Uuid::new_v4());
   insert(app, &held).await;
   let (incomplete, _) = reseek_downloads::incomplete_path(
     &app.state.paths.incomplete,
@@ -529,7 +537,19 @@ async fn moving(app: &TestApp) -> (Uuid, tokio::sync::MutexGuard<'_, ()>) {
   .unwrap();
   std::fs::create_dir_all(incomplete.parent().unwrap()).unwrap();
   std::fs::write(&incomplete, [0; 10]).unwrap();
-  let gate = downloads.hold_moves().await;
+  let (writing, begun) = tokio::sync::oneshot::channel();
+  let (gate, let_go) = std::sync::mpsc::channel::<()>();
+  let searches = app.state.searches.database().clone();
+  tokio::spawn(async move {
+    let written = searches.write(move |_| {
+      writing.send(()).expect("the test waits for the write");
+      // nothing is ever sent: the write ends when the test drops the sender
+      let _ = let_go.recv();
+      Ok(())
+    });
+    written.await.unwrap();
+  });
+  begun.await.unwrap();
   let resume = json!({ "ids": [held.id], "action": "resume" });
   app
     .call("POST", "/api/v0/transfers/downloads/bulk", Some(resume))
@@ -538,13 +558,13 @@ async fn moving(app: &TestApp) -> (Uuid, tokio::sync::MutexGuard<'_, ()>) {
     downloads.moving_files() == 1
   })
   .await;
-  assert_eq!(downloads.moving_files(), 1, "the move waits at the gate");
+  assert_eq!(downloads.moving_files(), 1, "the move waits for its search");
   (held.id, gate)
 }
 
 #[tokio::test]
 async fn a_pause_or_cancel_during_the_move_says_the_download_has_completed() {
-  let app = app(TRUSTED, &[]).await;
+  let app = one_connection_app().await;
   let (id, gate) = moving(&app).await;
   for action in ["pause", "cancel"] {
     let (status, answer) = app
@@ -572,7 +592,7 @@ async fn a_pause_or_cancel_during_the_move_says_the_download_has_completed() {
 
 #[tokio::test]
 async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
-  let app = app(TRUSTED, &[]).await;
+  let app = one_connection_app().await;
   let downloads = app.state.downloads.clone();
   let (id, gate) = moving(&app).await;
 
@@ -581,7 +601,10 @@ async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
     let downloads = downloads.clone();
     async move { downloads.stop().await }
   });
-  tokio::time::sleep(reseek_transfer_records::STOPPING * 2).await;
+  // the stop reaches its wait for the move, then its limit passes. the clock is moved by hand,
+  // since it stands still by itself while the write that holds the move runs
+  tokio::task::yield_now().await;
+  tokio::time::advance(reseek_transfer_records::STOPPING * 2).await;
   assert!(
     !stopping.is_finished(),
     "the stop waits for the move past its limit"
