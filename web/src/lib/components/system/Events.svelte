@@ -148,7 +148,7 @@
     tabindex="0"
     {@attach list.attach}
     {@attach freezesWhileUsed(paged.rows.freeze)}>
-    <GridHeader pinned {grid} class="h-8 border-b bg-surface-muted text-fg-muted" />
+    <GridHeader pinned {grid} class="h-9 border-b bg-surface-muted text-fg-muted" />
     <div role="rowgroup" class="overflow-x-auto">
       {#each events as e, i (e.id)}
         {const summary = $derived(eventSummary(e))}

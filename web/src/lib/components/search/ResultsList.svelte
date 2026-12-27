@@ -227,7 +227,7 @@
       {grid}
       {all}
       rowindex={1}
-      class="h-8 border-b bg-surface-muted text-sm text-fg-muted" />
+      class="h-9 border-b bg-surface-muted text-sm text-fg-muted" />
   {/snippet}
   <!-- a right-click, a long press or the menu key opens what the row's ... button offers -->
   {#snippet menu(line)}
