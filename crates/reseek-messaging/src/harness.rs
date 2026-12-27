@@ -6,7 +6,7 @@ use std::sync::Arc;
 use reseek_core::state::StateOwner;
 use reseek_shares::db::Database;
 use reseek_users::testing::harness;
-use reseek_users::{Directory, Users};
+use reseek_users::{MessageFiguresRead, Users};
 
 use crate::{Messaging, SCHEMA, conversation_summary, message_figures};
 
@@ -16,8 +16,6 @@ pub struct Harness {
   pub messaging: Arc<Messaging>,
   /// the API's user calls, over the same directory the engine touches
   pub users: Users,
-  /// the directory the engine touches
-  pub directory: Arc<Directory>,
   /// the state document, which holds our status and the rooms we are in
   pub state: StateOwner,
   /// the directory holding `config.toml` and the shares' caches, removed with the harness
@@ -26,7 +24,12 @@ pub struct Harness {
 
 /// The engine whose `config.toml` holds `config`, logged out, as the daemon builds it.
 pub async fn messaging(config: &str) -> Harness {
-  let db = Database::memory(&SCHEMA).await;
+  messaging_reading(config, Database::memory(&SCHEMA).await, message_figures).await
+}
+
+/// [`messaging`] over the `messaging.db` given, whose message figures the directory reads with
+/// `figures`.
+pub async fn messaging_reading(config: &str, db: Database, figures: MessageFiguresRead) -> Harness {
   let harness::Harness {
     directory,
     events,
@@ -37,7 +40,7 @@ pub async fn messaging(config: &str) -> Harness {
     shutdown,
     dir,
     ..
-  } = harness::directory_reading(config, db.clone(), conversation_summary, message_figures).await;
+  } = harness::directory_reading(config, db.clone(), conversation_summary, figures).await;
   let network =
     reseek_network::testing::unconnected(&config, shares, state.clone(), shutdown.clone());
   directory.attach_client(network.client().clone());
@@ -67,7 +70,6 @@ pub async fn messaging(config: &str) -> Harness {
   Harness {
     messaging,
     users,
-    directory,
     state,
     _dir: dir,
   }

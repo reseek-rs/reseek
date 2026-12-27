@@ -72,17 +72,7 @@ pub struct FigureCache {
   /// reads what our private messages with a user add up to from `messaging.db`
   read: MessageFiguresRead,
   entries: Mutex<HashMap<String, (Instant, UserFigures)>>,
-  /// set by a test to stop the next read between computing figures and keeping them: the read
-  /// says it got there on the sender and waits for the receiver
-  #[cfg(any(test, feature = "testing"))]
-  paused: Mutex<Option<Paused>>,
 }
-
-#[cfg(any(test, feature = "testing"))]
-type Paused = (
-  tokio::sync::oneshot::Sender<()>,
-  tokio::sync::oneshot::Receiver<()>,
-);
 
 impl FigureCache {
   /// An empty cache whose message counts are read with `read`.
@@ -90,8 +80,6 @@ impl FigureCache {
     Self {
       read,
       entries: Mutex::default(),
-      #[cfg(any(test, feature = "testing"))]
-      paused: Mutex::default(),
     }
   }
 
@@ -113,14 +101,6 @@ impl FigureCache {
     let mut fresh = figures(transfers, username).await?;
     let (name, read) = (username.to_string(), self.read);
     (fresh.messages, fresh.last_message_at) = messaging.read(move |conn| read(conn, &name)).await?;
-    #[cfg(any(test, feature = "testing"))]
-    {
-      let paused = lock(&self.paused).take();
-      if let Some((reached, resume)) = paused {
-        reached.send(()).expect("the test waits for the read");
-        resume.await.expect("the test lets the read go on");
-      }
-    }
     let mut entries = lock(&self.entries);
     entries.retain(|_, (at, _)| at.elapsed() < FIGURES_FOR);
     entries.insert(username.to_string(), (Instant::now(), fresh.clone()));
@@ -130,21 +110,6 @@ impl FigureCache {
   /// Forgets `username`'s figures.
   pub fn forget(&self, username: &str) {
     lock(&self.entries).remove(username);
-  }
-
-  /// Stops the next read once it has computed its figures, before it keeps them, until the
-  /// returned sender is used; the returned receiver says it got there.
-  #[cfg(any(test, feature = "testing"))]
-  pub fn pause_next(
-    &self,
-  ) -> (
-    tokio::sync::oneshot::Receiver<()>,
-    tokio::sync::oneshot::Sender<()>,
-  ) {
-    let (reached, got_there) = tokio::sync::oneshot::channel();
-    let (go_on, resume) = tokio::sync::oneshot::channel();
-    *lock(&self.paused) = Some((reached, resume));
-    (got_there, go_on)
   }
 }
 

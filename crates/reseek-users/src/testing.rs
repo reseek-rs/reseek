@@ -15,7 +15,6 @@ use reseek_core::turns::Turn;
 use reseek_shares::lock;
 use rusqlite::Connection;
 use soulseek_client::Client;
-use tokio::sync::oneshot;
 
 use crate::Directory;
 use crate::blocking;
@@ -95,12 +94,6 @@ pub async fn exists(directory: &Directory, client: &Client, username: &str) -> b
 /// turn is dropped: a push of their summary waits for it.
 pub async fn hold_summary(directory: &Directory, username: &str) -> Turn {
   directory.summary_turns.take(username).await
-}
-
-/// Stops the next figure read once it has computed its figures, before it keeps them, until the
-/// returned sender is used; the returned receiver says it got there.
-pub fn pause_figures(directory: &Directory) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
-  directory.figures.pause_next()
 }
 
 /// A user as an earlier run left them, for [`write_earlier_rows`].
