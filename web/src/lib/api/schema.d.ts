@@ -821,8 +821,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Moves every member of a group into a user-defined group of the configuration; a member of
-         *     both is kept once.
+         * Moves every member of a group into a user-defined group of the configuration that lists no
+         *     countries; a member of both is kept once.
          */
         post: operations["move_members"];
         delete?: never;
@@ -3224,9 +3224,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * Puts a user in exactly the groups named, up to 64: user-defined groups of the configuration,
-         *     and any the user is in already that it no longer has. An empty list takes them out of every
-         *     group we put them in.
+         * Puts a user in exactly the groups named, up to 64: user-defined groups of the configuration
+         *     that list no countries, and any the user was put in already. An empty list takes them out of
+         *     every group we put them in.
          */
         put: operations["set_groups"];
         post?: never;
@@ -5367,7 +5367,7 @@ export interface components {
          * @description What decides who is in a group.
          * @enum {string}
          */
-        GroupKind: "smart" | "manual";
+        GroupKind: "smart" | "country" | "manual";
         /** @description One per-user limit a group sets. */
         GroupLimit: {
             /**
@@ -9052,8 +9052,8 @@ export interface components {
         /** @description The groups we put a user in, the body of `PUT /users/{username}/groups`. */
         UserGroups: {
             /**
-             * @description user-defined groups of the configuration, and any the user is in already that it no
-             *     longer has
+             * @description user-defined groups of the configuration that list no countries, and any the user was put
+             *     in already
              * @example [
              *       "friends",
              *       "jazz"

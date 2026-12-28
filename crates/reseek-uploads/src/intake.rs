@@ -632,12 +632,9 @@ impl Uploads {
       return Ok(Decided::Already);
     }
     let client = self.client().map_err(Refusal::Failed)?;
-    let placement = self.users.fetch_placement(&client, username, false).await;
     let placement = match from {
-      Some(from) if !self.users.counts_as(username, &placement, from).await => {
-        self.users.stranger()
-      }
-      _ => placement,
+      Some(from) => self.users.placement_from(&client, username, from).await,
+      None => self.users.fetch_placement(&client, username, false).await,
     };
     if placement.privileged {
       debug!(username, "limits bypassed; the user is privileged");

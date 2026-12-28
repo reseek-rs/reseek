@@ -1,9 +1,9 @@
 //! What the server last said of each user, kept in memory so each user's groups are known at
 //! once wherever they are asked: whether the server calls them privileged, their presence and
-//! their statistics with when they came, and the groups we put them in. A user enters on a
-//! fetch, a watch or the server's list of privileged users, and every user we put in a group is
-//! loaded at startup. Those in no group of ours, not privileged, not watched and not in the
-//! upload queue leave once more than [`KEPT`] of them are known, the ones read or changed
+//! their statistics with when they came, their address, and the groups we put them in. A user
+//! enters on a fetch, a watch or the server's list of privileged users, and every user we put in
+//! a group is loaded at startup. Those in no group of ours, not privileged, not watched and not
+//! in the upload queue leave once more than [`KEPT`] of them are known, the ones read or changed
 //! longest ago first, so names a peer makes up do not pile up; a user the queue holds whom the
 //! cache does not know is asked about again. What the server pushes on its own is taken only
 //! for users known already. Whatever it says that moves the groups a user with a row is shown
@@ -17,6 +17,7 @@
 
 use soulseek_client::soulseek_proto;
 use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{
   Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard,
@@ -458,12 +459,28 @@ impl Directory {
     let mut facts = if cached.heard() {
       cached
     } else {
-      stored.map(Facts::of).unwrap_or_default()
+      Facts {
+        address: cached.address,
+        ..stored.map(Facts::of).unwrap_or_default()
+      }
     };
     if let Some(stored) = stored {
       facts.memberships.clone_from(&stored.groups);
     }
-    groups::place(options, &facts, self.buddy(username).is_some())
+    let buddy = self.buddy(username).is_some();
+    let country = self.country_grouped_by(options, facts.address);
+    groups::place(options, &facts, buddy, country.as_deref())
+  }
+
+  /// The country of `address` in the country database, `None` without looking when no group of
+  /// `options` goes by it.
+  pub(super) fn country_grouped_by(
+    &self,
+    options: &Options,
+    address: Option<IpAddr>,
+  ) -> Option<String> {
+    options.transfers.groups.by_country().next()?;
+    self.countries.of(address?)
   }
 
   /// [`Directory::placement_of`] for a user with a row.
@@ -474,12 +491,13 @@ impl Directory {
   /// The groups `username` is in by what is known now, without waiting for anyone; statistics
   /// older than four hours are asked for again meanwhile.
   pub fn placement(self: &Arc<Self>, username: &str) -> Placement {
-    self.placed(username, false)
+    self.placed(username, None, false)
   }
 
-  /// [`Directory::placement`], also asking again for the statistics of a user the cache does
-  /// not know when the upload queue holds them, `queued`.
-  fn placed(self: &Arc<Self>, username: &str, queued: bool) -> Placement {
+  /// [`Directory::placement`], with the country's groups those of the address `from` when given,
+  /// also asking again for the statistics of a user the cache does not know when the upload queue
+  /// holds them, `queued`.
+  fn placed(self: &Arc<Self>, username: &str, from: Option<IpAddr>, queued: bool) -> Placement {
     let known = self.groups.facts(username);
     let stale = known
       .as_ref()
@@ -494,19 +512,21 @@ impl Directory {
     }
     let buddy = self.buddy(username).is_some();
     let facts = known.unwrap_or_default();
-    groups::place(&self.config.current().values, &facts, buddy)
+    let options = &self.config.current().values;
+    let country = self.country_grouped_by(options, from.or(facts.address));
+    groups::place(options, &facts, buddy, country.as_deref())
   }
 
   /// The group whose queue `username`, whom the upload queue holds, waits in, by what is known
   /// now, without waiting for anyone.
   pub fn queue_group(self: &Arc<Self>, username: &str) -> String {
-    self.placed(username, true).queue
+    self.placed(username, None, true).queue
   }
 
   /// The group whose speed limit the uploads of `username`, whom the upload queue holds, count
   /// against, by what is known now, without waiting for anyone.
   pub fn speed_group(self: &Arc<Self>, username: &str) -> String {
-    self.placed(username, true).speed
+    self.placed(username, None, true).speed
   }
 
   /// Keeps the users `queued` lists, those the upload queue holds, in the cache however many
@@ -527,33 +547,79 @@ impl Directory {
     username: &str,
     force: bool,
   ) -> Placement {
-    self.asked_placement(client, username, force, true).await
+    self
+      .asked_placement(client, username, None, force, true)
+      .await
   }
 
-  /// The groups `username` is in, to let them in when they are in any of `allowed`. When what
-  /// is known puts them in none of those and the server's word could, it is asked first as
-  /// [`Directory::fetch_placement`] asks, without making their row: a user refused is no reason
-  /// to know them, and the name may be one they picked for the occasion.
+  /// The groups that decide a request in `username`'s name from `from`: theirs as
+  /// [`Directory::fetch_placement`] has them when the request counts as theirs, else a
+  /// stranger's; either way in the groups of the country of `from`. While a group goes by country
+  /// the server is also asked for their address, which places their uploads from then on.
+  pub async fn placement_from(
+    self: &Arc<Self>,
+    client: &Client,
+    username: &str,
+    from: IpAddr,
+  ) -> Placement {
+    let placement = self
+      .asked_placement(client, username, Some(from), false, true)
+      .await;
+    let by_name = placement.goes_by_name();
+    let options = self.config.current();
+    let by_country = options
+      .values
+      .transfers
+      .groups
+      .by_country()
+      .next()
+      .is_some();
+    // asked once for both, as the client keeps no answer for a user without an address
+    let reported = if by_name || by_country {
+      self.reported_address(username).await
+    } else {
+      None
+    };
+    let confirmed = || {
+      let at = reported?;
+      self.confirming(username, at, Some(from))
+    };
+    if !by_name || confirmed().is_some() {
+      placement
+    } else {
+      self.stranger(from)
+    }
+  }
+
+  /// The groups `username`, asking from `from`, is in, to let them in when they are in any of
+  /// `allowed`. When what is known puts them in none of those and the server's word could, it is
+  /// asked first as [`Directory::fetch_placement`] asks, without making their row: a user refused
+  /// is no reason to know them, and the name may be one they picked for the occasion.
   pub async fn placement_letting_in(
     self: &Arc<Self>,
     client: &Client,
     username: &str,
+    from: IpAddr,
     allowed: &[String],
   ) -> Placement {
-    let placement = self.placement(username);
+    let placement = self.placed(username, Some(from), false);
     if allowed.iter().any(|group| placement.is_in(group))
       || !allowed.iter().any(|group| groups::decided_by_server(group))
     {
       return placement;
     }
-    self.asked_placement(client, username, false, false).await
+    self
+      .asked_placement(client, username, Some(from), false, false)
+      .await
   }
 
-  /// [`Directory::fetch_placement`], making the user's row when it asks only with `makes_row`.
+  /// [`Directory::fetch_placement`], with the country's groups those of the address `from` when
+  /// given, making the user's row when it asks only with `makes_row`.
   async fn asked_placement(
     self: &Arc<Self>,
     client: &Client,
     username: &str,
+    from: Option<IpAddr>,
     force: bool,
     makes_row: bool,
   ) -> Placement {
@@ -575,7 +641,7 @@ impl Directory {
         warn!(username, error = %e, "status for the user's groups not fetched");
       }
     }
-    let placement = self.placement(username);
+    let placement = self.placed(username, from, false);
     trace!(
       username,
       queue = placement.queue,
@@ -658,6 +724,24 @@ impl Directory {
       self.forget(username);
     }
     shown
+  }
+
+  /// Keeps the address the server reported for `username`, when anything is known of them, and
+  /// pushes the summary of a user with a row whom it moves to other countries' groups.
+  pub(super) async fn address_reported(&self, username: &str, address: IpAddr) {
+    let mut before = None;
+    let known = self.groups.update(username, false, |facts| {
+      before = facts.address.replace(address);
+    });
+    if !known || before == Some(address) || !self.known.has(username) {
+      return;
+    }
+    let options = self.config.current();
+    let country = |address| self.country_grouped_by(&options.values, address);
+    if country(before) != country(Some(address)) {
+      self.forget(username);
+      self.push(username).await;
+    }
   }
 
   /// Asks the server for `username`'s status now and keeps it. The reply is also raised as a

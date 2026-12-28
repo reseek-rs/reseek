@@ -4820,6 +4820,16 @@
           ],
           "default": "blue",
           "secret": false
+        },
+        {
+          "key": "countries",
+          "kind": {
+            "list": "string"
+          },
+          "doc": "Two-letter codes of the countries whose users are the group's members, such as `SE`. The country is that of the user's address in `users.country_database`, and the group has no members while that is off. No one else can be put in such a group, and no share can be shown to it. Empty for a group users are put in.",
+          "choices": null,
+          "default": [],
+          "secret": false
         }
       ]
     },

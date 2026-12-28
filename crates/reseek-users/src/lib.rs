@@ -4,9 +4,10 @@
 //!
 //! [`Directory`] is the engine: the API's users directory and blocking calls, and what the
 //! network engines ask of it: [`Directory::touch`], [`Directory::is_blocked`], each user's
-//! groups, [`Directory::placement`], [`Directory::fetch_placement`] and
-//! [`Directory::placement_letting_in`], and watching users, [`Directory::watch`]. [`Users`]
-//! answers the API's user calls with it and with what the network says about users.
+//! groups, [`Directory::placement`], [`Directory::fetch_placement`],
+//! [`Directory::placement_from`] and [`Directory::placement_letting_in`], and watching users,
+//! [`Directory::watch`]. [`answers()`] is what a user in those groups is told of this account.
+//! [`Users`] answers the API's user calls with it and with what the network says about users.
 //! [`UserService`] and [`BlockingService`] are the calls the API makes of them. [`Countries`]
 //! gives the country of an address.
 
@@ -41,7 +42,7 @@ mod users;
 pub use blocking::reason_fits;
 pub use blocking_service::{BlockImport, BlockingService, Imported};
 pub use country::Countries;
-pub use groups::{Placement, upload_permitted};
+pub use groups::{Answer, Answers, Asker, Placement, answers, upload_permitted};
 pub use interests::{HATED, LIKED};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -125,6 +126,8 @@ pub struct Directory {
   events: EventBus,
   /// the shares, told when a user's groups change what they see
   shares: Arc<Shares>,
+  /// the country database, for the groups that go by country
+  countries: Arc<Countries>,
   toucher: Toucher,
   blocks: Blocks,
   /// what each user's groups are worked out from
@@ -175,6 +178,8 @@ pub struct Parts {
   pub events: EventBus,
   /// the shares, whose browse views follow which shares each user sees
   pub shares: Arc<Shares>,
+  /// the country database, for the groups that go by country
+  pub countries: Arc<Countries>,
 }
 
 impl Directory {
@@ -194,6 +199,7 @@ impl Directory {
       live,
       events,
       shares,
+      countries,
     } = parts;
     let db = Database::open(&store::SCHEMA, location)
       .await
@@ -229,6 +235,7 @@ impl Directory {
       live,
       events,
       shares,
+      countries,
       toucher,
       blocks,
       groups: GroupCache::new(memberships),
@@ -656,8 +663,8 @@ impl Directory {
       warn!(
         alias,
         group,
-        "a share in shares.visible_to is shown to a group that is neither buddies nor a \
-         user-defined group; no one sees it through that group"
+        "a share in shares.visible_to is shown to a group no users are put in; no one sees it \
+         through that group"
       );
     }
     for (alias, group) in before.difference(&now) {

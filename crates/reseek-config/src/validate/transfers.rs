@@ -123,6 +123,14 @@ pub(super) fn check(transfers: &Transfers, case_sensitive: bool, report: &mut Re
         format!("The group name '{name}' must be 1 to 32 characters from a-z, 0-9, _ and -."),
       );
     }
+    for code in &group.countries {
+      if code.len() != 2 || !code.bytes().all(|b| b.is_ascii_alphabetic()) {
+        report.add(
+          key,
+          format!("The country '{code}' in {key}.countries is not a two-letter country code."),
+        );
+      }
+    }
     for (_, message) in answer_problems(&format!("{key}.answers"), &group.answers) {
       report.add(key, message);
     }
@@ -298,6 +306,31 @@ mod tests {
         "The field transfers.groups.order must list the group 'buddies'.",
       ],
       "a name no group has is passed over"
+    );
+  }
+
+  #[test]
+  fn the_countries_of_a_group_are_two_letter_codes() {
+    let mut transfers = Transfers::default();
+    let group = |codes: &[&str]| UserDefinedGroup {
+      countries: codes.iter().map(ToString::to_string).collect(),
+      ..UserDefinedGroup::default()
+    };
+    transfers
+      .groups
+      .user_defined
+      .insert("nordic".into(), group(&["SE", "no"]));
+    assert_eq!(problems(&transfers), []);
+    transfers
+      .groups
+      .user_defined
+      .insert("nordic".into(), group(&["SE", "Sweden", "", "S1"]));
+    let found = problems(&transfers);
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert!(
+      found
+        .iter()
+        .all(|(key, _)| key == "transfers.groups.user_defined.nordic")
     );
   }
 

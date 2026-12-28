@@ -38,8 +38,8 @@ async fn list(
   Ok(Json(app.services.users.groups().await?))
 }
 
-/// Moves every member of a group into a user-defined group of the configuration; a member of
-/// both is kept once.
+/// Moves every member of a group into a user-defined group of the configuration that lists no
+/// countries; a member of both is kept once.
 #[utoipa::path(
   post, path = "/groups/{name}/members/move", tag = "users", request_body = GroupMove,
   params(("name" = String, Path, description = "the group whose members move")),

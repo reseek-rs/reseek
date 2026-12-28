@@ -112,7 +112,7 @@ impl Downloads {
     let received = &options.values.transfers.download.received;
     let placement = self
       .users
-      .placement_letting_in(self.network.client(), username, &received.from)
+      .placement_letting_in(self.network.client(), username, from, &received.from)
       .await;
     if let Some(reason) = refusal(received, |group| placement.is_in(group), size) {
       return refused(reason);

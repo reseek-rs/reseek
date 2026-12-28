@@ -104,7 +104,8 @@ impl Directory {
     let options = &self.config.current().values;
     let facts = self.groups.facts(username).unwrap_or_default();
     let buddy = self.buddy(username).is_some();
-    let mut groups = groups::place(options, &facts, buddy).share_groups();
+    // no country's group is shown a share
+    let mut groups = groups::place(options, &facts, buddy, None).share_groups();
     groups.retain(|group| {
       options
         .shares

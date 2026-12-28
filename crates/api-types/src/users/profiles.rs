@@ -17,7 +17,9 @@ use crate::users::blocking::Block;
 pub enum GroupKind {
   /// the server's word or what the user shares: privileged, leechers and default
   Smart,
-  /// we put users in it: buddies and the user-defined groups
+  /// the country of the user's address: the user-defined groups that list countries
+  Country,
+  /// we put users in it: buddies and the other user-defined groups
   Manual,
 }
 
@@ -465,8 +467,8 @@ pub struct UserNotes {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserGroups {
-  /// user-defined groups of the configuration, and any the user is in already that it no
-  /// longer has
+  /// user-defined groups of the configuration that list no countries, and any the user was put
+  /// in already
   #[schema(example = json!(["friends", "jazz"]))]
   pub groups: Vec<String>,
 }

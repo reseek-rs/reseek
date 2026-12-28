@@ -387,15 +387,10 @@ async fn profile(edges: &Edges, username: &str, from: IpAddr) -> UserInfo {
   let local = profile::local_info(&options.values).await;
   let forecast = match edges.network() {
     Some(network) => {
-      let users = &edges.users;
-      let placement = users
-        .fetch_placement(network.client(), username, false)
+      let placement = edges
+        .users
+        .placement_from(network.client(), username, from)
         .await;
-      let placement = if users.counts_as(username, &placement, from).await {
-        placement
-      } else {
-        users.stranger()
-      };
       debug!(username, queue = placement.queue, "user info asked for");
       edges.uploads().forecast_in(&placement.queue)
     }

@@ -203,7 +203,9 @@ impl Directory {
           .shares
           .visible_to
           .iter()
-          .filter(|(_, seen_by)| group.defined && seen_by.iter().any(|g| g == name))
+          .filter(|(_, seen_by)| {
+            group.kind == GroupKind::Manual && group.defined && seen_by.iter().any(|g| g == name)
+          })
           .map(|(alias, _)| alias.clone())
           .collect();
         shares.sort();

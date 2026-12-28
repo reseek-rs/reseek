@@ -249,6 +249,9 @@ impl AppState {
     )
     .await
     .map_err(|e| StartError::Open(format!("shares.local.db: {e}")))?;
+    let countries = Countries::open(config.clone(), &paths.data)
+      .await
+      .map_err(|e| StartError::Open(format!("country database HTTP client: {e}")))?;
     let users = Directory::open(
       &location,
       reseek_users::Parts {
@@ -259,14 +262,12 @@ impl AppState {
         live: live.clone(),
         events: events.clone(),
         shares: shares.clone(),
+        countries: countries.clone(),
       },
       shutdown.clone(),
     )
     .await
     .map_err(StartError::Open)?;
-    let countries = Countries::open(config.clone(), &paths.data)
-      .await
-      .map_err(|e| StartError::Open(format!("country database HTTP client: {e}")))?;
     let event_log_db = event_log.database();
     let telemetry = Telemetry::new(transfers.clone(), shutdown.clone());
     let relay = Relay::new(

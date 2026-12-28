@@ -182,7 +182,7 @@ mod tests {
       buddy: None,
     };
     let options = Options::default();
-    let placement = || crate::groups::place(&options, &Default::default(), false);
+    let placement = || crate::groups::place(&options, &Default::default(), false, None);
     let user = known(&options, false, "alice", Some(&stored), None, placement());
     let alice = summary(user, Some(&stored), &figures());
     assert_eq!(

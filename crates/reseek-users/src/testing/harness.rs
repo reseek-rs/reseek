@@ -19,7 +19,7 @@ use reseek_shares::db::{Database, Location};
 use reseek_shares::{Setup, Shares};
 use tokio_util::sync::CancellationToken;
 
-use crate::{Directory, MessagingReads, Parts};
+use crate::{Countries, Directory, MessagingReads, Parts};
 
 /// An empty `users.db` in memory.
 pub async fn users_db() -> Database {
@@ -120,6 +120,7 @@ async fn open(
     live: live.clone(),
     events: events.clone(),
     shares: shares.clone(),
+    countries: Countries::open(config.clone(), &paths.data).await.unwrap(),
   };
   let directory = Directory::open(&Location::memory(), parts, shutdown.clone())
     .await

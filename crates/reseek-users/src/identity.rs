@@ -3,7 +3,8 @@
 //! us, and the limits an upload request is held to and the slots and place it is told of, are
 //! for a request from the address the server last reported for the name, which the client keeps
 //! for up to a minute. A member behind another address, such as one on our own network, is
-//! treated as everyone, and users behind one public address cannot be told apart.
+//! treated as everyone, and users behind one public address cannot be told apart. The groups of a
+//! country are decided by the address a request comes from, whatever name it is in.
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
@@ -97,16 +98,18 @@ impl Directory {
   }
 
   /// Whether a request in `username`'s name from `from` is decided by `placement`, theirs:
-  /// always when it puts them in no group, as it does anyone; else only from the address the
-  /// server reports for them.
+  /// always when it puts them in no group but a country's, as it does anyone at the address; else
+  /// only from the address the server reports for them.
   pub async fn counts_as(&self, username: &str, placement: &Placement, from: IpAddr) -> bool {
-    placement.groups.is_empty() || self.confirms(username, from).await
+    !placement.goes_by_name() || self.confirms(username, from).await
   }
 
-  /// The groups a request is decided by when it does not count as its user's: those of a user
-  /// nothing is known of.
-  pub fn stranger(&self) -> Placement {
-    groups::place(&self.config.current().values, &Facts::default(), false)
+  /// The groups a request from `from` is decided by when it does not count as its user's: those
+  /// of a user nothing is known of but the country of the address.
+  pub(super) fn stranger(&self, from: IpAddr) -> Placement {
+    let options = &self.config.current().values;
+    let country = self.country_grouped_by(options, Some(from));
+    groups::place(options, &Facts::default(), false, country.as_deref())
   }
 
   /// Whether a request in `username`'s name from `from` comes from the address the server
@@ -118,25 +121,42 @@ impl Directory {
       .is_some()
   }
 
+  /// The address the server reports for `username`, kept for their country's groups; `None` when
+  /// it reports none.
+  pub(super) async fn reported_address(&self, username: &str) -> Option<IpAddr> {
+    // the client is attached before the network answers anyone
+    let client = self.client.get()?;
+    match client.users().address(username).await {
+      Ok(endpoint) => {
+        let address = endpoint.ip();
+        self.address_reported(username, address).await;
+        Some(address)
+      }
+      Err(e) if e.kind() == ErrorKind::UserOffline => {
+        debug!(username, "no address; the server says the user is offline");
+        None
+      }
+      Err(e) => {
+        debug!(username, error = %e, "address of a user not found");
+        None
+      }
+    }
+  }
+
   /// The address that confirms a request in `username`'s name from `from`, the one the server
   /// reports for them; `None` when it reports none or the request came from another.
   async fn confirming_address(&self, username: &str, from: Option<IpAddr>) -> Option<IpAddr> {
-    // the client is attached before the network answers anyone
-    let client = self.client.get()?;
-    let reported = match client.users().address(username).await {
-      Ok(endpoint) => endpoint.ip(),
-      Err(e) if e.kind() == ErrorKind::UserOffline => {
-        debug!(
-          username,
-          "a group member the server says is offline; not confirmed"
-        );
-        return None;
-      }
-      Err(e) => {
-        debug!(username, error = %e, "a group member's address not found; not confirmed");
-        return None;
-      }
-    };
+    let reported = self.reported_address(username).await?;
+    self.confirming(username, reported, from)
+  }
+
+  /// [`Directory::confirming_address`] given the address the server reports, `reported`.
+  pub(super) fn confirming(
+    &self,
+    username: &str,
+    reported: IpAddr,
+    from: Option<IpAddr>,
+  ) -> Option<IpAddr> {
     match confirmation(reported, from) {
       Ok(at) => Some(at),
       Err(from) => {

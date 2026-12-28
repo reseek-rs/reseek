@@ -258,13 +258,15 @@ pub const LEECHERS_GROUP: &str = BuiltinGroup::Leechers.as_str();
 pub const BUDDIES_GROUP: &str = BuiltinGroup::Buddies.as_str();
 /// The group of everyone in no group with upload settings of its own.
 pub const DEFAULT_GROUP: &str = BuiltinGroup::Default.as_str();
+/// The group of users who are never served.
+pub const BLACKLISTED_GROUP: &str = BuiltinGroup::Blacklisted.as_str();
 /// The names a user-defined group cannot have.
 pub const BUILTIN_GROUPS: [&str; 5] = [
   PRIVILEGED_GROUP,
   LEECHERS_GROUP,
   BUDDIES_GROUP,
   DEFAULT_GROUP,
-  BuiltinGroup::Blacklisted.as_str(),
+  BLACKLISTED_GROUP,
 ];
 
 /// Whether `name` can name a group: 1 to 32 of `a-z`, `0-9`, `_` and `-`.
@@ -339,6 +341,33 @@ impl Groups {
       BUDDIES_GROUP => Some(&self.buddies.upload),
       name => Some(&self.user_defined.get(name)?.upload),
     }
+  }
+
+  /// What the members of the group `name` are told; `None` for privileged, `default` and
+  /// blacklisted, whose answers no group's members fall through to, and a name no group has.
+  pub fn answers(&self, name: &str) -> Option<&GroupAnswers> {
+    match name {
+      LEECHERS_GROUP => Some(&self.leechers.answers),
+      BUDDIES_GROUP => Some(&self.buddies.answers),
+      name => Some(&self.user_defined.get(name)?.answers),
+    }
+  }
+
+  /// Whether users can be put in the group `name`: a user-defined one that lists no countries.
+  pub fn takes_members(&self, name: &str) -> bool {
+    self
+      .user_defined
+      .get(name)
+      .is_some_and(|group| !group.is_by_country())
+  }
+
+  /// The user-defined groups whose members are the users of their countries, by name.
+  pub fn by_country(&self) -> impl Iterator<Item = (&str, &UserDefinedGroup)> {
+    self
+      .user_defined
+      .iter()
+      .filter(|(_, group)| group.is_by_country())
+      .map(|(name, group)| (name.as_str(), group))
   }
 }
 
@@ -481,6 +510,26 @@ pub struct UserDefinedGroup {
   pub answers: GroupAnswers,
   /// Color the group is shown in.
   pub color: GroupColor,
+  /// Two-letter codes of the countries whose users are the group's members, such as `SE`. The
+  /// country is that of the user's address in `users.country_database`, and the group has no
+  /// members while that is off. No one else can be put in such a group, and no share can be shown
+  /// to it. Empty for a group users are put in.
+  pub countries: Vec<String>,
+}
+
+impl UserDefinedGroup {
+  /// Whether the group's members are the users of its countries.
+  pub fn is_by_country(&self) -> bool {
+    !self.countries.is_empty()
+  }
+
+  /// Whether `country`, a two-letter code, is one of the group's.
+  pub fn has_country(&self, country: &str) -> bool {
+    self
+      .countries
+      .iter()
+      .any(|code| code.eq_ignore_ascii_case(country))
+  }
 }
 
 /// Automatic behavior of the transfers page.

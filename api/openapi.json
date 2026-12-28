@@ -3943,7 +3943,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Moves every member of a group into a user-defined group of the configuration; a member of\nboth is kept once.",
+        "summary": "Moves every member of a group into a user-defined group of the configuration that lists no\ncountries; a member of both is kept once.",
         "operationId": "move_members",
         "parameters": [
           {
@@ -15190,7 +15190,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Puts a user in exactly the groups named, up to 64: user-defined groups of the configuration,\nand any the user is in already that it no longer has. An empty list takes them out of every\ngroup we put them in.",
+        "summary": "Puts a user in exactly the groups named, up to 64: user-defined groups of the configuration\nthat list no countries, and any the user was put in already. An empty list takes them out of\nevery group we put them in.",
         "operationId": "set_groups",
         "parameters": [
           {
@@ -20310,6 +20310,7 @@
         "description": "What decides who is in a group.",
         "enum": [
           "smart",
+          "country",
           "manual"
         ]
       },
@@ -27826,7 +27827,7 @@
             "items": {
               "type": "string"
             },
-            "description": "user-defined groups of the configuration, and any the user is in already that it no\nlonger has",
+            "description": "user-defined groups of the configuration that list no countries, and any the user was put\nin already",
             "example": [
               "friends",
               "jazz"
