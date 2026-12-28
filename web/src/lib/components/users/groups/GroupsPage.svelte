@@ -135,6 +135,14 @@
   /** the group the editor is open for, "new" for a group not made yet */
   let editing = $state<Pick<GroupSummary, "name" | "builtin" | "members"> | "new" | null>(null);
 
+  /**
+   * Opens the editor for `group`, writing a move still waiting first, as a rename uses the order
+   */
+  const openEditor = (group: typeof editing) => {
+    flush();
+    editing = group;
+  };
+
   /** a group's settings in the options in effect */
   const settingsOf = (g: { name: string; builtin: boolean }) =>
     valueAt(app.options, g.builtin ? `transfers.groups.${g.name}` : `${USER_DEFINED}.${g.name}`);
@@ -221,8 +229,9 @@
 
   /** the write a move is waiting to make, undefined while none waits */
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** Writes the order shown, now rather than when the pause after the last move ends */
+  /** Writes a move still waiting, now rather than when the pause after the last move ends */
   const flush = () => {
+    if (timer === undefined) return;
     clearTimeout(timer);
     timer = undefined;
     void inTurn(view, async () => {
@@ -241,9 +250,7 @@
     timer = setTimeout(flush, REORDER_PAUSE);
   };
   // leaving the page writes a move still waiting, so the order shown is the order kept
-  $effect(() => () => {
-    if (timer !== undefined) flush();
-  });
+  $effect(() => flush);
   const STEPS = [
     { by: -1, label: "up", Icon: ArrowUpIcon },
     { by: 1, label: "down", Icon: ArrowDownIcon }
@@ -294,7 +301,7 @@
 </script>
 
 {#snippet newGroup()}
-  <Button icon="start" size="sm" variant="outline" onclick={() => (editing = "new")}>
+  <Button icon="start" size="sm" variant="outline" onclick={() => openEditor("new")}>
     <PlusIcon />New group
   </Button>
 {/snippet}
@@ -383,7 +390,7 @@
         {/each}
       {/if}
       {#if editable && g.name !== PRIVILEGED}
-        <Button size="sm" variant="outline" onclick={() => (editing = g)}>Edit</Button>
+        <Button size="sm" variant="outline" onclick={() => openEditor(g)}>Edit</Button>
       {/if}
       {#if editable && !g.builtin}
         <Tooltip text="Delete group">
@@ -474,7 +481,8 @@
   <!-- a group whose delete still waits on its Undo keeps its name taken -->
   <GroupEditor
     group={editing === "new" ? null : editing}
-    views={{ data: view.data, load: view.load }}
+    view={view.data}
+    views={view}
     {aliases}
     taken={(list.data?.groups ?? []).filter((g) => g.defined).map((g) => g.name)}
     onclose={() => (editing = null)}

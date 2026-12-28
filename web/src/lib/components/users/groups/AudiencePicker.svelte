@@ -35,6 +35,9 @@
     class: className
   }: Props = $props();
 
+  /** the groups the menu lists: one picked that is no choice shows too, so it can be taken off */
+  const listed = $derived([...new Set([...choices, ...(value ?? [])])]);
+
   const toggle = (group: string, on: boolean) => {
     const held = value ?? [];
     onchange(on ? [...held, group] : held.filter((g) => g !== group));
@@ -73,7 +76,7 @@
       No one
     </Menu.CheckboxItem>
     <Menu.Separator />
-    {#each choices as group (group)}
+    {#each listed as group (group)}
       <Menu.CheckboxItem
         checked={!!value?.includes(group)}
         onCheckedChange={(on) => toggle(group, on)}>

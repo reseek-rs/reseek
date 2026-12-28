@@ -19,10 +19,10 @@
   import type { OptionKey } from "#lib/config/keys.js";
   import { columnOf, fieldOf, NOT_SET } from "#lib/config/sections.js";
   import { valueAt } from "#lib/config/values.js";
-  import { type Views, writeFromPage } from "#lib/config/write.js";
+  import { inTurn, type Views, writeFromPage } from "#lib/config/write.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { capital, listText } from "#lib/format.js";
-  import { call } from "#lib/request.js";
+  import { call, type Outcome } from "#lib/request.js";
   import { audienceText } from "#lib/system/shares.js";
   import { objectUrl } from "#lib/ui/objecturl.svelte.js";
   import {
@@ -31,6 +31,7 @@
     answerOption,
     type Answers,
     answersChange,
+    type AnswersChange,
     answersDraft
   } from "#lib/users/answers.js";
   import { GROUP_COLORS, groupColor } from "#lib/users/colors.js";
@@ -40,6 +41,7 @@
     audienceOf,
     BUDDIES,
     DEFAULT,
+    type GroupForm,
     groupOption,
     groupPatch,
     type GroupSummary,
@@ -76,8 +78,10 @@
   type Props = {
     /** the group, null for a new one */
     group: Pick<GroupSummary, "name" | "builtin" | "members"> | null;
-    /** the options, read again once a save is written */
-    views: Views & { data: ConfigView };
+    /** the options as they are now */
+    view: ConfigView;
+    /** the page's options, whose other writes a save waits for */
+    views: Views;
     /** the aliases of the shares there are, and of those the options name */
     aliases: string[];
     /** the names of the groups there are, which a new name can't take */
@@ -86,8 +90,7 @@
     onsaved: () => void;
   };
 
-  let { group, views, aliases, taken, onclose, onsaved }: Props = $props();
-  const view = $derived(views.data);
+  let { group, view, views, aliases, taken, onclose, onsaved }: Props = $props();
 
   // the form starts from the options as they were when it opened
   const start = untrack(() => {
@@ -249,46 +252,30 @@
     return still.length ? `Buddies who share too little still get: ${still.join(", ")}` : null;
   });
 
-  const save = async () => {
-    if (problem) return void (error = problem);
-    if ("error" in codes) return void (error = codes.error);
-    const emptied = emptiedHeld();
-    if (emptied) return void (error = `${emptied.label}: ${held(emptied.key)}`);
-    const answers = answersChange(start.name, start.answers, told, !!picked);
-    if ("error" in answers) return void (error = answers.error);
-    const change = groupPatch(view.values, {
-      from: start.name,
-      own,
-      name,
-      color,
-      countries: codes,
-      answers: answers.changed,
-      draft,
-      started: start.draft,
-      seen: sees ? seen : byCountry ? [] : null,
-      thresholds:
-        start.name === LEECHERS
-          ? { files, directories, was: { files: start.files, directories: start.directories } }
-          : undefined
-    });
-    if ("error" in change) return void (error = change.error);
+  /**
+   * Writes what `form` changes of the options as they are now, then its picture, `file` for one
+   * picked, then moves the members of a `renamed` group. Answers with the shares the change shows
+   * to no one, or null when there was nothing to write
+   */
+  const write = async (
+    form: GroupForm,
+    picture: AnswersChange["picture"],
+    file: File | null,
+    renamed: boolean
+  ): Promise<Outcome<{ hidden: string[] } | null>> => {
+    const change = groupPatch(views.data?.values, form);
+    if ("error" in change) return { ok: false, error: change.error, status: 0 };
     const writes = !!Object.keys(change.set).length || !!change.unset.length;
-    if (!writes && !answers.picture) return onclose();
-    saving = true;
+    if (!writes && !picture) return { ok: true, data: null };
     if (writes) {
       const outcome = await writeFromPage(views, change.set, change.unset);
-      if (!outcome.ok) {
-        saving = false;
-        error = outcome.error;
-        return;
-      }
+      if (!outcome.ok) return outcome;
     }
     // the picture goes last, since a new or renamed group has to be there to take it
-    if (answers.picture) {
-      const params = { path: { name } };
-      const file = picked;
+    if (picture) {
+      const params = { path: { name: form.name } };
       const outcome = await call(() =>
-        answers.picture === "upload" && file
+        picture === "upload" && file
           ? api.PUT("/api/v0/groups/{name}/picture", { params, ...pictureUpload(file) })
           : api.DELETE("/api/v0/groups/{name}/picture", { params })
       );
@@ -296,18 +283,52 @@
       await views.load();
     }
     // members stay in a group by its name, so they follow a renamed group
-    if (start.name && name !== start.name && group?.members && !byCountry) {
+    if (renamed) {
       const moved = await call(() =>
         api.POST("/api/v0/groups/{name}/members/move", {
-          params: { path: { name: start.name } },
-          body: { to: name }
+          params: { path: { name: form.from } },
+          body: { to: form.name }
         })
       );
-      if (!moved.ok) toast(`Could not move the members of ${start.name}: ${moved.error}`, "error");
+      if (!moved.ok) toast(`Could not move the members of ${form.from}: ${moved.error}`, "error");
     }
+    return { ok: true, data: { hidden: change.hidden } };
+  };
+
+  const save = async () => {
+    if (problem) return void (error = problem);
+    if ("error" in codes) return void (error = codes.error);
+    const emptied = emptiedHeld();
+    if (emptied) return void (error = `${emptied.label}: ${held(emptied.key)}`);
+    const answers = answersChange(start.name, start.answers, told, !!picked);
+    if ("error" in answers) return void (error = answers.error);
+    const form: GroupForm = {
+      from: start.name,
+      own,
+      name,
+      color,
+      countries: codes,
+      answers: answers.changed,
+      draft: { ...draft },
+      started: start.draft,
+      seen: sees ? seen : byCountry ? [] : null,
+      thresholds:
+        start.name === LEECHERS
+          ? { files, directories, was: { files: start.files, directories: start.directories } }
+          : undefined
+    };
+    const file = picked;
+    const renamed = !!start.name && name !== start.name && !!group?.members && !byCountry;
+    saving = true;
+    const outcome = await inTurn(views, () => write(form, answers.picture, file, renamed));
     saving = false;
-    toast(withHidden(`Group ${name} ${start.name ? "saved" : "created"}`, change.hidden));
-    onsaved();
+    if (!outcome.ok) return void (error = outcome.error);
+    if (outcome.data) {
+      toast(
+        withHidden(`Group ${form.name} ${form.from ? "saved" : "created"}`, outcome.data.hidden)
+      );
+      onsaved();
+    }
     onclose();
   };
 

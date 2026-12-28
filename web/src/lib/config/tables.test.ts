@@ -10,6 +10,7 @@ import {
   columnsOf,
   draftOf,
   groupsOf,
+  holdsEmpty,
   rowErrors,
   rowProblems,
   rowsOf,
@@ -88,6 +89,32 @@ describe("tables", () => {
     const edited = withCell(row, "role", "z");
     expect(draftOf("map", [edited])).not.toBe(running);
     expect(draftOf("map", [withCell(edited, "role", "x")])).toBe(running);
+  });
+
+  it("read the same once a nested field is set and cleared, whatever empty tables were beside it", () => {
+    const limits = { daily: { files: null }, queued: { files: null }, weekly: { files: null } };
+    const value = { friends: { color: "red", upload: { slots: null, limits } } };
+    const running = toDraft("map", value);
+    const [row] = rowsOf("map", String(running));
+    const typed = withCell(row, "upload.limits.daily.files", 5);
+    expect(draftOf("map", [typed])).not.toBe(running);
+    expect(draftOf("map", [withCell(typed, "upload.limits.daily.files", "")])).toBe(running);
+    // a row with nothing set is still a row
+    expect(toDraft("map", { friends: { upload: { limits } } })).toBe('[["friends",{}]]');
+  });
+
+  it("read the same once a list is set and cleared, unless its default is a list with something in it", () => {
+    const running = toDraft("map", { friends: { color: "red", countries: [] } });
+    const setAndCleared = (key: string, preset: string[]) => {
+      const list = { ...column(key, "list"), default: preset };
+      const [row] = rowsOf("map", String(running));
+      const typed = withCell(row, key, ["SE"], holdsEmpty(list));
+      expect(draftOf("map", [typed])).not.toBe(running);
+      return draftOf("map", [withCell(typed, key, [], holdsEmpty(list))]);
+    };
+    expect(setAndCleared("countries", [])).toBe(running);
+    // cleared, a list with a default goes back to not set
+    expect(setAndCleared("scopes", ["openid"])).toBe(running);
   });
 
   it("set and clear a nested field, taking out a table left empty", () => {

@@ -95,15 +95,24 @@ export const defaultText = (column: Column): string => {
   return held === null || held === undefined ? "" : String(held);
 };
 
-/** `value` with its keys in order and no nulls, so two drafts that say the same read the same */
+/** Whether a field held as `value` is not set: nothing, or a table with no field in it */
+const isUnset = (value: unknown) =>
+  value === null ||
+  value === undefined ||
+  (typeof value === "object" && !Array.isArray(value) && !Object.keys(value).length);
+
+/**
+ * `value` with its keys in order and without the fields not set, so two drafts that say the same
+ * read the same. A row with no field set stays, as an empty one
+ */
 const settled = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(settled);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(
     Object.entries(value)
-      .filter(([, inner]) => inner !== null && inner !== undefined)
+      .map(([key, inner]) => [key, settled(inner)] as const)
+      .filter(([, inner]) => !isUnset(inner))
       .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([key, inner]) => [key, settled(inner)])
   );
 };
 
@@ -142,15 +151,18 @@ export const cellOf = (row: Row, key: string): unknown =>
 /** `fields` without a table that is left empty at `parts`, or with `cell` there */
 const put = (fields: Fields, [part, ...rest]: string[], cell: unknown): Fields => {
   const inner = rest.length ? put((fields[part] ?? {}) as Fields, rest, cell) : cell;
-  const emptied =
-    inner === undefined || (rest.length > 0 && Object.keys(inner as Fields).length === 0);
   const others = Object.fromEntries(Object.entries(fields).filter(([key]) => key !== part));
-  return emptied ? others : { ...others, [part]: inner };
+  return isUnset(inner) ? others : { ...others, [part]: inner };
 };
 
-/** Whether an empty value in a cell of `column` is one of its own, rather than not set */
+/**
+ * Whether an empty value in a cell of `column` is one of its own, rather than not set. A list that
+ * is empty by default is one, as the daemon reports it as `[]`
+ */
 export const holdsEmpty = (column: Column) =>
-  column.kind === "optional-text" || column.kind === "groups";
+  column.kind === "optional-text" ||
+  column.kind === "groups" ||
+  (column.kind === "list" && Array.isArray(column.default) && !column.default.length);
 
 /**
  * `row` with its field `key` holding `cell`. Nothing left in a cell takes the field out, so the

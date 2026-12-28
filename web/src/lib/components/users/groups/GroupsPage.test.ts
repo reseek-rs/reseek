@@ -7,7 +7,7 @@ import fixture from "#lib/config/fixtures/view.json";
 import { toasts } from "#lib/feedback/toast.svelte.js";
 import { live } from "#lib/live/live.svelte.js";
 import { session } from "#lib/session.svelte.js";
-import { userSummary } from "#lib/testing/fixtures.js";
+import { userSummary, written } from "#lib/testing/fixtures.js";
 import { flush } from "#lib/testing/flush.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 
@@ -394,58 +394,93 @@ describe("the groups page", () => {
     unmount(component);
   });
 
-  it("makes two groups asked for at once, the second from the options the first left", async () => {
-    session.principal = { name: "me", role: "Administrator" } as never;
-    // a daemon that refuses a write made against options it has changed since
-    let options = view();
-    let changes = 0;
-    const net = fakeNetwork((url, method, body) => {
-      if (url.pathname.endsWith("/options/view")) return structuredClone(options);
-      if (url.pathname.endsWith("/groups")) {
-        const gone = (name: string) => ({ ...group(name), defined: false, members: 1 });
-        return { groups: [group("buddies", true), group("jazz"), gone("ska"), gone("dub")] };
-      }
-      if (url.pathname.endsWith("/shares")) return {};
-      if (method !== "PATCH") return undefined;
-      const sent = body as { optionsRevision?: string; revision?: string; set: object };
-      const read = url.pathname.endsWith("/file") ? sent.optionsRevision : sent.revision;
-      if (read !== options.revision) {
-        return {
-          status: 409,
-          body: { error: "The options changed since they were read", detail: options.revision }
+  describe("with a daemon that refuses a write made against options it has changed since", () => {
+    const openPage = async (groups: object[]) => {
+      session.principal = { name: "me", role: "Administrator" } as never;
+      let options = view();
+      let changes = 0;
+      const net = fakeNetwork((url, method, body) => {
+        if (url.pathname.endsWith("/options/view")) return structuredClone(options);
+        if (url.pathname.endsWith("/groups")) return { groups };
+        if (url.pathname.endsWith("/shares")) return {};
+        if (method !== "PATCH") return undefined;
+        const sent = body as {
+          optionsRevision?: string;
+          revision?: string;
+          set: Record<string, unknown>;
         };
-      }
-      options = structuredClone(options);
-      options.revision = `changed ${++changes}`;
-      const groups = (options.values as { transfers: { groups: Record<string, unknown> } })
-        .transfers.groups;
-      groups.user_defined = (sent.set as Record<string, unknown>)["transfers.groups.user_defined"];
-      return {
-        revision: "file",
-        optionsRevision: options.revision,
-        applied: [],
-        restartRequired: [],
-        reconnectRequired: []
-      };
+        const read = url.pathname.endsWith("/file") ? sent.optionsRevision : sent.revision;
+        if (read !== options.revision) {
+          return {
+            status: 409,
+            body: { error: "The options changed since they were read", detail: options.revision }
+          };
+        }
+        options = structuredClone(options);
+        options.revision = `changed ${++changes}`;
+        for (const [key, value] of Object.entries(sent.set))
+          held()[key.replace("transfers.groups.", "")] = value;
+        return written({ optionsRevision: options.revision });
+      });
+      /** the options of the groups as the daemon holds them */
+      const held = () =>
+        (options.values as { transfers: { groups: Record<string, unknown> } }).transfers.groups;
+      const component = mount(GroupsPage, { target: document.body });
+      await flush();
+      await flush();
+      return { net, component, held };
+    };
+
+    it("makes two groups asked for at once, the second from the options the first left", async () => {
+      const gone = (name: string) => ({ ...group(name), defined: false, members: 1 });
+      const { net, component, held } = await openPage([
+        group("buddies", true),
+        group("jazz"),
+        gone("ska"),
+        gone("dub")
+      ]);
+      const create = [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
+        (b) => b.textContent?.trim() === "Create group"
+      );
+      expect(create).toHaveLength(2);
+      for (const b of create) b.click();
+      await vi.waitFor(() =>
+        expect(toasts.map((t) => t.text)).toEqual(
+          expect.arrayContaining(["Group ska created", "Group dub created"])
+        )
+      );
+      expect(Object.keys(held().user_defined as object).toSorted()).toEqual([
+        "dub",
+        "jazz",
+        "rock",
+        "ska"
+      ]);
+      expect(net.requests.filter((r) => r.method === "PATCH")).toHaveLength(2);
+      unmount(component);
     });
-    const component = mount(GroupsPage, { target: document.body });
-    await flush();
-    await flush();
-    const create = [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
-      (b) => b.textContent?.trim() === "Create group"
-    );
-    expect(create).toHaveLength(2);
-    for (const b of create) b.click();
-    await vi.waitFor(() =>
-      expect(toasts.map((t) => t.text)).toEqual(
-        expect.arrayContaining(["Group ska created", "Group dub created"])
-      )
-    );
-    const made = (options.values as { transfers: { groups: { user_defined: object } } }).transfers
-      .groups.user_defined;
-    expect(Object.keys(made).toSorted()).toEqual(["dub", "jazz", "rock", "ska"]);
-    expect(net.requests.filter((r) => r.method === "PATCH")).toHaveLength(2);
-    unmount(component);
+
+    it("renames a group right after a move, both kept", async () => {
+      const { net, component, held } = await openPage([
+        group("buddies", true),
+        group("jazz"),
+        group("rock"),
+        group("leechers", true)
+      ]);
+      button("Move rock up").click();
+      flushSync();
+      button("Edit", document.querySelector('[data-line="jazz"]')!).click();
+      flushSync();
+      typeIn(document.querySelector<HTMLInputElement>("#group-name")!, "bebop");
+      save().click();
+      await vi.waitFor(() => expect(toasts.map((t) => t.text)).toEqual(["Group bebop saved"]));
+      // past the pause a move waits before it is written
+      await new Promise((done) => setTimeout(done, 700));
+      expect(toasts).toHaveLength(1);
+      expect(held().order).toEqual(["buddies", "rock", "bebop", "leechers"]);
+      expect(Object.keys(held().user_defined as object).toSorted()).toEqual(["bebop", "rock"]);
+      expect(net.requests.filter((r) => r.method === "PATCH")).toHaveLength(2);
+      unmount(component);
+    });
   });
 
   it("moves a group by its buttons, keeping focus on the button pressed", async () => {

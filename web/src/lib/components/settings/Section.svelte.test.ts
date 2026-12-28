@@ -6,8 +6,9 @@ import type { ConfigView } from "#lib/config/fields.js";
 import fixture from "#lib/config/fixtures/view.json";
 import { sections } from "#lib/config/sections.js";
 import { toasts } from "#lib/feedback/toast.svelte.js";
-import { written } from "#lib/testing/fixtures.js";
+import { changed, written } from "#lib/testing/fixtures.js";
 import { flush } from "#lib/testing/flush.js";
+import { fakeNetwork } from "#lib/testing/network.js";
 
 import Section from "./Section.svelte";
 
@@ -32,6 +33,18 @@ describe("a settings section", () => {
     flushSync();
     return target;
   };
+
+  /** Types `text` into the control `found` */
+  const typeIn = (found: Element | null, text: string) => {
+    const input = found as HTMLInputElement | HTMLTextAreaElement;
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+  };
+  const buttonIn = (target: Element, name: string) =>
+    [...target.querySelectorAll("button")].find(
+      (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name
+    )!;
 
   it.each(sections.map((section) => [section.id, section] as const))(
     "has a control for every option of the %s section",
@@ -266,6 +279,70 @@ describe("a settings section", () => {
     const body = await fetcher.mock.calls[0][0].json();
     expect(body).toMatchObject({ set: {}, unset: ["web.port"] });
     vi.unstubAllGlobals();
+  });
+
+  describe("a save of an option overridden at runtime", () => {
+    /** The web section with a port of 6000 set over the file's 5030, which `answer` saves */
+    const saveOverridden = async (answer: (path: string) => unknown) => {
+      const net = fakeNetwork((url) => answer(url.pathname));
+      const v = structuredClone(view);
+      (v.values as { web: { port: number } }).web.port = 6000;
+      v.overrides = { "web.port": {} } as unknown as ConfigView["overrides"];
+      const web = render(
+        sections.find((s) => s.id === "web")!,
+        v
+      );
+      typeIn(web.querySelector('[id="web.port"]'), "5030");
+      buttonIn(web, "Save").click();
+      await vi.waitFor(() => expect(toasts).toHaveLength(1));
+      await flush();
+      vi.unstubAllGlobals();
+      return { net, web };
+    };
+
+    it("ends the override, so the file's own value takes effect", async () => {
+      const { net } = await saveOverridden((path) =>
+        path.endsWith("/file") ? written({ optionsRevision: "saved" }) : changed()
+      );
+      expect(net.requests.map((r) => r.url.pathname)).toEqual([
+        "/api/v0/options/file",
+        "/api/v0/options"
+      ]);
+      expect(net.requests[0].body).toMatchObject({ set: { "web.port": 5030 } });
+      expect(net.requests[1].body).toEqual({
+        set: {},
+        unset: ["web.port"],
+        expiresIn: null,
+        revision: "saved"
+      });
+    });
+
+    it("keeps the edit when the override can't be ended", async () => {
+      const { web } = await saveOverridden((path) =>
+        path.endsWith("/file") ? written() : { status: 500, body: { error: "The disk is full" } }
+      );
+      expect(toasts.map((t) => t.text)).toEqual(["The disk is full"]);
+      expect(web.querySelector<HTMLInputElement>('[id="web.port"]')!.value).toBe("5030");
+      expect(web.querySelector('[aria-live="polite"]')!.textContent).toContain("1 setting changed");
+    });
+  });
+
+  it("takes a group that can no longer be picked off a share", async () => {
+    const v = structuredClone(view);
+    (v.values as { shares: { visible_to: unknown } }).shares.visible_to = { rare: ["friends"] };
+    const shares = render(
+      sections.find((s) => s.id === "shares")!,
+      v
+    );
+    const trigger = shares.querySelector('button[aria-label="Visible to of rare: friends"]')!;
+    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    await flush();
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitemcheckbox]")];
+    const friends = items.find((i) => i.textContent?.trim() === "friends")!;
+    expect(friends.getAttribute("aria-checked")).toBe("true");
+    friends.click();
+    await flush();
+    expect(trigger.getAttribute("aria-label")).toBe("Visible to of rare: No one");
   });
 
   it("keeps a value a read-only file holds, saying why it can't be cleared", async () => {
@@ -606,18 +683,6 @@ describe("a settings section", () => {
       expect(input()).not.toBeNull();
     }
   });
-
-  /** Types `text` into the control `found` */
-  const typeIn = (found: Element | null, text: string) => {
-    const input = found as HTMLInputElement | HTMLTextAreaElement;
-    input.value = text;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    flushSync();
-  };
-  const buttonIn = (target: Element, name: string) =>
-    [...target.querySelectorAll("button")].find(
-      (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name
-    )!;
 
   it("saves the settings and answers of a user-defined group, and those left alone", async () => {
     const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () =>

@@ -10,7 +10,7 @@
   import CopyIcon from "#lib/components/ui/CopyIcon.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Textarea from "#lib/components/ui/Textarea.svelte";
-  import { clearing, editability, fileOf } from "#lib/config/editability.js";
+  import { clearing, editability } from "#lib/config/editability.js";
   import {
     type ConfigView,
     controlOf,
@@ -27,8 +27,8 @@
     changedBetween,
     changedText,
     changedUnder,
-    patchFile,
-    patchOverrides
+    patchOverrides,
+    saveToFiles
   } from "#lib/config/write.js";
   import { CopyButton } from "#lib/feedback/clipboard.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
@@ -242,43 +242,23 @@
     write(async () => {
       const writes = collect("save");
       if (!writes?.length) return { ok: true as const, data: null };
-      const byFile = new Map<string, Write[]>();
-      for (const write of writes) {
-        const file = fileOf(view, write.field.key);
-        byFile.set(file, [...(byFile.get(file) ?? []), write]);
-      }
-      const done: Write[] = [];
-      let restart: string[] = [];
-      // each file is written at the revision the one before it left
-      let revision = view.revision;
-      for (const [file, list] of byFile) {
-        const outcome = await patchFile(
-          view,
-          file,
-          Object.fromEntries(list.filter((w) => !w.unset).map((w) => [w.field.key, w.set])),
-          list.filter((w) => w.unset).map((w) => w.field.key),
-          revision
-        );
-        if (!outcome.ok) {
-          // the files written before this one keep their change
-          const before = view;
-          await settle(done);
-          if (changedUnder(outcome)) {
-            if (!done.length) await onchanged();
-            return { ...outcome, error: changedUnderText(before, done) };
-          }
-          const detail = (outcome.body as { detail?: string | null } | undefined)?.detail;
-          errors = Object.fromEntries(
-            errorsByKey(
-              detail,
-              list.map((w) => w.field.key)
-            )
-          );
-          return outcome;
+      const before = view;
+      const { outcome, saved, refused, restart } = await saveToFiles(
+        view,
+        Object.fromEntries(writes.filter((w) => !w.unset).map((w) => [w.field.key, w.set])),
+        writes.filter((w) => w.unset).map((w) => w.field.key)
+      );
+      const done = writes.filter((w) => saved.includes(w.field.key));
+      if (!outcome.ok) {
+        // what was saved before the refusal keeps its change
+        await settle(done);
+        if (changedUnder(outcome)) {
+          if (!done.length) await onchanged();
+          return { ...outcome, error: changedUnderText(before, done) };
         }
-        done.push(...list);
-        revision = outcome.data.optionsRevision;
-        restart = [...restart, ...outcome.data.restartRequired];
+        const detail = (outcome.body as { detail?: string | null } | undefined)?.detail;
+        errors = Object.fromEntries(errorsByKey(detail, refused));
+        return outcome;
       }
       toast(
         `${section.title}: ${plural(done.length, "setting", "settings")} saved` +

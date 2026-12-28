@@ -50,6 +50,56 @@ export const patchOverrides = (
     })
   );
 
+/** What a save to the files did, as far as it got */
+type Saved = {
+  outcome: Outcome<null>;
+  /** the keys saved, whose value in the file is the one in effect or waits for a restart */
+  saved: string[];
+  /** the keys of the write that was refused, none when every write went through */
+  refused: string[];
+  /** the keys whose new value waits for a restart */
+  restart: string[];
+};
+
+/**
+ * Saves `set` and `unset` to the files that hold each key, from the options `view` holds. Files
+ * are written one after another in the order of their first key in `set`, then `unset`, each at
+ * the revision the one before it left, up to the first refused. A runtime override of a key saved
+ * ends with the save, so the value saved is the one in effect
+ */
+export const saveToFiles = async (
+  view: ConfigView,
+  set: Record<string, unknown>,
+  unset: string[]
+): Promise<Saved> => {
+  const keys = [...Object.keys(set), ...unset];
+  const overridden = keys.filter((key) => key in view.overrides);
+  const saved: string[] = [];
+  const restart: string[] = [];
+  let revision = view.revision;
+  for (const [file, inFile] of Map.groupBy(keys, (key) => fileOf(view, key))) {
+    const outcome = await patchFile(
+      view,
+      file,
+      Object.fromEntries(inFile.filter((k) => k in set).map((k) => [k, set[k]])),
+      inFile.filter((k) => unset.includes(k)),
+      revision
+    );
+    if (!outcome.ok) return { outcome, saved, refused: inFile, restart };
+    // an overridden key is saved once its override is gone too
+    saved.push(...inFile.filter((key) => !overridden.includes(key)));
+    restart.push(...outcome.data.restartRequired);
+    revision = outcome.data.optionsRevision;
+  }
+  // a save drops an override only when it changes the file's value, not when it writes the same
+  if (overridden.length) {
+    const outcome = await patchOverrides(revision, {}, overridden, null);
+    if (!outcome.ok) return { outcome, saved, refused: overridden, restart };
+    saved.push(...overridden);
+  }
+  return { outcome: { ok: true, data: null }, saved, refused: [], restart };
+};
+
 /** Removes the runtime override of `key`, made against the revision of the options the view read */
 export const removeOverride = (view: ConfigView, key: string) =>
   call(() =>
@@ -91,7 +141,10 @@ export const changedBetween = (before: unknown, after: ConfigView): string[] =>
     (key) => !same(valueAt(before, key), valueAt(after.values, key))
   );
 
-/** What a write `changedUnder` refused says: the options that changed, when known, and that the edits wait */
+/**
+ * What a write `changedUnder` refused says: the options that changed, when known, and that the
+ * edits wait
+ */
 export const changedText = (keys: string[]) => {
   const names = [...new Set(keys.map(nameOf))];
   return names.length
@@ -132,12 +185,10 @@ export const editabilityOf = (view: ConfigView, keys: string[]): Editability => 
 
 /**
  * Writes a change made on a page outside Settings, from the options `views` holds, as
- * `editabilityOf` says: to each key's file, or as runtime overrides that last until removed.
- * Files are written one after another in the order of their first key in `set`, then `unset`,
- * so what must already hold should a later write fail goes first. A runtime override of a key
- * saved ends with the save, so the value saved is the one in effect. Ends once `views` holds the
- * options the write left, so the page's next change is made from them; one refused because the
- * options changed since says what changed
+ * `editabilityOf` says: to each key's file as `saveToFiles` does, so what must already hold should
+ * a later write fail goes first, or as runtime overrides that last until removed. Ends once
+ * `views` holds the options the write left, so the page's next change is made from them; one
+ * refused because the options changed since says what changed
  */
 export const writeFromPage = async (
   views: Views,
@@ -179,7 +230,7 @@ export const pageWriter =
   (change: (view: ConfigView) => Record<string, unknown>): Promise<Outcome<null>> =>
     inTurn(views, () => writeFromPage(views, views.data ? change(views.data) : {}));
 
-/** `set` and `unset` written from `view` as `writeFromPage` says, each write made from the last */
+/** `set` and `unset` written from `view` as `writeFromPage` says */
 const written = async (
   view: ConfigView,
   set: Record<string, unknown>,
@@ -198,28 +249,5 @@ const written = async (
     const outcome = await patchOverrides(view.revision, set, unset, null);
     return outcome.ok ? { ok: true, data: null } : outcome;
   }
-  const byFile = new Map<string, string[]>();
-  for (const key of keys) {
-    const file = fileOf(view, key);
-    byFile.set(file, [...(byFile.get(file) ?? []), key]);
-  }
-  let revision = view.revision;
-  for (const [file, inFile] of byFile) {
-    const outcome = await patchFile(
-      view,
-      file,
-      Object.fromEntries(inFile.filter((k) => k in set).map((k) => [k, set[k]])),
-      inFile.filter((k) => unset.includes(k)),
-      revision
-    );
-    if (!outcome.ok) return outcome;
-    revision = outcome.data.optionsRevision;
-  }
-  // a save drops an override only when it changes the file's value, not when it writes the same
-  const overridden = keys.filter((key) => key in view.overrides);
-  if (overridden.length) {
-    const outcome = await patchOverrides(revision, {}, overridden, null);
-    if (!outcome.ok) return outcome;
-  }
-  return { ok: true, data: null };
+  return (await saveToFiles(view, set, unset)).outcome;
 };
