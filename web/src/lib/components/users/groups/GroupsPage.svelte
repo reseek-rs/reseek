@@ -12,6 +12,7 @@
   import { api } from "#lib/api/client.js";
   import { app } from "#lib/app.svelte.js";
   import LoadError from "#lib/components/LoadError.svelte";
+  import Section from "#lib/components/settings/Section.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Card from "#lib/components/ui/Card.svelte";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
@@ -22,6 +23,7 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import GroupDot from "#lib/components/users/GroupDot.svelte";
   import { pageNotice } from "#lib/config/editability.js";
+  import { COUNTRIES } from "#lib/config/sections.js";
   import { valueAt } from "#lib/config/values.js";
   import { adminView } from "#lib/config/view.svelte.js";
   import { editabilityOf, writeFromPage } from "#lib/config/write.js";
@@ -510,6 +512,10 @@
 {/if}
 
 <ProfilePreview />
+
+{#if view.data && admin}
+  <Section section={COUNTRIES} view={view.data} onchanged={view.load} />
+{/if}
 
 {#if editing && view.data}
   <!-- a group whose delete still waits on its Undo keeps its name taken -->

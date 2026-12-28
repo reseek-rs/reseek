@@ -398,6 +398,11 @@
   hidden={!found.length}>
   {#snippet action()}
     <div class="flex items-center gap-2">
+      {#if section.full}
+        <a href={href(section.full)} class="text-xs text-accent hover:underline">
+          Show in Settings
+        </a>
+      {/if}
       {#if holdsSecret}<span class="text-xs text-fg-muted">Secrets are left out</span>{/if}
       <Button icon="start" variant="ghost" size="sm" class="text-fg-muted" onclick={copyNix}>
         <CopyIcon copied={copying.copied} />

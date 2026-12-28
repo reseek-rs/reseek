@@ -83,10 +83,12 @@ describe("the groups page", () => {
     await flush();
     return { net, component };
   };
-  const button = (label: string) =>
-    [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+  const button = (label: string, within: ParentNode = document) =>
+    [...within.querySelectorAll<HTMLButtonElement>("button")].find(
       (b) => b.getAttribute("aria-label") === label || b.textContent?.trim() === label
     )!;
+  /** The group editor's Save, which the page's own forms have one of too */
+  const save = () => button("Save", document.querySelector('[role="dialog"]')!);
 
   const typeIn = (box: HTMLInputElement | HTMLTextAreaElement, text: string) => {
     box.value = text;
@@ -128,7 +130,7 @@ describe("the groups page", () => {
     input.dispatchEvent(new Event("change", { bubbles: true }));
     pick("Queue length", "Custom");
     typeIn(document.querySelector("#answer-queue_length")!, "12");
-    button("Save").click();
+    save().click();
     await flush();
     const writes = net.requests.filter((r) => r.method !== "GET");
     expect(writes.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([
@@ -156,7 +158,7 @@ describe("the groups page", () => {
     expect(pick("Upload slots", "Not set")).toBe(false);
     expect(pick("Upload speed (KiB/s)", "Not set")).toBe(true);
     pick("Upload slots", "Real");
-    button("Save").click();
+    save().click();
     await flush();
     expect(net.requests.find((r) => r.method === "PATCH")?.body).toMatchObject({
       set: { "transfers.groups.blacklisted.answers.upload_slots": "real" },

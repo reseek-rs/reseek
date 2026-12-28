@@ -77,6 +77,8 @@ export type Section = {
   group: SectionGroup;
   fields: Field[];
   extra?: Component;
+  /** for an excerpt, the address of its options on the settings page */
+  full?: string;
 };
 
 const PORT = { min: 1, max: 65535 };
@@ -846,3 +848,32 @@ export const sections: Section[] = [
     ]
   }
 ];
+
+/**
+ * Options of the settings page as another page repeats them under `title`, with the address of
+ * the originals. A key the settings page has no field for throws, so every option keeps its
+ * place there
+ */
+const excerpt = (id: string, title: string, keys: string[]): Section => {
+  const homes = keys.map((key) => {
+    const section = sections.find((s) => s.fields.some((f) => f.key === key));
+    if (!section) throw new Error(`${key} has no field on the settings page`);
+    return section;
+  });
+  return {
+    id,
+    title,
+    group: homes[0].group,
+    fields: keys.map((key, i) => ({
+      ...homes[i].fields.find((f) => f.key === key)!,
+      heading: undefined
+    })),
+    full:
+      keys.length === 1
+        ? `/system/settings?q=${encodeURIComponent(keys[0])}`
+        : `/system/settings?section=${homes[0].id}`
+  };
+};
+
+/** The country database's option on the groups page, since groups by country read it */
+export const COUNTRIES = excerpt("countries", "Countries", ["users.country_database"]);
