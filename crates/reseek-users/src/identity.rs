@@ -100,7 +100,12 @@ impl Directory {
   /// Whether a request in `username`'s name from `from` is decided by `placement`, theirs:
   /// always when it puts them in no group but a country's, as it does anyone at the address; else
   /// only from the address the server reports for them.
-  pub async fn counts_as(&self, username: &str, placement: &Placement, from: IpAddr) -> bool {
+  pub(super) async fn counts_as(
+    &self,
+    username: &str,
+    placement: &Placement,
+    from: IpAddr,
+  ) -> bool {
     !placement.goes_by_name() || self.confirms(username, from).await
   }
 
@@ -109,7 +114,9 @@ impl Directory {
   pub(super) fn stranger(&self, from: IpAddr) -> Placement {
     let options = &self.config.current().values;
     let country = self.country_grouped_by(options, Some(from));
-    groups::place(options, &Facts::default(), false, country.as_deref())
+    let mut placement = groups::place(options, &Facts::default(), false, country.as_deref());
+    placement.stranger = true;
+    placement
   }
 
   /// Whether a request in `username`'s name from `from` comes from the address the server
@@ -119,6 +126,15 @@ impl Directory {
       .confirming_address(username, Some(from))
       .await
       .is_some()
+  }
+
+  /// Whether `from` is the address the server reports for `username`, for a user in any group or
+  /// none. A request from elsewhere is not warned of, as most users have nothing to impersonate.
+  pub async fn is_at(&self, username: &str, from: IpAddr) -> bool {
+    match self.reported_address(username).await {
+      Some(reported) => confirmation(reported, Some(from)).is_ok(),
+      None => false,
+    }
   }
 
   /// The address the server reports for `username`, kept for their country's groups; `None` when

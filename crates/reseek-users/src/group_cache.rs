@@ -53,6 +53,8 @@ const KEPT: usize = 10_000;
 pub type Queued = Box<dyn Fn() -> Vec<String> + Send + Sync>;
 
 static REFETCH_FAILED: LogLimiter = LogLimiter::new();
+/// Searchers whose statistics were not fetched, who can be anyone on the network.
+static SEARCHER_UNKNOWN: LogLimiter = LogLimiter::new();
 
 /// What is known of one user, and when it was last read or changed, by the cache's clock.
 struct Entry {
@@ -588,6 +590,41 @@ impl Directory {
       placement
     } else {
       self.stranger(from)
+    }
+  }
+
+  /// The groups that decide what the answer to a search of `username`'s, bound for `to`, says of
+  /// this account: theirs when `to` counts as theirs, else a stranger's. The server is asked for
+  /// a searcher's statistics, when they are not known, only while leechers are told figures of
+  /// their own in search answers, and without making their row: everyone whose search finds a file
+  /// is no one to know. Their status is not asked for: it makes no leecher, and the server lists
+  /// the privileged users itself.
+  pub async fn placement_searching(
+    self: &Arc<Self>,
+    client: &Client,
+    username: &str,
+    to: IpAddr,
+  ) -> Placement {
+    let options = self.config.current();
+    let told = &options.values.transfers.groups.leechers.answers;
+    let leechers_told =
+      told.free_slot.is_some() || told.queue_length.is_some() || told.upload_speed.is_some();
+    let shares_known = || {
+      let facts = self.groups.facts(username);
+      facts.is_some_and(|facts| facts.statistics.is_some())
+    };
+    if leechers_told
+      && !shares_known()
+      && let Err(e) = self.statistics_reported(client, username).await
+      && let Some(suppressed) = SEARCHER_UNKNOWN.allow()
+    {
+      warn!(username, suppressed, error = %e, "statistics of a searcher not fetched");
+    }
+    let placement = self.placed(username, Some(to), false);
+    if self.counts_as(username, &placement, to).await {
+      placement
+    } else {
+      self.stranger(to)
     }
   }
 

@@ -33,6 +33,17 @@ use reseek_transfer_records::sent::Sent;
 const OPEN: &str = "{{";
 const CLOSE: &str = "}}";
 
+/// Whether `template` may name a variable, so one that cannot is told as it is.
+pub(crate) fn may_have_variables(template: &str) -> bool {
+  template.contains(OPEN)
+}
+
+/// Whether `template` may say what was sent to the user asking, which takes knowing that it is
+/// them.
+pub(crate) fn may_name_sent_to_user(template: &str) -> bool {
+  template.contains("sent_to_user}}")
+}
+
 /// What the variables stand for in a text told to one user.
 #[derive(Clone, Debug)]
 pub struct Variables<'a> {

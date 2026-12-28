@@ -24,7 +24,7 @@ use reseek_transfer_records::{Record, store};
 use reseek_uploads::NotQueued;
 use reseek_uploads::testing::{QUEUED_PER_ADDRESS, QUEUED_USERS};
 
-use crate::support::{edges, exposed, from};
+use crate::support::{REPORTED, edges, exposed, from, reporting};
 
 const SHARED: &str = "Music\\Album\\01.mp3";
 
@@ -47,10 +47,7 @@ async fn shared_app(extra: &str) -> (tempfile::TempDir, TestApp) {
   (files, app)
 }
 
-/// Where [`asked`] asks from, and where [`reported_app`]'s server says every user is.
-const REPORTED: &str = "198.51.100.7";
-
-/// What `username` asking for `filename` is told: `None` when it is queued.
+/// What `username` asking for `filename` from [`REPORTED`] is told: `None` when it is queued.
 async fn asked(app: &TestApp, username: &str, filename: &str) -> Option<String> {
   asked_from(app, REPORTED, username, filename).await
 }
@@ -68,28 +65,9 @@ async fn asked_from(app: &TestApp, ip: &str, username: &str, filename: &str) -> 
 /// [`shared_app`] logged in to a scripted server that says every user is online, not
 /// privileged, and at [`REPORTED`].
 async fn reported_app(extra: &str) -> (tempfile::TempDir, TestApp, Server) {
-  use soulseek_proto::server::{GetPeerAddressResponse, UserStatus};
-  use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
-
   let files = tempfile::tempdir().unwrap();
   let app = reseek::testing::soulseek::app_with(&config(files.path(), extra), &[SCAN]).await;
-  let server = Server::start(|request| match request {
-    ServerRequest::GetPeerAddress(asked) => {
-      vec![ServerResponse::GetPeerAddress(GetPeerAddressResponse {
-        username: asked.username.clone(),
-        ip: REPORTED.parse().unwrap(),
-        port: 2234,
-        obfuscation: None,
-      })]
-    }
-    ServerRequest::GetStatus(asked) => vec![ServerResponse::GetStatus(UserStatus {
-      username: asked.username.clone(),
-      presence: UserPresence::Online,
-      is_privileged: false,
-    })],
-    _ => Vec::new(),
-  })
-  .await;
+  let server = reporting().await;
   server.login(&app).await;
   (files, app, server)
 }
@@ -872,7 +850,7 @@ async fn a_group_we_put_a_user_in_takes_effect_at_once() {
     .await;
   assert_eq!(status, 204);
   assert_eq!(app.state.users.queue_group("zoe"), "vip");
-  assert_eq!(app.state.uploads.forecast("zoe").group, "vip");
+  assert_eq!(app.state.users.placement("zoe").queue, "vip");
   let (status, _) = app
     .call(
       "PUT",
@@ -1128,13 +1106,19 @@ async fn canceling_an_upload_no_task_runs_ends_it() {
 }
 
 #[tokio::test]
-async fn a_forecast_for_someone_not_queued_asks_nobody_about_them() {
+async fn a_searcher_not_queued_is_placed_without_asking_about_them() {
   use soulseek_proto::ServerRequest;
 
   let app = reseek::testing::soulseek::app("").await;
   let mut server = reseek::testing::soulseek::Server::silent().await;
   server.login(&app).await;
-  assert_eq!(app.state.uploads.forecast("stranger").group, "default");
+  let client = app.state.network.client();
+  let searching = app
+    .state
+    .users
+    .placement_searching(client, "stranger", from(REPORTED).ip())
+    .await;
+  assert_eq!(searching.queue, "default");
   let asked = server
     .sent_by_now(&app, |request| {
       matches!(request, ServerRequest::GetUserStats(asked) if asked.username == "stranger")

@@ -30,6 +30,7 @@ use super::{Uploads, limits};
 use reseek_config::NOT_SHARED;
 use reseek_shares::{LOCAL_HOST, Resolved};
 use reseek_telemetry::millis;
+use reseek_users::Placement;
 
 /// What a peer is told when too many requests wait to be decided.
 pub const OVERWHELMED: &str = "Overwhelmed with requests; try again later.";
@@ -46,6 +47,14 @@ pub const ENQUEUE_FAILED: &str = "Enqueue failed due to internal error";
 pub enum NotQueued {
   /// refused, with the reason the peer is told as written
   Refused(String),
+  /// refused for a daily or weekly limit, with our words for it and the groups that decided it,
+  /// which may be told a reason of their own
+  Limited {
+    /// the limit reached, in the words other clients know
+    reason: &'static str,
+    /// the groups of the request
+    placement: Box<Placement>,
+  },
   /// the file cannot be queued now; the peer is told the upload failed, so it asks again
   Later,
   /// something here failed, as said
@@ -62,6 +71,7 @@ impl std::fmt::Display for NotQueued {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match self {
       Self::Refused(reason) => f.write_str(reason),
+      Self::Limited { reason, .. } => f.write_str(reason),
       Self::Later => f.write_str("the file cannot be queued now"),
       Self::Failed(error) => f.write_str(error),
     }
@@ -247,10 +257,23 @@ impl Intake {
 pub(super) enum Refusal {
   /// the peer is told this
   Peer(&'static str),
+  /// a daily or weekly limit of the request's groups is reached, as said
+  Limit(&'static str, Box<Placement>),
   /// the file is a relay agent's that is away; the peer is told to ask again later
   Later,
   /// something here failed, as said; the peer is told only that
   Failed(String),
+}
+
+impl From<Refusal> for NotQueued {
+  fn from(refusal: Refusal) -> Self {
+    match refusal {
+      Refusal::Peer(reason) => Self::Refused(reason.to_string()),
+      Refusal::Limit(reason, placement) => Self::Limited { reason, placement },
+      Refusal::Later => Self::Later,
+      Refusal::Failed(error) => Self::Failed(error),
+    }
+  }
 }
 
 /// What a decision allows.
@@ -414,7 +437,8 @@ impl Uploads {
 
   /// Decides the request of `username` from `from`, who sees the shares of the groups `sees`,
   /// for `filename`, which passed the network's edge, and queues the upload when it is accepted.
-  /// A refusal is the reason the peer is told.
+  /// A refusal carries the reason the peer is told. One for a daily or weekly limit also carries
+  /// the groups that decided it, so the caller can tell the reason those groups set.
   pub async fn request(
     &self,
     username: &str,
@@ -487,7 +511,7 @@ impl Uploads {
         );
         return Ok(());
       }
-      Err(Refusal::Peer(reason)) => {
+      Err(refusal @ (Refusal::Peer(reason) | Refusal::Limit(reason, _))) => {
         enqueue.requests_rejected.inc();
         if let Some(suppressed) = REFUSED.allow() {
           debug!(
@@ -495,7 +519,7 @@ impl Uploads {
             filename, reason, suppressed, "upload request refused"
           );
         }
-        return Err(NotQueued::Refused(reason.to_string()));
+        return Err(refusal.into());
       }
       Err(Refusal::Later) => {
         enqueue.requests_rejected.inc();
@@ -600,9 +624,7 @@ impl Uploads {
         self.enqueue(username, filename, located, false).await?;
         Ok(Enqueued::Queued)
       }
-      Err(Refusal::Peer(reason)) => Err(NotQueued::Refused(reason.to_string())),
-      Err(Refusal::Later) => Err(NotQueued::Later),
-      Err(Refusal::Failed(error)) => Err(NotQueued::Failed(error)),
+      Err(refusal) => Err(refusal.into()),
     }
   }
 
@@ -654,7 +676,11 @@ impl Uploads {
     trace!(username, ?figures, "upload figures");
     let options = self.config.current();
     match limits::refusal(&options.values, &placement.limits, &figures, located.size) {
-      Some(reason) => Err(Refusal::Peer(reason)),
+      // clients ask again after exactly these words, so no reason of a group's replaces them
+      Some(reason @ (limits::TOO_MANY_FILES | limits::TOO_MANY_MEGABYTES)) => {
+        Err(Refusal::Peer(reason))
+      }
+      Some(reason) => Err(Refusal::Limit(reason, Box::new(placement))),
       None => Ok(Decided::Accepted(located)),
     }
   }

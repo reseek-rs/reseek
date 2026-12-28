@@ -4,7 +4,9 @@
 //! edge first: a name with a `.` or `..` part is refused, and a user blocked from what they ask
 //! for gets what a blocked user gets. Listings, folders and searches are answered from what we
 //! share; uploads, places in the upload queue and the queue figures from the upload engine;
-//! files sent unasked by the download engine; our text and picture from [`profile`].
+//! files sent unasked by the download engine; our text and picture from the options. Over those go
+//! the answers the asking user's groups set: a text, a picture, made-up figures and a reason for a
+//! refusal.
 
 #![warn(missing_docs)]
 
@@ -16,6 +18,7 @@ mod search;
 pub mod template;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+mod told;
 
 use soulseek_client::soulseek_proto;
 use std::net::{IpAddr, SocketAddr};
@@ -44,9 +47,10 @@ use reseek_downloads::{Downloads, NotTaken};
 use reseek_network::Network;
 use reseek_shares::Shares;
 use reseek_telemetry::Telemetry;
+pub use reseek_uploads::OVERWHELMED;
 use reseek_uploads::{ENQUEUE_FAILED, NotQueued, QUEUE_FULL, Uploads};
-pub use reseek_uploads::{Forecast, OVERWHELMED};
-use reseek_users::{Directory as Users, upload_permitted};
+use reseek_users::{Directory as Users, Placement, upload_permitted};
+use told::Told;
 
 /// Requests with a `.` or `..` part, which a peer could send at any rate.
 static TRAVERSING: LogLimiter = LogLimiter::new();
@@ -157,9 +161,9 @@ impl Edges {
 
 /// How the client answers peers: from the answers at the network's edge. A peer's `confirmed`
 /// is not read: whether a request counts as its user's is decided by `Directory::confirms`
-/// alone, which asks the server for the address at the time. Every relayed request is dialed,
-/// the parent nearest the top of its branch is taken, as the client does by default, and a child
-/// is let in while a slot is free unless they are blocked from the distributed network.
+/// and `Directory::is_at`, which ask the server for the address at the time. Every relayed request
+/// is dialed, the parent nearest the top of its branch is taken, as the client does by default, and
+/// a child is let in while a slot is free unless they are blocked from the distributed network.
 pub struct Answers(Arc<Edges>);
 
 impl Answers {
@@ -248,6 +252,7 @@ fn decision(queued: Result<(), NotQueued>, filename: &RemoteFilename) -> UploadR
   match queued {
     Ok(()) => UploadReply::Queue,
     Err(NotQueued::Refused(reason)) => UploadReply::Deny(reason),
+    Err(NotQueued::Limited { reason, .. }) => UploadReply::Deny(reason.into()),
     Err(NotQueued::Later) => UploadReply::Later,
     Err(NotQueued::Failed(error)) => {
       warn!(%filename, %error, "upload request resolver failed");
@@ -290,7 +295,8 @@ fn blocked(edges: &Edges, username: &str, endpoint: Option<SocketAddr>, scope: B
 /// a request finding too many waiting to be decided is dropped, one from a new user is refused
 /// when the queue holds as many users as it takes, overall or from the peer's address, and a
 /// user blocked from uploads is told the refusal reason of the blocked users' answers; the upload
-/// engine decides the rest.
+/// engine decides the rest, and one it refuses for a daily or weekly limit is told the reason their
+/// groups set. Every other refusal is told in its own words, which other clients act on.
 pub async fn enqueue_download(
   edges: &Edges,
   username: &str,
@@ -313,18 +319,19 @@ pub async fn enqueue_download(
   if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
     uploads.request_refused();
     let options = edges.config.current();
-    let answers = &options.values.transfers.groups.blacklisted.answers;
-    let reason = answers
-      .refusal_reason
-      .as_deref()
-      .filter(|reason| !reason.is_empty())
-      .unwrap_or(NOT_SHARED);
-    return Err(NotQueued::Refused(reason.into()));
+    let told = Told::blocked(edges, &options.values, username, endpoint.ip());
+    return Err(NotQueued::Refused(told.refusal_reason(NOT_SHARED).await));
   }
   let sees = edges.users.sees_from(username, endpoint.ip()).await;
-  uploads
+  let requested = uploads
     .request(username, endpoint.ip(), filename.as_str(), sees)
-    .await?;
+    .await;
+  if let Err(NotQueued::Limited { reason, placement }) = &requested {
+    let options = edges.config.current();
+    let told = Told::placed(edges, &options.values, username, endpoint.ip(), placement);
+    return Err(NotQueued::Refused(told.refusal_reason(reason).await));
+  }
+  requested?;
   edges.activity.queued(username, filename.as_str());
   Ok(())
 }
@@ -356,76 +363,69 @@ pub async fn receive_offer(
     .await
 }
 
-/// The forecast for a new upload request from `username`, by the group known for them now.
-pub fn forecast(edges: &Edges, username: &str) -> Forecast {
-  edges.uploads().forecast(username)
-}
-
-/// A peer asks for our user info: a blocked user is shown no free slot and the longest queue.
+/// A peer asks for our user info: our description and picture, who may send us files, and the
+/// upload slots, all as their groups are told them, or as blocked users are told them.
 pub async fn user_info(edges: &Edges, username: &str, endpoint: SocketAddr) -> UserInfo {
+  let options = edges.config.current();
+  let (options, from) = (&options.values, endpoint.ip());
   if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
-    let options = edges.config.current();
-    let local = profile::local_info(&options.values).await;
-    return UserInfo {
-      description: local.description,
-      picture: local.picture,
-      upload_slots: 0,
-      queue_length: i32::MAX as u32,
-      has_free_upload_slot: false,
-      upload_permitted: Some(upload_permitted(&options.values)),
-    };
+    return profile(&Told::blocked(edges, options, username, from), options).await;
   }
   edges.activity.record(Some(username), ActivityKind::Profile);
-  profile(edges, username, endpoint.ip()).await
+  let placement = placement(edges, username, from).await;
+  debug!(username, queue = placement.queue, "user info asked for");
+  let told = Told::placed(edges, options, username, from, &placement);
+  profile(&told, options).await
 }
 
-/// Our user info: our description and picture, who may send us files, and the slots of the
-/// group `username` would be queued in and the place they would take, or a stranger's when the
-/// request from `from` does not count as theirs. Their group is asked of the server when nothing
-/// is known of them, so a leecher is known as one.
-async fn profile(edges: &Edges, username: &str, from: IpAddr) -> UserInfo {
-  let options = edges.config.current();
-  let local = profile::local_info(&options.values).await;
-  let forecast = match edges.network() {
+/// The groups `username`, asking from `from`, is answered by, or a stranger's when the request
+/// does not count as theirs. The server is asked about a user nothing is known of, so a leecher is
+/// known as one.
+async fn placement(edges: &Edges, username: &str, from: IpAddr) -> Placement {
+  match edges.network() {
     Some(network) => {
-      let placement = edges
+      edges
         .users
         .placement_from(network.client(), username, from)
-        .await;
-      debug!(username, queue = placement.queue, "user info asked for");
-      edges.uploads().forecast_in(&placement.queue)
+        .await
     }
     // the network goes only when the daemon stops
-    None => forecast(edges, username),
-  };
-  UserInfo {
-    description: local.description,
-    picture: local.picture,
-    upload_slots: forecast.total_slots,
-    queue_length: forecast.queue_length,
-    has_free_upload_slot: forecast.free_slots > 0,
-    upload_permitted: Some(upload_permitted(&options.values)),
+    None => edges.users.placement(username),
   }
 }
 
-/// A peer asks for its place in our upload queue: a blocked user is not answered, nor a file
-/// the queue does not hold, nor a request that does not count as the user's, since the queue
-/// holds nothing of a stranger's under their name.
+/// Our user info as `told` to the user asking.
+async fn profile(told: &Told<'_>, options: &Options) -> UserInfo {
+  let figures = told.figures();
+  UserInfo {
+    description: told.description(figures).await,
+    picture: told.picture().await,
+    upload_slots: figures.slots,
+    queue_length: figures.queue_length,
+    has_free_upload_slot: figures.free_slot,
+    upload_permitted: Some(upload_permitted(options)),
+  }
+}
+
+/// A peer asks for its place in our upload queue: the place their groups are told, or the real
+/// one. A blocked user is not answered unless a place is made up for them. Nor is a file the queue
+/// does not hold, or a request in a group member's name that is not confirmed as theirs, since the
+/// queue holds nothing of a stranger's under their name.
 pub async fn place_in_queue(
   edges: &Edges,
   username: &str,
   endpoint: SocketAddr,
   filename: &RemoteFilename,
 ) -> Option<u32> {
+  let options = edges.config.current();
+  let (options, from) = (&options.values, endpoint.ip());
   if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
+    return Told::blocked(edges, options, username, from).queue_place(None);
+  }
+  let place = edges.uploads().place(username, filename.as_str())?;
+  let placement = placement(edges, username, from).await;
+  if placement.stranger {
     return None;
   }
-  let users = &edges.users;
-  if !users
-    .counts_as(username, &users.placement(username), endpoint.ip())
-    .await
-  {
-    return None;
-  }
-  edges.uploads().place(username, filename.as_str())
+  Told::placed(edges, options, username, from, &placement).queue_place(Some(place))
 }

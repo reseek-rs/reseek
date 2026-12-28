@@ -1,5 +1,5 @@
-//! Our own profile: the text and picture a peer asking for our user info is sent, and the
-//! picture as it is kept, an upload re-encoded to one small JPEG in the data directory, which
+//! The picture of our profile: read for each peer asking for our user info, and as it is kept, an
+//! upload re-encoded to one small JPEG in the data directory, which
 //! `soulseek.picture` points at. Every client can show a JPEG, and the older ones cannot show a
 //! PNG.
 
@@ -17,27 +17,14 @@ use reseek_config::Options;
 /// Profile pictures not read, which a peer's every user info request would repeat.
 static PICTURE_UNREAD: LogLimiter = LogLimiter::new();
 
-/// What our user info says that comes from this host rather than the upload queue.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LocalInfo {
-  /// the profile text
-  pub description: String,
-  /// the profile picture's bytes, `None` without one or when it could not be read
-  pub picture: Option<Vec<u8>>,
-}
-
-/// The profile text and picture of `options`; the picture is read each time.
-pub async fn local_info(options: &Options) -> LocalInfo {
-  LocalInfo {
-    description: options.soulseek.description.clone(),
-    picture: picture(options).await,
-  }
-}
-
 /// The bytes of the profile picture `options` names, `None` without one or when it could not be
 /// read.
 pub async fn picture(options: &Options) -> Option<Vec<u8>> {
-  let path = options.soulseek.picture.as_ref()?;
+  read_picture(options.soulseek.picture.as_ref()?).await
+}
+
+/// The bytes of the profile picture at `path`, `None` when it could not be read.
+pub(crate) async fn read_picture(path: &Path) -> Option<Vec<u8>> {
   match tokio::fs::read(path).await {
     Ok(bytes) => Some(bytes),
     Err(e) => {

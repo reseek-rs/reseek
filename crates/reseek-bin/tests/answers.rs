@@ -1,16 +1,22 @@
 //! What other users get from the daemon over soulfind: a search of its shares answered with the
 //! files that match and its upload figures, its share listing, a folder's contents and its user
-//! info, with the profile set through the API.
+//! info, with the profile set through the API; and what a group's member, a blocked user and a
+//! stranger are each told.
 
 #![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
 mod support;
 
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
+use soulseek_client::soulseek_proto::PeerMessage;
+use soulseek_client::soulseek_proto::peer::{QueueDownload, UserInfo};
 use soulseek_client::{Config, search};
+use support::peer::PeerSide;
+use support::scripted::{Scripted, introduced};
 use support::soulfind;
-use support::{PATIENCE, daemon, free_port, logged_in, signed_in, until};
+use support::{PATIENCE, daemon, daemon_listening, free_port, logged_in, signed_in, until};
 
 #[tokio::test]
 async fn another_user_searches_browses_and_asks_the_daemon() {
@@ -130,4 +136,120 @@ async fn another_user_searches_browses_and_asks_the_daemon() {
   assert_eq!(value("reseek_search_incoming_responses_sent"), 1.0);
   assert_eq!(value("reseek_browse_requests_received"), 1.0);
   assert_eq!(value("reseek_browse_responses_sent"), 1.0);
+}
+
+/// The user info `side` asks for.
+async fn asks_info(side: &mut PeerSide) -> UserInfo {
+  side.send(&PeerMessage::InfoRequest.encode()).await;
+  loop {
+    if let PeerMessage::InfoResponse(info) = side.read_peer().await {
+      return info;
+    }
+  }
+}
+
+/// Why the daemon refuses `side` the file `filename`.
+async fn asks_file(side: &mut PeerSide, filename: &str) -> String {
+  let wanted = PeerMessage::QueueDownload(QueueDownload {
+    filename: filename.into(),
+  });
+  side.send(&wanted.encode()).await;
+  loop {
+    if let PeerMessage::UploadDenied(denied) = side.read_peer().await {
+      assert_eq!(denied.filename.as_str(), filename);
+      return denied.reason;
+    }
+  }
+}
+
+#[tokio::test]
+async fn each_user_is_told_what_their_group_sets() {
+  let Some(server) = soulfind::server() else {
+    return;
+  };
+  let dir = tempfile::tempdir().unwrap();
+  let shared = dir.path().join("Music");
+  std::fs::create_dir_all(&shared).unwrap();
+  std::fs::write(shared.join("song.mp3"), "one").unwrap();
+  std::fs::write(
+    dir.path().join("config.toml"),
+    "[soulseek]\ndescription = \"hello {{user}}\"\n\
+     [transfers.upload.limits.weekly]\nmegabytes = 1\n\
+     [transfers.groups.user_defined.friends.answers]\ndescription = \"hi friend {{user}}\"\n\
+     upload_slots = 40\nqueue_length = 12\nfree_slot = \"no\"\nupload_speed = 3\n\
+     refusal_reason = \"too big, {{user}}\"\n\
+     [transfers.groups.blacklisted.answers]\nrefusal_reason = \"no, {{user}}\"\n",
+  )
+  .unwrap();
+  // over the megabytes a week allows
+  let big = std::fs::File::create(shared.join("big.mp3")).unwrap();
+  big.set_len(2_000_000).unwrap();
+  let (name, listen) = (soulfind::username("daemon"), free_port());
+  let daemon = daemon_listening(
+    dir.path(),
+    &server,
+    &name,
+    listen,
+    &["--shared", shared.to_str().unwrap(), "--upload-slots", "3"],
+  );
+  let api = signed_in(&daemon).await;
+  until(&api, "logged in with its shares", |s| {
+    logged_in(s) && s.shares.files == 2
+  })
+  .await;
+
+  let friend = Scripted::start(&server).await;
+  let blocked = Scripted::start(&server).await;
+  api
+    .set_groups(friend.name(), &["friends".to_string()])
+    .await
+    .unwrap();
+  let uploads = serde_json::from_value(serde_json::json!({ "scopes": ["uploads"] })).unwrap();
+  api.block(blocked.name(), &uploads).await.unwrap();
+  // the peers reach the daemon from the address the server gives for them
+  let given = friend.user.client.users().address(friend.name()).await;
+  let IpAddr::V4(home) = given.unwrap().ip() else {
+    panic!("the server gives IPv4 addresses");
+  };
+  let from = async |username: &str, ip| introduced(listen, username, ip).await;
+
+  let mut side = from(friend.name(), home).await.unwrap();
+  let info = asks_info(&mut side).await;
+  assert_eq!(info.description, format!("hi friend {}", friend.name()));
+  assert_eq!(
+    (
+      info.upload_slots,
+      info.queue_length,
+      info.has_free_upload_slot
+    ),
+    (40, 12, false)
+  );
+  assert_eq!(
+    asks_file(&mut side, "Music\\big.mp3").await,
+    format!("too big, {}", friend.name())
+  );
+  assert_eq!(
+    asks_file(&mut side, "Music\\other.mp3").await,
+    "File not shared."
+  );
+
+  let mut side = from(blocked.name(), home).await.unwrap();
+  let info = asks_info(&mut side).await;
+  assert_eq!(info.description, format!("hello {}", blocked.name()));
+  assert_eq!((info.upload_slots, info.has_free_upload_slot), (0, false));
+  assert_eq!(
+    asks_file(&mut side, "Music\\song.mp3").await,
+    format!("no, {}", blocked.name())
+  );
+
+  // macOS answers on 127.0.0.1 alone unless given an alias, so there this check is skipped
+  if let Some(mut side) = from(friend.name(), Ipv4Addr::new(127, 0, 0, 2)).await {
+    let info = asks_info(&mut side).await;
+    assert_eq!(info.description, format!("hello {}", friend.name()));
+    assert_eq!((info.upload_slots, info.has_free_upload_slot), (3, true));
+    assert_eq!(
+      asks_file(&mut side, "Music\\big.mp3").await,
+      "Too many megabytes this week"
+    );
+  }
 }

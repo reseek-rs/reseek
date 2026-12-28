@@ -484,6 +484,11 @@ impl Directory {
     self.known.country(username)
   }
 
+  /// The country of `address` in the country database, `None` when it does not say or is off.
+  pub fn country_at(&self, address: IpAddr) -> Option<String> {
+    self.countries.of(address)
+  }
+
   /// Pushes `username`'s summary after their row or block changed; they have a row now.
   async fn changed(&self, username: &str) {
     self.noted(username);

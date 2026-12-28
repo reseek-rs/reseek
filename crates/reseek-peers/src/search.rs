@@ -3,7 +3,8 @@
 //! against the blocks it remembers, the request against the configured filters, and that it
 //! names something to look for; then it queries the shares, leaving out what the request and
 //! the server exclude. Files found are offered to a requester who is online and not blocked at
-//! their address, with our upload speed and the place they would take in our upload queue.
+//! their address, with our upload speed and the place they would take in our upload queue, or the
+//! figures their groups are told.
 
 use soulseek_client::soulseek_proto;
 use std::net::{IpAddr, SocketAddr};
@@ -16,14 +17,15 @@ use regex::Regex;
 use reseek_shares::LogLimiter;
 use reseek_shares::patterns;
 use soulseek_client::handler::{Matches as Reply, SearchReply};
-use soulseek_client::{Error as ClientError, ErrorKind, search};
+use soulseek_client::{Client, Error as ClientError, ErrorKind, search};
 use soulseek_proto::SearchQuery;
 use soulseek_proto::peer::File;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, trace, warn};
 
-use super::{Edges, blocked, forecast, log_refused};
+use super::told::Told;
+use super::{Edges, blocked, log_refused};
 use reseek_config::Options;
 use reseek_network::options::QUERY_BUDGET;
 use reseek_shares::View;
@@ -255,16 +257,25 @@ async fn answer(
     trace!(username, token, "logged out before answering a search");
     return None;
   }
-  if !answerable(edges, username, client.users().address(username).await) {
-    return None;
-  }
+  let reported = answerable(edges, username, client.users().address(username).await)?;
   if let Err(e) = network.refresh_user_statistics(false).await
     && let Some(suppressed) = UNREFRESHED.allow()
   {
     warn!(error = %e, suppressed, "own statistics not refreshed; the last ones are sent");
   }
-  let forecast = forecast(edges, username);
-  let upload_speed = edges.state.current().user.statistics.average_speed;
+  let to = confined_to
+    .or_else(|| open_from(client, username))
+    .unwrap_or(reported);
+  let users = &edges.users;
+  let placement;
+  let told = if users.is_blocked(username, Some(to), BlockScope::Uploads) {
+    Told::blocked(edges, options, username, to)
+  } else {
+    placement = users.placement_searching(client, username, to).await;
+    Told::placed(edges, options, username, to, &placement)
+  };
+  let figures = told.figures();
+  let average_speed = edges.state.current().user.statistics.average_speed;
   trace!(
     username,
     token,
@@ -274,9 +285,9 @@ async fn answer(
   );
   let reply = SearchReply::Matches(
     Reply::new(files)
-      .free_upload_slot(forecast.free_slots > 0)
-      .upload_speed(upload_speed)
-      .queue_length(forecast.queue_length),
+      .free_upload_slot(figures.free_slot)
+      .upload_speed(told.upload_speed(average_speed))
+      .queue_length(figures.queue_length),
   );
   Some(match confined_to {
     Some(to) => SearchReply::Confined {
@@ -336,11 +347,7 @@ pub(crate) async fn matches(
   let network = edges.network()?;
   let excluded = network.excluded_phrases();
   let limit = options.throttling.search.incoming.response_file_limit as usize;
-  let open = network
-    .client()
-    .users()
-    .connection_address(username)
-    .map(|remote| remote.ip());
+  let open = open_from(network.client(), username);
   let (sees, confined_to) = edges.users.search_sees(username, open).await;
   let view = edges.shares.view(&sees);
   let query = excluding(query, &excluded);
@@ -353,6 +360,13 @@ pub(crate) async fn matches(
     return None;
   }
   Some(Matches { files, confined_to })
+}
+
+/// Where the message connection open in `username`'s name comes from, which an answer goes out on;
+/// `None` with none open.
+fn open_from(client: &Client, username: &str) -> Option<IpAddr> {
+  let remote = client.users().connection_address(username)?;
+  Some(remote.ip())
 }
 
 /// `query` with the phrases the server excludes added to its exclusions, each once.
@@ -395,18 +409,24 @@ async fn query_shares(
   }
 }
 
-/// Whether `username`, whose address the server gave in `lookup`, is online and not blocked
-/// from searches at that address.
-fn answerable(edges: &Edges, username: &str, lookup: Result<SocketAddr, ClientError>) -> bool {
+/// The address the server gave for `username` in `lookup`, `None` when they are offline or
+/// blocked from searches there.
+fn answerable(
+  edges: &Edges,
+  username: &str,
+  lookup: Result<SocketAddr, ClientError>,
+) -> Option<IpAddr> {
   match lookup {
-    Ok(endpoint) => !blocked(edges, username, Some(endpoint), BlockScope::Searches),
+    Ok(endpoint) => {
+      (!blocked(edges, username, Some(endpoint), BlockScope::Searches)).then(|| endpoint.ip())
+    }
     Err(e) if e.kind() == ErrorKind::UserOffline => {
       trace!(username, "the requester went offline; no search response");
-      false
+      None
     }
     Err(e) => {
       debug!(username, error = %e, "the requester's address was not found; no search response");
-      false
+      None
     }
   }
 }
@@ -453,10 +473,13 @@ mod tests {
     let edges = &harness.edges;
     let at =
       |ip: &str| -> Result<SocketAddr, ClientError> { Ok(format!("{ip}:2234").parse().unwrap()) };
-    assert!(answerable(edges, "alice", at("198.51.100.7")));
-    assert!(!answerable(edges, "alice", at("192.0.2.9")));
+    assert_eq!(
+      answerable(edges, "alice", at("198.51.100.7")),
+      Some("198.51.100.7".parse().unwrap())
+    );
+    assert_eq!(answerable(edges, "alice", at("192.0.2.9")), None);
     let offline = ClientError::new(ErrorKind::UserOffline, "user alice appears to be offline");
-    assert!(!answerable(edges, "alice", Err(offline)));
+    assert_eq!(answerable(edges, "alice", Err(offline)), None);
   }
 
   #[tokio::test]

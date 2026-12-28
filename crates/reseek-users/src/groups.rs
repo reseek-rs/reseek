@@ -80,6 +80,10 @@ pub struct Placement {
   /// the per-user limits their groups set, each field the highest group's that sets it; a field
   /// none sets is taken from the global limits
   pub limits: Limits,
+  /// the user named is in a group for who they are and the request was not confirmed as theirs, so
+  /// these are the groups of its address. False says nothing of who asks in the name of a user in
+  /// no such group
+  pub stranger: bool,
   /// the group that set each of `limits`' fields, in [`LIMIT_FIELDS`] order
   limit_groups: Vec<Option<String>>,
 }
@@ -101,6 +105,18 @@ impl Placement {
       .filter(|g| g.kind == GroupKind::Manual && g.defined)
       .map(|g| g.name.clone())
       .collect()
+  }
+
+  /// The highest group they are in under `options`, privileged first and default last.
+  pub fn highest<'a>(&self, options: &'a Options) -> &'a str {
+    if self.privileged {
+      return PRIVILEGED_GROUP;
+    }
+    let ordered = options.transfers.groups.ordered();
+    ordered
+      .into_iter()
+      .find(|name| self.groups.iter().any(|g| g.name == *name))
+      .unwrap_or(DEFAULT_GROUP)
   }
 
   /// Whether the user is in the group `name`; everyone is in default.
@@ -305,6 +321,7 @@ pub fn place(options: &Options, facts: &Facts, buddy: bool, country: Option<&str
     queue,
     speed,
     limits,
+    stranger: false,
     limit_groups,
   }
 }
