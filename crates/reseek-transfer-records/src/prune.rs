@@ -3,6 +3,7 @@
 //! enough ago are deleted for good with their state history, but for the canceled downloads and
 //! the uploads that users' requests are still checked against.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use api_types::transfers::TransferDirection;
@@ -15,6 +16,7 @@ use tracing::debug;
 
 use super::categories::{CANCELLED, Condition, ERRORED, FAILED, SUCCESSFUL};
 use super::removal::{self, Removed};
+use super::sent::SentTotals;
 use super::{CANCEL_REMEMBERED, UPLOADS_COUNTED, direction_text};
 
 /// The time `age` before now, as the database stores times.
@@ -47,8 +49,13 @@ pub struct Pruned {
 
 /// Removes what `retention` no longer keeps and deletes what was removed long enough ago. The
 /// uploads removed are pushed here; the downloads removed are returned for the download engine
-/// to tell of.
-pub async fn prune(db: &Database, live: &Live, retention: &TransfersRetention) -> Pruned {
+/// to tell of. `sent` is summed again over the uploads left when any are deleted.
+pub async fn prune(
+  db: &Database,
+  live: &Live,
+  sent: &Arc<SentTotals>,
+  retention: &TransfersRetention,
+) -> Pruned {
   let mut first_error = None;
   let mut count = 0;
   let mut downloads = Vec::new();
@@ -82,7 +89,7 @@ pub async fn prune(db: &Database, live: &Live, retention: &TransfersRetention) -
     }
   }
   if let Some(after) = retention.purge_removed_after {
-    match purge(db, after).await {
+    match purge(db, sent, after).await {
       Ok(deleted) => {
         if deleted > 0 {
           debug!(deleted, "removed transfers deleted for good");
@@ -124,12 +131,12 @@ async fn expire(
 /// download canceled within [`CANCEL_REMEMBERED`], which its user's offer of the file unasked
 /// is checked against, and an upload started within [`UPLOADS_COUNTED`], which the upload
 /// limits count; returns how many were deleted.
-async fn purge(db: &Database, after: Duration) -> Result<usize, DbError> {
+async fn purge(db: &Database, sent: &Arc<SentTotals>, after: Duration) -> Result<usize, DbError> {
   let cutoff = before_now(after);
   let canceled_since = before_now(CANCEL_REMEMBERED);
   let counted_since = before_now(UPLOADS_COUNTED);
+  let sent = Arc::clone(sent);
   db.write(move |conn| {
-    let tx = conn.transaction()?;
     let removed_long_ago = format!(
       "Removed = 1 AND RemovedAt IS NOT NULL AND RemovedAt < ?1 \
        AND NOT (Direction = ?3 AND {CANCELLED} AND EndedAt > ?2) \
@@ -138,19 +145,19 @@ async fn purge(db: &Database, after: Duration) -> Result<usize, DbError> {
     let download = direction_text(TransferDirection::Download);
     let upload = direction_text(TransferDirection::Upload);
     let bound = params![cutoff, canceled_since, download, upload, counted_since];
-    tx.execute(
-      &format!(
-        "DELETE FROM transfers_state_history WHERE transfer_id IN \
-         (SELECT Id FROM Transfers WHERE {removed_long_ago})"
-      ),
-      bound,
-    )?;
-    let deleted = tx.execute(
-      &format!("DELETE FROM Transfers WHERE {removed_long_ago}"),
-      bound,
-    )?;
-    tx.commit()?;
-    Ok(deleted)
+    sent.deleting(conn, |tx| {
+      tx.execute(
+        &format!(
+          "DELETE FROM transfers_state_history WHERE transfer_id IN \
+           (SELECT Id FROM Transfers WHERE {removed_long_ago})"
+        ),
+        bound,
+      )?;
+      tx.execute(
+        &format!("DELETE FROM Transfers WHERE {removed_long_ago}"),
+        bound,
+      )
+    })
   })
   .await
 }
@@ -190,6 +197,7 @@ mod tests {
   async fn each_outcome_is_removed_past_its_own_age_and_running_ones_never() {
     let db = transfers().await;
     let live = Live::new(CancellationToken::new());
+    let sent = Arc::new(SentTotals::read(&db).await.unwrap());
     insert(
       &db,
       vec![
@@ -229,7 +237,7 @@ mod tests {
       },
       ..TransfersRetention::default()
     };
-    assert!(prune(&db, &live, &retention).await.error.is_none());
+    assert!(prune(&db, &live, &sent, &retention).await.error.is_none());
     assert_eq!(removed(&db).await, ["old-rejected", "old-success"]);
   }
 
@@ -237,6 +245,7 @@ mod tests {
   async fn removed_transfers_are_deleted_once_removed_long_enough_with_their_history() {
     let db = transfers().await;
     let live = Live::new(CancellationToken::new());
+    let sent = Arc::new(SentTotals::read(&db).await.unwrap());
     let mut long_ago = ended(
       "long-ago",
       TransferStates::Completed(TransferOutcome::Succeeded),
@@ -274,7 +283,7 @@ mod tests {
       purge_removed_after: Some(HOUR),
       ..TransfersRetention::default()
     };
-    assert!(prune(&db, &live, &retention).await.error.is_none());
+    assert!(prune(&db, &live, &sent, &retention).await.error.is_none());
     let left: Vec<String> = db
       .read(|conn| {
         conn
@@ -296,6 +305,7 @@ mod tests {
   async fn a_canceled_download_removed_long_enough_is_kept_until_a_day_after_its_cancel() {
     let db = transfers().await;
     let live = Live::new(CancellationToken::new());
+    let sent = Arc::new(SentTotals::read(&db).await.unwrap());
     let canceled = TransferStates::Completed(TransferOutcome::Cancelled);
     let mut lately = ended("lately", canceled, 3);
     lately.removed = true;
@@ -322,7 +332,7 @@ mod tests {
       purge_removed_after: Some(HOUR),
       ..TransfersRetention::default()
     };
-    assert!(prune(&db, &live, &retention).await.error.is_none());
+    assert!(prune(&db, &live, &sent, &retention).await.error.is_none());
     assert_eq!(removed(&db).await, ["lately"]);
   }
 
@@ -342,6 +352,8 @@ mod tests {
     let long_ago = upload("long-ago", 8 * 24);
     let ids = [lately.id, long_ago.id];
     insert(&db, vec![lately, long_ago]).await;
+    let sent = Arc::new(SentTotals::read(&db).await.unwrap());
+    assert_eq!(sent.people(), 2);
     db.write(move |conn| {
       let three_hours_ago = timestamp(Utc::now() - chrono::Duration::hours(3));
       for id in ids {
@@ -358,7 +370,12 @@ mod tests {
       purge_removed_after: Some(HOUR),
       ..TransfersRetention::default()
     };
-    assert!(prune(&db, &live, &retention).await.error.is_none());
+    assert!(prune(&db, &live, &sent, &retention).await.error.is_none());
     assert_eq!(removed(&db).await, ["lately"]);
+    assert_eq!((sent.people(), sent.to("long-ago").files), (1, 0));
+    assert_eq!(
+      (sent.total(), sent.to("lately").files),
+      (sent.to("lately"), 1)
+    );
   }
 }

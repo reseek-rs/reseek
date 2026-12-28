@@ -13,6 +13,7 @@ mod browse;
 mod harness;
 pub mod profile;
 mod search;
+pub mod template;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 

@@ -215,6 +215,9 @@ impl AppState {
       .await
       .map_err(|e| StartError::Open(format!("transfers.db: {e}")))?;
     state.update(|state| state.alternative_speed_limits = alternative);
+    let sent = reseek_transfer_records::sent::SentTotals::read(&transfers)
+      .await
+      .map_err(|e| StartError::Open(format!("transfers.db: {e}")))?;
     let auth = Arc::new(auth);
     let files = Files::start(
       config.clone(),
@@ -336,6 +339,7 @@ impl AppState {
     );
     let uploads = Uploads::new(
       transfers.clone(),
+      sent,
       config.clone(),
       &network,
       users.clone(),

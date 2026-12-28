@@ -3866,7 +3866,9 @@ name = "reseek-peers"
 version = "0.1.1"
 dependencies = [
  "api-types",
+ "bytesize",
  "cascade",
+ "chrono",
  "image",
  "regex",
  "reseek-config",
@@ -3875,6 +3877,7 @@ dependencies = [
  "reseek-network",
  "reseek-shares",
  "reseek-telemetry",
+ "reseek-transfer-records",
  "reseek-uploads",
  "reseek-users",
  "soulseek-client",

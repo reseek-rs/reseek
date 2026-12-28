@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use reseek_network::Network;
 use reseek_telemetry::Telemetry;
+use reseek_transfer_records::sent::SentTotals;
 use reseek_users::Directory;
 use reseek_users::testing::harness;
 
@@ -40,8 +41,10 @@ pub async fn uploads(config: &str) -> Harness {
     reseek_network::testing::unconnected(&config, shares.clone(), state, shutdown.clone());
   users.attach_client(network.client().clone());
   let telemetry = Telemetry::new(transfers.clone(), shutdown.clone());
+  let sent = SentTotals::read(&transfers).await.unwrap();
   let uploads = Uploads::new(
     transfers,
+    sent,
     config,
     &network,
     users.clone(),

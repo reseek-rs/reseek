@@ -276,6 +276,8 @@ async fn a_share_hidden_from_a_user_is_answered_as_one_we_do_not_have() {
     names_seen(shares, "album", &buddies).await,
     ["Music\\Album\\01.mp3"]
   );
+  assert_eq!(shares.counts_seen_by(&everyone), SharedCounts::default());
+  assert_eq!(shares.counts_seen_by(&buddies).files, 1);
   let listed = |folder: Vec<Directory>| -> Vec<(String, usize)> {
     folder
       .iter()

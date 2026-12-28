@@ -434,6 +434,14 @@ impl Shares {
     self.counts.subscribe()
   }
 
+  /// The totals over the shares `view` sees, the local ones as last counted and each relay
+  /// agent's; as current as [`Shares::shared_counts`], and read from memory.
+  pub fn counts_seen_by(&self, view: &View) -> SharedCounts {
+    lock(&self.local_counts)
+      .seen_by(view)
+      .add(self.agent_counts(view))
+  }
+
   /// What a member of `groups` sees, under the share options in effect.
   pub fn view(&self, groups: &BTreeSet<String>) -> View {
     View::of(&lock(&self.applied), groups)
@@ -865,13 +873,10 @@ impl Shares {
     Ok(by_alias)
   }
 
-  /// What the server is told we share: the totals over the shares everyone sees, the local
-  /// ones as last counted and each relay agent's.
+  /// What the server is told we share: the totals over the shares everyone sees.
   fn server_counts(&self) -> SharedCounts {
     let view = View::everyone(&lock(&self.applied));
-    lock(&self.local_counts)
-      .seen_by(&view)
-      .add(self.agent_counts(&view))
+    self.counts_seen_by(&view)
   }
 
   /// Tells the server's counts again when they moved, such as after a share became hidden

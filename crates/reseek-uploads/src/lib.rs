@@ -51,6 +51,7 @@ use reseek_relay::Controller;
 use reseek_shares::Shares;
 use reseek_shares::db::{Database, DbError};
 use reseek_telemetry::Telemetry;
+use reseek_transfer_records::sent::SentTotals;
 use reseek_transfer_records::shown::ShownSpeeds;
 use reseek_transfer_records::{BLOCKED, Record, STOPPING, removal, store};
 use reseek_users::Directory;
@@ -103,21 +104,24 @@ pub struct Uploads {
   governor: Arc<Governor>,
   /// the speed each running upload shows
   shown: Arc<ShownSpeeds>,
+  /// how much was uploaded, counted as uploads succeed
+  sent: Arc<SentTotals>,
   intake: Intake,
 }
 
 impl Uploads {
-  /// The engine over `transfers.db`, uploading through `network`'s client, finding files in
-  /// `shares` and users' groups in `users`, raising its events on `events`, pushing its
-  /// records to `live`, counting in `telemetry` and getting relay agents' files from `relay`. It
-  /// follows the options until `shutdown`; its tasks end when the client stops, and
-  /// [`Uploads::stop`] cancels those still waiting.
+  /// The engine over `transfers.db`, whose succeeded uploads `sent` holds, uploading through
+  /// `network`'s client, finding files in `shares` and users' groups in `users`, raising its
+  /// events on `events`, pushing its records to `live`, counting in `telemetry` and getting
+  /// relay agents' files from `relay`. It follows the options until `shutdown`; its tasks end
+  /// when the client stops, and [`Uploads::stop`] cancels those still waiting.
   #[allow(
     clippy::too_many_arguments,
     reason = "the engine takes each part of the daemon it uses"
   )]
   pub fn new(
     db: Database,
+    sent: SentTotals,
     config: Watcher<Options>,
     network: &Arc<Network>,
     users: Arc<Directory>,
@@ -151,6 +155,7 @@ impl Uploads {
       ),
       governor: Arc::new(Governor::new(&options, network.speeds().upload())),
       shown: network.shown_speeds(),
+      sent: Arc::new(sent),
       intake: Intake::default(),
     });
     let engine = Arc::downgrade(&uploads);
@@ -210,6 +215,11 @@ impl Uploads {
     place
   }
 
+  /// How much was uploaded, in all and to each user.
+  pub fn sent(&self) -> &Arc<SentTotals> {
+    &self.sent
+  }
+
   /// Takes every change of the options into the queue's groups and the speed limits.
   async fn follow_configuration(self: Arc<Self>) {
     let mut changes = self.config.changes();
@@ -251,6 +261,7 @@ impl Uploads {
   /// listings have it. A failed write is logged; the upload goes on.
   async fn save(&self, record: &Record, entered: bool) {
     let written = record.clone();
+    let sent = Arc::clone(&self.sent);
     let result = self
       .db
       .write(move |conn| {
@@ -264,6 +275,9 @@ impl Uploads {
         }
         let saved = store::get(&tx, written.id)?;
         tx.commit()?;
+        if write == store::Saved::Written {
+          sent.completed(&written);
+        }
         Ok(saved)
       })
       .await;
@@ -453,8 +467,12 @@ mod tests {
   use std::sync::Arc;
 
   use api_types::state::UserStatistics;
+  use api_types::transfers::TransferOutcome;
   use api_types::users::StatisticsSnapshot;
   use reseek_config::DEFAULT_GROUP;
+  use reseek_transfer_records::sent::SentTotals;
+  use reseek_transfer_records::state::State;
+  use reseek_transfer_records::{Record, store};
   use tokio_util::sync::CancellationToken;
   use uuid::Uuid;
 
@@ -488,6 +506,40 @@ mod tests {
     }
     assert!(reported.of("leecher").is_some(), "forgotten while queued");
     assert_eq!(users.queue_group("leecher"), "leechers");
+  }
+
+  #[tokio::test]
+  async fn an_upload_is_counted_as_sent_once_when_its_success_is_written() {
+    let harness = harness::uploads("").await;
+    let uploads = &harness.uploads;
+    let running = |bytes| {
+      let mut record = Record::upload("alice", "Music\\Album\\01.mp3", 10);
+      record.state = State::InProgress;
+      record.bytes_transferred = bytes;
+      record
+    };
+    let (mut delivered, mut failed) = (running(10), running(4));
+    for record in [&delivered, &failed] {
+      let record = record.clone();
+      uploads
+        .db
+        .write(move |conn| store::insert(conn, &record))
+        .await
+        .unwrap();
+    }
+    uploads.save(&delivered, false).await;
+    assert_eq!(uploads.sent().people(), 0, "still running");
+
+    failed.state = State::Completed(TransferOutcome::Errored);
+    uploads.save(&failed, true).await;
+    delivered.state = State::Completed(TransferOutcome::Succeeded);
+    uploads.save(&delivered, true).await;
+    // the row has ended, so a second write is refused
+    uploads.save(&delivered, true).await;
+    let to_alice = uploads.sent().to("alice");
+    assert_eq!((to_alice.files, to_alice.bytes), (1, 10));
+    let read = SentTotals::read(&uploads.db).await.unwrap();
+    assert_eq!(read.to("alice"), to_alice, "as the table has it");
   }
 
   #[tokio::test]

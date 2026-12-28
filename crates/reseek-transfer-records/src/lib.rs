@@ -1,8 +1,8 @@
 //! What reseek records about every transfer, and what downloads and uploads share: the database
 //! every transfer is recorded in, reading a record back as the API shows it, writing records,
 //! the listings, removal and retention, the unfinished transfers ended at start and stop, the
-//! token bucket, the global speed limits and the speeds shown. The engines that run transfers
-//! are elsewhere; both answer part of [`TransferService`].
+//! token bucket, the global speed limits, the speeds shown and how much was uploaded. The engines
+//! that run transfers are elsewhere; both answer part of [`TransferService`].
 
 #![warn(missing_docs)]
 
@@ -15,6 +15,7 @@ pub mod listing;
 pub mod prune;
 pub mod record;
 pub mod removal;
+pub mod sent;
 mod service;
 pub mod shown;
 pub mod speed;

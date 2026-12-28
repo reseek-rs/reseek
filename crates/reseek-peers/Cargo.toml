@@ -15,10 +15,13 @@ reseek-downloads.workspace = true
 reseek-network.workspace = true
 reseek-shares.workspace = true
 reseek-telemetry.workspace = true
+reseek-transfer-records.workspace = true
 reseek-uploads.workspace = true
 reseek-users.workspace = true
 soulseek-client.workspace = true
 
+bytesize.workspace = true
+chrono.workspace = true
 # decodes uploaded profile pictures and encodes them as JPEG, in pure Rust
 image.workspace = true
 regex.workspace = true
