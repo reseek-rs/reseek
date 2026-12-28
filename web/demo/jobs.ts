@@ -211,6 +211,19 @@ export const schedules = (): Schemas["JobSchedule"][] => [
     running: false
   },
   {
+    name: "country-database",
+    title: "Country database",
+    description: "Updates the database of countries by address",
+    every: "1month",
+    option: null,
+    lastRunAt: ago(60 * 24 * 9),
+    lastEndedAt: ago(60 * 24 * 9),
+    lastEnding: "succeeded",
+    nextRunAt: ahead(60 * 24 * 21),
+    runnable: true,
+    running: false
+  },
+  {
     name: "wishlist",
     title: "Wishlist",
     description: "Searches for the next wishlist item",
