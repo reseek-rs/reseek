@@ -1435,21 +1435,21 @@ mod tests {
   const ROUNDS: u64 = 20_000;
 
   /// Polls `watch` up to `polls` times, yielding between, and gives it up if it is not done
-  /// by then; with `polls` 0, until it is done.
+  /// by then; with `polls` 0, waits until it is done.
   async fn polled<F: Future>(watch: F, polls: u64) -> Option<F::Output> {
+    if polls == 0 {
+      // polled only when woken, so the tasks waiting leave the cores to the one holding the turn
+      return Some(watch.await);
+    }
     let mut watch = std::pin::pin!(watch);
-    let mut polled = 0;
-    loop {
+    for _ in 0..polls {
       let poll = std::future::poll_fn(|cx| std::task::Poll::Ready(watch.as_mut().poll(cx)));
       if let std::task::Poll::Ready(done) = poll.await {
         return Some(done);
       }
-      polled += 1;
-      if polled == polls {
-        return None;
-      }
       tokio::task::yield_now().await;
     }
+    None
   }
 
   // threads and tasks racing for two users' watch turns, some given up at a random poll, each

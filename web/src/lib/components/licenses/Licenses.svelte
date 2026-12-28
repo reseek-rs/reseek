@@ -87,9 +87,9 @@
         {REPOSITORY}
       </a>
     </dd>
-    <!-- the default database's license asks for the link. Its line is there while the source
-         loads, since it is the usual one, so the list under it stays where it is -->
-    {#if countries.loading || countries.data?.source === "dbIpLite"}
+    <!-- the default database's license asks for the link, so its line is there until another
+         source is known, a failed load included -->
+    {#if !countries.data || countries.data.source === "dbIpLite"}
       <dt>Country data</dt>
       <dd>
         {#if countries.loading}

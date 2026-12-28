@@ -13,10 +13,10 @@ use axum::response::Response;
 use cascade::Loaded;
 use reseek_config::{self as config, BLACKLISTED_GROUP, Options, enums};
 use reseek_core::error::ServiceError;
-use reseek_peers::profile::{is_stored_group_picture, read_picture, stored_group_path};
+use reseek_peers::profile::{read_picture, stored_group_path};
 use reseek_users::{picture_response, picture_tag};
 use serde_json::Value;
-use tracing::{info, warn};
+use tracing::info;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -24,7 +24,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Json, Path};
 use crate::api::options::remote;
 use crate::api::profile::{Failed, discard, stage, target, uploaded, write};
-use crate::app::AppState;
+use crate::app::{AppState, group_pictures};
 use crate::http::auth::{Administrator, AnyRole, Authorized};
 
 /// The option that holds the user-defined groups, which is written whole.
@@ -277,7 +277,7 @@ impl Edit {
 }
 
 /// Writes `picture` as the one the group `name` sets, or takes it out, then removes the uploaded
-/// picture it had. For a caller holding the profile's writes.
+/// pictures no option names. For a caller holding the profile's writes.
 async fn change(
   app: &AppState,
   admin: &Authorized<Administrator>,
@@ -286,9 +286,6 @@ async fn change(
 ) -> Result<(), Failed> {
   let by = &admin.principal;
   let current = app.config.current();
-  let before = &answers(&current.values, name)
-    .map_err(Failed::Unwritten)?
-    .picture;
   let edit = Edit::new(&current, name, picture).map_err(Failed::Unwritten)?;
   let target =
     target(&current, by, &edit.key, !edit.unset.is_empty()).map_err(Failed::Unwritten)?;
@@ -296,33 +293,8 @@ async fn change(
     set, unset, read, ..
   } = edit;
   write(app, by, target, set, unset, read.as_deref()).await?;
-  if let Some(config::GroupPicture::File(path)) = before
-    && is_stored_group_picture(&app.paths.data, path)
-    && !is_named(&app.config.current(), path)
-    && let Err(e) = tokio::fs::remove_file(path).await
-  {
-    warn!(path = %path.display(), error = %e, "replaced picture of a group not removed");
-  }
+  group_pictures::remove_unnamed(app).await;
   Ok(())
-}
-
-/// Whether an option names the file at `path`, in effect or under a runtime override, where it
-/// counts again once the override ends.
-fn is_named(current: &Loaded<Options>, path: &FilePath) -> bool {
-  let below = current.overrides.values().map(|under| &under.declared);
-  std::iter::once(current.tree())
-    .chain(below)
-    .any(|value| holds(value, path))
-}
-
-/// Whether `path` is one of the strings in `value`.
-fn holds(value: &Value, path: &FilePath) -> bool {
-  match value {
-    Value::String(text) => FilePath::new(text) == path,
-    Value::Array(items) => items.iter().any(|item| holds(item, path)),
-    Value::Object(fields) => fields.values().any(|field| holds(field, path)),
-    Value::Null | Value::Bool(_) | Value::Number(_) => false,
-  }
 }
 
 #[cfg(test)]

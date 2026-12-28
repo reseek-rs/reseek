@@ -20,7 +20,7 @@ use tracing::{Instrument, debug, info, info_span, warn};
 use std::time::Duration;
 
 use super::schedules::{self, upkeep};
-use super::{AppState, client_events, client_options, figures};
+use super::{AppState, client_events, client_options, figures, group_pictures};
 use reseek_transfer_records::cleanup;
 
 /// How often the health of incoming searches and the process's memory are copied into the state
@@ -43,6 +43,9 @@ pub(super) async fn start(app: &AppState) {
   );
   tokio::spawn(
     client_events::follow_shared_counts(app.clone()).instrument(info_span!("shared_counts")),
+  );
+  tokio::spawn(
+    group_pictures::follow_changes(app.clone()).instrument(info_span!("group_pictures")),
   );
   tokio::spawn(run(app.clone()).instrument(info_span!("startup")));
 }

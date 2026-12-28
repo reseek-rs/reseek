@@ -8,6 +8,7 @@ use axum::body::Body;
 use image::Rgba;
 use reseek_peers::profile::MAX_UPLOAD;
 use reseek_peers::testing::png;
+use reseek_shares::testing::eventually;
 use serde_json::{Value, json};
 
 use crate::testing::{Answer, TRUSTED, TestApp, app, request, with};
@@ -139,6 +140,88 @@ async fn a_picture_two_groups_share_stays_until_neither_is_sent_it() {
   assert!(!picture(&app, "leechers").await.is_empty());
   assert_eq!(remove(&app, "leechers").await.status, 204);
   assert_eq!(kept(&app), 0);
+}
+
+/// Writes the options of `change` into the configuration file, as the settings pages do.
+async fn set(app: &TestApp, change: Value) {
+  let revision = app.state.config.current().files[0].revision.clone();
+  let body = json!({ "set": change, "revision": revision });
+  let answer = app
+    .send(request("PATCH", "/api/v0/options/file", Some(body)))
+    .await;
+  assert_eq!(answer.status, 200, "{:?}", answer.body);
+}
+
+#[tokio::test]
+async fn an_options_write_that_leaves_a_picture_unnamed_removes_it() {
+  let app = app(
+    &with_groups(
+      "[transfers.groups.user_defined.friends]\n[transfers.groups.user_defined.others]\n",
+    ),
+    &[],
+  )
+  .await;
+  upload(&app, "friends", BLUE).await;
+  upload(&app, "others", BLUE).await;
+  upload(&app, "buddies", RED).await;
+  assert_eq!(kept(&app), 2);
+  // set to none
+  set(
+    &app,
+    json!({ "transfers.groups.buddies.answers.picture": "" }),
+  )
+  .await;
+  eventually("the red one is removed", async || kept(&app) == 1).await;
+
+  // the group dropped, once with another group still sent its picture
+  let defined = "transfers.groups.user_defined";
+  let others =
+    app.state.config.current().tree()["transfers"]["groups"]["user_defined"]["others"].clone();
+  upload(&app, "buddies", RED).await;
+  set(
+    &app,
+    json!({ defined: { "others": others }, "transfers.groups.buddies.answers.picture": "" }),
+  )
+  .await;
+  eventually("the red one is removed again", async || kept(&app) == 1).await;
+  assert!(!picture(&app, "others").await.is_empty());
+  set(&app, json!({ defined: {} })).await;
+  eventually("the blue one is removed", async || kept(&app) == 0).await;
+}
+
+#[tokio::test]
+async fn a_picture_left_unnamed_while_stopped_is_removed_at_the_start() {
+  let app = app(CONFIG, &[]).await;
+  upload(&app, "buddies", BLUE).await;
+  std::fs::write(app.dir.path().join("config.toml"), CONFIG).unwrap();
+  let app = app.restarted(&[]).await;
+  eventually("it is removed", async || kept(&app) == 0).await;
+}
+
+#[tokio::test]
+async fn a_picture_a_later_file_sets_over_stays() {
+  let app = app(CONFIG, &[]).await;
+  upload(&app, "buddies", BLUE).await;
+  let blue = picture(&app, "buddies").await;
+  let later = app.dir.path().join("config.d");
+  std::fs::create_dir_all(&later).unwrap();
+  let later = later.join("10-buddies.toml");
+  std::fs::write(
+    &later,
+    "[transfers.groups.buddies.answers]\npicture = \"\"\n",
+  )
+  .unwrap();
+  let app = app.restarted(&[]).await;
+  assert_eq!(
+    answers(&app, "buddies").await["picture"],
+    json!({ "kind": "none" })
+  );
+  // an upload removes what is unnamed before it answers
+  upload(&app, "leechers", RED).await;
+  assert_eq!(kept(&app), 2);
+  std::fs::remove_file(later).unwrap();
+  let app = app.restarted(&[]).await;
+  assert_eq!(picture(&app, "buddies").await, blue);
 }
 
 #[tokio::test]

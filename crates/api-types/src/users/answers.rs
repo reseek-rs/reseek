@@ -113,11 +113,10 @@ pub enum TemplateVariable {
   Time,
 }
 
-impl std::str::FromStr for TemplateVariable {
-  type Err = String;
-
-  /// Reads a variable by its name, without the braces.
-  fn from_str(text: &str) -> Result<Self, String> {
-    serde_plain::from_str(text).map_err(|_| format!("No variable named {text}"))
+impl TemplateVariable {
+  /// The variable named `name`, without the braces, `None` when there is none.
+  pub fn named(name: &str) -> Option<Self> {
+    // the only error is a name that is no variable
+    serde_plain::from_str(name).ok()
   }
 }

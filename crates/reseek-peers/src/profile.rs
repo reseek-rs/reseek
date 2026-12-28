@@ -70,12 +70,8 @@ pub fn stored_group_path(data: &Path, jpeg: &[u8]) -> PathBuf {
   group_directory(data).join(format!("{}.jpg", picture_tag(jpeg)))
 }
 
-/// Whether `path` is a picture kept by [`stored_group_path`].
-pub fn is_stored_group_picture(data: &Path, path: &Path) -> bool {
-  path.parent() == Some(&group_directory(data))
-}
-
-fn group_directory(data: &Path) -> PathBuf {
+/// Where the pictures of groups are kept, under the data directory `data`.
+pub fn group_directory(data: &Path) -> PathBuf {
   data.join("profile").join("groups")
 }
 

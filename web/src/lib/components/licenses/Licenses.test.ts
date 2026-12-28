@@ -29,3 +29,16 @@ it.each([
   expect(document.querySelector('a[href="https://db-ip.com"]') !== null).toBe(linked);
   await unmount(component);
 });
+
+it("keeps the link to DB-IP when the country source does not load", async () => {
+  fakeNetwork((url) =>
+    url.pathname.endsWith("/users/country-database") ? { status: 500 } : undefined
+  );
+  const component = mount(Licenses, {
+    target: document.body,
+    props: { query: new URLSearchParams(), onquery: () => {} }
+  });
+  await flush();
+  expect(document.querySelector('a[href="https://db-ip.com"]')).not.toBeNull();
+  await unmount(component);
+});

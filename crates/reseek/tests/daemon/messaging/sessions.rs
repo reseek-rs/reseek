@@ -2,7 +2,7 @@
 //! the in-memory daemon.
 
 use api_types::live::LiveFrame;
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, SubsecRound, Utc};
 use reseek::testing::{TRUSTED, app, request};
 use reseek_messaging::testing;
 use reseek_shares::db::timestamp;
@@ -62,5 +62,7 @@ async fn a_login_pushes_its_gap_to_each_room_we_are_in_with_history_from_before_
     .collect();
   assert_eq!(gaps.len(), 1, "{gaps:?}");
   assert_eq!(gaps[0]["roomName"], "indie");
-  assert_eq!(gaps[0]["gap"]["from"], timestamp(ended));
+  let from: DateTime<Utc> = serde_json::from_value(gaps[0]["gap"]["from"].clone()).unwrap();
+  // the row keeps microseconds
+  assert_eq!(from, ended.trunc_subsecs(6));
 }

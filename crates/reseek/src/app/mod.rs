@@ -5,6 +5,7 @@
 mod client_events;
 mod client_options;
 mod figures;
+pub(crate) mod group_pictures;
 mod lifecycle;
 pub(crate) mod maintenance;
 mod restart;

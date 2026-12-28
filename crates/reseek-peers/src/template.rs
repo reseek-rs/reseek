@@ -87,7 +87,7 @@ impl Variables<'_> {
     let (name, closing) = inside.split_at(end);
     let after = closing.strip_prefix(CLOSE)?;
     // a name that is no variable stays as typed
-    let variable = name.parse().ok()?;
+    let variable = TemplateVariable::named(name)?;
     Some((self.value(variable), after))
   }
 

@@ -83,21 +83,25 @@ pub fn picture_response(picture: Vec<u8>, cache_control: &'static str) -> Respon
 }
 
 impl Directory {
-  /// Applies `change` to `username`'s row and pushes the new summary.
+  /// Applies `change` to `username`'s row, then to what is kept of them in memory, and pushes the
+  /// new summary, so whoever asks about them once it arrives is answered from the change.
   pub(super) async fn change(&self, username: &str, change: Change) -> Result<(), ServiceError> {
     let name = username.to_string();
     let reported = self.groups.reported();
-    let buddy = match &change {
-      Change::Buddy(buddy) => Some(*buddy),
-      _ => None,
-    };
-    self
+    let change = self
       .db
-      .write(move |conn| store::change(conn, &name, &change, Utc::now(), &reported))
+      .write(move |conn| {
+        store::change(conn, &name, &change, Utc::now(), &reported)?;
+        Ok(change)
+      })
       .await
       .map_err(internal)?;
-    if let Some(buddy) = buddy {
-      self.regroup([username], || self.buddies.set(username, buddy));
+    match change {
+      Change::Buddy(buddy) => self.regroup([username], || self.buddies.set(username, buddy)),
+      Change::Groups(groups) => {
+        self.regroup([username], || self.memberships_changed(username, groups));
+      }
+      Change::Notes(_) | Change::Muted(_) => {}
     }
     self.changed(username).await;
     Ok(())
@@ -264,11 +268,7 @@ impl Directory {
       }
     }
     groups.sort();
-    self
-      .change(username, Change::Groups(groups.clone()))
-      .await?;
-    self.regroup([username], || self.memberships_changed(username, groups));
-    Ok(())
+    self.change(username, Change::Groups(groups)).await
   }
 
   /// Moves every member of the group `from` into the user-defined group `to`, and says how

@@ -18,6 +18,7 @@ use reseek_transfer_records::fixtures::{Row, insert};
 
 use crate::store::Change;
 use crate::testing::harness::{Harness, directory};
+use crate::testing::hold_summary;
 use crate::{BlockingService, Directory, Touch, blocking, info, touch};
 
 const CONFIG: &str = "[soulseek]\nusername = \"me\"\n\
@@ -432,6 +433,25 @@ async fn a_change_to_what_a_user_sees_forgets_the_kept_browse_views() {
   assert_ne!(second, first, "bob sees Private now");
   users.let_go_members("friends").await.unwrap();
   assert_ne!(file(), second, "and no longer");
+}
+
+#[tokio::test]
+async fn a_users_groups_change_before_the_summary_that_shows_them_is_pushed() {
+  let harness = directory(CONFIG).await;
+  let users = harness.directory.clone();
+  // the push of the summary waits for this turn
+  let turn = hold_summary(&users, "alice").await;
+  let changing = tokio::spawn({
+    let users = users.clone();
+    async move { users.set_groups("alice", vec!["friends".into()]).await }
+  });
+  eventually("alice is in friends", async || {
+    users.placement("alice").is_in("friends")
+  })
+  .await;
+  assert!(!changing.is_finished(), "the summary was pushed already");
+  drop(turn);
+  changing.await.unwrap().unwrap();
 }
 
 #[tokio::test]
