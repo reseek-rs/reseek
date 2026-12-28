@@ -8,6 +8,7 @@
 //! [`Directory::placement_from`] and [`Directory::placement_letting_in`], and watching users,
 //! [`Directory::watch`]. [`answers()`] is what a user in those groups is told of this account.
 //! [`Users`] answers the API's user calls with it and with what the network says about users.
+//! [`StandIn`] is a user made up for a preview, in the groups chosen for them.
 //! [`UserService`] and [`BlockingService`] are the calls the API makes of them. [`Countries`]
 //! gives the country of an address.
 
@@ -29,6 +30,7 @@ mod listing;
 mod profile;
 mod retention;
 mod service;
+mod stand_in;
 pub(crate) mod store;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
@@ -68,6 +70,7 @@ use tracing::{Instrument, debug, error, info, info_span, warn};
 
 pub use group_cache::{StatusReceived, StatusUnread};
 pub use service::{picture_response, picture_tag};
+pub use stand_in::StandIn;
 pub use store::SCHEMA;
 pub use touch::Touch;
 pub use user_service::UserService;

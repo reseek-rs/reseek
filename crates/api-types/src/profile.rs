@@ -75,12 +75,24 @@ pub struct PreviewSources {
   pub queue_length: Option<String>,
 }
 
+/// The groups a profile preview is for.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
+pub struct GroupPreviewQuery {
+  /// a group the made-up user is in, `privileged` and `blacklisted` among them. Repeat the
+  /// parameter for several, in any order. Without one the preview is what a user in no group is
+  /// sent. A group the configuration does not have is refused
+  #[serde(default)]
+  pub group: Vec<String>,
+}
+
 /// Our profile as one user would be sent it if they asked now, the reply of
-/// `GET /profile/preview/{username}`.
+/// `GET /profile/preview/{username}` and, for a user made up, of `GET /profile/preview`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfilePreview {
-  /// the user
+  /// the user. One made up has our own username while logged in, else `user`
   #[schema(example = "alice")]
   pub username: String,
   /// the highest group they are in, `default` for a user in none and `blacklisted` for one blocked
@@ -88,7 +100,8 @@ pub struct ProfilePreview {
   #[schema(example = "friends")]
   pub group: String,
   /// the country the country database gives their address, as ISO 3166-1 alpha-2, which decides
-  /// the groups by country; null when their address is not known or the database does not say
+  /// the groups by country; null when their address is not known or the database does not say. For
+  /// a user made up, the first country of the highest group by country chosen, null without one
   #[schema(example = "DE")]
   pub country_code: Option<String>,
   /// the profile text, its variables replaced

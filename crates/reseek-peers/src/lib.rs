@@ -42,6 +42,7 @@ pub use search::{IncomingSearches, dropped_by_client, search};
 
 use reseek_config::{NOT_SHARED, Options};
 use reseek_core::activity::Activity;
+use reseek_core::error::ServiceError;
 use reseek_core::state::StateOwner;
 use reseek_downloads::{Downloads, NotTaken};
 use reseek_network::Network;
@@ -49,7 +50,7 @@ use reseek_shares::Shares;
 use reseek_telemetry::Telemetry;
 pub use reseek_uploads::OVERWHELMED;
 use reseek_uploads::{ENQUEUE_FAILED, NotQueued, QUEUE_FULL, Uploads};
-use reseek_users::{Directory as Users, Placement, upload_permitted};
+use reseek_users::{Directory as Users, Placement, StandIn, upload_permitted};
 use told::{Asked, Told};
 
 /// Requests with a `.` or `..` part, which a peer could send at any rate.
@@ -392,11 +393,13 @@ pub async fn user_info(edges: &Edges, username: &str, endpoint: SocketAddr) -> U
 /// Our user info as one user would get it, with where each value comes from.
 #[derive(Clone, Debug)]
 pub struct Preview {
+  /// who would be sent it
+  pub username: String,
   /// what they would be sent
   pub info: UserInfo,
   /// the highest group they are in, `blacklisted` for a user blocked from uploads
   pub group: String,
-  /// the country of the address known for them, as ISO 3166-1 alpha-2
+  /// their country, as ISO 3166-1 alpha-2
   pub country: Option<String>,
   /// the group each value comes from
   pub sources: Sources,
@@ -431,14 +434,50 @@ pub async fn preview(edges: &Edges, username: &str) -> Preview {
     None => (edges.users.placement(username), None),
   };
   let options = edges.config.current();
-  let options = &options.values;
+  let blocked = edges.users.is_blocked(username, at, BlockScope::Uploads);
   let from = Asked::Preview(at);
-  let told = if edges.users.is_blocked(username, at, BlockScope::Uploads) {
+  previewed(edges, &options.values, username, from, blocked, &placement).await
+}
+
+/// The name of a user made up for a preview while logged out.
+const MADE_UP: &str = "user";
+
+/// Our user info as a user in exactly `groups` would get it if they asked now. They are made up:
+/// they have our own name while logged in, nothing was sent to them, and the server is asked
+/// nothing. `blacklisted` blocks them from everything, so their other groups count for nothing.
+///
+/// # Errors
+///
+/// A 400 naming the first of `groups` the configuration does not have.
+pub async fn preview_in(edges: &Edges, groups: &[String]) -> Result<Preview, ServiceError> {
+  let options = edges.config.current();
+  let made_up = StandIn::new(&options.values, groups)?;
+  let username = edges
+    .network()
+    .and_then(|network| network.client().username())
+    .unwrap_or_else(|| MADE_UP.to_string());
+  let from = Asked::StandIn(&made_up);
+  let (blocked, placement) = (made_up.blocked, &made_up.placement);
+  Ok(previewed(edges, &options.values, &username, from, blocked, placement).await)
+}
+
+/// Our user info as `username`, in the groups of `placement` or `blocked` from uploads, would get
+/// it under `options`.
+async fn previewed(
+  edges: &Edges,
+  options: &Options,
+  username: &str,
+  from: Asked<'_>,
+  blocked: bool,
+  placement: &Placement,
+) -> Preview {
+  let told = if blocked {
     Told::blocked(edges, options, username, from)
   } else {
-    Told::placed(edges, options, username, from, &placement)
+    Told::placed(edges, options, username, from, placement)
   };
   Preview {
+    username: username.to_string(),
     info: profile(&told, options).await,
     group: told.group().to_string(),
     country: told.country(),

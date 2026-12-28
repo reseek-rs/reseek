@@ -15,7 +15,7 @@ use reseek_transfer_records::fixtures::{Row, insert};
 use reseek_transfer_records::state::State;
 use reseek_uploads::NotQueued;
 use reseek_users::testing::country::database;
-use serde_json::json;
+use serde_json::{Value, json};
 use soulseek_client::handler::{Matches, SearchReply};
 use soulseek_client::soulseek_proto;
 use soulseek_proto::peer::UserInfo;
@@ -553,4 +553,176 @@ async fn a_preview_of_someone_never_seen_makes_them_no_user_we_know() {
   let (status, preview) = offline.call("GET", path, None).await;
   assert_eq!(status, 200, "{preview}");
   assert_eq!(preview["group"], "default", "nothing is known of them");
+}
+
+/// The preview for a user made up in `groups`.
+async fn previewed_in(app: &TestApp, groups: &[&str]) -> Value {
+  let query: Vec<String> = groups.iter().map(|name| format!("group={name}")).collect();
+  let path = format!("/api/v0/profile/preview?{}", query.join("&"));
+  let (status, preview) = app.call("GET", &path, None).await;
+  assert_eq!(status, 200, "{groups:?}: {preview}");
+  preview
+}
+
+/// The groups the text, the slots and the queue length of `preview` come from.
+fn origins(preview: &Value) -> [&Value; 3] {
+  let sources = &preview["sources"];
+  [
+    &sources["description"],
+    &sources["uploadSlots"],
+    &sources["queueLength"],
+  ]
+}
+
+#[tokio::test]
+async fn a_preview_in_groups_is_what_a_member_of_them_all_is_sent() {
+  let asked = asked(
+    "[transfers.groups]\norder = [\"friends\", \"jazz\", \"buddies\", \"leechers\"]\n\
+     [transfers.groups.user_defined.friends]\nupload = { slots = 3 }\n\
+     answers = { description = \"{{group}} {{slots}} {{files_sent_to_user}} {{shared_files}}\", \
+     queue_length = 12 }\n\
+     [transfers.groups.user_defined.jazz]\nupload = { slots = 2 }\n\
+     answers = { free_slot = \"no\", queue_length = 5 }\n\
+     [shares.visible_to]\nMusic = [\"friends\"]\n",
+  )
+  .await;
+  let app = &asked.app;
+  let ours = app.state.network.client().username().unwrap();
+  asked.sent_to(&ours);
+
+  let both = previewed_in(app, &["jazz", "friends"]).await;
+  assert_eq!(both["description"], "friends 3 0 1");
+  assert_eq!(both["queueLength"], 12, "the higher of the two that set it");
+  assert_eq!(both["freeUploadSlot"], false, "the lower sets it alone");
+  assert_eq!(both["sources"]["freeUploadSlot"], "jazz");
+  assert_eq!(
+    origins(&both),
+    [&json!("friends"), &json!(null), &json!("friends")]
+  );
+  assert_eq!(previewed_in(app, &["friends", "jazz", "jazz"]).await, both);
+
+  let groups = json!({ "groups": ["friends", "jazz"] });
+  let (status, _) = app
+    .call("PUT", "/api/v0/users/alice/groups", Some(groups))
+    .await;
+  assert_eq!(status, 204);
+  let (_, mut alice) = app.call("GET", "/api/v0/profile/preview/alice", None).await;
+  assert_eq!(alice["username"], "alice");
+  alice["username"] = json!(ours);
+  assert_eq!(both, alice);
+
+  let base = previewed_in(app, &[]).await;
+  assert_eq!(
+    base["description"],
+    format!("{ours} default 6 yes 0 0/1 0 {{{{nope}}}}")
+  );
+  assert_eq!(origins(&base), [&json!(null); 3]);
+  assert_eq!(previewed_in(app, &["default"]).await, base);
+
+  let privileged = previewed_in(app, &["privileged", "jazz"]).await;
+  assert_eq!(
+    (&privileged["group"], &privileged["uploadSlots"]),
+    (&json!("privileged"), &json!(6)),
+    "in the queue of the privileged"
+  );
+  assert_eq!(privileged["queueLength"], 5);
+
+  let (status, refused) = app
+    .call("GET", "/api/v0/profile/preview?group=jazz&group=jaz", None)
+    .await;
+  assert_eq!(status, 400);
+  assert!(refused["detail"].as_str().unwrap().contains("'jaz'"));
+}
+
+#[tokio::test]
+async fn a_preview_as_blocked_counts_no_other_group() {
+  let asked = asked(
+    "[transfers.groups.user_defined.friends]\nupload = { slots = 3 }\n\
+     answers = { description = \"hi\", upload_slots = 40 }\n\
+     [transfers.groups.blacklisted.answers]\nupload_slots = \"real\"\nqueue_length = 2\n",
+  )
+  .await;
+  let ours = asked.app.state.network.client().username().unwrap();
+  let blocked = previewed_in(&asked.app, &["friends", "blacklisted", "privileged"]).await;
+  assert_eq!(blocked["group"], "blacklisted");
+  assert_eq!(
+    blocked["description"],
+    format!("{ours} blacklisted 6 no 2 0/0 0 {{{{nope}}}}"),
+    "a blocked user sees no shares"
+  );
+  assert_eq!(
+    origins(&blocked),
+    [&json!(null), &json!("blacklisted"), &json!("blacklisted")]
+  );
+}
+
+#[tokio::test]
+async fn a_preview_counts_every_group_chosen_however_its_members_are_found() {
+  // no country database
+  let app = reseek::testing::app(
+    &format!(
+      "{TRUSTED}[transfers.groups]\norder = [\"nordic\", \"alps\", \"buddies\", \"leechers\"]\n\
+       [transfers.groups.leechers.answers]\nqueue_length = 90\n\
+       [transfers.groups.user_defined]\n\
+       alps = {{ countries = [\"CH\", \"AT\"], answers = {{ upload_slots = 4 }} }}\n\
+       nordic = {{ countries = [\"se\", \"NO\"], \
+       answers = {{ description = \"{{{{user}}}} in {{{{country}}}}\" }} }}\n\
+       swedes = {{ countries = [\"SE\"], answers = {{ free_slot = \"no\" }} }}\n"
+    ),
+    &[],
+  )
+  .await;
+  let preview = previewed_in(&app, &["leechers", "alps", "nordic"]).await;
+  assert_eq!(preview["countryCode"], "SE");
+  assert_eq!(preview["description"], "user in SE", "logged out");
+  assert_eq!(
+    origins(&preview),
+    [&json!("nordic"), &json!("alps"), &json!("leechers")]
+  );
+  assert_eq!(
+    preview["sources"]["freeUploadSlot"],
+    json!(null),
+    "swedes was not chosen"
+  );
+  assert_eq!(previewed_in(&app, &["alps"]).await["countryCode"], "CH");
+  assert_eq!(
+    previewed_in(&app, &["leechers"]).await["countryCode"],
+    json!(null)
+  );
+}
+
+#[tokio::test]
+async fn a_preview_in_groups_leaves_no_trace() {
+  let mut asked = asked(
+    "[transfers.groups.user_defined]\nfriends = {}\nnordic = { countries = [\"SE\"] }\n\
+     [transfers.groups.leechers.answers]\ndescription = \"{{sent_to_user}} {{country}}\"\n",
+  )
+  .await;
+  let app = &asked.app;
+  let ours = app.state.network.client().username().unwrap();
+  // what the login asked of our own name is not the preview's
+  asked.server.sent_by_now(app, |_| false).await;
+  for groups in [
+    &[][..],
+    &["friends", "nordic", "leechers", "privileged"],
+    &["blacklisted"],
+  ] {
+    previewed_in(app, groups).await;
+  }
+  let asked_of_us = asked
+    .server
+    .sent_by_now(app, |request| match request {
+      ServerRequest::GetUserStats(of) => of.username == ours,
+      ServerRequest::GetStatus(of) => of.username == ours,
+      ServerRequest::GetPeerAddress(of) => of.username == ours,
+      ServerRequest::WatchUser(of) => of.username == ours,
+      _ => false,
+    })
+    .await;
+  assert!(!asked_of_us);
+  assert!(app.state.activity.snapshot().is_empty());
+  let (status, _) = app
+    .call("DELETE", &format!("/api/v0/users/{ours}"), None)
+    .await;
+  assert_eq!(status, 404, "no row was made");
 }

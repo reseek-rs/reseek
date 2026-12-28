@@ -69,7 +69,7 @@ impl Facts {
 /// The groups a user is in, and what their uploads get from them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
-  /// every group they are in but default, as `place` orders them
+  /// every group they are in but default
   pub groups: Vec<UserGroup>,
   /// the server calls them privileged, so they go before everyone without per-user limits
   pub privileged: bool,
@@ -297,8 +297,15 @@ pub fn place(options: &Options, facts: &Facts, buddy: bool, country: Option<&str
       // a user put in a group before it listed countries
       .filter(|group| group.kind != GroupKind::Country),
   );
+  place_in(options, groups, facts.privileged)
+}
+
+/// What a user in `groups` gets from them under `options`, `privileged` when the server calls them
+/// so.
+pub fn place_in(options: &Options, groups: Vec<UserGroup>, privileged: bool) -> Placement {
+  let config = &options.transfers.groups;
   let chain = chain(options, &groups, |name| config.upload(name));
-  let (queue, speed) = if facts.privileged {
+  let (queue, speed) = if privileged {
     (PRIVILEGED_GROUP, PRIVILEGED_GROUP)
   } else {
     let queue = first_set(&chain, |upload| upload.own_queue().then_some(()));
@@ -318,7 +325,7 @@ pub fn place(options: &Options, facts: &Facts, buddy: bool, country: Option<&str
   }
   Placement {
     groups,
-    privileged: facts.privileged,
+    privileged,
     queue,
     speed,
     limits,

@@ -11,7 +11,7 @@ use reseek_config::{BLACKLISTED_GROUP, Figure, GroupPicture, Options};
 use reseek_shares::SharedCounts;
 use reseek_transfer_records::sent::Sent;
 use reseek_uploads::Forecast;
-use reseek_users::{Answer, Answers, Asker, Placement, answers};
+use reseek_users::{Answer, Answers, Asker, Placement, StandIn, answers};
 
 use crate::template::{self, Variables};
 use crate::{Edges, Sources, profile};
@@ -29,18 +29,21 @@ pub(crate) struct Figures {
 
 /// Where a user is told from.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Asked {
+pub(crate) enum Asked<'a> {
   /// a request from this address in the user's name, which is confirmed before it counts as theirs
   From(IpAddr),
   /// a preview, for the user themselves at the address known for them
   Preview(Option<IpAddr>),
+  /// a preview for a user made up, of whom nothing is looked up by name or address
+  StandIn(&'a StandIn),
 }
 
-impl Asked {
+impl Asked<'_> {
   fn address(self) -> Option<IpAddr> {
     match self {
       Self::From(address) => Some(address),
       Self::Preview(address) => address,
+      Self::StandIn(_) => None,
     }
   }
 }
@@ -50,7 +53,7 @@ pub(crate) struct Told<'a> {
   edges: &'a Edges,
   options: &'a Options,
   username: &'a str,
-  from: Asked,
+  from: Asked<'a>,
   /// the group they are told they are in
   group: &'a str,
   /// the group whose queue the real figures are of, `None` for a blocked user, who waits in none
@@ -65,7 +68,7 @@ impl<'a> Told<'a> {
     edges: &'a Edges,
     options: &'a Options,
     username: &'a str,
-    from: Asked,
+    from: Asked<'a>,
   ) -> Self {
     Self {
       edges,
@@ -84,7 +87,7 @@ impl<'a> Told<'a> {
     edges: &'a Edges,
     options: &'a Options,
     username: &'a str,
-    from: Asked,
+    from: Asked<'a>,
     placement: &'a Placement,
   ) -> Self {
     Self {
@@ -170,6 +173,8 @@ impl<'a> Told<'a> {
       && match self.from {
         Asked::From(address) => edges.users.is_at(self.username, address).await,
         Asked::Preview(_) => true,
+        // the name can be our own, and nothing was sent to someone made up
+        Asked::StandIn(_) => false,
       };
     let figures = figures();
     Variables {
@@ -192,9 +197,15 @@ impl<'a> Told<'a> {
     .render(template)
   }
 
-  /// The country they are told they are in, that of their address in the country database.
+  /// The country they are told they are in.
+  ///
+  /// It comes from their address in the country database, or from the groups chosen for a user
+  /// made up.
   pub(crate) fn country(&self) -> Option<String> {
-    self.edges.users.country_at(self.from.address()?)
+    match self.from {
+      Asked::StandIn(made_up) => made_up.country.clone(),
+      from => self.edges.users.country_at(from.address()?),
+    }
   }
 
   /// The group they are told they are in.
@@ -217,12 +228,17 @@ impl<'a> Told<'a> {
   /// The shares they see on a browse, which is none for a user blocked from it.
   async fn shared(&self) -> SharedCounts {
     let Edges { users, shares, .. } = self.edges;
-    if users.is_blocked(self.username, self.from.address(), BlockScope::Browse) {
+    let blocked = match self.from {
+      Asked::StandIn(made_up) => made_up.blocked,
+      from => users.is_blocked(self.username, from.address(), BlockScope::Browse),
+    };
+    if blocked {
       return SharedCounts::default();
     }
     let sees = match self.from {
       Asked::From(address) => users.sees_from(self.username, address).await,
       Asked::Preview(_) => users.sees(self.username),
+      Asked::StandIn(made_up) => made_up.placement.share_groups(),
     };
     shares.counts_seen_by(&shares.view(&sees))
   }

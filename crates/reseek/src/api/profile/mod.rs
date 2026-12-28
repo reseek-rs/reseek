@@ -17,7 +17,8 @@ use std::sync::Arc;
 use api_types::auth::Principal;
 use api_types::options::{OptionsChanged, RevisionQuery};
 use api_types::profile::{
-  Interests, OwnProfile, PreviewSources, ProfilePreview, ProfileSources, ProfileText,
+  GroupPreviewQuery, Interests, OwnProfile, PreviewSources, ProfilePreview, ProfileSources,
+  ProfileText,
 };
 use api_types::users::UsernameQuery;
 use axum::body::Body;
@@ -41,6 +42,7 @@ use crate::http::auth::{Administrator, AnyRole, Authorized, require_interactive}
 use reseek_config::{Options, view};
 use reseek_core::error::ServiceError;
 use reseek_files::essence;
+use reseek_peers::Preview;
 use reseek_peers::profile::{self, MAX_UPLOAD, UPLOAD_TYPES};
 use reseek_users::{HATED, LIKED, picture_response, picture_tag};
 
@@ -61,6 +63,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
       delete_profile_picture
     ))
     .routes(routes!(get_preview))
+    .routes(routes!(get_group_preview))
     .routes(routes!(put_interests))
     .merge(recommendations::routes())
     .merge(password::routes())
@@ -119,10 +122,36 @@ async fn get_preview(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
 ) -> Json<ProfilePreview> {
-  let preview = reseek_peers::preview(&app.peers, &username).await;
+  Json(preview_shown(
+    reseek_peers::preview(&app.peers, &username).await,
+  ))
+}
+
+/// Our profile as a user in exactly the groups given would be sent it if they asked now, with the
+/// group each value comes from. The user is made up: nothing was sent to them, and the server is
+/// not asked. With `blacklisted` among the groups the others count for nothing, as for any blocked
+/// user.
+#[utoipa::path(
+  get, path = "/profile/preview", tag = "profile", params(GroupPreviewQuery),
+  responses(
+    (status = 200, body = ProfilePreview), (status = 400, body = api_types::ErrorBody),
+    (status = 401, body = api_types::ErrorBody)
+  )
+)]
+async fn get_group_preview(
+  State(app): State<AppState>,
+  _caller: Authorized<AnyRole>,
+  Query(query): Query<GroupPreviewQuery>,
+) -> Result<Json<ProfilePreview>, ApiError> {
+  let preview = reseek_peers::preview_in(&app.peers, &query.group).await?;
+  Ok(Json(preview_shown(preview)))
+}
+
+/// `preview` as the API shows it.
+fn preview_shown(preview: Preview) -> ProfilePreview {
   let (info, sources) = (preview.info, preview.sources);
-  Json(ProfilePreview {
-    username,
+  ProfilePreview {
+    username: preview.username,
     group: preview.group,
     country_code: preview.country,
     description: info.description,
@@ -140,7 +169,7 @@ async fn get_preview(
       free_upload_slot: sources.free_upload_slot,
       queue_length: sources.queue_length,
     },
-  })
+  }
 }
 
 /// Changes the profile text other users read. A change sent with a `revision` the options have

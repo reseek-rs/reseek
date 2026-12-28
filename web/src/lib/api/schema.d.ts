@@ -1460,6 +1460,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/profile/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Our profile as a user in exactly the groups given would be sent it if they asked now, with the
+         *     group each value comes from. The user is made up: nothing was sent to them, and the server is
+         *     not asked. With `blacklisted` among the groups the others count for nothing, as for any blocked
+         *     user.
+         */
+        get: operations["get_group_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v0/profile/preview/{username}": {
         parameters: {
             query?: never;
@@ -7295,12 +7317,13 @@ export interface components {
         };
         /**
          * @description Our profile as one user would be sent it if they asked now, the reply of
-         *     `GET /profile/preview/{username}`.
+         *     `GET /profile/preview/{username}` and, for a user made up, of `GET /profile/preview`.
          */
         ProfilePreview: {
             /**
              * @description the country the country database gives their address, as ISO 3166-1 alpha-2, which decides
-             *     the groups by country; null when their address is not known or the database does not say
+             *     the groups by country; null when their address is not known or the database does not say. For
+             *     a user made up, the first country of the highest group by country chosen, null without one
              * @example DE
              */
             countryCode?: string | null;
@@ -7329,7 +7352,7 @@ export interface components {
              */
             uploadSlots: number;
             /**
-             * @description the user
+             * @description the user. One made up has our own username while logged in, else `user`
              * @example alice
              */
             username: string;
@@ -14859,6 +14882,48 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_group_preview: {
+        parameters: {
+            query?: {
+                /**
+                 * @description a group the made-up user is in, `privileged` and `blacklisted` among them. Repeat the
+                 *     parameter for several, in any order. Without one the preview is what a user in no group is
+                 *     sent. A group the configuration does not have is refused
+                 */
+                group?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfilePreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

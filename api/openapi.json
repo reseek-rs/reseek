@@ -6479,6 +6479,58 @@
         }
       }
     },
+    "/api/v0/profile/preview": {
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Our profile as a user in exactly the groups given would be sent it if they asked now, with the\ngroup each value comes from. The user is made up: nothing was sent to them, and the server is\nnot asked. With `blacklisted` among the groups the others count for nothing, as for any blocked\nuser.",
+        "operationId": "get_group_preview",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "query",
+            "description": "a group the made-up user is in, `privileged` and `blacklisted` among them. Repeat the\nparameter for several, in any order. Without one the preview is what a user in no group is\nsent. A group the configuration does not have is refused",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v0/profile/preview/{username}": {
       "get": {
         "tags": [
@@ -24860,7 +24912,7 @@
       },
       "ProfilePreview": {
         "type": "object",
-        "description": "Our profile as one user would be sent it if they asked now, the reply of\n`GET /profile/preview/{username}`.",
+        "description": "Our profile as one user would be sent it if they asked now, the reply of\n`GET /profile/preview/{username}` and, for a user made up, of `GET /profile/preview`.",
         "required": [
           "username",
           "group",
@@ -24876,7 +24928,7 @@
               "string",
               "null"
             ],
-            "description": "the country the country database gives their address, as ISO 3166-1 alpha-2, which decides\nthe groups by country; null when their address is not known or the database does not say",
+            "description": "the country the country database gives their address, as ISO 3166-1 alpha-2, which decides\nthe groups by country; null when their address is not known or the database does not say. For\na user made up, the first country of the highest group by country chosen, null without one",
             "example": "DE"
           },
           "description": {
@@ -24917,7 +24969,7 @@
           },
           "username": {
             "type": "string",
-            "description": "the user",
+            "description": "the user. One made up has our own username while logged in, else `user`",
             "example": "alice"
           }
         }
