@@ -37,6 +37,9 @@ export const formatSpeedPadded = (bytesPerSecond: number | null | undefined): st
     ? "   0 B/s"
     : `${formatBytes(bytesPerSecond, 1, 4, " ")}/s`;
 
+/** `text` with its first letter a capital */
+export const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
 /**

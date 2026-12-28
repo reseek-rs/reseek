@@ -9,7 +9,7 @@
   import Textarea from "#lib/components/ui/Textarea.svelte";
   import AudiencePicker from "#lib/components/users/groups/AudiencePicker.svelte";
   import type { Draft } from "#lib/config/fields.js";
-  import type { Control, Field } from "#lib/config/sections.js";
+  import { type Control, type Field, NOT_SET } from "#lib/config/sections.js";
   import { REDACTED } from "#lib/config/tables.js";
   import { DEFAULT } from "#lib/users/groups.js";
 
@@ -79,7 +79,7 @@
     class="w-full"
     bind:value={draft}
     options={[
-      ...(unsettable ? [{ value: "" as Draft, label: field.placeholder ?? "not set" }] : []),
+      ...(unsettable ? [{ value: "" as Draft, label: field.placeholder ?? NOT_SET }] : []),
       ...choices.map((c) => ({ value: c as Draft, label: c }))
     ]}
     {disabled} />
@@ -128,7 +128,7 @@
     </div>
   {:else}
     <div class="flex items-center gap-inline">
-      <span class="text-sm text-fg-muted">{draft === REDACTED ? "set" : "not set"}</span>
+      <span class="text-sm text-fg-muted">{draft === REDACTED ? "set" : NOT_SET}</span>
       <Button
         id={field.key}
         variant="outline"

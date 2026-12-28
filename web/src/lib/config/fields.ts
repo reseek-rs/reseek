@@ -1,6 +1,7 @@
 import type { Schemas } from "#lib/api/client.js";
 import { NOTIFY_MODES } from "#lib/chat/modes.js";
 
+import { boundsProblem, countProblem, takesCount } from "./bounds";
 import type { Control, Field } from "./sections";
 import { columnsOf, tableDraft, tableValue } from "./tables";
 
@@ -108,17 +109,19 @@ export const fromDraft = (
     const n = Number(text);
     if (!Number.isFinite(n))
       return { error: control === "auto-count" ? "must be auto or a number" : "must be a number" };
-    if ((view?.kind === "integer" || control === "auto-count") && !Number.isInteger(n))
-      return { error: "must be a whole number" };
-    if (field.min !== undefined && n < field.min) return { error: `must be at least ${field.min}` };
-    if (field.max !== undefined && n > field.max) return { error: `must be at most ${field.max}` };
-    return { set: n };
+    const whole = view?.kind === "integer" || control === "auto-count";
+    const problem = whole ? countProblem(field, n) : boundsProblem(field, n);
+    return problem ? { error: problem } : { set: n };
   }
   const choices = view?.choices;
   if (control === "select" && choices && !choices.includes(text)) {
     return { error: `must be one of ${choices.join(", ")}` };
   }
-  return { set: text };
+  const n = Number(text);
+  if (!takesCount(field) || Number.isNaN(n)) return { set: text };
+  const problem = countProblem(field, n);
+  // sent as a number, since the daemon refuses spellings such as `1e3` in a text
+  return problem ? { error: problem } : { set: n };
 };
 
 /**

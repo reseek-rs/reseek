@@ -14,7 +14,7 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import AudiencePicker from "#lib/components/users/groups/AudiencePicker.svelte";
   import type { Draft } from "#lib/config/fields.js";
-  import { helpParts } from "#lib/config/help.js";
+  import { helpParts, helpText } from "#lib/config/help.js";
   import type { Control, Field } from "#lib/config/sections.js";
   import {
     cellOf,
@@ -31,7 +31,7 @@
     rowErrors,
     rowProblems,
     rowsOf,
-    typedNumber,
+    typedCell,
     withCell
   } from "#lib/config/tables.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
@@ -273,10 +273,7 @@
       aria-label={label}
       placeholder={defaultText(column) || column.placeholder}
       value={String(held ?? "")}
-      oninput={(e) => {
-        const text = e.currentTarget.value;
-        setCell(row, column, isNumeric(column) ? typedNumber(text) : text);
-      }}
+      oninput={(e) => setCell(row, column, typedCell(column, e.currentTarget.value))}
       {disabled} />
   {/if}
 {/snippet}
@@ -335,10 +332,7 @@
         <tr class="border-b text-left text-xs font-medium text-fg-muted">
           {#if named}<th scope="col" class="px-2 py-1 font-medium">{nameLabel}</th>{/if}
           {#each columns as column, at (column.key)}
-            <Tooltip
-              text={helpParts(column.doc)
-                .map((part) => part.text)
-                .join("")}>
+            <Tooltip text={helpText(column.doc)}>
               {#snippet child({ props })}
                 <th {...props} scope="col" class={["px-2 py-1 font-medium", parted(at)]}>
                   {column.label}
@@ -448,7 +442,7 @@
                           {/each}
                         </p>
                       {:else}
-                        <Tooltip text={help.map((part) => part.text).join("")} dense spoken>
+                        <Tooltip text={helpText(column.doc)} dense spoken>
                           {#snippet child({ props })}
                             <span {...props} class={[FIELD_LABEL, "cursor-help"]}>
                               {column.label}

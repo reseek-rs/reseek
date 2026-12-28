@@ -32,6 +32,7 @@
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import AudiencePicker from "#lib/components/users/groups/AudiencePicker.svelte";
+  import { columnOf, fieldOf } from "#lib/config/sections.js";
   import { valueAt } from "#lib/config/values.js";
   import { adminView } from "#lib/config/view.svelte.js";
   import { editabilityOf, writeFromPage } from "#lib/config/write.js";
@@ -88,6 +89,7 @@
     return () => clearTimeout(timer);
   });
 
+  const AUDIENCE = columnOf(VISIBLE_TO, "").label;
   const grid = new Grid<Row>({
     columns: () => [
       { id: "host", label: "Host", width: "6rem", value: (r) => r.host.toLowerCase() },
@@ -130,7 +132,7 @@
       },
       {
         id: "visible",
-        label: "Visible to",
+        label: AUDIENCE,
         width: "11.5rem",
         value: (r) => audienceText(r.visibleTo)
       }
@@ -295,7 +297,9 @@
                 {#if r.derivedFrom}
                   <span class="text-xs">
                     Shared because
-                    <a href={href("/system/settings")} class="underline">Share downloads folder</a>
+                    <a href={href("/system/settings")} class="underline">
+                      {fieldOf("shares.share_downloads").label}
+                    </a>
                     is on (<code>{r.derivedFrom}</code>)
                   </span>
                 {/if}
@@ -327,7 +331,7 @@
                   <AudiencePicker
                     value={r.visibleTo}
                     {choices}
-                    label={`Who sees ${r.alias}`}
+                    label={`${AUDIENCE}, ${r.alias}`}
                     disabled={showing}
                     class="w-full"
                     onchange={(groups) => void showTo(r, groups)} />

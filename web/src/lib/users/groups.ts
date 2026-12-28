@@ -1,7 +1,15 @@
 import type { Schemas } from "#lib/api/client.js";
+import { countProblem } from "#lib/config/bounds.js";
 import type { OptionKey } from "#lib/config/keys.js";
+import {
+  columnOf,
+  type Described,
+  fieldOf,
+  LIMIT_MEASURES,
+  LIMIT_WINDOWS
+} from "#lib/config/sections.js";
 import { valueAt as at } from "#lib/config/values.js";
-import { listText, plural } from "#lib/format.js";
+import { capital, listText, plural } from "#lib/format.js";
 import { same } from "#lib/lists/keyed.svelte.js";
 
 import type { AnswersChange } from "./answers";
@@ -133,8 +141,6 @@ export type Upload = Record<string, unknown>;
 
 type LimitWindow = Schemas["LimitWindow"];
 type LimitMeasure = Schemas["LimitMeasure"];
-const LIMIT_WINDOWS: LimitWindow[] = ["queued", "daily", "weekly"];
-const LIMIT_MEASURES: LimitMeasure[] = ["files", "megabytes", "failures"];
 
 /** A setting of a group's uploads, by its dotted key inside them */
 export type UploadKey =
@@ -146,7 +152,6 @@ export type UploadKey =
 /** A count a group can set: its dotted key inside the upload settings, and what `0` means */
 export type UploadField = {
   key: Exclude<UploadKey, "strategy">;
-  label: string;
   /** what `0` is called in a summary */
   none: string;
   /** a set value in a summary */
@@ -166,8 +171,6 @@ const MEASURE_WORDS: Record<LimitMeasure, [one: string, many: string, unit: stri
   failures: ["failure", "failures", "failure"]
 };
 
-const capital = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
-
 /** A per-user limit in a few words, "Daily 10 files", or "No daily file limit" for none */
 export const limitText = (window: LimitWindow, measure: LimitMeasure, limit: number | null) => {
   const [one, many, unit] = MEASURE_WORDS[measure];
@@ -180,20 +183,17 @@ export const limitText = (window: LimitWindow, measure: LimitMeasure, limit: num
 export const UPLOAD_COUNTS: UploadField[] = [
   {
     key: "slots",
-    label: "Upload slots",
     none: "Every slot",
     text: (n) => plural(n, "slot", "slots")
   },
   {
     key: "speed_limit",
-    label: "Speed limit (KiB/s)",
     none: "No speed limit",
     text: (n) => `${n} KiB/s`
   },
   ...LIMIT_WINDOWS.flatMap((window) =>
     LIMIT_MEASURES.map((measure): UploadField => ({
       key: `limits.${window}.${measure}`,
-      label: `${capital(WINDOW_WORDS[window])} ${measure}`,
       none: limitText(window, measure, null),
       text: (n: number) => limitText(window, measure, n),
       limit: { window, measure }
@@ -208,7 +208,7 @@ export const STRATEGIES: Record<string, string> = {
 };
 
 /** Every setting of a group's uploads, by its dotted key */
-const UPLOAD_KEYS: UploadKey[] = ["strategy", ...UPLOAD_COUNTS.map((f) => f.key)];
+export const UPLOAD_KEYS: UploadKey[] = ["strategy", ...UPLOAD_COUNTS.map((f) => f.key)];
 
 /** A share threshold of the leechers' group */
 export type ThresholdKey = "files" | "directories";
@@ -228,6 +228,12 @@ export const groupOption = (group: UploadGroup, key: UploadKey | ThresholdKey): 
     ? `transfers.groups.leechers.thresholds.${key}`
     : `transfers.groups.${group}.upload.${key}`;
 
+/** The settings page's field for an upload setting of `group`, user-defined or a new one too */
+export const uploadField = (group: string, key: UploadKey): Described => {
+  const builtin = uploadGroup(group);
+  return builtin ? fieldOf(groupOption(builtin, key)) : columnOf(USER_DEFINED, `upload.${key}`);
+};
+
 /**
  * The draft of a group's upload settings: the text each field's input holds, empty for one not
  * set and `0` for no limit
@@ -240,24 +246,28 @@ export const uploadDraft = (upload: Upload | null | undefined): Record<string, s
     })
   );
 
-/** The count of at least `min` typed in `text`, null for none, or why `label` can't take it */
-export const countIn = (text: string, label: string, min: number): number | null | string => {
+/** The count typed in `text`, null for none, or why `field` can't take it */
+export const countIn = (text: string, field: Described): number | null | string => {
   if (!text.trim()) return null;
   const n = Number(text);
-  return Number.isInteger(n) && n >= min ? n : `${label} must be a whole number of at least ${min}`;
+  const problem = countProblem(field, n);
+  return problem ? `${field.label} ${problem}` : n;
 };
 
 /**
- * The upload settings a draft holds, every one of them with null for not set, or what is wrong
- * with the first field that can't be saved
+ * The upload settings the draft of `group` holds, every one of them with null for not set, or what
+ * is wrong with the first field that can't be saved
  */
-export const uploadOf = (draft: Record<string, string>): { upload: Upload } | { error: string } => {
+export const uploadOf = (
+  group: string,
+  draft: Record<string, string>
+): { upload: Upload } | { error: string } => {
   const upload: Upload = {
     strategy: draft.strategy || null,
     limits: Object.fromEntries(LIMIT_WINDOWS.map((w) => [w, {}]))
   };
   for (const field of UPLOAD_COUNTS) {
-    const n = countIn(draft[field.key] ?? "", field.label, 0);
+    const n = countIn(draft[field.key] ?? "", uploadField(group, field.key));
     if (typeof n === "string") return { error: n };
     if (field.limit)
       (upload.limits as Record<string, Upload>)[field.limit.window][field.limit.measure] = n;
@@ -386,7 +396,7 @@ export const groupPatch = (
   for (const key of BUDDIES_ALWAYS) {
     if (alwaysSet(form.from, key) && !draft[key].trim()) draft[key] = "0";
   }
-  const parsed = uploadOf(draft);
+  const parsed = uploadOf(form.from, draft);
   if ("error" in parsed) return parsed;
   const renamed = !!form.from && form.name !== form.from;
   if (form.own) {
@@ -421,15 +431,12 @@ export const groupPatch = (
   }
   if (form.thresholds) {
     const { was } = form.thresholds;
-    for (const [key, label] of [
-      ["files", "Minimum shared files"],
-      ["directories", "Minimum shared folders"]
-    ] as const) {
+    for (const key of ["files", "directories"] as const) {
       const text = form.thresholds[key];
       if (text === was[key]) continue;
-      const n = countIn(text, label, 1);
+      const option = groupOption(LEECHERS, key);
+      const n = countIn(text, fieldOf(option));
       if (typeof n === "string") return { error: n };
-      const option = `transfers.groups.leechers.thresholds.${key}` satisfies OptionKey;
       if (n === null) unset.push(option);
       else set[option] = n;
     }

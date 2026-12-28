@@ -10,10 +10,12 @@
   import Input from "#lib/components/ui/Input.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
+  import { columnOf, fieldOf } from "#lib/config/sections.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { undoable } from "#lib/feedback/undo.js";
   import {
     type Preset,
+    PRESETS_KEY,
     presetsOf,
     savePresets,
     whyNotSaved,
@@ -86,7 +88,10 @@
   };
 </script>
 
-<div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter presets">
+<div
+  class="flex flex-wrap items-center gap-1.5"
+  role="group"
+  aria-label={fieldOf(PRESETS_KEY).label}>
   <span class="text-xs text-fg-muted">Presets</span>
   {#each shown as preset (preset.name)}
     {const on = $derived(filter.trim() === preset.filter)}
@@ -148,11 +153,11 @@
       void save();
     }}>
     <label class="flex flex-col gap-1 text-sm">
-      Name
+      {columnOf(PRESETS_KEY, "name").label}
       <Input bind:value={name} required maxlength={40} autocomplete="off" />
     </label>
     <label class="flex flex-col gap-1 text-sm">
-      Filter
+      {columnOf(PRESETS_KEY, "filter").label}
       <Input bind:value={text} required class="font-mono" />
     </label>
     {#if replaces}

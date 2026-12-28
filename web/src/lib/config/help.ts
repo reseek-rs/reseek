@@ -19,3 +19,9 @@ export const helpParts = (doc: string): HelpPart[] => {
   if (rest) parts.push({ text: rest, code: false });
   return parts;
 };
+
+/** An option's help as plain text, without its backticks */
+export const helpText = (doc: string): string =>
+  helpParts(doc)
+    .map((part) => part.text)
+    .join("");

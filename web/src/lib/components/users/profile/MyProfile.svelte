@@ -12,6 +12,7 @@
   import UserCard from "#lib/components/users/UserCard.svelte";
   import { editability, pageNotice } from "#lib/config/editability.js";
   import type { OptionKey } from "#lib/config/keys.js";
+  import { fieldOf } from "#lib/config/sections.js";
   import { valueAt } from "#lib/config/values.js";
   import { adminView } from "#lib/config/view.svelte.js";
   import { changedText, changedUnder } from "#lib/config/write.js";
@@ -24,7 +25,8 @@
   import {
     INTERESTS_HINT,
     OwnInterests,
-    interestsEditability
+    interestsEditability,
+    sideLabel
   } from "#lib/users/interests.svelte.js";
   import { pictureUpload } from "#lib/users/picture.js";
   import { ownProfile } from "#lib/users/profile.svelte.js";
@@ -106,8 +108,8 @@
   });
 
   const shownLists = $derived([
-    { title: "Interests", list: interests.lists.liked },
-    { title: "Dislikes", list: interests.lists.hated }
+    { title: sideLabel("liked"), list: interests.lists.liked },
+    { title: sideLabel("hated"), list: interests.lists.hated }
   ]);
   const dirty = $derived((saved !== null && text !== saved) || !!picked || removed);
   const shownPicture = $derived(removed ? null : (profile?.pictureUrl ?? null));
@@ -259,7 +261,9 @@
           }} />
         {#if pictureEdit?.notice}<p class="text-xs text-fg-muted">{pictureEdit.notice}</p>{/if}
         <div class="flex flex-col gap-1">
-          <label for="profile-text" class="text-xs font-medium text-fg-muted">Profile text</label>
+          <label for="profile-text" class="text-xs font-medium text-fg-muted">
+            {fieldOf("soulseek.description").label}
+          </label>
           <TemplateText
             id="profile-text"
             class="min-h-48 text-sm"

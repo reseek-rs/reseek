@@ -7,7 +7,7 @@
   import Button from "#lib/components/ui/Button.svelte";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Input from "#lib/components/ui/Input.svelte";
-  import type { OwnInterests, Side } from "#lib/users/interests.svelte.js";
+  import { type OwnInterests, type Side, sideLabel } from "#lib/users/interests.svelte.js";
 
   // what we like and dislike, two lists that save as they change, or are only shown when they
   // cannot be changed from here, with `notice` saying why. Adding something to one list takes it
@@ -38,7 +38,8 @@
   };
 </script>
 
-{#snippet list(side: Side, title: string, adding: string)}
+{#snippet list(side: Side, adding: string)}
+  {const title = $derived(sideLabel(side))}
   <div bind:this={boxes[side]} class="flex min-w-0 flex-col gap-2">
     <h4 class="text-xs font-medium text-fg-muted">{title}</h4>
     {#if lists[side].length}
@@ -87,7 +88,7 @@
 {/snippet}
 
 <div class="grid grid-cols-[minmax(0,1fr)] gap-group sm:grid-cols-2">
-  {@render list("liked", "Interests", "Add interest")}
-  {@render list("hated", "Dislikes", "Add dislike")}
+  {@render list("liked", "Add interest")}
+  {@render list("hated", "Add dislike")}
 </div>
 {#if notice}<p class="text-xs text-fg-muted">{notice}</p>{/if}

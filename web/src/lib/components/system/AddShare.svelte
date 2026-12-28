@@ -16,6 +16,7 @@
   import AudiencePicker from "#lib/components/users/groups/AudiencePicker.svelte";
   import { editability, managerOf } from "#lib/config/editability.js";
   import type { OptionKey } from "#lib/config/keys.js";
+  import { columnOf } from "#lib/config/sections.js";
   import { valueAt } from "#lib/config/values.js";
   import { adminView } from "#lib/config/view.svelte.js";
   import { writeFromPage } from "#lib/config/write.js";
@@ -65,6 +66,8 @@
   const visibleTo = $derived((valueAt(data?.values, VISIBLE_TO) ?? {}) as VisibleTo);
   const choices = $derived(audienceChoices(data?.values));
   const audienceSettable = $derived(!!data && editability(data, VISIBLE_TO).mode === "save");
+
+  const audienceLabel = columnOf(VISIBLE_TO, "").label;
 
   let open = $state(false);
   /** what each folder read so far holds, by its path, the top of the machine under "" */
@@ -260,11 +263,11 @@
         <p class="text-xs text-fg-muted">Exclude keeps a folder inside a share off the network</p>
       {:else}
         <div class="flex flex-col gap-1 text-xs font-medium text-fg-muted">
-          Visible to
+          {audienceLabel}
           <AudiencePicker
             value={audience}
             {choices}
-            label="Who sees the new share"
+            label={audienceLabel}
             disabled={!chosen || !audienceSettable}
             class="w-fit min-w-40"
             onchange={(groups) => (picked = { groups })} />

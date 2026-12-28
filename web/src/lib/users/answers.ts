@@ -1,8 +1,10 @@
 import type { Schemas } from "#lib/api/client.js";
 import type { OptionKey } from "#lib/config/keys.js";
+import { columnOf, type Described, fieldOf, NOT_SET } from "#lib/config/sections.js";
 import { valueAt } from "#lib/config/values.js";
+import { capital } from "#lib/format.js";
 
-import { BUDDIES, countIn, LEECHERS } from "./groups";
+import { BUDDIES, countIn, LEECHERS, USER_DEFINED } from "./groups";
 
 /** What a group sets of what its members are told, as the options hold it */
 export type Answers = Record<string, unknown>;
@@ -27,88 +29,53 @@ export type Choice = "unset" | "none" | "real" | "yes" | "no" | "own";
 /** A setting as the form holds it: the choice, and what is typed for a value of its own */
 export type AnswerDraft = { choice: Choice; text: string };
 
+type AnswerKind = "text" | "picture" | "slot" | "figure";
+
+/** Every choice a setting of each kind has but not set */
+export const CHOICES: Record<AnswerKind, Exclude<Choice, "unset">[]> = {
+  text: ["none", "own"],
+  picture: ["none", "own"],
+  slot: ["real", "yes", "no"],
+  figure: ["real", "own"]
+};
+
+/** What `choice` is called for a setting described by `field` */
+export const choiceLabel = (field: Described, choice: Choice): string => {
+  switch (choice) {
+    case "unset":
+      return capital(field.placeholder ?? NOT_SET);
+    case "none":
+      return field.empty ?? "None";
+    case "real":
+      return "Real";
+    case "yes":
+      return "Yes";
+    case "no":
+      return "No";
+    case "own":
+      return "Custom";
+    default:
+      return choice satisfies never;
+  }
+};
+
 export type AnswerField = {
   key: AnswerKey;
-  label: string;
+  kind: AnswerKind;
   /** what a summary calls it */
   noun: string;
-  /** what a value of its own is for, where the label leaves it open */
-  hint?: string;
-  /** every choice it has but not set */
-  choices: { id: Choice; label: string }[];
-} & ({ kind: "text" | "picture" | "slot" } | { kind: "figure"; min: number; max: number });
-
-/** The largest figure the daemon takes, which clients still read as positive */
-const LARGEST = 2 ** 31 - 1;
-
-const figure = (
-  key: AnswerKey,
-  label: string,
-  noun: string,
-  min = 0,
-  max = LARGEST
-): AnswerField => ({
-  key,
-  label,
-  noun,
-  kind: "figure",
-  choices: [
-    { id: "real", label: "Real" },
-    { id: "own", label: "Custom" }
-  ],
-  min,
-  max
-});
+};
 
 /** The settings of what a group's members are told, in the order a form shows them */
 export const ANSWER_FIELDS: AnswerField[] = [
-  {
-    key: "description",
-    label: "Profile text",
-    noun: "profile text",
-    kind: "text",
-    choices: [
-      { id: "none", label: "None" },
-      { id: "own", label: "Custom" }
-    ]
-  },
-  {
-    key: "picture",
-    label: "Profile picture",
-    noun: "picture",
-    kind: "picture",
-    choices: [
-      { id: "none", label: "None" },
-      { id: "own", label: "Custom" }
-    ]
-  },
-  figure("upload_slots", "Upload slots", "upload slots"),
-  figure("queue_length", "Queue length", "queue length"),
-  {
-    key: "free_slot",
-    label: "Free upload slot",
-    noun: "free slot",
-    kind: "slot",
-    choices: [
-      { id: "real", label: "Real" },
-      { id: "yes", label: "Yes" },
-      { id: "no", label: "No" }
-    ]
-  },
-  // set in KiB/s and told in bytes
-  figure("upload_speed", "Upload speed (KiB/s)", "upload speed", 0, Math.floor(LARGEST / 1024)),
-  figure("queue_place", "Place in queue", "place in queue", 1),
-  {
-    key: "refusal_reason",
-    label: "Limit message",
-    noun: "limit message",
-    hint: "For daily and weekly limits",
-    kind: "text",
-    choices: [
-      { id: "none", label: "Default" },
-      { id: "own", label: "Custom" }
-    ]
-  }
+  { key: "description", kind: "text", noun: "profile text" },
+  { key: "picture", kind: "picture", noun: "picture" },
+  { key: "upload_slots", kind: "figure", noun: "upload slots" },
+  { key: "queue_length", kind: "figure", noun: "queue length" },
+  { key: "free_slot", kind: "slot", noun: "free slot" },
+  { key: "upload_speed", kind: "figure", noun: "upload speed" },
+  { key: "queue_place", kind: "figure", noun: "place in queue" },
+  { key: "refusal_reason", kind: "text", noun: "limit message" }
 ];
 
 /** The variables of the profile text and the limit message, with what each stands for */
@@ -142,12 +109,21 @@ export const answerGroup = (name: string): AnswerGroup | null =>
 export const answerOption = (group: AnswerGroup, key: AnswerKey): OptionKey =>
   `transfers.groups.${group}.answers.${key}`;
 
+/**
+ * The settings page's field for a setting of what the members of `group` are told, a user-defined
+ * one or a new one too
+ */
+export const answerField = (group: string, key: AnswerKey): Described => {
+  const builtin = answerGroup(group);
+  return builtin ? fieldOf(answerOption(builtin, key)) : columnOf(USER_DEFINED, `answers.${key}`);
+};
+
 const draftOf = (field: AnswerField, held: unknown): AnswerDraft => {
   if (held === null || held === undefined) return { choice: "unset", text: "" };
   if (field.kind === "text" || field.kind === "picture")
     return { choice: held === "" ? "none" : "own", text: String(held) };
-  const word = field.choices.find((c) => c.id === held);
-  return word ? { choice: word.id, text: "" } : { choice: "own", text: String(held) };
+  const word = CHOICES[field.kind].find((c) => c === held);
+  return word ? { choice: word, text: "" } : { choice: "own", text: String(held) };
 };
 
 /** The draft of what a group's members are told */
@@ -159,22 +135,19 @@ export const answersDraft = (answers: Answers | null | undefined): Record<Answer
 
 /** What the options hold for `draft`, null for not set, or why it can't be saved */
 const valueOf = (
-  field: AnswerField,
+  group: string,
+  { key, kind }: AnswerField,
   { choice, text }: AnswerDraft
 ): { value: unknown } | { error: string } => {
   if (choice === "unset") return { value: null };
   if (choice === "none") return { value: "" };
   if (choice !== "own") return { value: choice };
+  const field = answerField(group, key);
   if (!text.trim())
-    return {
-      error: field.kind === "picture" ? "Choose a profile picture" : `${field.label} is empty`
-    };
-  if (field.kind !== "figure") return { value: text };
-  const n = countIn(text, field.label, field.min);
-  if (typeof n === "string") return { error: n };
-  return n !== null && n > field.max
-    ? { error: `${field.label} must be at most ${field.max}` }
-    : { value: n };
+    return { error: kind === "picture" ? "Choose a profile picture" : `${field.label} is empty` };
+  if (kind !== "figure") return { value: text };
+  const n = countIn(text, field);
+  return typeof n === "string" ? { error: n } : { value: n };
 };
 
 /**
@@ -184,10 +157,11 @@ const valueOf = (
 export type AnswersChange = { changed: Answers; picture: "upload" | "remove" | null };
 
 /**
- * The change from the answers `was` to `draft`, `picked` when the form holds a picture not
- * uploaded yet, or what is wrong with the first setting that can't be saved
+ * The change of `group` from the answers `was` to `draft`, `picked` when the form holds a picture
+ * not uploaded yet, or what is wrong with the first setting that can't be saved
  */
 export const answersChange = (
+  group: string,
   was: Answers | null | undefined,
   draft: Record<AnswerKey, AnswerDraft>,
   picked: boolean
@@ -201,7 +175,7 @@ export const answersChange = (
       picture = "upload";
       continue;
     }
-    const next = valueOf(field, drafted);
+    const next = valueOf(group, field, drafted);
     if ("error" in next) return next;
     if (next.value === held) continue;
     if (field.kind === "picture" && next.value === null) picture = "remove";

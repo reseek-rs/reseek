@@ -1,6 +1,8 @@
 import { api, type Schemas } from "#lib/api/client.js";
 import { type Editability, editability } from "#lib/config/editability.js";
 import type { ConfigView } from "#lib/config/fields.js";
+import type { OptionKey } from "#lib/config/keys.js";
+import { fieldOf } from "#lib/config/sections.js";
 import { changedText, changedUnder } from "#lib/config/write.js";
 import { toast } from "#lib/feedback/toast.svelte.js";
 import { call } from "#lib/request.js";
@@ -16,10 +18,13 @@ export const INTERESTS_HINT = "Used to suggest similar users";
 export type Side = keyof Interests;
 
 /** The options that hold the lists */
-const KEYS: Record<Side, string> = {
+const KEYS: Record<Side, OptionKey> = {
   liked: "soulseek.interests.liked",
   hated: "soulseek.interests.hated"
 };
+
+/** What the list on `side` is called */
+export const sideLabel = (side: Side) => fieldOf(KEYS[side]).label;
 
 const RANK: Record<Editability["mode"], number> = { save: 0, runtime: 1, locked: 2 };
 

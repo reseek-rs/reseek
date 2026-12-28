@@ -665,7 +665,7 @@ describe("a settings section", () => {
           answers: {
             description: "",
             queue_length: "real",
-            queue_place: "3",
+            queue_place: 3,
             refusal_reason: ""
           }
         }

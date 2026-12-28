@@ -15,11 +15,13 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { clearing } from "#lib/config/editability.js";
   import type { ConfigView } from "#lib/config/fields.js";
+  import { helpText } from "#lib/config/help.js";
   import type { OptionKey } from "#lib/config/keys.js";
+  import { columnOf, fieldOf, NOT_SET } from "#lib/config/sections.js";
   import { valueAt } from "#lib/config/values.js";
   import { type Views, writeFromPage } from "#lib/config/write.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
-  import { listText } from "#lib/format.js";
+  import { capital, listText } from "#lib/format.js";
   import { call } from "#lib/request.js";
   import { audienceText } from "#lib/system/shares.js";
   import { objectUrl } from "#lib/ui/objecturl.svelte.js";
@@ -50,7 +52,10 @@
     type ThresholdKey,
     type Upload,
     UPLOAD_COUNTS,
+    UPLOAD_KEYS,
     uploadDraft,
+    type UploadField,
+    uploadField,
     uploadGroup,
     type UploadKey,
     uploadOf,
@@ -164,7 +169,7 @@
   const sees = $derived((own && !byCountry) || start.name === BUDDIES);
   const countriesHint = $derived.by(() => {
     if (countryProblem) return countryProblem;
-    if (!byCountry || "error" in codes) return "Two-letter country codes";
+    if (!byCountry || "error" in codes) return undefined;
     const names = listText(codes.map(countryName));
     return valueAt(view.values, "users.country_database" satisfies OptionKey) === "off"
       ? `${names}. The country database is off, so the group has no members.`
@@ -186,33 +191,52 @@
     });
   });
 
+  const labelOf = (key: UploadKey) => uploadField(start.name, key).label;
+  const thresholdLabel = (key: ThresholdKey) => fieldOf(groupOption(LEECHERS, key)).label;
+  const colorLabel = columnOf(USER_DEFINED, "color").label;
+
   /** the label of a setting the form has emptied though a file holds it */
   const emptiedHeld = () => {
     const fields: { key: UploadKey | ThresholdKey; label: string; text: string }[] = [
-      ...UPLOAD_COUNTS.map((f) => ({ key: f.key, label: f.label, text: draft[f.key] })),
-      { key: "strategy", label: "Queue order", text: draft.strategy },
+      ...UPLOAD_KEYS.map((key) => ({ key, label: labelOf(key), text: draft[key] })),
       ...(start.name === LEECHERS
         ? [
-            { key: "files" as const, label: "Files", text: files },
-            { key: "directories" as const, label: "Folders", text: directories }
+            { key: "files" as const, label: thresholdLabel("files"), text: files },
+            { key: "directories" as const, label: thresholdLabel("directories"), text: directories }
           ]
         : [])
     ];
     return fields.find((f) => !f.text.trim() && held(f.key));
   };
 
-  /** what an empty field means: a lower group's, or for everyone the global setting */
-  const unset = (key: string) => {
-    if (!everyone) return "Not set";
-    const global = valueAt(view.values, `transfers.upload.${key}`);
-    if (typeof global === "number" && global > 0) return `Global setting (${global})`;
-    return `Global setting (${key === "slots" ? "every slot" : "no limit"})`;
+  /** what an empty setting means */
+  const unset = (key: UploadKey) => capital(uploadField(start.name, key).placeholder ?? NOT_SET);
+  /** what an empty count means, with the global setting's own value for everyone */
+  const unsetCount = (key: UploadField["key"]) => {
+    if (!everyone) return unset(key);
+    const option = `transfers.upload.${key}` as const;
+    const global = valueAt(view.values, option);
+    return `${unset(key)} (${global || fieldOf(option).placeholder})`;
   };
+  /** what a count of 0 is called */
+  const none = (field: UploadField) =>
+    field.key === "slots"
+      ? field.none
+      : capital(fieldOf(`transfers.upload.${field.key}`).placeholder ?? NOT_SET);
+
+  /** the daemon's help for a setting of what members are told */
+  const answerHelp = (key: AnswerKey) =>
+    helpText(
+      (toldGroup
+        ? view.fields[answerOption(toldGroup, key)]
+        : view.fields[USER_DEFINED].entries.find((e) => e.key === `answers.${key}`)
+      )?.doc ?? ""
+    );
 
   /** the leechers' settings as drafted, for what they give buddies who share too little */
   const leeching = $derived.by(() => {
     if (start.name !== LEECHERS) return null;
-    const parsed = uploadOf(draft);
+    const parsed = uploadOf(start.name, draft);
     const names = "upload" in parsed ? settingNames(parsed.upload) : [];
     if (!names.length) return null;
     const order = (valueAt(view.values, ORDER) ?? []) as string[];
@@ -230,7 +254,7 @@
     if ("error" in codes) return void (error = codes.error);
     const emptied = emptiedHeld();
     if (emptied) return void (error = `${emptied.label}: ${held(emptied.key)}`);
-    const answers = answersChange(start.answers, told, !!picked);
+    const answers = answersChange(start.name, start.answers, told, !!picked);
     if ("error" in answers) return void (error = answers.error);
     const change = groupPatch(view.values, {
       from: start.name,
@@ -296,21 +320,24 @@
   <section class="flex flex-col gap-3">
     <h4 class="text-sm font-medium">Upload settings</h4>
     <div class="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
-      <Field label="Queue order" for="group-strategy" hint={held("strategy") ?? undefined}>
+      <Field label={labelOf("strategy")} for="group-strategy" hint={held("strategy") ?? undefined}>
         <Select
           id="group-strategy"
           bind:value={draft.strategy}
           options={[
-            ...(held("strategy") ? [] : [{ value: "", label: "Not set" }]),
+            ...(held("strategy") ? [] : [{ value: "", label: unset("strategy") }]),
             ...Object.entries(STRATEGIES).map(([value, label]) => ({ value, label }))
           ]} />
       </Field>
       {#each UPLOAD_COUNTS.filter((f) => !f.limit) as field (field.key)}
-        <Field label={field.label} for={`group-${field.key}`} hint={held(field.key) ?? undefined}>
+        <Field
+          label={labelOf(field.key)}
+          for={`group-${field.key}`}
+          hint={held(field.key) ?? undefined}>
           <CountInput
             id={`group-${field.key}`}
-            unset={unset(field.key)}
-            none={field.key === "slots" ? "Every slot" : "No limit"}
+            unset={unsetCount(field.key)}
+            none={none(field)}
             always={alwaysSet(start.name, field.key)}
             held={held(field.key)}
             bind:value={draft[field.key]} />
@@ -321,11 +348,14 @@
       {#snippet label()}Per-user limits{/snippet}
       <div class="grid grid-cols-[minmax(0,1fr)] gap-3 pt-3 sm:grid-cols-2">
         {#each UPLOAD_COUNTS.filter((f) => f.limit) as field (field.key)}
-          <Field label={field.label} for={`group-${field.key}`} hint={held(field.key) ?? undefined}>
+          <Field
+            label={labelOf(field.key)}
+            for={`group-${field.key}`}
+            hint={held(field.key) ?? undefined}>
             <CountInput
               id={`group-${field.key}`}
-              unset={unset(field.key)}
-              none="No limit"
+              unset={unsetCount(field.key)}
+              none={none(field)}
               held={held(field.key)}
               bind:value={draft[field.key]} />
           </Field>
@@ -368,8 +398,8 @@
             value={name}
             oninput={(e) => (name = e.currentTarget.value.toLowerCase().replace(/\s+/g, "-"))} />
         </Field>
-        <Field label="Color">
-          <div role="radiogroup" aria-label="Color" class="flex flex-wrap gap-1.5">
+        <Field label={colorLabel}>
+          <div role="radiogroup" aria-label={colorLabel} class="flex flex-wrap gap-1.5">
             {#each GROUP_COLORS as c (c)}
               <Tooltip text={c} dense>
                 {#snippet child({ props })}
@@ -390,7 +420,10 @@
             {/each}
           </div>
         </Field>
-        <Field label="Countries" for="group-countries" hint={countriesHint}>
+        <Field
+          label={columnOf(USER_DEFINED, "countries").label}
+          for="group-countries"
+          hint={countriesHint}>
           <Input
             id="group-countries"
             class="font-mono"
@@ -398,7 +431,7 @@
             spellcheck="false"
             placeholder="SE, NO"
             aria-invalid={countryProblem ? true : undefined}
-            aria-describedby="group-countries-hint"
+            aria-describedby={countriesHint ? "group-countries-hint" : undefined}
             bind:value={countries} />
         </Field>
       </div>
@@ -415,6 +448,8 @@
           </p>
         </div>
         <AnswersForm
+          group={start.name}
+          help={answerHelp}
           bind:draft={told}
           {unsettable}
           held={heldAnswer}
@@ -430,9 +465,12 @@
 
     {#if start.name === LEECHERS}
       <section class="flex flex-col gap-3">
-        <h4 class="text-sm font-medium">Leechers share fewer than</h4>
+        <h4 class="text-sm font-medium">Thresholds</h4>
         <div class="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
-          <Field label="Files" for="group-files" hint={held("files") ?? undefined}>
+          <Field
+            label={thresholdLabel("files")}
+            for="group-files"
+            hint={held("files") ?? undefined}>
             <Input
               id="group-files"
               class="tabular-nums"
@@ -440,7 +478,10 @@
               aria-describedby={held("files") ? "group-files-hint" : undefined}
               bind:value={files} />
           </Field>
-          <Field label="Folders" for="group-directories" hint={held("directories") ?? undefined}>
+          <Field
+            label={thresholdLabel("directories")}
+            for="group-directories"
+            hint={held("directories") ?? undefined}>
             <Input
               id="group-directories"
               class="tabular-nums"

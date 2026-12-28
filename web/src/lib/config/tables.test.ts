@@ -14,7 +14,7 @@ import {
   rowProblems,
   rowsOf,
   tableValue,
-  typedNumber,
+  typedCell,
   withCell
 } from "./tables";
 
@@ -133,7 +133,11 @@ describe("tables", () => {
     expect(tableValue("map", '[[" a ",{"slots":2}]]', columns)).toEqual({
       set: { a: { slots: 2 } }
     });
-    expect([typedNumber("12"), typedNumber("12x"), typedNumber("")]).toEqual([12, "12x", ""]);
+    const typed = (of: Column, texts: string[]) => texts.map((text) => typedCell(of, text));
+    expect(typed(column("n", "integer"), ["12", "12x", ""])).toEqual([12, "12x", ""]);
+    // a text holds a number only where it has the bounds of a count
+    expect(typed(column("n"), ["12"])).toEqual(["12"]);
+    expect(typed({ ...column("n"), min: 0 }, ["12", "real"])).toEqual([12, "real"]);
   });
 
   it("place the daemon's messages at the rows they name, the rest apart", () => {

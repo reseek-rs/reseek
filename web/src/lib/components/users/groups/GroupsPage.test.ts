@@ -148,6 +148,17 @@ describe("the groups page", () => {
     await unmount(component);
   });
 
+  // its help says what an empty text means to the option, which the choices say here
+  it("gives a custom text no hint to leave it empty", async () => {
+    const { component } = await start();
+    button("Edit", document.querySelector('[data-line="jazz"]')!).click();
+    await flush();
+    pick("Limit message", "Custom");
+    const setting = document.querySelector("#answer-refusal_reason")!.closest(".grid")!;
+    expect([...setting.querySelectorAll("p")].map((p) => p.textContent)).toEqual([]);
+    await unmount(component);
+  });
+
   it("previews the profile for the user named, and says which group each value is from", async () => {
     session.principal = { name: "me", role: "ReadOnly" } as never;
     const net = fakeNetwork((url) => {

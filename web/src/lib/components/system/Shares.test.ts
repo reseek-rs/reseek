@@ -69,7 +69,7 @@ describe("the shares page", () => {
     await flush();
     await flush();
     const trigger = () =>
-      document.querySelector<HTMLButtonElement>('button[aria-label^="Who sees Music"]')!;
+      document.querySelector<HTMLButtonElement>('button[aria-label^="Visible to, Music"]')!;
     const choose = async (name: string) => {
       trigger().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
       await flush();

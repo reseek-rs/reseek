@@ -94,8 +94,8 @@ describe("a group's upload settings", () => {
   };
 
   it("come back from their draft whole, not set apart from no limit", () => {
-    expect(uploadOf(uploadDraft(upload))).toEqual({ upload });
-    const unset = uploadOf(uploadDraft(null));
+    expect(uploadOf("jazz", uploadDraft(upload))).toEqual({ upload });
+    const unset = uploadOf("jazz", uploadDraft(null));
     expect(unset).toEqual({
       upload: {
         strategy: null,
@@ -118,10 +118,10 @@ describe("a group's upload settings", () => {
   });
 
   it("refuse a number a person can fix before saving", () => {
-    expect(uploadOf({ ...uploadDraft(null), slots: "-1" })).toEqual({
-      error: "Upload slots must be a whole number of at least 0"
+    expect(uploadOf("jazz", { ...uploadDraft(null), slots: "-1" })).toEqual({
+      error: "Upload slots must be at least 0"
     });
-    expect(uploadOf({ ...uploadDraft(null), speed_limit: "2.5" })).toHaveProperty("error");
+    expect(uploadOf("jazz", { ...uploadDraft(null), speed_limit: "2.5" })).toHaveProperty("error");
   });
 
   it("say what they set and nothing of what they leave to others", () => {
@@ -248,7 +248,7 @@ describe("the options a group's save writes", () => {
       values,
       form({ from: "leechers", name: "leechers", own: false, seen: null, thresholds })
     );
-    expect(patch).toEqual({ error: "Minimum shared files must be a whole number of at least 1" });
+    expect(patch).toEqual({ error: "Minimum shared files must be at least 1" });
   });
 });
 

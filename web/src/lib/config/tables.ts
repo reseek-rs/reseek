@@ -1,5 +1,7 @@
 import type { Schemas } from "#lib/api/client.js";
 
+// vite's config reaches this file through the demo, and its native loader needs the extension
+import { boundsProblem, countProblem, takesCount } from "./bounds.ts";
 import type { ColumnField, Control, Field } from "./sections";
 
 /** What a table's cell edits, from the kind the daemon reports for the field */
@@ -168,20 +170,20 @@ export const isNumeric = (column: Column) => column.kind === "integer" || column
 /** Whether a cell shows a secret the daemon holds and does not send */
 export const isHidden = (cell: unknown) => cell === REDACTED;
 
-/** A number typed into a cell, kept as it was typed when it is none */
-export const typedNumber = (text: string): number | string => {
+/** What a cell of `column` holds for `text`: a number where it takes one, else the text as typed */
+export const typedCell = (column: Column, text: string): number | string => {
+  if (!isNumeric(column) && !takesCount(column)) return text;
   const n = Number(text);
   return text.trim() === "" || !Number.isFinite(n) ? text : n;
 };
 
 /** Why a number typed into a cell of `column` can't be saved, null when it can */
 const numberProblem = (column: Column, cell: unknown): string | null => {
-  if (!isNumeric(column) || cell === undefined || cell === null) return null;
+  if (cell === undefined || cell === null) return null;
+  if (!isNumeric(column))
+    return takesCount(column) && typeof cell === "number" ? countProblem(column, cell) : null;
   if (typeof cell !== "number") return "must be a number";
-  if (column.kind === "integer" && !Number.isInteger(cell)) return "must be a whole number";
-  if (column.min !== undefined && cell < column.min) return `must be at least ${column.min}`;
-  if (column.max !== undefined && cell > column.max) return `must be at most ${column.max}`;
-  return null;
+  return column.kind === "integer" ? countProblem(column, cell) : boundsProblem(column, cell);
 };
 
 /** What is wrong with each row that a person can fix before saving, by its id */

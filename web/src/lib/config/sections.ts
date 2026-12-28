@@ -1,10 +1,12 @@
 import type { Component } from "svelte";
 
+import type { Schemas } from "#lib/api/client.js";
 import { app } from "#lib/app.svelte.js";
 import PortMapping from "#lib/components/settings/PortMapping.svelte";
-import { plural } from "#lib/format.js";
+import { capital, plural } from "#lib/format.js";
 import { agentNote } from "#lib/relay/agents.js";
 
+import type { OptionKey } from "./keys";
 import { valueAt } from "./values";
 
 /**
@@ -39,7 +41,7 @@ export type Field = {
   key: string;
   label: string;
   control?: Control;
-  /** bounds a number must keep */
+  /** bounds a number must keep, also one in a text that takes words too, such as `real` */
   min?: number;
   max?: number;
   /** shown in the empty input, such as what not setting the option means */
@@ -105,35 +107,38 @@ function under(heading: string, fields: Field[]): Field[] {
   return fields.map((field) => ({ ...field, heading }));
 }
 
-const LIMIT_WINDOWS = ["queued", "daily", "weekly"];
-const LIMIT_MEASURES = ["files", "megabytes", "failures"];
+/** The windows and measures of the per-user upload limits, in the order a form shows them */
+export const LIMIT_WINDOWS: Schemas["LimitWindow"][] = ["queued", "daily", "weekly"];
+export const LIMIT_MEASURES: Schemas["LimitMeasure"][] = ["files", "megabytes", "failures"];
 
 /** The nine per-user limits of an upload table, `unset` saying what an empty one means */
 const limits = (unset: string, who = ""): ColumnField[] =>
   LIMIT_WINDOWS.flatMap((window) =>
-    LIMIT_MEASURES.map((what) => {
-      const label = `${who}${window} ${what}`;
-      return {
-        key: `limits.${window}.${what}`,
-        label: `${label[0].toUpperCase()}${label.slice(1)}`,
-        min: 0,
-        placeholder: unset
-      };
-    })
+    LIMIT_MEASURES.map((what) => ({
+      key: `limits.${window}.${what}`,
+      label: capital(`${who}${window} ${what}`),
+      min: 0,
+      placeholder: unset
+    }))
   );
 
 /** `fields` as options of their own, under the key `prefix` */
 const within = (prefix: string, fields: ColumnField[]): ColumnField[] =>
   fields.map((field) => ({ ...field, key: `${prefix}.${field.key}` }));
 
-const NOT_SET = "not set";
+/** What an option left not set is called where its field has no placeholder */
+export const NOT_SET = "not set";
 
 /** The upload settings of a group, `unset` saying what an empty one means */
 const groupUpload = (unset: string): ColumnField[] => [
-  { key: "strategy", label: "Queue order", placeholder: unset },
+  // no option outside the groups holds an order, so for everyone too it is only not set
+  { key: "strategy", label: "Queue order", placeholder: NOT_SET },
   { key: "slots", label: "Upload slots", min: 0, placeholder: unset },
   { key: "speed_limit", label: "Speed limit (KiB/s)", min: 0, placeholder: unset }
 ];
+
+/** The largest figure the daemon takes, which clients still read as positive */
+const LARGEST = 2 ** 31 - 1;
 
 /** What the members of a group are told in place of the profile and the real figures */
 const GROUP_ANSWERS: ColumnField[] = [
@@ -151,11 +156,18 @@ const GROUP_ANSWERS: ColumnField[] = [
     placeholder: NOT_SET,
     empty: "No picture"
   },
-  { key: "upload_slots", label: "Upload slots", placeholder: NOT_SET },
-  { key: "queue_length", label: "Queue length", placeholder: NOT_SET },
+  { key: "upload_slots", label: "Upload slots", min: 0, max: LARGEST, placeholder: NOT_SET },
+  { key: "queue_length", label: "Queue length", min: 0, max: LARGEST, placeholder: NOT_SET },
   { key: "free_slot", label: "Free upload slot", placeholder: NOT_SET },
-  { key: "upload_speed", label: "Upload speed (KiB/s)", placeholder: NOT_SET },
-  { key: "queue_place", label: "Place in queue", placeholder: NOT_SET },
+  {
+    key: "upload_speed",
+    label: "Upload speed (KiB/s)",
+    min: 0,
+    // told in bytes
+    max: Math.floor(LARGEST / 1024),
+    placeholder: NOT_SET
+  },
+  { key: "queue_place", label: "Place in queue", min: 1, max: LARGEST, placeholder: NOT_SET },
   {
     key: "refusal_reason",
     label: "Limit message",
@@ -343,7 +355,7 @@ export const sections: Section[] = [
         key: "shares.visible_to",
         label: "Shares only some groups see",
         rowName: "Share",
-        columns: [{ key: "", label: "Seen by", control: "groups" }]
+        columns: [{ key: "", label: "Visible to", control: "groups" }]
       },
       { key: "shares.filters", label: "Excluded files", control: "regex-list" },
       { key: "shares.follow_symlinks", label: "Follow symbolic links" },
@@ -959,29 +971,43 @@ export const sections: Section[] = [
   }
 ];
 
+/** The section and the field of `key`. A key the settings page has no field for throws */
+const homeOf = (key: string): { section: Section; field: Field } => {
+  for (const section of sections) {
+    const field = section.fields.find((f) => f.key === key);
+    if (field) return { section, field };
+  }
+  throw new Error(`${key} has no field on the settings page`);
+};
+
+/** What a page with an editor of its own for an option takes from the option's field */
+export type Described = Pick<Field, "label" | "min" | "max" | "placeholder" | "empty">;
+
+/** The field of `key`, for a page with an editor of its own for the option */
+export const fieldOf = (key: OptionKey): Described => homeOf(key).field;
+
+/** The field `column` of the rows of the table `key` holds, as `fieldOf` gives an option's */
+export const columnOf = (key: OptionKey, column: string): Described => {
+  const found = homeOf(key).field.columns?.find((c) => c.key === column);
+  if (!found) throw new Error(`${key} has no column ${column} on the settings page`);
+  return found;
+};
+
 /**
  * Options of the settings page as another page repeats them under `title`, with the address of
- * the originals. A key the settings page has no field for throws, so every option keeps its
- * place there
+ * the originals
  */
 const excerpt = (id: string, title: string, keys: string[]): Section => {
-  const homes = keys.map((key) => {
-    const section = sections.find((s) => s.fields.some((f) => f.key === key));
-    if (!section) throw new Error(`${key} has no field on the settings page`);
-    return section;
-  });
+  const homes = keys.map(homeOf);
   return {
     id,
     title,
-    group: homes[0].group,
-    fields: keys.map((key, i) => ({
-      ...homes[i].fields.find((f) => f.key === key)!,
-      heading: undefined
-    })),
+    group: homes[0].section.group,
+    fields: homes.map(({ field }) => ({ ...field, heading: undefined })),
     full:
       keys.length === 1
         ? `/system/settings?q=${encodeURIComponent(keys[0])}`
-        : `/system/settings?section=${homes[0].id}`
+        : `/system/settings?section=${homes[0].section.id}`
   };
 };
 
