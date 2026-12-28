@@ -16,13 +16,24 @@
     onchange: (value: string[] | null) => void;
     /** what the menu picks for, as its button reads to a screen reader */
     label: string;
+    /** whether everyone can be picked */
+    everyone?: boolean;
     disabled?: boolean;
     /** the button's id, for a label or a field to point at */
     id?: string;
     class?: string;
   };
 
-  let { value, choices, onchange, label, disabled = false, id, class: className }: Props = $props();
+  let {
+    value,
+    choices,
+    onchange,
+    label,
+    everyone = true,
+    disabled = false,
+    id,
+    class: className
+  }: Props = $props();
 
   const toggle = (group: string, on: boolean) => {
     const held = value ?? [];
@@ -45,13 +56,15 @@
     {/snippet}
   </Menu.Trigger>
   <Menu.Content align="start">
-    <Menu.CheckboxItem
-      checked={value === null}
-      onCheckedChange={(on) => {
-        if (on) onchange(null);
-      }}>
-      Everyone
-    </Menu.CheckboxItem>
+    {#if everyone}
+      <Menu.CheckboxItem
+        checked={value === null}
+        onCheckedChange={(on) => {
+          if (on) onchange(null);
+        }}>
+        Everyone
+      </Menu.CheckboxItem>
+    {/if}
     <Menu.CheckboxItem
       checked={value?.length === 0}
       onCheckedChange={(on) => {

@@ -1,15 +1,21 @@
 import type { Schemas } from "#lib/api/client.js";
 
-import type { Control, Field } from "./sections";
+import type { ColumnField, Control, Field } from "./sections";
 
 /** What a table's cell edits, from the kind the daemon reports for the field */
-export type CellKind = "text" | "secret" | "integer" | "number" | "bool" | "select" | "list";
+export type CellKind =
+  | "text"
+  | "optional-text"
+  | "secret"
+  | "integer"
+  | "number"
+  | "bool"
+  | "select"
+  | "list"
+  | "groups";
 
 /** A field of a table's rows, as a column or a labeled input */
-export type Column = {
-  /** the dotted key inside the row; "" for a row that is one value */
-  key: string;
-  label: string;
+export type Column = Omit<ColumnField, "control"> & {
   /** what the field is, in the daemon's words */
   doc: string;
   kind: CellKind;
@@ -40,38 +46,44 @@ const kindOf = (entry: Schemas["EntryView"]): CellKind => {
   return typeof entry.kind === "object" ? "list" : "text";
 };
 
-/** The columns of a table: the fields the daemon reports for its rows, with the form's labels */
+/**
+ * The columns of a table: the fields the daemon reports for its rows, as the form describes them
+ * and in its order, then any it does not describe
+ */
 export const columnsOf = (field: Field, entries: Schemas["EntryView"][]): Column[] => {
-  if (!entries.length)
-    return [{ key: "", label: "Value", doc: "", kind: "text", choices: [], default: null }];
-  return entries.map((entry) => ({
-    key: entry.key,
-    label: field.columns?.[entry.key] ?? entry.key,
-    doc: entry.doc,
-    kind: kindOf(entry),
-    choices: entry.choices ?? [],
-    default: entry.default
-  }));
+  const described = field.columns ?? [];
+  if (!entries.length) {
+    // the daemon names no field for a row that is one value
+    const { control, ...own } = described.at(0) ?? { key: "", label: "Value" };
+    return [{ ...own, doc: "", kind: control ?? "text", choices: [], default: null }];
+  }
+  const place = new Map(described.map((column, i) => [column.key, i]));
+  const at = (entry: Schemas["EntryView"]) => place.get(entry.key) ?? described.length;
+  return entries
+    .toSorted((a, b) => at(a) - at(b))
+    .map((entry) => {
+      const { control, ...own } = described.at(at(entry)) ?? { key: entry.key, label: entry.key };
+      return {
+        ...own,
+        doc: entry.doc,
+        kind: control ?? kindOf(entry),
+        choices: entry.choices ?? [],
+        default: entry.default
+      };
+    });
 };
 
-/** Fields of a row that go together on its form; no title when the option names no groups */
+/** Fields of a row that go together on its form; no title when the option names no headings */
 export type ColumnGroup = { title: string | null; columns: Column[] };
 
 /**
- * `columns` in the groups the option names. A field no group names, as one the daemon gained
- * since, goes in a last group of its own, so it still shows
+ * `columns` under their headings. A field with none, as one the daemon gained since, goes in a
+ * last group of its own, so it still shows
  */
-export const groupsOf = (field: Field, columns: Column[]): ColumnGroup[] => {
-  if (!field.columnGroups) return [{ title: null, columns }];
-  const byKey = new Map(columns.map((column) => [column.key, column]));
-  const groups: ColumnGroup[] = field.columnGroups.map(({ title, keys }) => ({
-    title,
-    columns: keys.flatMap((key) => byKey.get(key) ?? [])
-  }));
-  const placed = new Set(groups.flatMap((group) => group.columns));
-  const rest = columns.filter((column) => !placed.has(column));
-  if (rest.length) groups.push({ title: "Other", columns: rest });
-  return groups.filter((group) => group.columns.length);
+export const groupsOf = (columns: Column[]): ColumnGroup[] => {
+  if (columns.every((column) => !column.heading)) return [{ title: null, columns }];
+  const groups = Map.groupBy(columns, (column) => column.heading ?? "Other");
+  return [...groups].map(([title, members]) => ({ title, columns: members }));
 };
 
 /** A column's default as a cell shows it while empty */
@@ -115,6 +127,10 @@ export const draftOf = (control: Control, rows: Row[]): string =>
     rows.map((row) => (control === "map" ? [row.name, settled(row.value)] : settled(row.value)))
   );
 
+/** What a row just added holds: no fields, or nothing for a row that is one value */
+export const emptyValue = (columns: Column[]): Fields =>
+  (columns[0].key === "" ? (columns[0].kind === "groups" ? [] : "") : {}) as Fields;
+
 /** The value of a row's field, the whole value for a row that is one value */
 export const cellOf = (row: Row, key: string): unknown =>
   key === ""
@@ -130,12 +146,17 @@ const put = (fields: Fields, [part, ...rest]: string[], cell: unknown): Fields =
   return emptied ? others : { ...others, [part]: inner };
 };
 
+/** Whether an empty value in a cell of `column` is one of its own, rather than not set */
+export const holdsEmpty = (column: Column) =>
+  column.kind === "optional-text" || column.kind === "groups";
+
 /**
  * `row` with its field `key` holding `cell`. Nothing left in a cell takes the field out, so the
- * daemon's default for it applies
+ * daemon's default for it applies; with `keepEmpty` only null does
  */
-export const withCell = (row: Row, key: string, cell: unknown): Row => {
-  const emptied = cell === "" || (Array.isArray(cell) && !cell.length);
+export const withCell = (row: Row, key: string, cell: unknown, keepEmpty = false): Row => {
+  const emptied =
+    cell === null || (!keepEmpty && (cell === "" || (Array.isArray(cell) && !cell.length)));
   const held = emptied ? undefined : cell;
   if (key === "") return { ...row, value: (held ?? "") as Fields };
   return { ...row, value: put(row.value, key.split("."), held) };
@@ -153,24 +174,32 @@ export const typedNumber = (text: string): number | string => {
   return text.trim() === "" || !Number.isFinite(n) ? text : n;
 };
 
+/** Why a number typed into a cell of `column` can't be saved, null when it can */
+const numberProblem = (column: Column, cell: unknown): string | null => {
+  if (!isNumeric(column) || cell === undefined || cell === null) return null;
+  if (typeof cell !== "number") return "must be a number";
+  if (column.kind === "integer" && !Number.isInteger(cell)) return "must be a whole number";
+  if (column.min !== undefined && cell < column.min) return `must be at least ${column.min}`;
+  if (column.max !== undefined && cell > column.max) return `must be at most ${column.max}`;
+  return null;
+};
+
 /** What is wrong with each row that a person can fix before saving, by its id */
 export const rowProblems = (control: Control, rows: Row[], columns: Column[]) => {
   const problems = new Map<number, string>();
   const named = new Map<string, number>();
   for (const { name } of rows) named.set(name.trim(), (named.get(name.trim()) ?? 0) + 1);
   for (const row of rows) {
-    const number = columns.find((c) => isNumeric(c) && typeof cellOf(row, c.key) === "string");
-    const fraction = columns.find((c) => {
-      const cell = cellOf(row, c.key);
-      return c.kind === "integer" && typeof cell === "number" && !Number.isInteger(cell);
+    const [number] = columns.flatMap((column) => {
+      const problem = numberProblem(column, cellOf(row, column.key));
+      return problem ? [`${column.label} ${problem}`] : [];
     });
     if (control === "map" && !row.name.trim()) problems.set(row.id, "Give this row a name");
     else if (control === "map" && named.get(row.name.trim())! > 1)
       problems.set(row.id, "Another row has this name");
     else if (control === "table-list" && !Object.keys(row.value).length)
       problems.set(row.id, "This row is empty");
-    else if (number) problems.set(row.id, `${number.label} must be a number`);
-    else if (fraction) problems.set(row.id, `${fraction.label} must be a whole number`);
+    else if (number) problems.set(row.id, number);
   }
   return problems;
 };

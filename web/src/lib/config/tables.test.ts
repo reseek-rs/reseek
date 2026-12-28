@@ -27,17 +27,29 @@ const column = (key: string, kind: Column["kind"] = "text"): Column => ({
   default: null
 });
 
+const entry = (key: string, more: object = {}) =>
+  ({
+    key,
+    kind: "string",
+    doc: "",
+    choices: null,
+    default: null,
+    secret: false,
+    ...more
+  }) as unknown as Schemas["EntryView"];
+
 describe("tables", () => {
-  it("group a row's fields as the option names them, and still show one no group names", () => {
+  it("put a row's fields under the headings of the option, and still show an undescribed one", () => {
     const field: Field = {
       key: "x",
       label: "X",
-      columnGroups: [
-        { title: "First", keys: ["b", "a", "gone"] },
-        { title: "Empty", keys: ["gone"] }
+      columns: [
+        { key: "b", label: "B", heading: "First" },
+        { key: "gone", label: "Gone", heading: "Empty" },
+        { key: "a", label: "A", heading: "First" }
       ]
     };
-    const groups = groupsOf(field, [column("a"), column("b"), column("new")]);
+    const groups = groupsOf(columnsOf(field, [entry("new"), entry("a"), entry("b")]));
     expect(groups.map((g) => [g.title, g.columns.map((c) => c.key)])).toEqual([
       ["First", ["b", "a"]],
       ["Other", ["new"]]
@@ -45,17 +57,11 @@ describe("tables", () => {
   });
 
   it("take their columns from the daemon's description, in the form's words", () => {
-    const field: Field = { key: "x", label: "X", columns: { "run.command": "Shell command" } };
-    const entry = (key: string, more: object = {}) =>
-      ({
-        key,
-        kind: "string",
-        doc: "",
-        choices: null,
-        default: null,
-        secret: false,
-        ...more
-      }) as unknown as Schemas["EntryView"];
+    const field: Field = {
+      key: "x",
+      label: "X",
+      columns: [{ key: "run.command", label: "Shell command" }]
+    };
     const columns = columnsOf(field, [
       entry("run.command"),
       entry("token", { secret: true }),
@@ -95,6 +101,13 @@ describe("tables", () => {
     });
     expect(withCell(row, "on", ["a"]).value.on).toEqual(["a"]);
     expect(withCell(withCell(row, "on", ["a"]), "on", []).value.on).toBeUndefined();
+  });
+
+  it("keep an empty value where it is one of its own, until it is not set", () => {
+    const [row] = rowsOf("map", '[["friends",{"answers":{"description":"hi"}}]]');
+    const none = withCell(row, "answers.description", "", true);
+    expect(none.value).toEqual({ answers: { description: "" } });
+    expect(withCell(none, "answers.description", null, true).value).toEqual({});
   });
 
   it("find what a person can fix, row by row", () => {

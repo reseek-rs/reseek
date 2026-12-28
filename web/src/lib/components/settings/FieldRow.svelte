@@ -10,7 +10,7 @@
   import type { Draft } from "#lib/config/fields.js";
   import { helpParts } from "#lib/config/help.js";
   import type { Control, Field } from "#lib/config/sections.js";
-  import { groupChoices } from "#lib/users/groups.js";
+  import { audienceChoices, groupChoices } from "#lib/users/groups.js";
 
   import EnvAndFlag from "./EnvAndFlag.svelte";
   import ErrorText from "./ErrorText.svelte";
@@ -68,6 +68,13 @@
   const notApplied = $derived(info.notApplied);
   /** a table takes the row's whole width, and says what is wrong by its rows */
   const tabular = $derived(control === "map" || control === "table-list");
+  const choices = $derived(
+    control === "groups"
+      ? groupChoices(values)
+      : tabular
+        ? audienceChoices(values)
+        : (info.choices ?? [])
+  );
   /** whether the control is one element a label can name */
   const labelable = $derived(!tabular && control !== "notify-mode" && control !== "groups");
   const restorable = $derived(!!custom && edit.mode !== "locked");
@@ -139,7 +146,8 @@
       <FieldControl
         {field}
         {control}
-        choices={control === "groups" ? groupChoices(values) : (info.choices ?? [])}
+        {choices}
+        unsettable={info.default === null}
         entries={info.entries}
         bind:draft
         disabled={edit.mode === "locked" || unused}

@@ -8,7 +8,7 @@
   import { chat } from "#lib/chat/chat.svelte.js";
   import Scrim from "#lib/components/ui/Scrim.svelte";
   import Username from "#lib/components/users/Username.svelte";
-  import { BLOCKING, sections } from "#lib/config/sections.js";
+  import { sections } from "#lib/config/sections.js";
   import {
     href,
     navItems,
@@ -103,11 +103,11 @@
           keywords: section.fields.map((f) => `${f.label} ${f.key}`).join(" "),
           run: go(`/system/settings?section=${section.id}`)
         });
-        // the groups' and blocking's options are edited on the users page, listed after Transfers
+        // the pages that show what the groups and blocking options do, listed after Transfers
         if (section.id === "transfers") {
           entries.push(
             {
-              id: "setting:groups",
+              id: "/users?tab=groups",
               group: "Settings",
               label: "Groups",
               hint: "Users",
@@ -116,11 +116,11 @@
               run: go("/users?tab=groups")
             },
             {
-              id: `setting:${BLOCKING.id}`,
+              id: "/users?tab=blocked",
               group: "Settings",
-              label: BLOCKING.title,
+              label: "Blocked users",
               hint: "Users",
-              keywords: BLOCKING.fields.map((f) => `${f.label} ${f.key}`).join(" "),
+              keywords: "blocking",
               run: go("/users?tab=blocked")
             }
           );

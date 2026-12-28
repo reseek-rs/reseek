@@ -1,19 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { ANSWER_FIELDS, answerOption } from "#lib/users/answers.js";
-import { BUDDIES, LEECHERS, ORDER, USER_DEFINED, VISIBLE_TO } from "#lib/users/groups.js";
-
 import { type ConfigView, controlOf, errorsByKey, fromDraft, toDraft } from "./fields";
 import fixture from "./fixtures/view.json";
-import { BLOCKING, sections } from "./sections";
+import { sections } from "./sections";
 import { valueAt } from "./values";
-
-/**
- * Options Settings does not show: `relay.mode` takes only `controller` and is kept so that a
- * configuration still naming the daemon's old roles fails with a pointer to `reseek-agent`;
- * whether the daemon is a controller is `relay.enabled`
- */
-const unlisted = new Set(["relay.mode"]);
 
 /**
  * The daemon's options view of the default configuration with an empty config.toml, written by
@@ -29,35 +19,15 @@ describe("the settings forms", () => {
   });
 
   it("name only options the daemon has, each once", () => {
-    const keys = [...sections, BLOCKING].flatMap((s) => s.fields.map((f) => f.key));
+    const keys = sections.flatMap((s) => s.fields.map((f) => f.key));
     expect(keys.filter((key) => !(key in view.fields))).toEqual([]);
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("give every option of the daemon a section and a name of its own", () => {
-    const fields = [...sections, BLOCKING].flatMap((s) => s.fields);
-    const named = new Set(fields.map((f) => f.key));
-    const told = new Set<string>(
-      ([BUDDIES, LEECHERS] as const).flatMap((group) =>
-        ANSWER_FIELDS.map((answer) => answerOption(group, answer.key))
-      )
-    );
-    // the groups page edits the groups, their order, their settings and who sees each share
-    const onGroupsPage = (key: string) =>
-      new Set<string>([ORDER, USER_DEFINED, VISIBLE_TO]).has(key) ||
-      /^transfers\.groups\.(default|buddies|leechers)\.upload\./.test(key) ||
-      key.startsWith("transfers.groups.leechers.thresholds.") ||
-      told.has(key);
-    expect(
-      Object.keys(view.fields).filter(
-        (key) => !named.has(key) && !unlisted.has(key) && !onGroupsPage(key)
-      )
-    ).toEqual([]);
-    expect(fields.filter((f) => f.label === f.key)).toEqual([]);
-    // an option left out has a single choice, which there is nothing to set
-    for (const key of unlisted) {
-      expect([key, view.fields[key].choices?.length, named.has(key)]).toEqual([key, 1, false]);
-    }
+  // no option is let off: a new one gets its field in the same change
+  it("have a field for every option of the daemon", () => {
+    const named = new Set(sections.flatMap((s) => s.fields.map((f) => f.key)));
+    expect(Object.keys(view.fields).filter((key) => !named.has(key))).toEqual([]);
   });
 
   it("label every field of every table", () => {
@@ -65,7 +35,7 @@ describe("the settings forms", () => {
     for (const field of fields) {
       const unlabeled = view.fields[field.key].entries
         .map((entry) => entry.key)
-        .filter((key) => !field.columns?.[key]);
+        .filter((key) => !field.columns?.some((column) => column.key === key));
       expect([field.key, unlabeled]).toEqual([field.key, []]);
     }
   });
@@ -74,7 +44,12 @@ describe("the settings forms", () => {
     for (const field of sections.flatMap((s) => s.fields)) {
       const control = controlOf(field, view.fields[field.key]);
       if (control !== "map" && control !== "table-list") continue;
-      expect(view.fields[field.key].entries.length).toBeGreaterThan(0);
+      // a row that is one value has no fields to report, so the form describes the value
+      const described = field.columns?.some((column) => column.key === "");
+      expect([field.key, described || view.fields[field.key].entries.length > 0]).toEqual([
+        field.key,
+        true
+      ]);
     }
   });
 });
@@ -149,6 +124,13 @@ describe("controls and drafts", () => {
     expect(fromDraft(field("shares.cache.storage_mode"), "select", "disk", storage)).toEqual({
       set: "disk"
     });
+  });
+
+  it("tell an empty text that is set from one that is not", () => {
+    const text = field("transfers.groups.buddies.answers.description");
+    const control = controlOf(text, view.fields[text.key]);
+    expect(fromDraft(text, control, toDraft(control, null))).toEqual({ unset: true });
+    expect(fromDraft(text, control, toDraft(control, ""))).toEqual({ set: "" });
   });
 
   it("show running values in the control", () => {

@@ -7,8 +7,11 @@ import { columnsOf, tableDraft, tableValue } from "./tables";
 export type ConfigView = Schemas["ConfigView"];
 export type FieldView = Schemas["FieldView"];
 
-/** How a draft value is held while edited: a switch's boolean, else the text in the input */
-export type Draft = string | boolean;
+/**
+ * How a draft value is held while edited: a switch's boolean, else the text in the input, or null
+ * for an `optional-text` that is not set
+ */
+export type Draft = string | boolean | null;
 
 /** What saving a draft asks for: a value to write, the key taken out, or why it can't */
 export type Parsed = { set: unknown } | { unset: true } | { error: string };
@@ -47,6 +50,7 @@ export const toDraft = (control: Control, value: unknown): Draft => {
   if (control === "bool") return value === true;
   if (isList(control)) return Array.isArray(value) ? value.map(String).join("\n") : "";
   if (control === "map" || control === "table-list") return tableDraft(control, value);
+  if (control === "optional-text") return value === undefined ? null : (value as string | null);
   // an option that holds `auto` as no value shows it as `auto` all the same
   if (control === "auto-count" && (value === null || value === undefined)) return "auto";
   return value === null || value === undefined ? "" : String(value);
@@ -74,6 +78,7 @@ export const fromDraft = (
   view?: FieldView
 ): Parsed => {
   if (control === "bool") return { set: draft === true };
+  if (control === "optional-text") return draft === null ? { unset: true } : { set: draft };
   const text = String(draft);
   if (isList(control)) {
     const items = lines(text);

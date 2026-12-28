@@ -5,7 +5,7 @@ import { call, type Outcome } from "#lib/request.js";
 
 import { clearing, type Editability, editability, fileOf } from "./editability";
 import type { ConfigView } from "./fields";
-import { BLOCKING, sections } from "./sections";
+import { sections } from "./sections";
 import { valueAt } from "./values";
 
 /**
@@ -67,14 +67,17 @@ export const changedUnder = (failure: Refused): boolean =>
   (failure.error.startsWith("The options changed since they were read") ||
     failure.error.startsWith("The configuration file changed on disk"));
 
-/** The pages that edit the options no settings section shows, by the start of their keys */
-const PAGES = [{ under: "transfers.groups.", name: "Groups" }];
-
-/** What `key` is called where it is edited: its settings label, its page, or the key */
-const nameOf = (key: string) =>
-  [...sections, BLOCKING].flatMap((s) => s.fields).find((f) => f.key === key)?.label ??
-  PAGES.find((page) => key.startsWith(page.under))?.name ??
-  key;
+/**
+ * What `key` is called: its settings label, with the heading it is under when another option of
+ * its section has the same label, or the key for an option without a field
+ */
+const nameOf = (key: string) => {
+  const fields = sections.find((s) => s.fields.some((f) => f.key === key))?.fields ?? [];
+  const field = fields.find((f) => f.key === key);
+  if (!field) return key;
+  const shared = fields.some((f) => f !== field && f.label === field.label);
+  return shared && field.heading ? `${field.label} (${field.heading})` : field.label;
+};
 
 /** The options of the view `after` whose values differ from those in `before` */
 export const changedBetween = (before: unknown, after: ConfigView): string[] =>

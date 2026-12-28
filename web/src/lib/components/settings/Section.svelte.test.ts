@@ -607,6 +607,124 @@ describe("a settings section", () => {
     }
   });
 
+  /** Types `text` into the control `found` */
+  const typeIn = (found: Element | null, text: string) => {
+    const input = found as HTMLInputElement | HTMLTextAreaElement;
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+  };
+  const buttonIn = (target: Element, name: string) =>
+    [...target.querySelectorAll("button")].find(
+      (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name
+    )!;
+
+  it("saves the settings and answers of a user-defined group, and those left alone", async () => {
+    const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () =>
+      Response.json(written())
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const v = structuredClone(view);
+    (
+      v.values as { transfers: { groups: { user_defined: unknown } } }
+    ).transfers.groups.user_defined = {
+      friends: {
+        color: "red",
+        countries: [],
+        upload: { slots: 0, speed_limit: null, limits: { daily: { files: 5 } } },
+        answers: { description: "", picture: "/a.png", queue_length: "real", refusal_reason: null }
+      }
+    };
+    const groups = render(
+      sections.find((s) => s.id === "groups")!,
+      v
+    );
+    const toggle = [...groups.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find(
+      (b) => b.textContent?.trim() === "friends"
+    )!;
+    toggle.click();
+    await flush();
+    const cell = (label: string) => groups.querySelector(`[aria-label="${label} of friends"]`);
+    typeIn(cell("Speed limit (KiB/s)"), "-1");
+    expect(groups.textContent).toContain("Speed limit (KiB/s) must be at least 0");
+    typeIn(cell("Speed limit (KiB/s)"), "100");
+    typeIn(cell("Daily files"), "");
+    typeIn(cell("Place in queue"), "3");
+    typeIn(cell("Profile picture"), "");
+    buttonIn(groups, "Built-in message for Limit message of friends").click();
+    flushSync();
+    buttonIn(groups, "Save").click();
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+    const body = await fetcher.mock.calls[0][0].json();
+    expect(body.set).toEqual({
+      "transfers.groups.user_defined": {
+        friends: {
+          color: "red",
+          countries: [],
+          upload: { slots: 0, speed_limit: 100 },
+          answers: {
+            description: "",
+            queue_length: "real",
+            queue_place: "3",
+            refusal_reason: ""
+          }
+        }
+      }
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it("sets a built-in group's text to none, then back to not set", async () => {
+    const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () =>
+      Response.json(written())
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const key = "transfers.groups.buddies.answers.description";
+    const v = structuredClone(view);
+    const saved = async (held: string | null) => {
+      const calls = fetcher.mock.calls.length;
+      (
+        v.values as { transfers: { groups: { buddies: { answers: { description: unknown } } } } }
+      ).transfers.groups.buddies.answers.description = held;
+      const groups = render(
+        sections.find((s) => s.id === "groups")!,
+        structuredClone(v)
+      );
+      const beside = groups.querySelector(`[id="${key}"]`)!.parentElement!;
+      buttonIn(beside, "No text").click();
+      flushSync();
+      buttonIn(groups, "Save").click();
+      await vi.waitFor(() => expect(fetcher.mock.calls.length).toBe(calls + 1));
+      const { set, unset } = await fetcher.mock.calls[calls][0].json();
+      document.body.innerHTML = "";
+      return { set, unset };
+    };
+    expect(await saved(null)).toEqual({ set: { [key]: "" }, unset: [] });
+    expect(await saved("")).toEqual({ set: {}, unset: [key] });
+    vi.unstubAllGlobals();
+  });
+
+  it("adds a share only some groups see as seen by no one, until groups are picked", async () => {
+    const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () =>
+      Response.json(written())
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const v = structuredClone(view);
+    (v.values as { shares: { visible_to: unknown } }).shares.visible_to = { rare: ["buddies"] };
+    const shares = render(
+      sections.find((s) => s.id === "shares")!,
+      v
+    );
+    buttonIn(shares, "Add to Shares only some groups see").click();
+    flushSync();
+    typeIn(shares.querySelector('[aria-label="Share of row 2"]'), "Music");
+    buttonIn(shares, "Save").click();
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+    const body = await fetcher.mock.calls[0][0].json();
+    expect(body.set).toEqual({ "shares.visible_to": { rare: ["buddies"], Music: [] } });
+    vi.unstubAllGlobals();
+  });
+
   it("offers Save and Apply only for the changes each writes", async () => {
     const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () =>
       Response.json(written())

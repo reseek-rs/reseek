@@ -123,19 +123,19 @@
 
   /** the drafts put back to the default, which a save writes by taking the key out */
   const defaulted = new SvelteSet<string>();
-  /** The default of `key` as its control holds it, null for a secret, which shows no value */
-  const defaultDraft = (key: string): Draft | null => {
+  /** The default of `key` as its control holds it, undefined for a secret, which shows no value */
+  const defaultDraft = (key: string): Draft | undefined => {
     const info = view.fields[key];
-    return info.secret ? null : toDraft(controls[key], info.default ?? null);
+    return info.secret ? undefined : toDraft(controls[key], info.default ?? null);
   };
   /** whether what runs for `key` is not its default, null where that can't be told */
   const custom = (key: string): boolean | null => {
     const fallback = defaultDraft(key);
-    return fallback === null ? null : !same(running[key], fallback);
+    return fallback === undefined ? null : !same(running[key], fallback);
   };
   const toDefault = (key: string) => {
     const fallback = defaultDraft(key);
-    if (fallback === null) return;
+    if (fallback === undefined) return;
     draft[key] = fallback;
     defaulted.add(key);
     written[key] = (written[key] ?? 0) + 1;
@@ -459,6 +459,13 @@
             }
               <a href={href("/profile")} class="text-xs text-accent hover:underline">
                 Edit on the profile page
+              </a>
+            {:else if
+              field.key === "transfers.groups.order" ||
+              field.key === "transfers.groups.user_defined"
+            }
+              <a href={href("/users?tab=groups")} class="text-xs text-accent hover:underline">
+                Edit on the groups page
               </a>
             {:else if field.key === "shares.directories"}
               <AddShare explain={false} />

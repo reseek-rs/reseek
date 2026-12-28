@@ -5,9 +5,17 @@ import { fakeNetwork } from "#lib/testing/network.js";
 
 import type { ConfigView } from "./fields";
 import fixture from "./fixtures/view.json";
-import { writeFromPage } from "./write";
+import { changedText, writeFromPage } from "./write";
 
 const view = structuredClone(fixture) as unknown as ConfigView;
+
+describe("what changed meanwhile", () => {
+  it("names the group of a setting that several groups have", () => {
+    expect(
+      changedText(["transfers.groups.buddies.upload.strategy", "transfers.groups.order"])
+    ).toContain("Queue order (Buddies) and Group order changed meanwhile");
+  });
+});
 
 describe("a write from a page", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -35,7 +43,7 @@ describe("a write from a page", () => {
     expect(outcome).toMatchObject({
       ok: false,
       status: 409,
-      error: "Groups changed meanwhile. Check your changes and save again."
+      error: "User-defined groups changed meanwhile. Check your changes and save again."
     });
     expect(network.requests[0].body).toMatchObject({ optionsRevision: "fixture" });
   });

@@ -15,6 +15,7 @@ import { valueAt } from "./values";
  */
 export type Control =
   | "text"
+  | "optional-text"
   | "number"
   | "bool"
   | "select"
@@ -43,6 +44,11 @@ export type Field = {
   max?: number;
   /** shown in the empty input, such as what not setting the option means */
   placeholder?: string;
+  /**
+   * for an `optional-text` control: what an empty text the option holds is called, such as "No
+   * text", since it is a value of its own there and not set is another
+   */
+  empty?: string;
   /** editable only while `key` holds one of `values` */
   enabledWhen?: { key: string; values: unknown[] };
   /**
@@ -54,15 +60,22 @@ export type Field = {
   derived?: { from: string; entry: (values: unknown) => string | null; note: string };
   /** the subheading it goes under on a big form */
   heading?: string;
-  /** for a table, the label of each field of a row, by the field's key */
-  columns?: Record<string, string>;
-  /** for a table whose rows open as forms, the fields that go together, in the form's order */
-  columnGroups?: { title: string; keys: string[] }[];
+  /**
+   * for a table, the fields of a row, each by its key inside the row, "" for a row that is one
+   * value. On rows that open as forms they go in this order, under their headings
+   */
+  columns?: ColumnField[];
   /** for a map, the label of the column that holds each row's name; Name by default */
   rowName?: string;
   /** for a map, what the daemon says now of the row named `name`, shown under it */
   rowNote?: (name: string) => RowNote | undefined;
 };
+
+/** A field of a table's rows, with the parts of a `Field` that a cell honors */
+export type ColumnField = Pick<
+  Field,
+  "key" | "label" | "heading" | "min" | "max" | "placeholder" | "empty"
+> & { control?: Extract<Control, "optional-text" | "groups"> };
 
 /** Something the daemon says of a row of a map, and more about it on hover */
 export type RowNote = { text: string; detail: string };
@@ -86,64 +99,108 @@ const AT_LEAST_1 = { min: 1 };
 const NO_LIMIT = "no limit";
 
 /** `fields` under the subheading `heading` */
-const under = (heading: string, fields: Field[]): Field[] =>
-  fields.map((field) => ({ ...field, heading }));
+function under(heading: string, fields: ColumnField[]): ColumnField[];
+function under(heading: string, fields: Field[]): Field[];
+function under(heading: string, fields: Field[]): Field[] {
+  return fields.map((field) => ({ ...field, heading }));
+}
 
 const LIMIT_WINDOWS = ["queued", "daily", "weekly"];
 const LIMIT_MEASURES = ["files", "megabytes", "failures"];
 
-/** The nine per-user limits under `prefix`, `unset` saying what an empty one means */
-const limits = (prefix: string, who: string, unset: string): Field[] =>
+/** The nine per-user limits of an upload table, `unset` saying what an empty one means */
+const limits = (unset: string, who = ""): ColumnField[] =>
   LIMIT_WINDOWS.flatMap((window) =>
-    LIMIT_MEASURES.map((what) => ({
-      key: `${prefix}.limits.${window}.${what}`,
-      label: `${who}: ${window} ${what}`,
-      min: 0,
-      placeholder: unset
-    }))
+    LIMIT_MEASURES.map((what) => {
+      const label = `${who}${window} ${what}`;
+      return {
+        key: `limits.${window}.${what}`,
+        label: `${label[0].toUpperCase()}${label.slice(1)}`,
+        min: 0,
+        placeholder: unset
+      };
+    })
   );
 
-const OIDC_COLUMNS: Record<string, string> = {
-  "issuer": "Issuer URL",
-  "client_id": "Client ID",
-  "client_secret": "Client secret",
-  "display_name": "Button label",
-  "scopes": "Scopes",
-  "role_mapping.claim": "Groups claim",
-  "role_mapping.administrator": "Administrator groups",
-  "role_mapping.readwrite": "Read and write groups",
-  "role_mapping.readonly": "Read-only groups",
-  "role_mapping.default": "Default role",
-  "allowed_subjects": "Allowed subjects",
-  "allowed_emails": "Allowed email addresses",
-  "username_claim": "Username claim",
-  "auto_login": "Log in automatically",
-  "session_ttl": "Session lifetime",
-  "logout.rp_initiated": "Log out at the provider",
-  "logout.back_channel": "Accept back-channel logout",
-  "ca_certificate": "Certificate authority file",
-  "require_https": "Require HTTPS"
-};
+/** `fields` as options of their own, under the key `prefix` */
+const within = (prefix: string, fields: ColumnField[]): ColumnField[] =>
+  fields.map((field) => ({ ...field, key: `${prefix}.${field.key}` }));
 
-const OIDC_GROUPS = [
+const NOT_SET = "not set";
+
+/** The upload settings of a group, `unset` saying what an empty one means */
+const groupUpload = (unset: string): ColumnField[] => [
+  { key: "strategy", label: "Queue order", placeholder: unset },
+  { key: "slots", label: "Upload slots", min: 0, placeholder: unset },
+  { key: "speed_limit", label: "Speed limit (KiB/s)", min: 0, placeholder: unset }
+];
+
+/** What the members of a group are told in place of the profile and the real figures */
+const GROUP_ANSWERS: ColumnField[] = [
   {
-    title: "Provider",
-    keys: ["issuer", "client_id", "client_secret", "ca_certificate", "require_https"]
+    key: "description",
+    label: "Profile text",
+    control: "optional-text",
+    placeholder: NOT_SET,
+    empty: "No text"
   },
-  { title: "Login", keys: ["display_name", "scopes", "username_claim", "auto_login"] },
   {
-    title: "Access",
-    keys: [
-      "role_mapping.claim",
-      "role_mapping.default",
-      "role_mapping.administrator",
-      "role_mapping.readwrite",
-      "role_mapping.readonly",
-      "allowed_subjects",
-      "allowed_emails"
-    ]
+    key: "picture",
+    label: "Profile picture",
+    control: "optional-text",
+    placeholder: NOT_SET,
+    empty: "No picture"
   },
-  { title: "Sessions", keys: ["session_ttl", "logout.rp_initiated", "logout.back_channel"] }
+  { key: "upload_slots", label: "Upload slots", placeholder: NOT_SET },
+  { key: "queue_length", label: "Queue length", placeholder: NOT_SET },
+  { key: "free_slot", label: "Free upload slot", placeholder: NOT_SET },
+  { key: "upload_speed", label: "Upload speed (KiB/s)", placeholder: NOT_SET },
+  { key: "queue_place", label: "Place in queue", placeholder: NOT_SET },
+  {
+    key: "refusal_reason",
+    label: "Limit message",
+    control: "optional-text",
+    placeholder: NOT_SET,
+    empty: "Built-in message"
+  }
+];
+
+/** The options of a built-in group's uploads */
+const builtinUpload = (group: string, unset = NOT_SET): Field[] =>
+  within(`transfers.groups.${group}.upload`, [...groupUpload(unset), ...limits(unset)]);
+
+/** The options of what a built-in group's members are told */
+const builtinAnswers = (group: string): Field[] =>
+  within(`transfers.groups.${group}.answers`, GROUP_ANSWERS);
+
+const OIDC_COLUMNS: ColumnField[] = [
+  ...under("Provider", [
+    { key: "issuer", label: "Issuer URL" },
+    { key: "client_id", label: "Client ID" },
+    { key: "client_secret", label: "Client secret" },
+    { key: "ca_certificate", label: "Certificate authority file" },
+    { key: "require_https", label: "Require HTTPS" }
+  ]),
+  ...under("Login", [
+    { key: "display_name", label: "Button label" },
+    { key: "scopes", label: "Scopes" },
+    { key: "username_claim", label: "Username claim" },
+    { key: "auto_login", label: "Log in automatically" }
+  ]),
+  ...under("Access", [
+    { key: "role_mapping.claim", label: "Groups claim" },
+    { key: "role_mapping.default", label: "Default role" },
+    { key: "role_mapping.administrator", label: "Administrator groups" },
+    { key: "role_mapping.readwrite", label: "Read and write groups" },
+    { key: "role_mapping.readonly", label: "Read-only groups" },
+    { key: "allowed_subjects", label: "Allowed subjects" },
+    { key: "allowed_emails", label: "Allowed email addresses" }
+  ]),
+  ...under("Sessions", [
+    { key: "session_ttl", label: "Session lifetime" },
+    { key: "logout.rp_initiated", label: "Log out at the provider" },
+    { key: "logout.back_channel", label: "Accept back-channel logout" }
+  ])
 ];
 
 /** The four outcome ages of one transfer direction's retention, by the option key's outcome */
@@ -153,27 +210,6 @@ const transferRetention = (direction: "upload" | "download"): Field[] =>
     label: `${direction === "upload" ? "Uploads" : "Downloads"} ${outcome}`,
     placeholder: "kept"
   }));
-
-/** The options of blocking, which the blocked users' tab shows rather than Settings */
-export const BLOCKING: Section = {
-  id: "blocking",
-  title: "Blocking",
-  group: "Network",
-  fields: [
-    { key: "blocking.users", label: "Blocked users" },
-    { key: "blocking.patterns", label: "Blocked name patterns", control: "regex-list" },
-    { key: "blocking.networks", label: "Blocked networks", control: "cidr-list" },
-    { key: "blocking.countries", label: "Blocked countries" },
-    { key: "blocking.default_scopes", label: "Default block scopes" },
-    { key: "blocking.refusal_reason", label: "Message to blocked users" },
-    { key: "blocking.blocklist.enabled", label: "Address blocklist" },
-    {
-      key: "blocking.blocklist.file",
-      label: "Blocklist file",
-      enabledWhen: { key: "blocking.blocklist.enabled", values: [true] }
-    }
-  ]
-};
 
 /** The forms of the settings page, one per part of the configuration, in this order */
 export const sections: Section[] = [
@@ -303,6 +339,12 @@ export const sections: Section[] = [
         }
       },
       { key: "shares.share_downloads", label: "Share downloads folder" },
+      {
+        key: "shares.visible_to",
+        label: "Shares only some groups see",
+        rowName: "Share",
+        columns: [{ key: "", label: "Seen by", control: "groups" }]
+      },
       { key: "shares.filters", label: "Excluded files", control: "regex-list" },
       { key: "shares.follow_symlinks", label: "Follow symbolic links" },
       { key: "shares.cache.retention", label: "Rescan", placeholder: "off, 12h or 7d at 04:00" },
@@ -399,7 +441,66 @@ export const sections: Section[] = [
           placeholder: NO_LIMIT
         }
       ]),
-      ...under("Limits", limits("transfers.upload", "Per user", NO_LIMIT))
+      ...under("Limits", within("transfers.upload", limits(NO_LIMIT, "Per user: ")))
+    ]
+  },
+  {
+    id: "groups",
+    title: "Groups",
+    group: "Network",
+    fields: [
+      ...under("Groups", [
+        { key: "transfers.groups.order", label: "Group order" },
+        {
+          key: "transfers.groups.user_defined",
+          label: "User-defined groups",
+          columns: [
+            ...under("Group", [
+              { key: "color", label: "Color" },
+              { key: "countries", label: "Countries" }
+            ]),
+            ...under("Uploads", within("upload", groupUpload(NOT_SET))),
+            ...under("Per-user limits", within("upload", limits(NOT_SET))),
+            ...under("Response overrides", within("answers", GROUP_ANSWERS))
+          ]
+        }
+      ]),
+      ...under("Everyone", builtinUpload("default", "global setting")),
+      ...under("Buddies", builtinUpload("buddies")),
+      ...under("Buddies: response overrides", builtinAnswers("buddies")),
+      ...under("Leechers", [
+        {
+          key: "transfers.groups.leechers.thresholds.files",
+          label: "Minimum shared files",
+          ...AT_LEAST_1
+        },
+        {
+          key: "transfers.groups.leechers.thresholds.directories",
+          label: "Minimum shared folders",
+          ...AT_LEAST_1
+        },
+        ...builtinUpload("leechers")
+      ]),
+      ...under("Leechers: response overrides", builtinAnswers("leechers"))
+    ]
+  },
+  {
+    id: "blocking",
+    title: "Blocking",
+    group: "Network",
+    fields: [
+      { key: "blocking.users", label: "Blocked users" },
+      { key: "blocking.patterns", label: "Blocked name patterns", control: "regex-list" },
+      { key: "blocking.networks", label: "Blocked networks", control: "cidr-list" },
+      { key: "blocking.countries", label: "Blocked countries" },
+      { key: "blocking.default_scopes", label: "Default block scopes" },
+      { key: "blocking.refusal_reason", label: "Message to blocked users" },
+      { key: "blocking.blocklist.enabled", label: "Address blocklist" },
+      {
+        key: "blocking.blocklist.file",
+        label: "Blocklist file",
+        enabledWhen: { key: "blocking.blocklist.enabled", values: [true] }
+      }
     ]
   },
   {
@@ -458,7 +559,10 @@ export const sections: Section[] = [
       {
         key: "search.filter_presets",
         label: "Filter presets",
-        columns: { name: "Name", filter: "Filter" }
+        columns: [
+          { key: "name", label: "Name" },
+          { key: "filter", label: "Filter" }
+        ]
       }
     ]
   },
@@ -664,7 +768,11 @@ export const sections: Section[] = [
           key: "web.authentication.local.users",
           label: "Additional accounts",
           rowName: "Username",
-          columns: { password_hash: "Password hash", password: "Password", role: "Role" }
+          columns: [
+            { key: "password_hash", label: "Password hash" },
+            { key: "password", label: "Password" },
+            { key: "role", label: "Role" }
+          ]
         }
       ]),
       ...under("Sessions", [
@@ -684,8 +792,7 @@ export const sections: Section[] = [
         {
           key: "web.authentication.oidc",
           label: "OpenID Connect providers",
-          columns: OIDC_COLUMNS,
-          columnGroups: OIDC_GROUPS
+          columns: OIDC_COLUMNS
         }
       ]),
       ...under("Reverse proxy", [
@@ -716,7 +823,11 @@ export const sections: Section[] = [
         {
           key: "web.authentication.api_keys",
           label: "API keys",
-          columns: { key: "Key", role: "Role", cidr: "Networks" }
+          columns: [
+            { key: "key", label: "Key" },
+            { key: "role", label: "Role" },
+            { key: "cidr", label: "Networks" }
+          ]
         }
       ])
     ]
@@ -729,14 +840,14 @@ export const sections: Section[] = [
       {
         key: "integrations.scripts",
         label: "Scripts",
-        columns: {
-          "on": "Events",
-          "run.command": "Shell command",
-          "run.executable": "Program",
-          "run.args": "Arguments",
-          "run.arglist": "Argument list",
-          "timeout": "Time limit"
-        }
+        columns: [
+          { key: "on", label: "Events" },
+          { key: "run.command", label: "Shell command" },
+          { key: "run.executable", label: "Program" },
+          { key: "run.args", label: "Arguments" },
+          { key: "run.arglist", label: "Argument list" },
+          { key: "timeout", label: "Time limit" }
+        ]
       }
     ]
   },
@@ -791,12 +902,17 @@ export const sections: Section[] = [
     group: "Server",
     fields: [
       { key: "relay.enabled", label: "Relay controller" },
+      { key: "relay.mode", label: "Relay role" },
       { key: "instance_name", label: "Instance name" },
       ...under("Agents", [
         {
           key: "relay.agents",
           label: "Agents",
-          columns: { instance_name: "Instance name", secret: "Secret", cidr: "Networks" },
+          columns: [
+            { key: "instance_name", label: "Instance name" },
+            { key: "secret", label: "Secret" },
+            { key: "cidr", label: "Networks" }
+          ],
           rowNote: (name) => agentNote(app.state?.relay, name)
         },
         ...(
@@ -871,3 +987,10 @@ const excerpt = (id: string, title: string, keys: string[]): Section => {
 
 /** The country database's option on the groups page, since groups by country read it */
 export const COUNTRIES = excerpt("countries", "Countries", ["users.country_database"]);
+
+/** The options of blocking under the list of blocked users, which shows their effect */
+export const BLOCKING = excerpt(
+  "blocking",
+  "Blocking",
+  sections.find((s) => s.id === "blocking")!.fields.map((f) => f.key)
+);

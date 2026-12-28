@@ -12,6 +12,7 @@
   import Switch from "#lib/components/ui/Switch.svelte";
   import Textarea from "#lib/components/ui/Textarea.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
+  import AudiencePicker from "#lib/components/users/groups/AudiencePicker.svelte";
   import type { Draft } from "#lib/config/fields.js";
   import { helpParts } from "#lib/config/help.js";
   import type { Control, Field } from "#lib/config/sections.js";
@@ -21,7 +22,9 @@
     columnsOf,
     defaultText,
     draftOf,
+    emptyValue,
     groupsOf,
+    holdsEmpty,
     isHidden,
     isNumeric,
     type Row,
@@ -33,6 +36,8 @@
   } from "#lib/config/tables.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
 
+  import OptionalText from "./OptionalText.svelte";
+
   // an option that holds rows: a table of a line each while a row's fields fit one, past that each
   // row a section of its own that opens. Its fields come from the daemon's description of the
   // option, so a new field shows without a change here. The draft stays the option's whole value
@@ -41,6 +46,8 @@
     control: Control;
     /** the fields of a row, as the daemon describes them */
     entries: Schemas["EntryView"][];
+    /** the groups a cell of groups picks from */
+    choices: string[];
     draft: Draft;
     disabled: boolean;
     /** an id the help line carries, for aria-describedby */
@@ -53,6 +60,7 @@
     field,
     control,
     entries,
+    choices,
     draft = $bindable(),
     disabled,
     described,
@@ -64,7 +72,7 @@
 
   const columns = $derived(columnsOf(field, entries));
   const onALine = $derived(columns.length <= MOST_ON_A_LINE);
-  const groups = $derived(groupsOf(field, columns));
+  const groups = $derived(groupsOf(columns));
   const named = $derived(control === "map");
   const nameLabel = $derived(field.rowName ?? "Name");
 
@@ -124,12 +132,13 @@
   };
   const change = (row: Row, changed: Row) =>
     commit(rows.map((r) => (r.id === row.id ? changed : r)));
-  const setCell = (row: Row, key: string, cell: unknown) => change(row, withCell(row, key, cell));
+  const setCell = (row: Row, column: Column, cell: unknown) =>
+    change(row, withCell(row, column.key, cell, holdsEmpty(column)));
 
-  const typeSecret = (row: Row, key: string, text: string) => {
-    const slot = `${row.id}:${key}`;
-    if (!before.has(slot)) before.set(slot, cellOf(row, key));
-    setCell(row, key, text || before.get(slot));
+  const typeSecret = (row: Row, column: Column, text: string) => {
+    const slot = `${row.id}:${column.key}`;
+    if (!before.has(slot)) before.set(slot, cellOf(row, column.key));
+    setCell(row, column, text || before.get(slot));
   };
 
   /** Focuses the first control of the row with `id`, or the Add button when there is no row */
@@ -146,7 +155,7 @@
     const id = next++;
     added.add(id);
     opened.add(id);
-    commit([...rows, { id, name: "", value: {} }]);
+    commit([...rows, { id, name: "", value: emptyValue(columns) }]);
     void focusRow(id);
   };
 
@@ -198,17 +207,40 @@
       class={inline ? "mx-2 mt-2" : "my-1.5"}
       aria-label={label}
       checked={(held ?? column.default) === true}
-      onCheckedChange={(v) => setCell(row, column.key, v)}
+      onCheckedChange={(v) => setCell(row, column, v)}
       {disabled} />
   {:else if column.kind === "select"}
     <Select
       class={inline ? INLINE : "w-full"}
       aria-label={label}
-      bind:value={() => String(held ?? ""), (v) => setCell(row, column.key, v)}
+      bind:value={() => String(held ?? ""), (v) => setCell(row, column, v)}
       options={[
-        { value: "", label: column.default ? `Default (${column.default})` : "Default" },
+        {
+          value: "",
+          label: column.default ? `Default (${column.default})` : (column.placeholder ?? "Default")
+        },
         ...column.choices.map((c) => ({ value: c, label: c }))
       ]}
+      {disabled} />
+  {:else if column.kind === "groups"}
+    <!-- a row says who among the groups; everyone is no row at all -->
+    <AudiencePicker
+      class={inline ? "border-transparent bg-transparent shadow-none" : "w-fit min-w-40"}
+      value={Array.isArray(held) ? held.map(String) : []}
+      {choices}
+      {label}
+      everyone={false}
+      {disabled}
+      onchange={(picked) => setCell(row, column, picked)} />
+  {:else if column.kind === "optional-text"}
+    <OptionalText
+      empty={column.empty ?? "Empty"}
+      placeholder={column.placeholder}
+      aria-label={label}
+      bind:value={
+        () => (held === undefined || held === null ? null : String(held)),
+        (text) => setCell(row, column, text)
+      }
       {disabled} />
   {:else if column.kind === "list"}
     <Textarea
@@ -220,7 +252,7 @@
       aria-label={label}
       placeholder={defaultText(column) || "One per line"}
       value={lines(held)}
-      oninput={(e) => setCell(row, column.key, fromLines(e.currentTarget.value))}
+      oninput={(e) => setCell(row, column, fromLines(e.currentTarget.value))}
       {disabled} />
   {:else if column.kind === "secret"}
     <Input
@@ -230,7 +262,7 @@
       aria-label={label}
       placeholder={isHidden(held) ? "Type a new value to replace it" : ""}
       value={isHidden(held) ? "" : String(held ?? "")}
-      oninput={(e) => typeSecret(row, column.key, e.currentTarget.value)}
+      oninput={(e) => typeSecret(row, column, e.currentTarget.value)}
       {disabled} />
   {:else}
     <Input
@@ -239,11 +271,11 @@
         column.kind === "integer" ? "numeric" : column.kind === "number" ? "decimal" : undefined
       }
       aria-label={label}
-      placeholder={defaultText(column)}
+      placeholder={defaultText(column) || column.placeholder}
       value={String(held ?? "")}
       oninput={(e) => {
         const text = e.currentTarget.value;
-        setCell(row, column.key, isNumeric(column) ? typedNumber(text) : text);
+        setCell(row, column, isNumeric(column) ? typedNumber(text) : text);
       }}
       {disabled} />
   {/if}

@@ -13,13 +13,16 @@
   import { REDACTED } from "#lib/config/tables.js";
   import { DEFAULT } from "#lib/users/groups.js";
 
+  import OptionalText from "./OptionalText.svelte";
   import TableEditor from "./TableEditor.svelte";
 
   type Props = {
     field: Field;
     control: Control;
-    /** the names a select offers, or the groups a group list picks from */
+    /** the names a select offers, or the groups a group list or a table's cells pick from */
     choices: string[];
+    /** the option can be left not set, which a select offers as a choice */
+    unsettable: boolean;
     /** the fields of a table's rows */
     entries: Schemas["EntryView"][];
     draft: Draft;
@@ -34,6 +37,7 @@
     field,
     control,
     choices,
+    unsettable,
     entries,
     draft = $bindable(),
     disabled,
@@ -74,7 +78,10 @@
     id={field.key}
     class="w-full"
     bind:value={draft}
-    options={choices.map((c) => ({ value: c as Draft, label: c }))}
+    options={[
+      ...(unsettable ? [{ value: "" as Draft, label: field.placeholder ?? "not set" }] : []),
+      ...choices.map((c) => ({ value: c as Draft, label: c }))
+    ]}
     {disabled} />
 {:else if control === "notify-mode"}
   <Segmented
@@ -85,6 +92,15 @@
     bind:value={draft as NotifyMode}
     label={field.label}
     aria-describedby={described}
+    {disabled} />
+{:else if control === "optional-text"}
+  <OptionalText
+    id={field.key}
+    empty={field.empty ?? "Empty"}
+    placeholder={field.placeholder}
+    aria-describedby={described}
+    aria-invalid={invalid || undefined}
+    bind:value={draft as string | null}
     {disabled} />
 {:else if control === "secret"}
   {#if changing}
@@ -136,7 +152,7 @@
     class="w-fit min-w-40"
     onchange={(picked) => (draft = picked === null ? DEFAULT : picked.join("\n"))} />
 {:else if control === "map" || control === "table-list"}
-  <TableEditor {field} {control} {entries} bind:draft {disabled} {described} {error} />
+  <TableEditor {field} {control} {entries} {choices} bind:draft {disabled} {described} {error} />
 {:else if control === "list" || control === "regex-list" || control === "cidr-list"}
   <!-- grows with its lines between the two heights, then scrolls; lists take one entry a line -->
   <Textarea
