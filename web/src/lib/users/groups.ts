@@ -4,6 +4,9 @@ import { valueAt as at } from "#lib/config/values.js";
 import { listText, plural } from "#lib/format.js";
 import { same } from "#lib/lists/keyed.svelte.js";
 
+import type { AnswersChange } from "./answers";
+import { countriesOf } from "./countries";
+
 export type GroupSummary = Schemas["GroupSummary"];
 export type UserGroup = Schemas["UserGroup"];
 type Builtin = Schemas["BuiltinGroup"];
@@ -22,6 +25,8 @@ export const BUDDIES = "buddies" satisfies Builtin;
 export const LEECHERS = "leechers" satisfies Builtin;
 /** The group everyone is in, below every other, which holds what no group above sets */
 export const DEFAULT = "default" satisfies Builtin;
+/** The users blocked from uploads, whose groups count for nothing */
+export const BLACKLISTED = "blacklisted" satisfies Builtin;
 
 /** The names a user-defined group cannot take; the type check fails unless it lists them all */
 const BUILTIN: string[] = Object.keys({
@@ -45,6 +50,10 @@ export const nameProblem = (name: string, taken: string[]): string | null => {
 export const chosenGroups = (groups: UserGroup[]): string[] =>
   groups.filter((g) => g.kind === "manual" && g.name !== BUDDIES).map((g) => g.name);
 
+/** Whether users can be put in `group`: one of our own that lists no countries */
+export const takesMembers = (group: GroupSummary) =>
+  group.defined && !group.builtin && group.kind !== "country";
+
 /** `names` with `name` in it, once */
 export const withGroup = (names: string[], name: string) =>
   names.includes(name) ? names : [...names, name];
@@ -52,14 +61,21 @@ export const withGroup = (names: string[], name: string) =>
 /** `names` without `name` */
 export const withoutGroup = (names: string[], name: string) => names.filter((n) => n !== name);
 
+const userDefined = (values: unknown) =>
+  (at(values, USER_DEFINED) ?? {}) as Record<string, unknown>;
+
 /**
- * The groups something can be for, such as a share or the files users may send: the buddies and
- * the user-defined groups of the options `values`, by name
+ * The groups files can be taken from: the buddies and the user-defined groups of the options
+ * `values`, by name
  */
 export const groupChoices = (values: unknown): string[] => [
   BUDDIES,
-  ...Object.keys((at(values, USER_DEFINED) ?? {}) as Record<string, unknown>).toSorted()
+  ...Object.keys(userDefined(values)).toSorted()
 ];
+
+/** The groups a share can be shown to: those of `groupChoices` that users are put in */
+export const audienceChoices = (values: unknown): string[] =>
+  groupChoices(values).filter((name) => !countriesOf(userDefined(values)[name]).length);
 
 /** Each share alias with the groups that see it; a share not listed is seen by everyone */
 export type VisibleTo = Record<string, string[]>;
@@ -285,8 +301,14 @@ export const notSetBy = (names: string[], upload: Upload | null | undefined) => 
   return names.filter((name) => !held.has(name));
 };
 
+/** The name a group is shown by, for the groups that are not called by their own */
+const LABELS: Record<string, string> = {
+  [DEFAULT]: "Everyone",
+  [BLACKLISTED]: "Blocked users"
+};
+
 /** The name a group is shown by: the default group is everyone */
-export const groupLabel = (name: string) => (name === DEFAULT ? "Everyone" : name);
+export const groupLabel = (name: string) => LABELS[name] ?? name;
 
 /**
  * What a user's uploads get and which group each comes from, "Queue: buddies · Speed: no limit
@@ -327,6 +349,10 @@ export type GroupForm = {
   own: boolean;
   name: string;
   color: string;
+  /** the codes of the countries whose users are in it, empty for a group users are put in */
+  countries: string[];
+  /** what changes in what its members are told */
+  answers: AnswersChange["changed"];
   /** the upload settings as drafted, and as they were when the form opened */
   draft: Record<string, string>;
   started: Record<string, string>;
@@ -369,10 +395,17 @@ export const groupPatch = (
   if ("error" in parsed) return parsed;
   const renamed = !!form.from && form.name !== form.from;
   if (form.own) {
-    const groups = mapOf<object>(values, USER_DEFINED);
+    const groups = mapOf<{ answers?: object }>(values, USER_DEFINED);
+    const held = groups[form.from];
     set[USER_DEFINED] = {
       ...Object.fromEntries(Object.entries(groups).filter(([n]) => n !== form.from)),
-      [form.name]: { ...groups[form.from], color: form.color, upload: parsed.upload }
+      [form.name]: {
+        ...held,
+        color: form.color,
+        countries: form.countries,
+        upload: parsed.upload,
+        answers: { ...held?.answers, ...form.answers }
+      }
     };
     const order = listOf(values, ORDER);
     if (renamed && order.includes(form.from))
@@ -383,6 +416,11 @@ export const groupPatch = (
       const option = `transfers.groups.${form.from}.upload.${key}`;
       const value = at(parsed.upload, key);
       if (value === null || value === undefined) unset.push(option);
+      else set[option] = value;
+    }
+    for (const [key, value] of Object.entries(form.answers)) {
+      const option = `transfers.groups.${form.from}.answers.${key}`;
+      if (value === null) unset.push(option);
       else set[option] = value;
     }
   }

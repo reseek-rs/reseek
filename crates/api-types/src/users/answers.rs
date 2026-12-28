@@ -77,3 +77,47 @@ pub enum FreeSlot {
   /// none is free
   No,
 }
+
+/// A variable of the profile text and the refusal reason, written as its name in double braces,
+/// such as `{{user}}`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TemplateVariable {
+  /// name of the user asking
+  User,
+  /// their highest group
+  Group,
+  /// two-letter code of their country, or `unknown`
+  Country,
+  /// size of everything sent, such as `1.2 TiB`
+  Sent,
+  /// number of files sent
+  FilesSent,
+  /// number of users files were sent to
+  PeopleSentTo,
+  /// size of everything sent to the user asking
+  SentToUser,
+  /// number of files sent to them
+  FilesSentToUser,
+  /// number of shared files they see
+  SharedFiles,
+  /// number of shared folders they see
+  SharedFolders,
+  /// number of upload slots, as they are told
+  Slots,
+  /// whether an upload slot is free, `yes` or `no`, as they are told
+  FreeSlot,
+  /// number of queued uploads, as they are told
+  QueueLength,
+  /// date and time with its UTC offset, such as `2026-01-02 15:04 +01:00`
+  Time,
+}
+
+impl std::str::FromStr for TemplateVariable {
+  type Err = String;
+
+  /// Reads a variable by its name, without the braces.
+  fn from_str(text: &str) -> Result<Self, String> {
+    serde_plain::from_str(text).map_err(|_| format!("No variable named {text}"))
+  }
+}

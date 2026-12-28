@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { ORDER, USER_DEFINED, VISIBLE_TO } from "#lib/users/groups.js";
+import { ANSWER_FIELDS, answerOption } from "#lib/users/answers.js";
+import {
+  BLACKLISTED,
+  BUDDIES,
+  LEECHERS,
+  ORDER,
+  USER_DEFINED,
+  VISIBLE_TO
+} from "#lib/users/groups.js";
 
 import { type ConfigView, controlOf, errorsByKey, fromDraft, toDraft } from "./fields";
 import fixture from "./fixtures/view.json";
@@ -13,14 +21,6 @@ import { valueAt } from "./values";
  * whether the daemon is a controller is `relay.enabled`
  */
 const unlisted = new Set(["relay.mode"]);
-
-/**
- * The answers a group's members get that no form names yet. The message to blocked users is left
- * out because the Blocking form has it
- * TODO: name these with the groups page's settings once it has a form for them
- */
-const withoutForm =
-  /^transfers\.groups\.(?!blacklisted\.answers\.refusal_reason$)(buddies|leechers|blacklisted)\.answers\./;
 
 /**
  * The daemon's options view of the default configuration with an empty config.toml, written by
@@ -44,15 +44,20 @@ describe("the settings forms", () => {
   it("give every option of the daemon a section and a name of its own", () => {
     const fields = [...sections, BLOCKING].flatMap((s) => s.fields);
     const named = new Set(fields.map((f) => f.key));
+    const told = new Set<string>(
+      ([BUDDIES, LEECHERS, BLACKLISTED] as const).flatMap((group) =>
+        ANSWER_FIELDS.map((answer) => answerOption(group, answer.key))
+      )
+    );
     // the groups page edits the groups, their order, their settings and who sees each share
     const onGroupsPage = (key: string) =>
       new Set<string>([ORDER, USER_DEFINED, VISIBLE_TO]).has(key) ||
       /^transfers\.groups\.(default|buddies|leechers)\.upload\./.test(key) ||
-      key.startsWith("transfers.groups.leechers.thresholds.");
+      key.startsWith("transfers.groups.leechers.thresholds.") ||
+      told.has(key);
     expect(
       Object.keys(view.fields).filter(
-        (key) =>
-          !named.has(key) && !unlisted.has(key) && !onGroupsPage(key) && !withoutForm.test(key)
+        (key) => !named.has(key) && !unlisted.has(key) && !onGroupsPage(key)
       )
     ).toEqual([]);
     expect(fields.filter((f) => f.label === f.key)).toEqual([]);

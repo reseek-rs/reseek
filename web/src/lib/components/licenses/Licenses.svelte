@@ -1,22 +1,28 @@
 <script lang="ts">
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
 
+  import { api } from "#lib/api/client.js";
+  import LoadError from "#lib/components/LoadError.svelte";
   import InfoList from "#lib/components/system/InfoList.svelte";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Card from "#lib/components/ui/Card.svelte";
   import Disclosure from "#lib/components/ui/Disclosure.svelte";
   import * as Filter from "#lib/components/ui/filter/filter.js";
+  import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import { plural } from "#lib/format.js";
   import type { NoticePackage, Notices } from "#lib/licenses/notices.js";
   import thirdParty from "#lib/licenses/third-party.json";
   import { ListAddress, textField } from "#lib/lists/address.svelte.js";
   import { typedFilter } from "#lib/lists/filtered.js";
   import { matcher } from "#lib/lists/match.js";
+  import { Loader } from "#lib/loader.svelte.js";
+  import { call } from "#lib/request.js";
   import { useCrumbs } from "#lib/shell/crumbs.svelte.js";
   import { LICENSE, REPOSITORY } from "#lib/shell/project.js";
   import { Expansion } from "#lib/tree/expansion.svelte.js";
 
-  // reseek's own license and source, then the code it ships from others, by license
+  // reseek's own license and source, the country data it downloads, then the code it ships from
+  // others, by license
   type Props = {
     /** the address, which holds the filter */
     query: URLSearchParams;
@@ -25,6 +31,11 @@
   };
 
   let { query, onquery }: Props = $props();
+
+  const countries = Loader.keyed("users/country-database", () =>
+    call(() => api.GET("/api/v0/users/country-database"))
+  );
+  void countries.load();
 
   const notices: Notices = thirdParty;
   const PACKAGES = ["package", "packages"] as const;
@@ -76,7 +87,33 @@
         {REPOSITORY}
       </a>
     </dd>
+    <!-- the default database's license asks for the link. Its line is there while the source
+         loads, since it is the usual one, so the list under it stays where it is -->
+    {#if countries.loading || countries.data?.source === "dbIpLite"}
+      <dt>Country data</dt>
+      <dd>
+        {#if countries.loading}
+          <Skeleton class="my-0.5 h-4 w-48" />
+        {:else}
+          <a
+            href="https://db-ip.com"
+            target="_blank"
+            rel="noreferrer"
+            class="text-accent hover:underline">
+            IP Geolocation by DB-IP
+          </a>,
+          <a
+            href="https://creativecommons.org/licenses/by/4.0/"
+            target="_blank"
+            rel="noreferrer"
+            class="text-accent hover:underline">
+            CC-BY-4.0
+          </a>
+        {/if}
+      </dd>
+    {/if}
   </InfoList>
+  <LoadError loader={countries} />
 </Card>
 
 <section class="flex flex-col gap-section" aria-label="Third-party licenses">

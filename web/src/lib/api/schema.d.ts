@@ -8673,6 +8673,12 @@ export interface components {
          */
         SuspectReason: "belowDeclaredBitrate" | "lossySizedLossless";
         /**
+         * @description A variable of the profile text and the refusal reason, written as its name in double braces,
+         *     such as `{{user}}`.
+         * @enum {string}
+         */
+        TemplateVariable: "user" | "group" | "country" | "sent" | "files_sent" | "people_sent_to" | "sent_to_user" | "files_sent_to_user" | "shared_files" | "shared_folders" | "slots" | "free_slot" | "queue_length" | "time";
+        /**
          * @description Our ticker in a room, the body of `POST /rooms/joined/{roomName}/ticker`, written as a
          *     bare JSON string; an empty string clears it.
          * @example listening to Animals

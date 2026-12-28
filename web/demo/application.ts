@@ -92,6 +92,8 @@ const SET: Record<string, unknown> = {
       g.name,
       {
         color: g.color,
+        countries: g.countries ?? [],
+        answers: g.answers ?? {},
         upload: {
           ...(valueAt(VIEW.values, "transfers.groups.default.upload") as Record<string, unknown>),
           ...g.upload

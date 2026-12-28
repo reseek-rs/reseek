@@ -3,28 +3,14 @@
 //! A variable is its name in double braces, `{{user}}`. Everything else stays as typed: single
 //! braces, a name that is no variable, and braces with a space or nothing in them.
 //!
-//! | Variable | Value |
-//! | --- | --- |
-//! | `{{user}}` | name of the user asking |
-//! | `{{group}}` | their highest group |
-//! | `{{country}}` | two-letter code of their country, or `unknown` |
-//! | `{{sent}}` | size of everything sent, such as `1.2 TiB` |
-//! | `{{files_sent}}` | number of files sent |
-//! | `{{people_sent_to}}` | number of users files were sent to |
-//! | `{{sent_to_user}}` | size of everything sent to the user asking |
-//! | `{{files_sent_to_user}}` | number of files sent to them |
-//! | `{{shared_files}}` | number of shared files they see |
-//! | `{{shared_folders}}` | number of shared folders they see |
-//! | `{{slots}}` | number of upload slots, as they are told |
-//! | `{{free_slot}}` | whether an upload slot is free, `yes` or `no`, as they are told |
-//! | `{{queue_length}}` | number of queued uploads, as they are told |
-//! | `{{time}}` | date and time with its UTC offset, such as `2026-01-02 15:04 +01:00` |
+//! [`TemplateVariable`] lists them, with the value of each.
 //!
-//! - The sent figures cover the succeeded uploads `transfers.db` holds, so they drop when
-//!   `retention.transfers.purge_removed_after` deletes rows.
+//! The sent figures cover the succeeded uploads `transfers.db` holds, so they drop when
+//! `retention.transfers.purge_removed_after` deletes rows.
 
 use std::borrow::Cow;
 
+use api_types::users::TemplateVariable;
 use bytesize::ByteSize;
 use chrono::{DateTime, FixedOffset};
 use reseek_shares::SharedCounts;
@@ -100,28 +86,28 @@ impl Variables<'_> {
     let end = inside.find(|c: char| !(c.is_ascii_lowercase() || c == '_'))?;
     let (name, closing) = inside.split_at(end);
     let after = closing.strip_prefix(CLOSE)?;
-    Some((self.value(name)?, after))
+    // a name that is no variable stays as typed
+    let variable = name.parse().ok()?;
+    Some((self.value(variable), after))
   }
 
-  fn value(&self, name: &str) -> Option<Cow<'_, str>> {
-    let value = match name {
-      "user" => self.user.into(),
-      "group" => self.group.into(),
-      "country" => self.country.unwrap_or("unknown").into(),
-      "sent" => size(self.sent.bytes),
-      "files_sent" => self.sent.files.to_string().into(),
-      "people_sent_to" => self.people_sent_to.to_string().into(),
-      "sent_to_user" => size(self.sent_to_user.bytes),
-      "files_sent_to_user" => self.sent_to_user.files.to_string().into(),
-      "shared_files" => self.shared.files.to_string().into(),
-      "shared_folders" => self.shared.directories.to_string().into(),
-      "slots" => self.slots.to_string().into(),
-      "free_slot" => Cow::Borrowed(if self.free_slot { "yes" } else { "no" }),
-      "queue_length" => self.queue_length.to_string().into(),
-      "time" => self.time.format("%Y-%m-%d %H:%M %:z").to_string().into(),
-      _ => return None,
-    };
-    Some(value)
+  fn value(&self, variable: TemplateVariable) -> Cow<'_, str> {
+    match variable {
+      TemplateVariable::User => self.user.into(),
+      TemplateVariable::Group => self.group.into(),
+      TemplateVariable::Country => self.country.unwrap_or("unknown").into(),
+      TemplateVariable::Sent => size(self.sent.bytes),
+      TemplateVariable::FilesSent => self.sent.files.to_string().into(),
+      TemplateVariable::PeopleSentTo => self.people_sent_to.to_string().into(),
+      TemplateVariable::SentToUser => size(self.sent_to_user.bytes),
+      TemplateVariable::FilesSentToUser => self.sent_to_user.files.to_string().into(),
+      TemplateVariable::SharedFiles => self.shared.files.to_string().into(),
+      TemplateVariable::SharedFolders => self.shared.directories.to_string().into(),
+      TemplateVariable::Slots => self.slots.to_string().into(),
+      TemplateVariable::FreeSlot => Cow::Borrowed(if self.free_slot { "yes" } else { "no" }),
+      TemplateVariable::QueueLength => self.queue_length.to_string().into(),
+      TemplateVariable::Time => self.time.format("%Y-%m-%d %H:%M %:z").to_string().into(),
+    }
   }
 }
 

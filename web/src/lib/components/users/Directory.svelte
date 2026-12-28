@@ -57,7 +57,14 @@
   import { canManage, configBlocked, reach, setBuddy, setGroups } from "#lib/users/actions.js";
   import { blocking, toggleBlock, unblockMany } from "#lib/users/block.svelte.js";
   import { DIRECTORY_FIELDS } from "#lib/users/directory.js";
-  import { BUDDIES, chosenGroups, queueOf, withGroup, withoutGroup } from "#lib/users/groups.js";
+  import {
+    BUDDIES,
+    chosenGroups,
+    queueOf,
+    takesMembers,
+    withGroup,
+    withoutGroup
+  } from "#lib/users/groups.js";
   import { pictureOf } from "#lib/users/profile.svelte.js";
   import { type UserSummary, users as usersStore } from "#lib/users/users.svelte.js";
   import { BUDDY, CONFIG_BLOCKED } from "#lib/wording.js";
@@ -135,7 +142,7 @@
     return group && !names.includes(group) ? [...names, group] : names;
   });
   /** the groups a selection can be put in: the user-defined groups of the configuration */
-  const joinable = $derived(groupList.data?.groups.filter((g) => !g.builtin && g.defined) ?? []);
+  const joinable = $derived(groupList.data?.groups.filter(takesMembers) ?? []);
 
   /** the page shown, buddies first within the sort */
   const shown = $derived([

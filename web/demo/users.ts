@@ -32,12 +32,24 @@ export const GROUPS: {
   color: string;
   members: string[];
   upload: Record<string, unknown>;
+  /** what its members are told in place of what everyone is */
+  answers?: Record<string, unknown>;
+  /** the countries whose users are its members, for one no one is put in */
+  countries?: string[];
 }[] = [
   {
     name: "friends",
     color: "violet",
     members: [USERS[0], USERS[2], USERS[3], USERS[12]],
-    upload: { slots: 3 }
+    upload: { slots: 3 },
+    answers: {
+      description:
+        "Hi {{user}}! You have taken {{sent_to_user}} from me so far.\n\n" +
+        "{{shared_files}} files to browse, {{slots}} slots, {{queue_length}} waiting.",
+      picture: "/var/lib/reseek/profile/friends.jpg",
+      free_slot: "yes",
+      queue_length: 0
+    }
   },
   {
     name: "jazz_heads",
@@ -49,7 +61,16 @@ export const GROUPS: {
     name: "slow_peers",
     color: "amber",
     members: [USERS[4], USERS[33]],
-    upload: { speed_limit: 256, slots: 1 }
+    upload: { speed_limit: 256, slots: 1 },
+    answers: { queue_length: 40, queue_place: 40, refusal_reason: "Try again tomorrow, {{user}}" }
+  },
+  {
+    name: "nordic",
+    color: "green",
+    members: [],
+    upload: { slots: 2 },
+    answers: { description: "Hej! {{user}} from {{country}}", picture: "" },
+    countries: ["SE", "NO", "DK", "FI"]
   }
 ];
 
@@ -104,15 +125,16 @@ const block = (username: string, i: number): Schemas["Block"] => ({
 const known = (username: string, n: number) => {
   const theirDownloads = downloads().filter((t) => t.username === username);
   const theirUploads = uploads().filter((t) => t.username === username);
-  const groups = GROUPS.filter((g) => g.members.includes(username)).map(
-    (g): Schemas["UserGroup"] => ({
-      name: g.name,
-      kind: "manual",
-      defined: true,
-      uploadSettings: false,
-      color: g.color
-    })
-  );
+  const countryCode = n % 9 === 8 ? null : COUNTRIES[n % COUNTRIES.length];
+  const groups = GROUPS.filter(
+    (g) => g.members.includes(username) || (countryCode && g.countries?.includes(countryCode))
+  ).map((g): Schemas["UserGroup"] => ({
+    name: g.name,
+    kind: g.countries ? "country" : "manual",
+    defined: true,
+    uploadSettings: false,
+    color: g.color
+  }));
   const buddy = BUDDIES.includes(username);
   const blocked = BLOCKED.indexOf(username);
   return {
@@ -123,12 +145,12 @@ const known = (username: string, n: number) => {
     presence: blocked >= 0 ? "Offline" : PRESENCE[n % PRESENCE.length],
     presenceAt: ago((n * 17) % 600),
     isPrivileged: n % 5 === 1,
-    countryCode: n % 9 === 8 ? null : COUNTRIES[n % COUNTRIES.length],
+    countryCode,
     groups: buddy
       ? [
           {
             name: "buddies",
-            kind: "smart" as const,
+            kind: "manual" as const,
             defined: true,
             uploadSettings: true,
             color: "blue"
@@ -213,7 +235,8 @@ const summary = (username: string, n: number): Summary => {
 
 const SUMMARIES = USERS.map(summary);
 
-const byName = (username: string) => {
+/** What the directory shows of `username` */
+export const byName = (username: string) => {
   const n = USERS.indexOf(username);
   return n >= 0 ? (SUMMARIES[n] ?? summary(username, n)) : summary(username, USERS.length + 3);
 };
@@ -363,7 +386,7 @@ const groupList = (): Schemas["GroupList"] => ({
     },
     {
       name: "buddies",
-      kind: "smart",
+      kind: "manual",
       defined: true,
       uploadSettings: true,
       color: "blue",
@@ -381,24 +404,14 @@ const groupList = (): Schemas["GroupList"] => ({
       members: 6,
       shares: []
     },
-    {
-      name: "blacklisted",
-      kind: "smart",
-      defined: true,
-      uploadSettings: false,
-      color: "red",
-      builtin: true,
-      members: BLOCKED.length,
-      shares: []
-    },
     ...GROUPS.map((g) => ({
       name: g.name,
-      kind: "manual" as const,
+      kind: g.countries ? ("country" as const) : ("manual" as const),
       defined: true,
       uploadSettings: Object.keys(g.upload).length > 0,
       color: g.color,
       builtin: false,
-      members: g.members.length,
+      members: SUMMARIES.filter((s) => s.groups.some((u) => u.name === g.name)).length,
       shares: []
     }))
   ]
@@ -497,6 +510,7 @@ export const userRoutes: Route[] = [
     addresses: []
   })),
   json("post", "/api/v0/users/blocked/import", () => ({ added: 0, skipped: 0 })),
+  get("/api/v0/users/country-database", () => ({ source: "dbIpLite", refreshedAt: ago(9_000) })),
   get("/api/v0/groups", groupList),
   json("delete", "/api/v0/groups/{name}/members", ({ path }) => ({ users: members(path.name) })),
   json("post", "/api/v0/groups/{name}/members/move", ({ path }) => ({ users: members(path.name) })),

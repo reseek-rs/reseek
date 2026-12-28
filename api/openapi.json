@@ -27451,6 +27451,26 @@
           "lossySizedLossless"
         ]
       },
+      "TemplateVariable": {
+        "type": "string",
+        "description": "A variable of the profile text and the refusal reason, written as its name in double braces,\nsuch as `{{user}}`.",
+        "enum": [
+          "user",
+          "group",
+          "country",
+          "sent",
+          "files_sent",
+          "people_sent_to",
+          "sent_to_user",
+          "files_sent_to_user",
+          "shared_files",
+          "shared_folders",
+          "slots",
+          "free_slot",
+          "queue_length",
+          "time"
+        ]
+      },
       "TickerText": {
         "type": "string",
         "description": "Our ticker in a room, the body of `POST /rooms/joined/{roomName}/ticker`, written as a\nbare JSON string; an empty string clears it.",

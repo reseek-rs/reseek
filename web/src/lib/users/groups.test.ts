@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  audienceChoices,
+  groupChoices,
   audienceOf,
   chosenGroups,
   deletePatch,
@@ -155,6 +157,8 @@ describe("the options a group's save writes", () => {
     draft: uploadDraft(null),
     started: uploadDraft(null),
     seen: ["Rare", "live"],
+    countries: [],
+    answers: {},
     ...fields
   });
   const written = (patch: ReturnType<typeof groupPatch>) => {
@@ -203,6 +207,20 @@ describe("the options a group's save writes", () => {
     expect(patch.set).toEqual({ "transfers.groups.leechers.upload.limits.weekly.files": 0 });
   });
 
+  it("adds what changes in what members are told to what the group holds", () => {
+    const answers = { free_slot: "no", picture: null };
+    const own = written(groupPatch(values, form({ answers, countries: ["SE"] })));
+    expect(own.set["transfers.groups.user_defined"]).toMatchObject({
+      jazz: { countries: ["SE"], answers: { description: "hi", free_slot: "no", picture: null } }
+    });
+    const builtin = { from: "leechers", name: "leechers", own: false, seen: null, answers };
+    const patch = written(
+      groupPatch(values, form({ ...builtin, draft: uploadDraft({}), started: uploadDraft({}) }))
+    );
+    expect(patch.set).toEqual({ "transfers.groups.leechers.answers.free_slot": "no" });
+    expect(patch.unset).toEqual(["transfers.groups.leechers.answers.picture"]);
+  });
+
   it("never takes out the buddies' slots or speed limit, whose empty is no limit", () => {
     const started = uploadDraft({ slots: 4, speed_limit: 0 });
     const draft = { ...started, slots: "", speed_limit: "" };
@@ -225,6 +243,14 @@ describe("the options a group's save writes", () => {
     );
     expect(patch).toEqual({ error: "Minimum shared files must be a whole number of at least 1" });
   });
+});
+
+it("a group by country can be sent files from, but no share is shown to it", () => {
+  const values = {
+    transfers: { groups: { user_defined: { nordic: { countries: ["SE"] }, jazz: {} } } }
+  };
+  expect(groupChoices(values)).toEqual(["buddies", "jazz", "nordic"]);
+  expect(audienceChoices(values)).toEqual(["buddies", "jazz"]);
 });
 
 describe("deleting a group", () => {

@@ -8,7 +8,7 @@
   import Card from "#lib/components/ui/Card.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
-  import Textarea from "#lib/components/ui/Textarea.svelte";
+  import TemplateText from "#lib/components/users/TemplateText.svelte";
   import UserCard from "#lib/components/users/UserCard.svelte";
   import { editability, pageNotice } from "#lib/config/editability.js";
   import type { OptionKey } from "#lib/config/keys.js";
@@ -19,12 +19,14 @@
   import { plural } from "#lib/format.js";
   import { call, type Outcome } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
+  import { objectUrl } from "#lib/ui/objecturl.svelte.js";
   import { ownName } from "#lib/users/actions.js";
   import {
     INTERESTS_HINT,
     OwnInterests,
     interestsEditability
   } from "#lib/users/interests.svelte.js";
+  import { pictureUpload } from "#lib/users/picture.js";
   import { ownProfile } from "#lib/users/profile.svelte.js";
   import { users } from "#lib/users/users.svelte.js";
 
@@ -87,7 +89,8 @@
   /** the text as saved, which the draft is compared with */
   let saved = $state<string | null>(null);
   let picked = $state<File | null>(null);
-  let pickedUrl = $state<string | null>(null);
+  const shownPick = objectUrl(() => picked);
+  const pickedUrl = $derived(shownPick.url);
   let removed = $state(false);
   let error = $state("");
   let saving = $state(false);
@@ -100,16 +103,6 @@
       if (saved === null || text === saved) text = from;
       saved = from;
     });
-  });
-  $effect(() => {
-    const file = picked;
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    pickedUrl = url;
-    return () => {
-      URL.revokeObjectURL(url);
-      pickedUrl = null;
-    };
   });
 
   const shownLists = $derived([
@@ -161,14 +154,7 @@
     }
     if (file) {
       steps.push({
-        send: () =>
-          call(() =>
-            api.PUT("/api/v0/profile/picture", {
-              body: file as never,
-              headers: { "Content-Type": file.type },
-              bodySerializer: (body) => body as BodyInit
-            })
-          ),
+        send: () => call(() => api.PUT("/api/v0/profile/picture", pictureUpload(file))),
         sent: () => {
           if (picked === file) picked = null;
         }
@@ -274,7 +260,7 @@
         {#if pictureEdit?.notice}<p class="text-xs text-fg-muted">{pictureEdit.notice}</p>{/if}
         <div class="flex flex-col gap-1">
           <label for="profile-text" class="text-xs font-medium text-fg-muted">Profile text</label>
-          <Textarea
+          <TemplateText
             id="profile-text"
             class="min-h-48 text-sm"
             placeholder="Text shown to other users"

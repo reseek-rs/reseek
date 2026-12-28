@@ -1,10 +1,13 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { app } from "#lib/app.svelte.js";
 import type { ConfigView } from "#lib/config/fields.js";
 import fixture from "#lib/config/fixtures/view.json";
 import { toasts } from "#lib/feedback/toast.svelte.js";
+import { live } from "#lib/live/live.svelte.js";
 import { session } from "#lib/session.svelte.js";
+import { userSummary } from "#lib/testing/fixtures.js";
 import { flush } from "#lib/testing/flush.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 
@@ -30,9 +33,30 @@ const group = (name: string, builtin = false) => ({
   uploadSettings: false
 });
 
+/** The profile as `username` of jazz is sent it */
+const previewOf = (username: string) => ({
+  username,
+  group: "jazz",
+  countryCode: null,
+  description: `hi ${username}`,
+  pictureUrl: null,
+  uploadSlots: 3,
+  freeUploadSlot: false,
+  queueLength: 7,
+  sources: {
+    description: "jazz",
+    picture: null,
+    uploadSlots: null,
+    freeUploadSlot: null,
+    queueLength: null
+  }
+});
+
 describe("the groups page", () => {
   afterEach(() => {
+    live.stop();
     session.principal = null;
+    app.options = null;
     toasts.splice(0);
     vi.unstubAllGlobals();
     document.body.innerHTML = "";
@@ -63,6 +87,195 @@ describe("the groups page", () => {
     [...document.querySelectorAll<HTMLButtonElement>("button")].find(
       (b) => b.getAttribute("aria-label") === label || b.textContent?.trim() === label
     )!;
+
+  const typeIn = (box: HTMLInputElement | HTMLTextAreaElement, text: string) => {
+    box.value = text;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+  };
+  /** Picks `choice` of the setting named `label` in what the group's members see */
+  const pick = (label: string, choice: string) => {
+    const group = document.querySelector(`[role="radiogroup"][aria-label="${label}"]`)!;
+    const item = [...group.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.trim() === choice
+    );
+    item?.click();
+    flushSync();
+    return !!item;
+  };
+
+  it("saves what a group's members see, then uploads the picture picked", async () => {
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: () => "blob:picked", revokeObjectURL: () => {} })
+    );
+    const { net, component } = await start();
+    document
+      .querySelector('[data-line="jazz"]')!
+      .querySelectorAll<HTMLButtonElement>("button")
+      .forEach((b) => b.textContent?.trim() === "Edit" && b.click());
+    await flush();
+    pick("Profile text", "Own text");
+    typeIn(document.querySelector("#answer-description")!, "hi ");
+    button("Variables").click();
+    flushSync();
+    button("Insert user").click();
+    await flush();
+    pick("Profile picture", "Own picture");
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "me.jpg", { type: "image/jpeg" });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    pick("Queue length", "Number");
+    typeIn(document.querySelector("#answer-queue_length")!, "12");
+    button("Save").click();
+    await flush();
+    const writes = net.requests.filter((r) => r.method !== "GET");
+    expect(writes.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([
+      "PATCH /api/v0/options/file",
+      "PUT /api/v0/groups/jazz/picture"
+    ]);
+    expect(writes[0].body).toMatchObject({
+      set: {
+        "transfers.groups.user_defined": {
+          jazz: { answers: { description: "hi {{user}}", queue_length: 12 } }
+        }
+      }
+    });
+    await unmount(component);
+  });
+
+  it("offers not set for blocked users only where nothing is set by default", async () => {
+    const { net, component } = await start();
+    const edits = [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
+      (b) => b.textContent?.trim() === "Edit"
+    );
+    edits.at(-1)!.click();
+    await flush();
+    expect(document.body.textContent).not.toContain("Upload settings");
+    expect(pick("Upload slots", "Not set")).toBe(false);
+    expect(pick("Upload speed (KiB/s)", "Not set")).toBe(true);
+    pick("Upload slots", "Real");
+    button("Save").click();
+    await flush();
+    expect(net.requests.find((r) => r.method === "PATCH")?.body).toMatchObject({
+      set: { "transfers.groups.blacklisted.answers.upload_slots": "real" },
+      unset: []
+    });
+    await unmount(component);
+  });
+
+  it.each([
+    ["nothing", {}, "Refused uploads"],
+    ["one setting", { upload_slots: "real" }, "Refused uploads · Custom upload slots"]
+  ])("says blocked users are told %s of their own", async (_, answers, line) => {
+    session.principal = { name: "me", role: "Administrator" } as never;
+    const options = view();
+    const { transfers } = options.values as {
+      transfers: { groups: { blacklisted: { answers: object } } };
+    };
+    Object.assign(transfers.groups.blacklisted.answers, answers);
+    app.options = options.values;
+    fakeNetwork((url) => {
+      if (url.pathname.endsWith("/options/view")) return options;
+      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies", true)] };
+      return {};
+    });
+    const component = mount(GroupsPage, { target: document.body });
+    await flush();
+    await flush();
+    const blocked = document.querySelector('a[href*="tab=blocked"]')!.closest("li")!;
+    expect(blocked.querySelector("p")?.textContent?.trim()).toBe(line);
+    await unmount(component);
+  });
+
+  it("previews the profile for the user named, and says which group each value is from", async () => {
+    session.principal = { name: "me", role: "ReadOnly" } as never;
+    const net = fakeNetwork((url) => {
+      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies", true)] };
+      if (url.pathname.endsWith("/profile/preview/alice")) return previewOf("alice");
+      return undefined;
+    });
+    const component = mount(GroupsPage, { target: document.body });
+    await flush();
+    const box = document.querySelector<HTMLInputElement>('[aria-label="Preview for user"]')!;
+    typeIn(box, "alice");
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await flush();
+    expect(net.requests.some((r) => r.url.pathname.endsWith("/profile/preview/alice"))).toBe(true);
+    const from = Object.fromEntries(
+      [...document.querySelectorAll("dl:last-of-type dt")].map((dt) => [
+        dt.textContent?.trim(),
+        dt.nextElementSibling?.textContent?.trim()
+      ])
+    );
+    expect(document.body.textContent).toContain("hi alice");
+    expect(from).toMatchObject({
+      "Profile text": "jazz",
+      "Profile picture": "Your profile",
+      "Queue length": "Real figure"
+    });
+    await unmount(component);
+  });
+
+  it("shows no other user's profile when the one named can't be loaded", async () => {
+    session.principal = { name: "me", role: "ReadOnly" } as never;
+    fakeNetwork((url) => {
+      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies", true)] };
+      if (url.pathname.endsWith("/profile/preview/bob"))
+        return { status: 500, body: { error: "No answer for bob" } };
+      const name = url.pathname.split("/profile/preview/")[1];
+      return name ? previewOf(name) : undefined;
+    });
+    const component = mount(GroupsPage, { target: document.body });
+    await flush();
+    const box = document.querySelector<HTMLInputElement>('[aria-label="Preview for user"]')!;
+    const choose = async (name: string) => {
+      typeIn(box, name);
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await flush();
+    };
+    await choose("alice");
+    expect(document.body.textContent).toContain("hi alice");
+    await choose("bob");
+    expect(document.body.textContent).toContain("No answer for bob");
+    expect(document.body.textContent).not.toContain("hi alice");
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    await choose("carol");
+    expect(document.body.textContent).toContain("hi carol");
+    expect(document.body.textContent).not.toContain("No answer for bob");
+    await unmount(component);
+  });
+
+  it("reads the preview again when the user in it changes, and for no other user", async () => {
+    session.principal = { name: "me", role: "ReadOnly" } as never;
+    let description = "hi from jazz";
+    const net = fakeNetwork((url) => {
+      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies", true)] };
+      if (url.pathname.endsWith("/profile/preview/alice"))
+        return { ...previewOf("alice"), description };
+      return undefined;
+    });
+    live.start();
+    const component = mount(GroupsPage, { target: document.body });
+    await flush();
+    const box = document.querySelector<HTMLInputElement>('[aria-label="Preview for user"]')!;
+    typeIn(box, "alice");
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await flush();
+    const reads = () =>
+      net.requests.filter((r) => r.url.pathname.endsWith("/profile/preview/alice")).length;
+    expect(reads()).toBe(1);
+    description = "hi from rock";
+    net.frame("users.updated", userSummary("bob", {}));
+    await flush();
+    expect(reads()).toBe(1);
+    net.frame("users.updated", userSummary("alice", {}));
+    await flush();
+    expect(reads()).toBe(2);
+    expect(document.body.textContent).toContain("hi from rock");
+    await unmount(component);
+  });
 
   it("writes a move still waiting when the page is left", async () => {
     const { net, component } = await start();
