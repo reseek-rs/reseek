@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { written } from "#lib/testing/fixtures.js";
+import { changed, written } from "#lib/testing/fixtures.js";
 import { fakeNetwork } from "#lib/testing/network.js";
 
 import type { ConfigView } from "./fields";
@@ -83,5 +83,27 @@ describe("a write from a page", () => {
     });
     const files = network.requests.map((r) => (r.body as { file: string }).file);
     expect(files).toEqual(["config.d/10-groups.toml", "config.toml"]);
+  });
+
+  it("ends the override of a key saved with the value its file already had", async () => {
+    const overridden = structuredClone(view);
+    const key = "soulseek.description";
+    overridden.overrides = { [key]: {} } as unknown as ConfigView["overrides"];
+    const network = fakeNetwork((url, method) => {
+      if (method !== "PATCH") return undefined;
+      return url.pathname.endsWith("/file") ? written({ optionsRevision: "saved" }) : changed();
+    });
+    const views = { data: overridden, load: async () => {} };
+    expect((await writeFromPage(views, { [key]: "as in the file" })).ok).toBe(true);
+    expect(network.requests.map((r) => r.url.pathname)).toEqual([
+      "/api/v0/options/file",
+      "/api/v0/options"
+    ]);
+    expect(network.requests[1].body).toEqual({
+      set: {},
+      unset: [key],
+      expiresIn: null,
+      revision: "saved"
+    });
   });
 });

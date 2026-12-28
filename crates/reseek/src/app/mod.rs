@@ -160,8 +160,8 @@ pub struct AppState {
   pub releases: Arc<Releases>,
   /// the engine of every domain
   pub services: Services,
-  /// held while our profile is changed, so one change reads the configuration file and the
-  /// picture the one before it left
+  /// held while a picture we send or our password is changed, so one change reads the
+  /// configuration file and the picture the one before it left
   pub profile_writes: Arc<tokio::sync::Mutex<()>>,
   /// set when the daemon is to start again once it has stopped
   restart: Arc<AtomicBool>,

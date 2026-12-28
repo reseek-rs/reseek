@@ -10,13 +10,14 @@ mod support;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
+use serde_json::json;
 use soulseek_client::soulseek_proto::PeerMessage;
 use soulseek_client::soulseek_proto::peer::{QueueDownload, UserInfo};
 use soulseek_client::{Config, search};
 use support::peer::PeerSide;
 use support::scripted::{Scripted, introduced};
 use support::soulfind;
-use support::{PATIENCE, daemon, daemon_listening, free_port, logged_in, signed_in, until};
+use support::{PATIENCE, daemon, daemon_listening, free_port, logged_in, save, signed_in, until};
 
 #[tokio::test]
 async fn another_user_searches_browses_and_asks_the_daemon() {
@@ -106,11 +107,7 @@ async fn another_user_searches_browses_and_asks_the_daemon() {
     (3, 0, true)
   );
 
-  let read = api.profile().await.unwrap().options_revision;
-  api
-    .set_profile_text("Jazz, mostly.", Some(&read))
-    .await
-    .unwrap();
+  save(&api, json!({ "soulseek.description": "Jazz, mostly." })).await;
   let mut png = Vec::new();
   let square = image::RgbaImage::from_pixel(900, 900, image::Rgba([10, 200, 90, 255]));
   image::ImageEncoder::write_image(
@@ -204,7 +201,7 @@ async fn each_user_is_told_what_their_group_sets() {
     .set_groups(friend.name(), &["friends".to_string()])
     .await
     .unwrap();
-  let uploads = serde_json::from_value(serde_json::json!({ "scopes": ["uploads"] })).unwrap();
+  let uploads = serde_json::from_value(json!({ "scopes": ["uploads"] })).unwrap();
   api.block(blocked.name(), &uploads).await.unwrap();
   // the peers reach the daemon from the address the server gives for them
   let given = friend.user.client.users().address(friend.name()).await;

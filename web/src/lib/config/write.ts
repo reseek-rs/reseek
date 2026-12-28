@@ -31,12 +31,15 @@ export const patchFile = (
     })
   );
 
+/** Replaces the text of the configuration file `file`, read at `revision` */
+export const replaceFile = (file: string, text: string, revision: string | null) =>
+  call(() => api.PUT("/api/v0/options/file", { body: { text, revision, file } }));
+
 /**
- * Sets and removes runtime overrides lasting `expiresIn`, made against `revision` of the options,
- * none when the options were never read
+ * Sets and removes runtime overrides lasting `expiresIn`, made against `revision` of the options
  */
 export const patchOverrides = (
-  revision: string | null,
+  revision: string,
   set: Record<string, unknown>,
   unset: string[],
   expiresIn: string | null
@@ -54,6 +57,9 @@ export const removeOverride = (view: ConfigView, key: string) =>
       params: { path: { key }, query: { revision: view.revision } }
     })
   );
+
+/** Why nothing can be changed from a page before its options are read */
+export const SETTINGS_LOADING = "Settings are still loading";
 
 /** A write that failed */
 export type Refused = Extract<Outcome<unknown>, { ok: false }>;
@@ -128,7 +134,8 @@ export const editabilityOf = (view: ConfigView, keys: string[]): Editability => 
  * Writes a change made on a page outside Settings, from the options `views` holds, as
  * `editabilityOf` says: to each key's file, or as runtime overrides that last until removed.
  * Files are written one after another in the order of their first key in `set`, then `unset`,
- * so what must already hold should a later write fail goes first. Ends once `views` holds the
+ * so what must already hold should a later write fail goes first. A runtime override of a key
+ * saved ends with the save, so the value saved is the one in effect. Ends once `views` holds the
  * options the write left, so the page's next change is made from them; one refused because the
  * options changed since says what changed
  */
@@ -138,12 +145,39 @@ export const writeFromPage = async (
   unset: string[] = []
 ): Promise<Outcome<null>> => {
   const view = views.data;
-  if (!view) return { ok: false, error: "Settings are still loading", status: 0 };
+  if (!view) return { ok: false, error: SETTINGS_LOADING, status: 0 };
   const outcome = await written(view, set, unset);
   if (!outcome.ok && changedUnder(outcome)) return refusedUnder(views, view, outcome);
   if (outcome.ok) await views.load();
   return outcome;
 };
+
+/** The last write asked for on each page's options, done or not */
+const lastWrites = new WeakMap<Views, Promise<unknown>>();
+
+/**
+ * Runs `write` once the writes asked for before it on `views` are done, so everything a page
+ * changes is made from the options the change before it left. One that changes options without
+ * `writeFromPage`, such as an upload, reads `views` again before it ends
+ */
+export const inTurn = <T>(views: Views, write: () => Promise<T>): Promise<T> => {
+  const run = (lastWrites.get(views) ?? Promise.resolve()).then(write);
+  // a write that threw still lets the next one go; its own caller gets the rejection
+  lastWrites.set(
+    views,
+    run.catch(() => undefined)
+  );
+  return run;
+};
+
+/**
+ * Writes from a page that saves each change as it is made, `inTurn`: `change` gives what to set
+ * from the options as the write before it left them
+ */
+export const pageWriter =
+  (views: Views) =>
+  (change: (view: ConfigView) => Record<string, unknown>): Promise<Outcome<null>> =>
+    inTurn(views, () => writeFromPage(views, views.data ? change(views.data) : {}));
 
 /** `set` and `unset` written from `view` as `writeFromPage` says, each write made from the last */
 const written = async (
@@ -180,6 +214,12 @@ const written = async (
     );
     if (!outcome.ok) return outcome;
     revision = outcome.data.optionsRevision;
+  }
+  // a save drops an override only when it changes the file's value, not when it writes the same
+  const overridden = keys.filter((key) => key in view.overrides);
+  if (overridden.length) {
+    const outcome = await patchOverrides(revision, {}, overridden, null);
+    if (!outcome.ok) return outcome;
   }
   return { ok: true, data: null };
 };

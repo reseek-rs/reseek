@@ -1,8 +1,8 @@
 //! Our own profile: the text and picture other users are sent when they ask for our user info,
-//! read with the figures they are told and what we like and hate, and changed where the
-//! settings page would change `soulseek.description`, `soulseek.picture` and
-//! `soulseek.interests`: in the configuration file when it can be written, else as a runtime
-//! override that lasts until removed.
+//! read with the figures they are told and what we like and hate. The text and the interests are
+//! options, changed as every option is. The picture is uploaded here, and `soulseek.picture`
+//! pointed at it: in the configuration file when it can be written, else as a runtime override
+//! that lasts until removed.
 //!
 //! Reading takes any role; changing takes an administrator and `remote_configuration`, and a
 //! change written to the file also someone at the UI rather than a stored API key.
@@ -15,10 +15,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use api_types::auth::Principal;
-use api_types::options::{OptionsChanged, RevisionQuery};
 use api_types::profile::{
   GroupPreviewQuery, Interests, OwnProfile, PreviewSources, ProfilePreview, ProfileSources,
-  ProfileText,
 };
 use api_types::users::UsernameQuery;
 use axum::body::Body;
@@ -35,7 +33,7 @@ use uuid::Uuid;
 
 use super::error::ApiError;
 use super::extract::{Json, NamedUser, Query};
-use super::options::{kept, remote};
+use super::options::remote;
 use super::users::group_picture_url;
 use crate::app::AppState;
 use crate::http::auth::{Administrator, AnyRole, Authorized, require_interactive};
@@ -56,7 +54,7 @@ const PICTURE_URL: &str = "/api/v0/profile/picture";
 /// The profile routes.
 pub fn routes() -> OpenApiRouter<AppState> {
   OpenApiRouter::new()
-    .routes(routes!(get_profile, put_profile))
+    .routes(routes!(get_profile))
     .routes(routes!(
       get_profile_picture,
       put_profile_picture,
@@ -64,7 +62,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
     ))
     .routes(routes!(get_preview))
     .routes(routes!(get_group_preview))
-    .routes(routes!(put_interests))
     .merge(recommendations::routes())
     .merge(password::routes())
 }
@@ -102,7 +99,6 @@ async fn get_profile(
       liked: source_of(&current, LIKED),
       hated: source_of(&current, HATED),
     },
-    options_revision: current.revision.clone(),
   })
 }
 
@@ -170,82 +166,6 @@ fn preview_shown(preview: Preview) -> ProfilePreview {
       queue_length: sources.queue_length,
     },
   }
-}
-
-/// Changes the profile text other users read. A change sent with a `revision` the options have
-/// changed since is refused with 409, the current revision as its detail.
-#[utoipa::path(
-  put, path = "/profile", tag = "profile", request_body = ProfileText, params(RevisionQuery),
-  responses(
-    (status = 200, body = OptionsChanged), (status = 400, body = api_types::ErrorBody),
-    (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),
-    (status = 409, body = api_types::ErrorBody)
-  )
-)]
-async fn put_profile(
-  State(app): State<AppState>,
-  admin: Authorized<Administrator>,
-  Query(query): Query<RevisionQuery>,
-  Json(text): Json<ProfileText>,
-) -> Result<Json<OptionsChanged>, ApiError> {
-  remote(
-    &app.config.current(),
-    "Blocked profile change; remote configuration is disabled",
-  )?;
-  let _writing = app.profile_writes.lock().await;
-  let target = target(&app.config.current(), &admin.principal, DESCRIPTION, false)?;
-  let description = Value::String(text.description);
-  let set = BTreeMap::from([(DESCRIPTION.to_string(), description)]);
-  let read = query.revision.as_deref();
-  let change = write(&app, &admin.principal, target, set, Vec::new(), read).await?;
-  info!(by = admin.principal.subject, "profile text changed");
-  Ok(Json(view::changed(change.as_deref(), &kept(&app, read))))
-}
-
-/// Replaces what we like and hate, each list in the order listed. The server is told what
-/// changed, now when logged in and at the next login otherwise. A change sent with a `revision`
-/// the options have changed since is refused with 409, the current revision as its detail.
-#[utoipa::path(
-  put, path = "/profile/interests", tag = "profile", request_body = Interests,
-  params(RevisionQuery),
-  responses(
-    (status = 200, body = OptionsChanged), (status = 400, body = api_types::ErrorBody),
-    (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),
-    (status = 409, body = api_types::ErrorBody)
-  )
-)]
-async fn put_interests(
-  State(app): State<AppState>,
-  admin: Authorized<Administrator>,
-  Query(query): Query<RevisionQuery>,
-  Json(interests): Json<Interests>,
-) -> Result<Json<OptionsChanged>, ApiError> {
-  remote(
-    &app.config.current(),
-    "Blocked interests change; remote configuration is disabled",
-  )?;
-  let _writing = app.profile_writes.lock().await;
-  let current = app.config.current();
-  // both lists go in one write, so an interest moved from one to the other is never in both
-  let liked_to = target(&current, &admin.principal, LIKED, false)?;
-  if liked_to != target(&current, &admin.principal, HATED, false)? {
-    let detail = format!("Set {LIKED} and {HATED} in one file to change them here");
-    return Err(
-      ServiceError::conflict("The interests are set in different files", Some(detail)).into(),
-    );
-  }
-  let (liked, hated) = (interests.liked.len(), interests.hated.len());
-  let set = BTreeMap::from([
-    (LIKED.to_string(), Value::from(interests.liked)),
-    (HATED.to_string(), Value::from(interests.hated)),
-  ]);
-  let read = query.revision.as_deref();
-  let change = write(&app, &admin.principal, liked_to, set, Vec::new(), read).await?;
-  info!(
-    by = admin.principal.subject,
-    liked, hated, "interests changed"
-  );
-  Ok(Json(view::changed(change.as_deref(), &kept(&app, read))))
 }
 
 /// The picture other users are sent with our profile.

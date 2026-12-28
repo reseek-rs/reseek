@@ -72,7 +72,6 @@ describe("the app's bootstrap", () => {
     await boot();
     expect(app.phase).toBe("app");
     expect(app.options).toEqual({ soulseek: { username: "me" } });
-    expect(app.optionsRevision).toBe("r");
   });
 
   it("shows the app once the stream brought both the state and the options", async () => {

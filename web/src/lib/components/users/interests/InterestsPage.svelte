@@ -40,7 +40,7 @@
   const edit = $derived(view.data ? interestsEditability(view.data) : null);
   const canMark = $derived(admin && !!edit && edit.mode !== "locked");
   const notice = $derived(view.data ? pageNotice(view.data, edit) : null);
-  const own = new OwnInterests();
+  const own = new OwnInterests(view);
   const finder = new InterestFinder();
 
   let source = $state<"personal" | "popular">("personal");

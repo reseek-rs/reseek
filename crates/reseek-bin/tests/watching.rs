@@ -11,11 +11,12 @@ use soulseek_client::soulseek_proto;
 use std::time::Duration;
 
 use api_types::profile::Interests;
+use serde_json::json;
 use soulseek_proto::server::{
   HatedInterestAdd, LikedInterestAdd, UserStats, UserStatus, WatchUserResponse, WatchedUser,
 };
 use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
-use support::scripted;
+use support::{save, scripted};
 
 #[tokio::test]
 async fn two_watches_of_one_user_at_once_ask_the_server_once() {
@@ -89,8 +90,11 @@ async fn our_interests_reach_the_server_when_changed_and_at_every_login() {
     liked: vec!["jazz".into()],
     hated: vec!["polka".into()],
   };
-  let read = api.profile().await.unwrap().options_revision;
-  api.set_interests(&lists, Some(&read)).await.unwrap();
+  save(
+    &api,
+    json!({ "soulseek.interests.liked": ["jazz"], "soulseek.interests.hated": ["polka"] }),
+  )
+  .await;
   let told = server
     .request_matching(|request| match request {
       ServerRequest::LikedInterestAdd(LikedInterestAdd { interest }) => Some(interest),

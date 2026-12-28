@@ -15,7 +15,7 @@
   import { fieldOf } from "#lib/config/sections.js";
   import { valueAt } from "#lib/config/values.js";
   import { adminView } from "#lib/config/view.svelte.js";
-  import { changedText, changedUnder } from "#lib/config/write.js";
+  import { changedText, inTurn, writeFromPage } from "#lib/config/write.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { plural } from "#lib/format.js";
   import { call, type Outcome } from "#lib/request.js";
@@ -46,7 +46,7 @@
   const admin = $derived(session.can("Administrator"));
   const view = adminView();
   ownProfile.need();
-  const interests = new OwnInterests();
+  const interests = new OwnInterests(view);
 
   const profile = $derived(ownProfile.data);
   const name = $derived(ownName() ?? "");
@@ -97,9 +97,14 @@
   let error = $state("");
   let saving = $state(false);
 
+  // the text a save is made from is the one in the options it is checked against; a role that may
+  // not read them is shown the profile's
+  const held = $derived(
+    view.data ? (valueAt(view.data.values, DESCRIPTION) as string) : profile?.description
+  );
   // the saved text arrives, or changes elsewhere while nothing is typed: the draft follows it
   $effect(() => {
-    const from = profile?.description;
+    const from = held;
     if (from === undefined) return;
     untrack(() => {
       if (saved === null || text === saved) text = from;
@@ -130,8 +135,8 @@
 
   /**
    * Saves the draft as it is now; what changes while it runs stays a change to save, and the
-   * save is over once the profile has been read again. Each part is cleared as it is saved, so
-   * after a failure the next save sends only what is left
+   * save is over once the profile and the options have been read again. Each part is cleared as
+   * it is saved, so after a failure the next save sends only what is left
    */
   const save = async () => {
     saving = true;
@@ -139,18 +144,16 @@
     const steps: { send: () => Promise<Outcome<unknown>>; sent: () => void }[] = [];
     const file = picked;
     const description = text;
-    // the text goes first, made against the options the profile was read from; the picture is
-    // one value, which no one else's change is lost under
-    const revision = profile?.optionsRevision;
-    if (saved !== null && description !== saved) {
+    const before = saved;
+    // the text goes first, since the picture's write leaves the options at another revision than
+    // the one it is made against
+    if (before !== null && description !== before) {
       steps.push({
-        send: () =>
-          call(() =>
-            api.PUT("/api/v0/profile", {
-              params: { query: { revision } },
-              body: { description }
-            })
-          ),
+        send: async () =>
+          // changed elsewhere while the save waited for its turn
+          held === before
+            ? writeFromPage(view, { [DESCRIPTION]: description })
+            : { ok: false, error: changedText([DESCRIPTION]), status: 409 },
         sent: () => (saved = description)
       });
     }
@@ -170,15 +173,19 @@
       // the picture was taken away elsewhere already
       removed = false;
     }
-    for (const { send, sent } of steps) {
-      const outcome = await send();
-      if (!outcome.ok) {
-        error = changedUnder(outcome) ? changedText([DESCRIPTION]) : outcome.error;
-        break;
+    // one turn for all of it, as the picture is an option too: a change of the interests made
+    // meanwhile waits until the options are read again
+    await inTurn(view, async () => {
+      for (const { send, sent } of steps) {
+        const outcome = await send();
+        if (!outcome.ok) {
+          error = outcome.error;
+          break;
+        }
+        sent();
       }
-      sent();
-    }
-    await ownProfile.loader.load();
+      await Promise.all([ownProfile.loader.load(), view.load()]);
+    });
     saving = false;
     if (!error) toast("Profile saved");
   };

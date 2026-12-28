@@ -4,15 +4,8 @@ import type { Schemas } from "../src/lib/api/client.ts";
 import { valueAt } from "../src/lib/config/values.ts";
 import { options } from "./application.ts";
 import { ME } from "./names.ts";
-import { bytes, get, json, type Route } from "./router.ts";
+import { bytes, get, type Route } from "./router.ts";
 import { byName, groupList, GROUPS, picture } from "./users.ts";
-
-const changed = (): Schemas["OptionsChanged"] => ({
-  applied: [],
-  reconnectRequired: [],
-  restartRequired: [],
-  optionsRevision: options().revision
-});
 
 const fromFile = { layer: "file" as const, file: "config.toml" };
 
@@ -152,11 +145,8 @@ export const profileRoutes: Route[] = [
     hasPicture: true,
     pictureUrl: "/api/v0/profile/picture",
     ...FIGURES,
-    optionsRevision: options().revision,
     sources: { description: fromFile, liked: fromFile, hated: fromFile, picture: fromFile }
   })),
-  json("put", "/api/v0/profile", changed),
-  json("put", "/api/v0/profile/interests", changed),
   bytes("get", "/api/v0/profile/picture", () => picture(ME)),
   get("/api/v0/profile/preview", ({ query }) =>
     groupPreview(query.getAll("group"), query.get("blocked") === "true")

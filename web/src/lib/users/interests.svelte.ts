@@ -1,11 +1,11 @@
-import { api, type Schemas } from "#lib/api/client.js";
-import { type Editability, editability } from "#lib/config/editability.js";
+import type { Schemas } from "#lib/api/client.js";
+import type { Editability } from "#lib/config/editability.js";
 import type { ConfigView } from "#lib/config/fields.js";
 import type { OptionKey } from "#lib/config/keys.js";
 import { fieldOf } from "#lib/config/sections.js";
-import { changedText, changedUnder } from "#lib/config/write.js";
+import { valueAt } from "#lib/config/values.js";
+import { editabilityOf, pageWriter, type Views } from "#lib/config/write.js";
 import { toast } from "#lib/feedback/toast.svelte.js";
-import { call } from "#lib/request.js";
 
 import { ownProfile } from "./profile.svelte";
 
@@ -26,93 +26,91 @@ const KEYS: Record<Side, OptionKey> = {
 /** What the list on `side` is called */
 export const sideLabel = (side: Side) => fieldOf(KEYS[side]).label;
 
-const RANK: Record<Editability["mode"], number> = { save: 0, runtime: 1, locked: 2 };
+/** How the lists, which are written together, can be changed from a page */
+export const interestsEditability = (view: ConfigView): Editability =>
+  editabilityOf(view, Object.values(KEYS));
 
-/** How the lists can be changed from a page: as the option of the two that allows the least */
-export const interestsEditability = (view: ConfigView): Editability => {
-  const [liked, hated] = [
-    editability(view, KEYS.liked, "page"),
-    editability(view, KEYS.hated, "page")
-  ];
-  return RANK[hated.mode] > RANK[liked.mode] ? hated : liked;
-};
+/** The lists the options of `view` hold */
+const listsOf = (view: ConfigView): Interests => ({
+  liked: valueAt(view.values, KEYS.liked) as string[],
+  hated: valueAt(view.values, KEYS.hated) as string[]
+});
 
-/** `lists` with `interest` on `side` and off the other list, since it can only be on one */
-const withInterest = (lists: Interests, side: Side, interest: string): Interests => {
-  const without = (list: string[]) => list.filter((i) => i !== interest);
-  return {
-    liked: side === "liked" ? [...without(lists.liked), interest] : without(lists.liked),
-    hated: side === "hated" ? [...without(lists.hated), interest] : without(lists.hated)
-  };
-};
+const otherSide = (side: Side): Side => (side === "liked" ? "hated" : "liked");
+
+const without = (list: string[], interest: string) => list.filter((i) => i !== interest);
+
+/** A change of the lists */
+type Edit = (lists: Interests) => Interests;
 
 /**
- * What we like and dislike, the lists of our own profile. A change shows at once and is saved as
- * it is made; each save replaces both lists, so they go out one at a time, in the order they
- * were made, and the last one decides what the configuration holds. The first is made against
- * the options the profile was read from and each later one against those the one before left, so
- * a change made elsewhere meanwhile refuses it rather than being replaced. Once none is left to
- * go out, the profile is read again and the lists are its own
+ * What we like and dislike. A change shows at once and is saved as it is made, one at a time in
+ * the order they were made. Each is made to the lists `views` holds when its turn comes, so what
+ * was changed elsewhere before it stays. One that could not be saved is taken back
  */
 export class OwnInterests {
-  /** the lists since a change, ahead of the profile */
-  #changed = $state.raw<Interests | null>(null);
-  #saves: Promise<void> = Promise.resolve();
-  /** saves made and not yet answered */
-  #pending = 0;
-  /** the revision the last save left, which the next is made against, while saves go out */
-  #revision: string | null = null;
+  #views: Views;
+  #write: ReturnType<typeof pageWriter>;
+  /** the changes not yet answered, oldest first */
+  #waiting = $state.raw<Edit[]>([]);
+  #settled: Promise<void> = Promise.resolve();
 
-  constructor() {
+  constructor(views: Views) {
+    this.#views = views;
+    this.#write = pageWriter(views);
     ownProfile.need();
   }
 
-  /** Whether the lists are known, which they are not until the profile is read */
+  /** The lists as the daemon holds them: our profile's for a role that may not read the options */
+  get #held(): Interests | undefined {
+    return this.#views.data ? listsOf(this.#views.data) : ownProfile.data?.interests;
+  }
+
+  /** Whether the lists are known, which they are not until they are read */
   get known(): boolean {
-    return this.#changed !== null || !!ownProfile.data;
+    return this.#held !== undefined;
   }
 
   get lists(): Interests {
-    return this.#changed ?? ownProfile.data?.interests ?? { liked: [], hated: [] };
+    return this.#waiting.reduce(
+      (lists, edit) => edit(lists),
+      this.#held ?? { liked: [], hated: [] }
+    );
   }
 
   /** Resolves once every change made so far has been answered */
   get settled(): Promise<void> {
-    return this.#saves;
+    return this.#settled;
   }
 
   add = (side: Side, text: string) => {
     // in the form the server is told, so an interest moved from the other list leaves it
     const interest = text.trim().toLowerCase();
-    if (interest && !this.lists[side].includes(interest)) {
-      this.#save(withInterest(this.lists, side, interest));
-    }
+    if (!interest || this.lists[side].includes(interest)) return;
+    const other = otherSide(side);
+    // the list it leaves goes first, since it can only be on one, also when each has its own file
+    this.#save([other, side], (lists) => ({
+      ...lists,
+      [side]: [...without(lists[side], interest), interest],
+      [other]: without(lists[other], interest)
+    }));
   };
 
-  remove = (side: Side, interest: string) => {
-    const lists = this.lists;
-    this.#save({ ...lists, [side]: lists[side].filter((i) => i !== interest) });
-  };
+  remove = (side: Side, interest: string) =>
+    this.#save([side, otherSide(side)], (lists) => ({
+      ...lists,
+      [side]: without(lists[side], interest)
+    }));
 
-  #save(lists: Interests) {
-    this.#changed = lists;
-    this.#pending += 1;
-    this.#saves = this.#saves.then(async () => {
-      const revision = this.#revision ?? ownProfile.data?.optionsRevision;
-      const outcome = await call(() =>
-        api.PUT("/api/v0/profile/interests", { params: { query: { revision } }, body: lists })
-      );
-      this.#pending -= 1;
-      if (outcome.ok) this.#revision = outcome.data.optionsRevision;
-      else toast(changedUnder(outcome) ? changedText([KEYS.liked]) : outcome.error, "error");
-      if (this.#pending > 0) return;
-      // after a failed last save, the profile holds what an earlier one saved, or what it had
-      await ownProfile.loader.load();
-      // a change made during that read is still on its way
-      if (this.#pending === 0) {
-        this.#changed = null;
-        this.#revision = null;
-      }
+  /** Saves both lists with `edit` made, written in the order of `sides` */
+  #save(sides: Side[], edit: Edit) {
+    this.#waiting = [...this.#waiting, edit];
+    this.#settled = this.#write((view) => {
+      const lists = edit(listsOf(view));
+      return Object.fromEntries(sides.map((side) => [KEYS[side], lists[side]]));
+    }).then((outcome) => {
+      this.#waiting = this.#waiting.filter((waiting) => waiting !== edit);
+      if (!outcome.ok) toast(outcome.error, "error");
     });
   }
 }

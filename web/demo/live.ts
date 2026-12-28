@@ -1,6 +1,6 @@
 /**
- * The event stream: the hello, each topic's snapshot as the daemon sends it, then the running
- * transfers and the figures moving once a second
+ * The event stream: the hello, each topic's snapshot as the daemon sends it, then once a second
+ * the running transfers, the moving figures and the options when a write changed them
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -123,8 +123,14 @@ export const follow = (url: URL, request: IncomingMessage, response: ServerRespo
   response.write(helloFrame(stream.topics, VERSION, new Date().toISOString(), number));
   send(stream.topics.flatMap(snapshot));
   let ticks = 0;
+  let told = options().revision;
   const ticking = setInterval(() => {
     ticks += 1;
+    const now = options();
+    if (now.revision !== told) {
+      told = now.revision;
+      if (stream.topics.includes("application")) send([{ type: "application.options", data: now }]);
+    }
     send(tick(stream.topics, ticks));
   }, TICK_MS);
   const pinging = setInterval(() => response.write(": ping\n\n"), PING_MS);

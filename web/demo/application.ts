@@ -15,6 +15,8 @@ import { BLOCK_RULES, GROUPS } from "./users.ts";
 // the json import widens every string, which the daemon's types narrow
 const VIEW = view as unknown as Schemas["ConfigView"];
 
+const [CONFIG_FILE] = VIEW.files;
+
 const ROOMS = joinedRooms().map((r) => r.name);
 
 const RUNNING = "0.1.1";
@@ -66,15 +68,13 @@ export const SHARED = [
 /** The secrets the demo sets, which only the configuration file shows */
 const SECRETS: Record<string, string> = { "soulseek.password": "demo-password" };
 
-/** The options that differ from the defaults, by their configuration keys */
+/** The options that differ from the defaults when the demo starts, by their configuration keys */
 const SET: Record<string, unknown> = {
   "soulseek.username": ME,
   "soulseek.description":
     "Mostly folk, post-rock and field recordings. Ask before taking whole discographies.",
-  "soulseek.interests": {
-    liked: ["field recordings", "post-rock", "tape loops", "chamber pop"],
-    hated: ["ringtones"]
-  },
+  "soulseek.interests.liked": ["field recordings", "post-rock", "tape loops", "chamber pop"],
+  "soulseek.interests.hated": ["ringtones"],
   "shares.directories": SHARED,
   "directories.downloads": DOWNLOADS,
   "directories.incomplete": INCOMPLETE,
@@ -104,27 +104,43 @@ const SET: Record<string, unknown> = {
   )
 };
 
-const values = Object.entries({
-  ...SET,
-  ...Object.fromEntries(Object.keys(SECRETS).map((key) => [key, REDACTED]))
-}).reduce<Record<string, unknown>>(
-  (acc, [key, value]) => withValueAt(acc, key, value) as Record<string, unknown>,
-  VIEW.values
-);
+/** What the demo's configuration file sets, which a save changes until the demo stops */
+const inFile: Record<string, unknown> = { ...SET, ...SECRETS };
 
-/** The settings view, the fixture of the default configuration with the demo's own values */
-const settings: Schemas["ConfigView"] = {
-  ...VIEW,
-  values,
-  fields: Object.fromEntries(
-    Object.entries(VIEW.fields).map(([key, field]) => [
-      key,
-      key in SET || key in SECRETS
-        ? { ...field, source: { layer: "file", file: "config.toml" } }
-        : field
-    ])
-  )
+/** The runtime overrides in effect */
+const overrides: Schemas["ConfigView"]["overrides"] = {};
+
+/** How many times the options were changed, which names their revision */
+let changes = 0;
+
+/** Where the value in effect of `key` comes from */
+const sourceOf = (key: string): Schemas["OptionSource"] => {
+  if (key in overrides) return { layer: "runtime", ...overrides[key] };
+  if (key in inFile) return { layer: "file", file: CONFIG_FILE.name };
+  return VIEW.fields[key].source;
 };
+
+/** The settings view, the fixture of the default configuration with what the demo sets */
+const viewNow = (): Schemas["ConfigView"] => {
+  const running = Object.fromEntries(Object.entries(overrides).map(([key, o]) => [key, o.value]));
+  const values = Object.entries({ ...inFile, ...running }).reduce<unknown>(
+    (all, [key, value]) => withValueAt(all, key, VIEW.fields[key].secret ? REDACTED : value),
+    VIEW.values
+  ) as Record<string, unknown>;
+  const revision = changes ? `${VIEW.revision} ${changes}` : VIEW.revision;
+  return {
+    ...VIEW,
+    values,
+    revision,
+    overrides: { ...overrides },
+    files: VIEW.files.map((file) => ({ ...file, revision })),
+    fields: Object.fromEntries(
+      Object.entries(VIEW.fields).map(([key, field]) => [key, { ...field, source: sourceOf(key) }])
+    )
+  };
+};
+
+let settings = viewNow();
 
 /** A TOML key part, quoted when it is not a bare one */
 const tomlKey = (part: string) => (/^[\w-]+$/.test(part) ? part : JSON.stringify(part));
@@ -147,7 +163,7 @@ const leaves = (key: string[], value: unknown): [string[], string, unknown][] =>
 /** The demo's config.toml: what it sets, written as an operator would */
 const configText = () => {
   const tables = Map.groupBy(
-    Object.entries({ ...SET, ...SECRETS })
+    Object.entries(inFile)
       .flatMap(([key, value]) => leaves(key.split("."), value))
       // TOML has no null, an unset value is left out
       .filter(([, , value]) => value !== null),
@@ -165,20 +181,64 @@ const configText = () => {
     .concat("\n");
 };
 
-const [CONFIG_FILE] = VIEW.files;
+/** The options an answer names after a change of `keys`, each by when it takes effect */
+const answered = (keys: string[]): Schemas["OptionsChanged"] => {
+  const taking = (apply: Schemas["Apply"]) =>
+    keys.filter((key) => VIEW.fields[key].apply === apply);
+  return {
+    applied: taking("live"),
+    reconnectRequired: taking("reconnect"),
+    restartRequired: taking("restart"),
+    optionsRevision: settings.revision
+  };
+};
 
-/** What a change to the options did: nothing, as the demo keeps its own */
-const unchanged = () => ({
-  applied: [],
-  reconnectRequired: [],
-  restartRequired: [],
-  optionsRevision: VIEW.revision
+/** Makes the change `change` of `keys`, which gives the options a new revision */
+const changed = (keys: string[], change: () => void) => {
+  change();
+  changes += 1;
+  settings = viewNow();
+  return answered(keys);
+};
+
+/** The values a write sets, without the secrets it sends back masked to keep them */
+const given = (set: Record<string, unknown> = {}) =>
+  Object.entries(set).filter(([key, value]) => !(VIEW.fields[key].secret && value === REDACTED));
+
+/** Saves options to the configuration file, or takes them out of it */
+const saved = ({ set, unset = [] }: Schemas["FilePatch"]): Schemas["FileWritten"] => {
+  const values = given(set);
+  const keys = [...values.map(([key]) => key), ...unset];
+  const outcome = changed(keys, () => {
+    Object.assign(inFile, Object.fromEntries(values));
+    for (const key of unset) delete inFile[key];
+    // a value saved is the one in effect, so an override of it ends
+    for (const key of keys) delete overrides[key];
+  });
+  return { ...outcome, revision: settings.files[0].revision ?? "" };
+};
+
+/** Sets runtime overrides, or ends them. The demo keeps one until it stops, whatever its expiry */
+const overridden = ({ set, unset = [], expiresIn }: Schemas["OptionsPatch"]) => {
+  const values = given(set);
+  return changed([...values.map(([key]) => key), ...unset], () => {
+    for (const [key, value] of values) {
+      overrides[key] = {
+        value: value as Record<string, unknown>,
+        setAt: new Date().toISOString(),
+        setBy: ME,
+        expiresAt: null,
+        untilRestart: expiresIn === "restart"
+      };
+    }
+    for (const key of unset) delete overrides[key];
+  });
+};
+
+export const options = (): Schemas["OptionsDocument"] => ({
+  revision: settings.revision,
+  values: settings.values
 });
-
-/** What a write to the configuration file did: nothing, and its revision stays */
-const written = () => ({ ...unchanged(), revision: CONFIG_FILE.revision ?? "" });
-
-export const options = (): Schemas["OptionsDocument"] => ({ revision: VIEW.revision, values });
 
 export const state = (): Schemas["State"] => ({
   alternativeSpeedLimits: false,
@@ -305,15 +365,15 @@ export const applicationRoutes: Route[] = [
   get("/api/v0/server", () => state().server),
   get("/api/v0/options", options),
   get("/api/v0/options/view", () => settings),
-  json("patch", "/api/v0/options", unchanged),
-  json("delete", "/api/v0/options/overrides/{key}", unchanged),
+  json("patch", "/api/v0/options", ({ body }) => overridden(body)),
+  json("delete", "/api/v0/options/overrides/{key}", ({ path }) =>
+    overridden({ unset: [path.key] })
+  ),
   get("/api/v0/options/debug", () =>
-    leaves([], values)
+    leaves([], settings.values)
       .map(([table, key, value]) => {
         const name = [...table, key].join(".");
-        const set = Object.keys({ ...SET, ...SECRETS }).some(
-          (k) => name === k || name.startsWith(`${k}.`)
-        );
+        const set = Object.keys(inFile).some((k) => name === k || name.startsWith(`${k}.`));
         const source = set ? "config.toml" : "default";
         return `${name}=${JSON.stringify(value)} (${source})`;
       })
@@ -322,10 +382,14 @@ export const applicationRoutes: Route[] = [
   get("/api/v0/options/file", () => ({
     name: CONFIG_FILE.name,
     path: CONFIG_FILE.path,
-    revision: CONFIG_FILE.revision,
+    revision: settings.files[0].revision,
     text: configText()
   })),
   json("post", "/api/v0/options/file/validate", () => ({ valid: true, errors: [], warnings: [] })),
-  json("put", "/api/v0/options/file", written),
-  json("patch", "/api/v0/options/file", written)
+  // a text replaced is not read, so it changes nothing
+  json("put", "/api/v0/options/file", () => ({
+    ...answered([]),
+    revision: settings.files[0].revision ?? ""
+  })),
+  json("patch", "/api/v0/options/file", ({ body }) => saved(body))
 ];

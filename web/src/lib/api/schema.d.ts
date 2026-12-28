@@ -1405,32 +1405,7 @@ export interface paths {
          *     like and hate and where each comes from.
          */
         get: operations["get_profile"];
-        /**
-         * Changes the profile text other users read. A change sent with a `revision` the options have
-         *     changed since is refused with 409, the current revision as its detail.
-         */
-        put: operations["put_profile"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v0/profile/interests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Replaces what we like and hate, each list in the order listed. The server is told what
-         *     changed, now when logged in and at the next login otherwise. A change sent with a `revision`
-         *     the options have changed since is refused with 409, the current revision as its detail.
-         */
-        put: operations["put_interests"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5721,8 +5696,8 @@ export interface components {
          */
         InstallKind: "standalone" | "docker" | "nix";
         /**
-         * @description What a user likes and hates, each in the order listed: ours in `GET /profile` and the body of
-         *     `PUT /profile/interests`, another user's in the reply of `GET /users/{username}/interests`.
+         * @description What a user likes and hates, each in the order listed: ours in `GET /profile`, another user's
+         *     in the reply of `GET /users/{username}/interests`.
          */
         Interests: {
             /** @description what they hate */
@@ -6802,8 +6777,6 @@ export interface components {
             hasPicture: boolean;
             /** @description what we like and hate, which the server is told */
             interests: components["schemas"]["Interests"];
-            /** @description the revision of the options this was read from, which a change made from it names */
-            optionsRevision: string;
             /**
              * @description where the picture is fetched, a URL that changes whenever the picture does; null without one
              * @example /api/v0/profile/picture?v=2cea274d0bedc39ec4ab6ba9e59ec889e3ed6fb56a1cf088a64d9b383378dc97
@@ -7374,11 +7347,6 @@ export interface components {
             liked: components["schemas"]["OptionSource"];
             /** @description the layer that sets `soulseek.picture` */
             picture: components["schemas"]["OptionSource"];
-        };
-        /** @description The new text of our profile, the body of `PUT /profile`. */
-        ProfileText: {
-            /** @description the text other users read, newlines kept */
-            description: string;
         };
         /**
          * @description One metric family of the registry, an entry of the object `GET /telemetry/metrics` returns
@@ -14608,128 +14576,6 @@ export interface operations {
                 };
             };
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    put_profile: {
-        parameters: {
-            query?: {
-                /**
-                 * @description the revision the change was made against; a change made against another is refused with
-                 *     409, and none makes no check
-                 */
-                revision?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProfileText"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OptionsChanged"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    put_interests: {
-        parameters: {
-            query?: {
-                /**
-                 * @description the revision the change was made against; a change made against another is refused with
-                 *     409, and none makes no check
-                 */
-                revision?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Interests"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OptionsChanged"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

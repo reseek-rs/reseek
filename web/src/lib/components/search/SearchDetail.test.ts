@@ -19,6 +19,7 @@ import { search, sharedFile, userSummary } from "#lib/testing/fixtures.js";
 import { flushFaked } from "#lib/testing/flush.js";
 import { press } from "#lib/testing/keys.js";
 import { connected } from "#lib/testing/live.js";
+import { fakeOptions } from "#lib/testing/options.js";
 import { users } from "#lib/users/users.svelte.js";
 
 import SearchDetail from "./SearchDetail.svelte";
@@ -63,7 +64,6 @@ describe("search results", () => {
     searchOptions.layout = "tree";
     resultList.sort = null;
     app.options = null;
-    app.optionsRevision = null;
     app.state = null;
     session.principal = null;
     toasts.splice(0);
@@ -80,19 +80,22 @@ describe("search results", () => {
    * Mounts the page on a running search and opens the stream. `stored` is what the search stores
    * once it completes, `taken` what it took while it runs, `blocked` the users blocked, or a
    * function that answers each read of them when the test lets it; `taken` and `blocked` are read
-   * at every request, so a test can change them. Gives the fake network
+   * at every request, so a test can change them. `options` are the daemon's. Gives the fake
+   * network
    */
   const open = async (
     stored: Schemas["SearchResponse"][],
     {
       taken = [],
-      blocked = []
+      blocked = [],
+      options = fakeOptions()
     }: {
       taken?: Schemas["SearchResponse"][];
       blocked?: string[] | (() => Promise<string[]>);
+      options?: ReturnType<typeof fakeOptions>;
     } = {}
   ) => {
-    const net = connected(async (url) => {
+    const net = connected(async (url, method, body) => {
       if (url.pathname.endsWith("/api/v0/users")) {
         const names = typeof blocked === "function" ? await blocked() : blocked;
         const users = names.map((username) =>
@@ -105,10 +108,7 @@ describe("search results", () => {
         return state && isDone(state) ? stored : taken;
       }
       if (url.pathname.endsWith(`/searches/${ID}`)) return search({ id: ID });
-      if (url.pathname.endsWith("/api/v0/options")) {
-        return { applied: [], reconnectRequired: [], restartRequired: [], optionsRevision: "next" };
-      }
-      return undefined;
+      return options.answer(url, method, body);
     });
     searches.list.upsert(search({ id: ID }));
     component = mount(SearchDetail, {
@@ -651,13 +651,9 @@ describe("search results", () => {
   it("keep every preset removed in a row off, and undo only the one undone", async () => {
     session.principal = { name: "a", role: "Administrator", session: null } as never;
     const presets = ["Big", "No small files", "FLAC"].map((name) => ({ name, filter: name }));
-    app.options = {
-      remote_configuration: true,
-      search: { filter_presets: presets }
-    } as unknown as Schemas["OptionsDocument"]["values"];
-    app.optionsRevision = "read";
+    const options = fakeOptions({ "search.filter_presets": presets });
     const one = response("alice", 1);
-    const net = await open([one]);
+    const net = await open([one], { options });
     net.frame("search.response", { searchId: ID, response: one });
     await streamed();
     const chips = () =>
@@ -678,36 +674,17 @@ describe("search results", () => {
     expect(chips()).toEqual(["No small files", "FLAC"]);
     await vi.advanceTimersByTimeAsync(UNDO_MS);
     flushSync();
-    const saved = net.requests.filter((r) => r.method === "PATCH").map((r) => r.body);
-    expect(saved).toEqual([
-      {
-        set: {
-          "search.filter_presets": [
-            { name: "No small files", filter: "No small files" },
-            { name: "FLAC", filter: "FLAC" }
-          ]
-        },
-        unset: [],
-        expiresIn: null,
-        revision: "read"
-      }
-    ]);
+    expect(options.value("search.filter_presets")).toEqual(presets.slice(1));
     expect(chips()).toEqual(["No small files", "FLAC"]);
-    expect(app.optionsRevision, "the tab takes what it wrote").toBe("next");
   });
 
   it("show a removed preset again once it is added back elsewhere", async () => {
     session.principal = { name: "a", role: "Administrator", session: null } as never;
     const big = { name: "Big", filter: "size:>100MB" };
     const flac = { name: "FLAC", filter: "type:flac" };
-    const options = (presets: unknown[]) =>
-      ({
-        remote_configuration: true,
-        search: { filter_presets: presets }
-      }) as unknown as Schemas["OptionsDocument"]["values"];
-    app.options = options([big, flac]);
+    const options = fakeOptions({ "search.filter_presets": [big, flac] });
     const one = response("alice", 1);
-    const net = await open([one]);
+    const net = await open([one], { options });
     net.frame("search.response", { searchId: ID, response: one });
     await streamed();
     const chips = () =>
@@ -718,11 +695,10 @@ describe("search results", () => {
     await vi.advanceTimersByTimeAsync(UNDO_MS);
     flushSync();
     expect(chips()).toEqual(["FLAC"]);
-    // the options come back without it, then someone adds it again from another tab
-    app.options = options([flac]);
-    flushSync();
-    app.options = options([flac, big]);
-    flushSync();
+    // someone adds it again from another tab
+    options.change({ "search.filter_presets": [flac, big] });
+    net.frame("application.options", { values: {}, revision: "elsewhere" });
+    await flushFaked();
     expect(chips()).toEqual(["FLAC", "Big"]);
   });
 });

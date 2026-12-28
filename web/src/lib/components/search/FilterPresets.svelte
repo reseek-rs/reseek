@@ -11,13 +11,14 @@
   import Notice from "#lib/components/ui/Notice.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { columnOf, fieldOf } from "#lib/config/sections.js";
+  import { adminView } from "#lib/config/view.svelte.js";
+  import { pageWriter } from "#lib/config/write.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { undoable } from "#lib/feedback/undo.js";
   import {
     type Preset,
     PRESETS_KEY,
     presetsOf,
-    savePresets,
     whyNotSaved,
     withPreset
   } from "#lib/search/presets.js";
@@ -26,25 +27,19 @@
   // the named filters kept by the daemon, one click puts one in the filter box
   let { filter = $bindable() }: { filter: string } = $props();
 
-  const presets = $derived(presetsOf(app.options));
-  const why = $derived(whyNotSaved(app.options, session.can("Administrator")));
+  const view = adminView();
+  const write = pageWriter(view);
+  // an administrator's come from the options a save is made from, which hold it once it is done
+  const presets = $derived(presetsOf(view.data?.values ?? app.options));
+  const why = $derived(whyNotSaved(view.data, session.can("Administrator")));
   /** removed presets whose undo still waits, off the row meanwhile */
   const waiting = new SvelteSet<string>();
-  /** removed presets saved without them, off the row until the options come back without them */
-  const removed = new SvelteSet<string>();
   let saving = $state(false);
   let name = $state("");
   let text = $state("");
   let busy = $state(false);
 
-  // a removal the options no longer list is done, so a preset of that name added again elsewhere
-  // shows
-  $effect(() => {
-    const listed = new Set(presets.map((p) => p.name));
-    for (const name of removed) if (!listed.has(name)) removed.delete(name);
-  });
-
-  const shown = $derived(presets.filter((p) => !waiting.has(p.name) && !removed.has(p.name)));
+  const shown = $derived(presets.filter((p) => !waiting.has(p.name)));
   const replaces = $derived(presets.some((p) => p.name === name.trim()));
 
   const ask = () => {
@@ -57,9 +52,9 @@
   const save = async () => {
     busy = true;
     const preset = { name: name.trim(), filter: text.trim() };
-    const kept = presets.filter((p) => !removed.has(p.name));
-    const outcome = await savePresets(withPreset(kept, preset));
-    if (outcome.ok) removed.delete(preset.name);
+    const outcome = await write((view) => ({
+      [PRESETS_KEY]: withPreset(presetsOf(view.values), preset)
+    }));
     busy = false;
     if (!outcome.ok) return void toast(outcome.error, "error");
     saving = false;
@@ -68,20 +63,19 @@
 
   /**
    * Takes a preset off the row at once and out of the daemon once its undo has passed. Each
-   * removal saves the presets as they are then without its own name and those already removed,
-   * so removing several in a row keeps every one off, and each undo puts back its own
+   * removal saves the presets as they are then without its own name, so removing several in a row
+   * keeps every one off, and each undo puts back its own
    */
   const remove = (preset: Preset) => {
     waiting.add(preset.name);
     undoable(
       `Removed preset ${preset.name}`,
       async () => {
-        const outcome = await savePresets(
-          presets.filter((p) => p.name !== preset.name && !removed.has(p.name))
-        );
+        const outcome = await write((view) => ({
+          [PRESETS_KEY]: presetsOf(view.values).filter((p) => p.name !== preset.name)
+        }));
         waiting.delete(preset.name);
-        if (outcome.ok) removed.add(preset.name);
-        else toast(outcome.error, "error");
+        if (!outcome.ok) toast(outcome.error, "error");
       },
       () => waiting.delete(preset.name)
     );

@@ -1,6 +1,6 @@
-//! The profile routes: the text, the picture and the interests round trip through the file or
-//! an override, a write leaves its value in effect, and what is locked, not allowed, too large
-//! or not a picture is refused without changing the picture peers get.
+//! The profile routes: the picture round trips through the file or an override, a write leaves
+//! its value in effect, and what is locked, not allowed, too large or not a picture is refused
+//! without changing the picture peers get.
 
 use axum::body::Body;
 use image::Rgba;
@@ -30,36 +30,22 @@ async fn profile(app: &TestApp) -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn the_text_and_the_picture_round_trip_through_the_file() {
+async fn the_picture_round_trips_through_the_file() {
   let app = app(CONFIG, &[]).await;
   let empty = profile(&app).await;
   assert_eq!(empty["hasPicture"], false);
   assert_eq!(empty["pictureUrl"], json!(null));
-  assert_eq!(
-    empty["sources"]["description"],
-    json!({ "layer": "default" })
-  );
+  assert_eq!(empty["sources"]["picture"], json!({ "layer": "default" }));
 
-  let text = json!({ "description": "Jazz, mostly.\nAsk before you queue a lot." });
-  let put = app
-    .send(request("PUT", "/api/v0/profile", Some(text)))
-    .await;
-  assert_eq!(put.status, 200, "{:?}", put.body);
   let uploaded = upload(&app, png(1200, 300, BLUE), "image/png").await;
   assert_eq!(uploaded.status, 204, "{:?}", uploaded.body);
 
   let changed = profile(&app).await;
-  assert_eq!(
-    changed["description"],
-    "Jazz, mostly.\nAsk before you queue a lot."
-  );
   assert_eq!(changed["hasPicture"], true);
   let url = changed["pictureUrl"].as_str().unwrap();
   let file = json!({ "layer": "file", "file": "config.toml" });
-  assert_eq!(changed["sources"]["description"], file);
   assert_eq!(changed["sources"]["picture"], file);
   let written = std::fs::read_to_string(app.dir.path().join("config.toml")).unwrap();
-  assert!(written.contains("Jazz, mostly."), "{written}");
   assert!(written.contains("picture.jpg"), "{written}");
 
   let picture = app.send(request("GET", url, None)).await;
@@ -82,32 +68,6 @@ async fn the_text_and_the_picture_round_trip_through_the_file() {
   let after = profile(&app).await;
   assert_eq!(after["hasPicture"], false);
   assert_eq!(after["sources"]["picture"], json!({ "layer": "default" }));
-}
-
-#[tokio::test]
-async fn interests_move_between_lists_in_one_write_but_are_never_in_both() {
-  let app = app(CONFIG, &[]).await;
-  let put = async |lists: &serde_json::Value| {
-    let body = Some(lists.clone());
-    app
-      .send(request("PUT", "/api/v0/profile/interests", body))
-      .await
-  };
-  let lists = json!({ "liked": ["jazz", "dub"], "hated": ["polka"] });
-  let first = put(&lists).await;
-  assert_eq!(first.status, 200, "{:?}", first.body);
-  let changed = profile(&app).await;
-  assert_eq!(changed["interests"], lists);
-  let file = json!({ "layer": "file", "file": "config.toml" });
-  assert_eq!(changed["sources"]["liked"], file);
-  assert_eq!(changed["sources"]["hated"], file);
-
-  let moved = json!({ "liked": ["dub"], "hated": ["polka", "jazz"] });
-  let second = put(&moved).await;
-  assert_eq!(second.status, 200, "{:?}", second.body);
-  let both = put(&json!({ "liked": ["jazz"], "hated": ["jazz"] })).await;
-  assert_eq!(both.status, 400, "{:?}", both.body);
-  assert_eq!(profile(&app).await["interests"], moved);
 }
 
 #[tokio::test]
@@ -144,30 +104,16 @@ async fn a_new_picture_is_fetched_from_a_new_url() {
 }
 
 #[tokio::test]
-async fn a_managed_file_takes_the_profile_as_an_override() {
+async fn a_managed_file_takes_the_picture_as_an_override() {
   let app = app(CONFIG, &[("RESEEK_CONFIG_MANAGED_BY", "nixos")]).await;
-  let text = json!({ "description": "from the page" });
-  let put = app
-    .send(request("PUT", "/api/v0/profile", Some(text)))
-    .await;
-  assert_eq!(put.status, 200, "{:?}", put.body);
-  let changed = profile(&app).await;
-  assert_eq!(changed["description"], "from the page");
-  assert_eq!(changed["sources"]["description"]["layer"], "runtime");
-  let overrides = std::fs::read_to_string(app.dir.path().join("overrides.toml")).unwrap();
-  assert!(overrides.contains("from the page"), "{overrides}");
   let uploaded = upload(&app, png(8, 8, BLUE), "image/png").await;
   assert_eq!(uploaded.status, 204, "{:?}", uploaded.body);
   assert_eq!(
     profile(&app).await["sources"]["picture"]["layer"],
     "runtime"
   );
-  let lists = json!({ "liked": ["jazz"], "hated": [] });
-  let put = app
-    .send(request("PUT", "/api/v0/profile/interests", Some(lists)))
-    .await;
-  assert_eq!(put.status, 200, "{:?}", put.body);
-  assert_eq!(profile(&app).await["sources"]["liked"]["layer"], "runtime");
+  let overrides = std::fs::read_to_string(app.dir.path().join("overrides.toml")).unwrap();
+  assert!(overrides.contains("picture.jpg"), "{overrides}");
 }
 
 #[tokio::test]
@@ -175,7 +121,6 @@ async fn what_is_locked_too_large_or_no_picture_is_refused() {
   let app = app(
     CONFIG,
     &[
-      ("RESEEK_SLSK_DESCRIPTION", "from env"),
       // any readable file passes the check at startup
       (
         "RESEEK_SLSK_PICTURE",
@@ -184,12 +129,6 @@ async fn what_is_locked_too_large_or_no_picture_is_refused() {
     ],
   )
   .await;
-  let text = json!({ "description": "x" });
-  let locked = app
-    .send(request("PUT", "/api/v0/profile", Some(text)))
-    .await;
-  assert_eq!(locked.status, 409);
-  assert_eq!(locked.json()["error"], "Set by RESEEK_SLSK_DESCRIPTION");
   let picture = upload(&app, png(8, 8, BLUE), "image/png").await;
   assert_eq!(picture.status, 409);
   assert_eq!(picture.json()["error"], "Set by RESEEK_SLSK_PICTURE");
@@ -218,10 +157,7 @@ async fn what_is_locked_too_large_or_no_picture_is_refused() {
     &[],
   )
   .await;
-  let text = json!({ "description": "x" });
-  let refused = closed
-    .send(request("PUT", "/api/v0/profile", Some(text)))
-    .await;
+  let refused = upload(&closed, png(8, 8, BLUE), "image/png").await;
   assert_eq!(refused.status, 403, "remote configuration is off");
 }
 
@@ -263,56 +199,38 @@ async fn a_stored_api_key_changes_no_file_and_a_refused_upload_no_picture() {
     before,
     "the picture peers get"
   );
-  let text = json!({ "description": "scripted" });
-  let text = by_key(&app, request("PUT", "/api/v0/profile", Some(text))).await;
-  assert_eq!(text.status, 403);
   let parts = std::fs::read_dir(stored.parent().unwrap()).unwrap().count();
   assert_eq!(parts, 1, "nothing staged is left behind");
 
   let managed = crate::testing::app(&keyed(), &[("RESEEK_CONFIG_MANAGED_BY", "nixos")]).await;
-  let text = json!({ "description": "scripted" });
-  let set = by_key(&managed, request("PUT", "/api/v0/profile", Some(text))).await;
-  assert_eq!(set.status, 200, "an override needs nobody at the UI");
+  let mut put = request("PUT", "/api/v0/profile/picture", None);
+  *put.body_mut() = Body::from(png(16, 16, BLUE));
+  let set = by_key(&managed, with(put, "content-type", "image/png")).await;
+  assert_eq!(set.status, 204, "an override needs nobody at the UI");
 }
 
 #[tokio::test]
-async fn a_write_removes_an_override_of_the_key_so_its_value_is_in_effect() {
+async fn removing_the_picture_removes_an_override_of_it_too() {
   let app = app(CONFIG, &[]).await;
   assert_eq!(
     upload(&app, png(32, 32, BLUE), "image/png").await.status,
     204
   );
   let path = app.state.paths.data.join("profile/picture.jpg");
-  let text = json!({ "description": "in the file" });
-  let put = app
-    .send(request("PUT", "/api/v0/profile", Some(text)))
-    .await;
-  assert_eq!(put.status, 200);
-  let set = json!({ "set": {
-    "soulseek.picture": path.display().to_string(),
-    "soulseek.description": "overridden",
-  } });
+  let set = json!({ "set": { "soulseek.picture": path.display().to_string() } });
   let patched = app
     .send(request("PATCH", "/api/v0/options", Some(set)))
     .await;
   assert_eq!(patched.status, 200, "{:?}", patched.body);
   let overridden = profile(&app).await;
   assert_eq!(overridden["sources"]["picture"]["layer"], "runtime");
-  assert_eq!(overridden["description"], "overridden");
 
-  let text = json!({ "description": "in the file" });
-  let same = app
-    .send(request("PUT", "/api/v0/profile", Some(text)))
-    .await;
-  assert_eq!(same.status, 200);
   let removed = app
     .send(request("DELETE", "/api/v0/profile/picture", None))
     .await;
   assert_eq!(removed.status, 204, "{:?}", removed.body);
 
   let after = profile(&app).await;
-  assert_eq!(after["description"], "in the file");
-  assert_eq!(after["sources"]["description"]["layer"], "file");
   assert_eq!(after["hasPicture"], false);
   assert_eq!(after["sources"]["picture"], json!({ "layer": "default" }));
   assert!(!path.exists());
@@ -325,35 +243,13 @@ async fn a_write_removes_an_override_of_the_key_so_its_value_is_in_effect() {
 }
 
 #[tokio::test]
-async fn interests_saved_from_a_profile_read_before_another_save_are_refused() {
+async fn a_query_parameter_given_twice_is_refused_in_the_body_errors_have() {
   let app = app(CONFIG, &[]).await;
-  let read = profile(&app).await["optionsRevision"].clone();
-  let put = async |lists: serde_json::Value, revision: &serde_json::Value| {
-    let uri = format!(
-      "/api/v0/profile/interests?revision={}",
-      revision.as_str().unwrap()
-    );
-    app.send(request("PUT", &uri, Some(lists))).await
-  };
-  // two admins read the profile, then each adds an interest to the lists they read
-  let first = put(json!({ "liked": ["jazz"], "hated": [] }), &read).await;
-  assert_eq!(first.status, 200, "{:?}", first.body);
-  let left = first.json()["optionsRevision"].clone();
-  assert_eq!(profile(&app).await["optionsRevision"], left);
-  let second = put(json!({ "liked": ["dub"], "hated": [] }), &read).await;
-  assert_eq!(second.status, 409, "{:?}", second.body);
-  assert_eq!(second.json()["detail"], left);
-  assert_eq!(profile(&app).await["interests"]["liked"], json!(["jazz"]));
-  let again = put(json!({ "liked": ["jazz", "dub"], "hated": [] }), &left).await;
-  assert_eq!(again.status, 200, "{:?}", again.body);
-  // an empty revision makes no check, and one given twice is refused in the body errors have
-  let unchecked = put(json!({ "liked": ["jazz"], "hated": [] }), &json!("")).await;
-  assert_eq!(unchecked.status, 200, "{:?}", unchecked.body);
   let twice = app
     .send(request(
-      "PUT",
-      "/api/v0/profile?revision=a&revision=b",
-      Some(json!({})),
+      "GET",
+      "/api/v0/profile/preview?blocked=true&blocked=false",
+      None,
     ))
     .await;
   assert_eq!(twice.status, 400, "{:?}", twice.body);

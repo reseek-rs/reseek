@@ -1,110 +1,96 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { api } from "#lib/api/client.js";
+import type { ConfigView } from "#lib/config/fields.js";
 import { toasts } from "#lib/feedback/toast.svelte.js";
-import { changed } from "#lib/testing/fixtures.js";
+import { Loader } from "#lib/loader.svelte.js";
+import { call } from "#lib/request.js";
 import { fakeNetwork } from "#lib/testing/network.js";
+import { fakeOptions } from "#lib/testing/options.js";
 
-import { type Interests, OwnInterests } from "./interests.svelte";
-import { ownProfile } from "./profile.svelte";
+import { OwnInterests } from "./interests.svelte";
 
-/** Our profile holding `interests` */
-const profile = (interests: Interests) => ({
-  description: "",
-  hasPicture: false,
-  pictureUrl: null,
-  uploadSlots: 1,
-  freeUploadSlot: true,
-  queueLength: 0,
-  interests,
-  sources: {
-    description: { layer: "default" },
-    picture: { layer: "default" },
-    liked: { layer: "file", file: "config.toml" },
-    hated: { layer: "file", file: "config.toml" }
-  },
-  optionsRevision: "read"
-});
+const LIKED = "soulseek.interests.liked";
+const HATED = "soulseek.interests.hated";
+
+/** Our interests, on a view of the options that has been read */
+const read = async () => {
+  const views = new Loader<ConfigView>(() => call(() => api.GET("/api/v0/options/view")));
+  await views.load();
+  return new OwnInterests(views);
+};
+
+/** What each save set */
+const saves = (net: ReturnType<typeof fakeNetwork>) =>
+  net.requests
+    .filter((r) => r.method === "PATCH")
+    .map((r) => (r.body as { set: Record<string, unknown> }).set);
 
 describe("our own interests", () => {
-  afterEach(() => void vi.unstubAllGlobals());
+  afterEach(() => {
+    toasts.splice(0);
+    vi.unstubAllGlobals();
+  });
 
-  it("show what the profile holds once the saves are done, whichever of them failed", async () => {
-    let held: Interests = { liked: [], hated: [] };
-    let puts = 0;
-    fakeNetwork((_url, method, body) => {
-      if (method === "GET") return profile(held);
-      if (++puts === 1) return { status: 500, body: { error: "busy" } };
-      held = body as Interests;
-      return changed();
-    });
-    const interests = new OwnInterests();
-    await ownProfile.loader.load();
+  it("show what the daemon holds once the saves are done, whichever of them failed", async () => {
+    const options = fakeOptions();
+    let patches = 0;
+    fakeNetwork((url, method, body) =>
+      method === "PATCH" && ++patches === 1
+        ? { status: 500, body: { error: "busy" } }
+        : options.answer(url, method, body)
+    );
+    const interests = await read();
     interests.add("liked", "jazz");
     interests.add("liked", "folk");
+    expect(interests.lists.liked, "shown before they are saved").toEqual(["jazz", "folk"]);
     await interests.settled;
-    expect(interests.lists.liked).toEqual(["jazz", "folk"]);
-
-    // what another tab saves shows on the next read
-    held = { liked: ["jazz"], hated: ["folk"] };
-    await ownProfile.loader.load();
-    expect(interests.lists).toEqual(held);
+    expect(toasts.map((t) => t.text)).toEqual(["busy"]);
+    expect(interests.lists.liked).toEqual(["folk"]);
+    expect(options.value(LIKED)).toEqual(["folk"]);
   });
 
   it("skip one already listed and move one from the other list, whatever its case", async () => {
-    let held: Interests = { liked: ["jazz"], hated: [] };
-    const puts: Interests[] = [];
-    fakeNetwork((_url, method, body) => {
-      if (method === "GET") return profile(held);
-      held = body as Interests;
-      puts.push(held);
-      return changed();
-    });
-    const interests = new OwnInterests();
-    await ownProfile.loader.load();
+    const options = fakeOptions({ [LIKED]: ["jazz"] });
+    const net = fakeNetwork(options.answer);
+    const interests = await read();
     interests.add("liked", " Jazz ");
     await interests.settled;
-    expect(puts).toEqual([]);
+    expect(saves(net)).toEqual([]);
 
     interests.add("hated", "JAZZ");
     await interests.settled;
-    expect(puts).toEqual([{ liked: [], hated: ["jazz"] }]);
+    expect(saves(net)).toEqual([{ [LIKED]: [], [HATED]: ["jazz"] }]);
+    // the list it leaves is written first, as the two may be in files of their own
+    expect(Object.keys(saves(net)[0])).toEqual([LIKED, HATED]);
   });
 
-  it("are each saved at the revision the save before left, and refused after a change elsewhere", async () => {
-    // a daemon that refuses a change made against options it has changed since
-    let held: Interests = { liked: [], hated: [] };
-    let revision = "read";
-    let changes = 0;
-    const net = fakeNetwork((url, method, body) => {
-      if (method === "GET") return { ...profile(held), optionsRevision: revision };
-      if (url.searchParams.get("revision") !== revision) {
-        return {
-          status: 409,
-          body: { error: "The options changed since they were read", detail: revision }
-        };
+  it("keep what is changed elsewhere, and refuse a change made from lists it changed", async () => {
+    const options = fakeOptions();
+    let elsewhere: (() => void) | null = () =>
+      options.change({ [LIKED]: ["dub", ...(options.value(LIKED) as string[])] });
+    fakeNetwork((url, method, body) => {
+      const answer = options.answer(url, method, body);
+      // another admin's change lands between the first save and the read after it
+      if (method === "PATCH" && elsewhere) {
+        elsewhere();
+        elsewhere = null;
       }
-      held = body as Interests;
-      revision = `changed ${++changes}`;
-      return changed(revision);
+      return answer;
     });
-    const interests = new OwnInterests();
-    await ownProfile.loader.load();
+    const interests = await read();
     interests.add("liked", "jazz");
     interests.add("liked", "folk");
     await interests.settled;
-    expect(held.liked).toEqual(["jazz", "folk"]);
+    expect(options.value(LIKED)).toEqual(["dub", "jazz", "folk"]);
 
-    // another admin's change lands before this tab's next one
-    held = { liked: ["jazz", "folk", "dub"], hated: [] };
-    revision = "elsewhere";
+    options.change({ [LIKED]: ["dub"] });
     interests.add("hated", "polka");
     await interests.settled;
-    expect(toasts.map((t) => t.text)).toContain(
+    expect(toasts.map((t) => t.text)).toEqual([
       "Interests changed meanwhile. Check your changes and save again."
-    );
-    expect(held.hated, "the other admin's list stays").toEqual([]);
-    expect(interests.lists, "the daemon's lists show").toEqual(held);
-    expect(net.requests.filter((r) => r.method === "PUT")).toHaveLength(3);
-    toasts.splice(0);
+    ]);
+    expect(options.value(HATED)).toEqual([]);
+    expect(interests.lists, "the daemon's lists show").toEqual({ liked: ["dub"], hated: [] });
   });
 });

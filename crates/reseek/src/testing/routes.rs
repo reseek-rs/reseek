@@ -185,8 +185,6 @@ fn body(method: &Method, route: &str) -> Option<Payload> {
     ("POST", "/api/v0/session/file-token") => json(json!({ "transferId": ID })),
     ("POST", r) if r.starts_with("/api/v0/relay/controller/") => Some(Payload::Form),
     ("PATCH", "/api/v0/options") => json(json!({})),
-    ("PUT", "/api/v0/profile") => json(json!({ "description": "hello" })),
-    ("PUT", "/api/v0/profile/interests") => json(json!({ "liked": ["jazz"], "hated": [] })),
     ("PUT", "/api/v0/profile/picture" | "/api/v0/groups/{name}/picture") => Some(Payload::Picture),
     ("POST", "/api/v0/options/file/validate") => json(json!({ "text": "" })),
     ("POST", "/api/v0/session") => json(json!({ "username": "admin", "password": "x" })),

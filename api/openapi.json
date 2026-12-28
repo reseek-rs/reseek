@@ -6140,158 +6140,6 @@
             }
           }
         }
-      },
-      "put": {
-        "tags": [
-          "profile"
-        ],
-        "summary": "Changes the profile text other users read. A change sent with a `revision` the options have\nchanged since is refused with 409, the current revision as its detail.",
-        "operationId": "put_profile",
-        "parameters": [
-          {
-            "name": "revision",
-            "in": "query",
-            "description": "the revision the change was made against; a change made against another is refused with\n409, and none makes no check",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProfileText"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OptionsChanged"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/profile/interests": {
-      "put": {
-        "tags": [
-          "profile"
-        ],
-        "summary": "Replaces what we like and hate, each list in the order listed. The server is told what\nchanged, now when logged in and at the next login otherwise. A change sent with a `revision`\nthe options have changed since is refused with 409, the current revision as its detail.",
-        "operationId": "put_interests",
-        "parameters": [
-          {
-            "name": "revision",
-            "in": "query",
-            "description": "the revision the change was made against; a change made against another is refused with\n409, and none makes no check",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Interests"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OptionsChanged"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/api/v0/profile/picture": {
@@ -21257,7 +21105,7 @@
       },
       "Interests": {
         "type": "object",
-        "description": "What a user likes and hates, each in the order listed: ours in `GET /profile` and the body of\n`PUT /profile/interests`, another user's in the reply of `GET /users/{username}/interests`.",
+        "description": "What a user likes and hates, each in the order listed: ours in `GET /profile`, another user's\nin the reply of `GET /users/{username}/interests`.",
         "required": [
           "liked",
           "hated"
@@ -23944,8 +23792,7 @@
           "freeUploadSlot",
           "queueLength",
           "interests",
-          "sources",
-          "optionsRevision"
+          "sources"
         ],
         "properties": {
           "description": {
@@ -23963,10 +23810,6 @@
           "interests": {
             "$ref": "#/components/schemas/Interests",
             "description": "what we like and hate, which the server is told"
-          },
-          "optionsRevision": {
-            "type": "string",
-            "description": "the revision of the options this was read from, which a change made from it names"
           },
           "pictureUrl": {
             "type": [
@@ -25023,19 +24866,6 @@
           "picture": {
             "$ref": "#/components/schemas/OptionSource",
             "description": "the layer that sets `soulseek.picture`"
-          }
-        }
-      },
-      "ProfileText": {
-        "type": "object",
-        "description": "The new text of our profile, the body of `PUT /profile`.",
-        "required": [
-          "description"
-        ],
-        "properties": {
-          "description": {
-            "type": "string",
-            "description": "the text other users read, newlines kept"
           }
         }
       },

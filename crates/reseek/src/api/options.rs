@@ -229,7 +229,7 @@ async fn delete_override(
 
 /// The revision a change that changed no value left: `read`, the one it was checked against and
 /// kept, or the current one for a change made without a check.
-pub(super) fn kept(app: &AppState, read: Option<&str>) -> String {
+fn kept(app: &AppState, read: Option<&str>) -> String {
   read.map_or_else(|| app.config.current().revision.clone(), str::to_string)
 }
 

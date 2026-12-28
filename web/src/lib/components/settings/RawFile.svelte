@@ -14,6 +14,7 @@
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Spinner from "#lib/components/ui/Spinner.svelte";
   import { valueAt } from "#lib/config/values.js";
+  import { replaceFile } from "#lib/config/write.js";
   import { confirmation } from "#lib/feedback/confirm.svelte.js";
   import { plural } from "#lib/format.js";
   import { call } from "#lib/request.js";
@@ -124,9 +125,7 @@
       lastSave = { kind: "idle" };
       return;
     }
-    const outcome = await call(() =>
-      api.PUT("/api/v0/options/file", { body: { text: sent, revision, file: at } })
-    );
+    const outcome = await replaceFile(at, sent, revision);
     if (at !== name) return;
     if (!outcome.ok) {
       lastSave = { kind: "failed", error: outcome.error, stale: outcome.status === 409 };

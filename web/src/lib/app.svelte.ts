@@ -5,7 +5,7 @@ import { api, onRoleChanged, onUnauthorized, onWithheld, type Schemas } from "#l
 import { browser } from "#lib/browse/browse.svelte.js";
 import { chat } from "#lib/chat/chat.svelte.js";
 import type { OptionKey } from "#lib/config/keys.js";
-import { valueAt, withValueAt } from "#lib/config/values.js";
+import { valueAt } from "#lib/config/values.js";
 import { toast } from "#lib/feedback/toast.svelte.js";
 import { jobs } from "#lib/jobs/jobs.svelte.js";
 import { FALLBACK_MS, live } from "#lib/live/live.svelte.js";
@@ -54,8 +54,6 @@ class App {
   state = $state.raw<AppState | null>(null);
   /** the options in effect, by their configuration keys */
   options = $state.raw<Options | null>(null);
-  /** the revision of `options`, which a change made from them names */
-  optionsRevision: string | null = null;
   metrics = $state.raw<Metrics | null>(null);
   phase = $state<Phase>("initializing");
   /** what failed when the last bootstrap ended in `lost` */
@@ -163,33 +161,7 @@ class App {
   #tookOptions(document: Schemas["OptionsDocument"]) {
     this.#optionsError = "";
     this.options = document.values;
-    this.optionsRevision = document.revision;
   }
-
-  /**
-   * Takes the values `set`, by their keys, that a write of ours made against revision `from` left
-   * in effect at `to`, ahead of the frame that brings them, so a change made right after it is
-   * made from them. Once the options are at another revision than `from`, a frame brought this
-   * write or a later one already, and they stay as they are
-   */
-  wrote(set: Record<string, unknown>, from: string, to: string) {
-    if (!this.options || this.optionsRevision !== from) return;
-    let values = this.options;
-    for (const [key, value] of Object.entries(set))
-      values = withValueAt(values, key, value) as Options;
-    this.options = values;
-    this.optionsRevision = to;
-  }
-
-  /**
-   * Reads the options again, for a tab whose change was refused as made against old ones. A frame
-   * that arrives meanwhile is at least as new, so the answer is then left
-   */
-  readOptions = async () => {
-    const held = this.optionsRevision;
-    const outcome = await call(() => api.GET("/api/v0/options"));
-    if (outcome.ok && this.optionsRevision === held) this.#tookOptions(outcome.data);
-  };
 
   /**
    * The session goes on but its user has no role right now: the stream stops, what is kept stays,
@@ -267,7 +239,6 @@ class App {
     ownProfile.clear();
     this.state = null;
     this.options = null;
-    this.optionsRevision = null;
     this.metrics = null;
     this.phase = "login";
   }

@@ -193,7 +193,7 @@ const handler = (root: string, logger: Logger) => {
     const body = await readBody(request);
     const why = refused(document, found.template.path, method, body);
     if (why) return refuse(response, named, why);
-    // a write the demo has no answer for changes nothing, as every write in the demo
+    // a write the demo has no answer for changes nothing
     if (!route) {
       response.statusCode = documented.status;
       return response.end();

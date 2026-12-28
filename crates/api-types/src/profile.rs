@@ -53,8 +53,6 @@ pub struct OwnProfile {
   pub interests: Interests,
   /// the layer each value comes from
   pub sources: ProfileSources,
-  /// the revision of the options this was read from, which a change made from it names
-  pub options_revision: String,
 }
 
 /// The group each value of a [`ProfilePreview`] comes from; null for a value of our profile, a
@@ -123,16 +121,8 @@ pub struct ProfilePreview {
   pub sources: PreviewSources,
 }
 
-/// The new text of our profile, the body of `PUT /profile`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ProfileText {
-  /// the text other users read, newlines kept
-  pub description: String,
-}
-
-/// What a user likes and hates, each in the order listed: ours in `GET /profile` and the body of
-/// `PUT /profile/interests`, another user's in the reply of `GET /users/{username}/interests`.
+/// What a user likes and hates, each in the order listed: ours in `GET /profile`, another user's
+/// in the reply of `GET /users/{username}/interests`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Interests {

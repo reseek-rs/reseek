@@ -26,7 +26,7 @@
   import { COUNTRIES } from "#lib/config/sections.js";
   import { valueAt } from "#lib/config/values.js";
   import { adminView } from "#lib/config/view.svelte.js";
-  import { editabilityOf, writeFromPage } from "#lib/config/write.js";
+  import { editabilityOf, inTurn, writeFromPage } from "#lib/config/write.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { undoable } from "#lib/feedback/undo.js";
   import { listText, plural } from "#lib/format.js";
@@ -168,21 +168,9 @@
     return "Holds what no group above sets";
   };
 
-  /** the page's writes to the options, one at a time */
-  let writing: Promise<unknown> = Promise.resolve();
-  /**
-   * Runs `change` once the writes before it are done, so it is made from the options they left
-   * and two made in quick succession both land
-   */
-  const inTurn = <T>(change: () => Promise<T>): Promise<T> => {
-    const run = writing.then(change);
-    writing = run.catch(() => undefined);
-    return run;
-  };
-
   /** Writes the options without the group `name`, its shares then seen by none of it */
   const remove = (name: string): Promise<Outcome<null>> =>
-    inTurn(() => {
+    inTurn(view, () => {
       const values = view.data?.values;
       return writeFromPage(view, values ? deletePatch(values, name).set : {});
     });
@@ -207,7 +195,7 @@
 
   /** Makes a group of the configuration under a name its members still hold */
   const make = async (name: string) => {
-    const outcome = await inTurn(() => {
+    const outcome = await inTurn(view, () => {
       const groups = (valueAt(view.data?.values, USER_DEFINED) ?? {}) as Record<string, unknown>;
       return writeFromPage(view, { [USER_DEFINED]: { ...groups, [name]: {} } });
     });
@@ -237,7 +225,7 @@
   const flush = () => {
     clearTimeout(timer);
     timer = undefined;
-    void inTurn(async () => {
+    void inTurn(view, async () => {
       if (!reordered) return;
       const sent = reordered;
       const outcome = await writeFromPage(view, { [ORDER]: sent });

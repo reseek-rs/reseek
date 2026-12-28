@@ -13,6 +13,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use api_client::Client;
+use api_types::options::FilePatch;
 use api_types::state::State;
 use api_types::transfers::{
   EnqueueDownloadFile, EnqueueDownloadGroup, EnqueueDownloadJobRequest, Transfer, TransferDirection,
@@ -363,6 +364,20 @@ pub async fn signed_in(daemon: &Daemon) -> Client {
   let client = Client::new(&daemon.url()).await.unwrap();
   client.login("admin", "hunter2").await.unwrap();
   client
+}
+
+/// Saves the options in `set`, an object by their keys, to the configuration file as the UI does,
+/// checked against the options and the file as they are.
+pub async fn save(client: &Client, set: serde_json::Value) {
+  let view = client.options_view().await.unwrap();
+  let patch = FilePatch {
+    set: serde_json::from_value(set).unwrap(),
+    unset: Vec::new(),
+    revision: view.files[0].revision.clone(),
+    options_revision: Some(view.revision),
+    file: None,
+  };
+  client.patch_config_file(&patch).await.unwrap();
 }
 
 /// The state once `ready` holds for it.

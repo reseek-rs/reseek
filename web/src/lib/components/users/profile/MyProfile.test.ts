@@ -2,11 +2,10 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { app } from "#lib/app.svelte.js";
-import fixture from "#lib/config/fixtures/view.json";
 import { session } from "#lib/session.svelte.js";
-import { changed } from "#lib/testing/fixtures.js";
 import { flush } from "#lib/testing/flush.js";
 import { fakeNetwork } from "#lib/testing/network.js";
+import { fakeOptions } from "#lib/testing/options.js";
 import { ownProfile } from "#lib/users/profile.svelte.js";
 
 import MyProfile from "./MyProfile.svelte";
@@ -23,8 +22,7 @@ const own = {
   freeUploadSlot: true,
   queueLength: 0,
   interests: { liked: ["jazz", "dub"], hated: ["polka"] },
-  sources: { description: file, picture: { layer: "default" }, liked: file, hated: file },
-  optionsRevision: "read"
+  sources: { description: file, picture: { layer: "default" }, liked: file, hated: file }
 };
 
 describe("your own profile page", () => {
@@ -38,7 +36,7 @@ describe("your own profile page", () => {
     document.body.innerHTML = "";
   });
 
-  /** Signs in as an administrator who may edit the profile, and gives the view that says so */
+  /** Signs in as an administrator who may edit the profile, and gives the options that hold it */
   const asAdmin = () => {
     session.principal = { name: "me", role: "Administrator" } as never;
     app.state = {
@@ -48,14 +46,23 @@ describe("your own profile page", () => {
       },
       server: { isLoggedIn: true }
     } as never;
-    const view = structuredClone(fixture) as typeof fixture;
-    for (const file of view.files) file.writable = true;
     vi.stubGlobal(
       "URL",
       Object.assign(URL, { createObjectURL: () => "blob:picked", revokeObjectURL: () => {} })
     );
-    return view;
+    return fakeOptions({
+      "soulseek.description": own.description,
+      "soulseek.interests": own.interests
+    });
   };
+  /** The writes sent, in order */
+  const writes = (net: ReturnType<typeof fakeNetwork>) =>
+    net.requests
+      .filter((r) => r.method !== "GET")
+      .map((r) => `${r.method} ${r.url.pathname.replace("/api/v0", "")}`);
+  /** What each save to the configuration file set */
+  const saves = (net: ReturnType<typeof fakeNetwork>) =>
+    net.requests.filter((r) => r.method === "PATCH").map((r) => (r.body as { set: object }).set);
   /** Mounts the page on the profile the test's network answers */
   const open = async () => {
     // the page asks for the profile once and keeps it, so it is read again for each test
@@ -80,12 +87,11 @@ describe("your own profile page", () => {
     [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!;
 
   it("previews a picked picture and changed text, and saves both", async () => {
-    const view = asAdmin();
-    const net = fakeNetwork((url, method) => {
-      if (url.pathname.endsWith("/api/v0/options/view")) return view;
-      if (url.pathname.endsWith("/api/v0/profile") && method === "GET") return own;
+    const options = asAdmin();
+    const net = fakeNetwork((url, method, body) => {
+      if (url.pathname.endsWith("/api/v0/profile")) return own;
       if (method === "PUT") return { status: 204 };
-      return undefined;
+      return options.answer(url, method, body);
     });
     await open();
 
@@ -101,32 +107,24 @@ describe("your own profile page", () => {
     // the card shows our own presence and share counts, not the directory's unknowns
     expect(document.body.textContent).toContain("Online");
     expect(document.body.textContent).toContain("30 files");
-    expect(net.requests.filter((r) => r.method === "PUT")).toEqual([]);
+    expect(writes(net)).toEqual([]);
 
     saveButton().click();
     await flush();
-    const puts = net.requests.filter((r) => r.method === "PUT");
-    expect(puts.map((r) => r.url.pathname)).toEqual(["/api/v0/profile", "/api/v0/profile/picture"]);
-    expect(puts[0].body).toEqual({ description: "plays bass\nlikes dub" });
-    expect(puts[0].url.searchParams.get("revision"), "made against the profile read").toBe("read");
+    expect(writes(net)).toEqual(["PATCH /options/file", "PUT /profile/picture"]);
+    expect(saves(net)).toEqual([{ "soulseek.description": "plays bass\nlikes dub" }]);
   });
 
   it("saves once, and keeps text typed while it saves as a change", async () => {
-    const view = asAdmin();
-    let stored = own;
+    const options = asAdmin();
     let reread: Promise<void> | null = null;
     const net = fakeNetwork(async (url, method, body) => {
-      if (url.pathname.endsWith("/api/v0/options/view")) return view;
-      if (url.pathname.endsWith("/api/v0/profile") && method === "GET") {
-        if (reread) await reread;
-        return stored;
-      }
       if (url.pathname.endsWith("/api/v0/profile")) {
-        stored = { ...stored, ...(body as object) };
-        return { status: 204 };
+        if (reread) await reread;
+        return own;
       }
       if (method === "PUT") return { status: 204 };
-      return undefined;
+      return options.answer(url, method, body);
     });
     await open();
     let release!: () => void;
@@ -141,23 +139,20 @@ describe("your own profile page", () => {
     type("plays bass and drums");
     release();
     await flush();
-    const puts = net.requests.filter((r) => r.method === "PUT");
-    expect(puts.map((r) => r.url.pathname)).toEqual(["/api/v0/profile", "/api/v0/profile/picture"]);
+    expect(writes(net)).toEqual(["PATCH /options/file", "PUT /profile/picture"]);
     expect(saveButton().disabled).toBe(false);
   });
 
   it("sends again only what failed to save", async () => {
-    const view = asAdmin();
-    let refuse = true;
-    const net = fakeNetwork((url, method) => {
-      if (url.pathname.endsWith("/api/v0/options/view")) return view;
-      if (url.pathname.endsWith("/api/v0/profile") && method === "GET") return own;
-      if (url.pathname.endsWith("/api/v0/profile") && refuse)
-        return { status: 409, body: { error: "The configuration file changed on disk" } };
+    const options = asAdmin();
+    const net = fakeNetwork((url, method, body) => {
+      if (url.pathname.endsWith("/api/v0/profile")) return own;
       if (method === "PUT") return { status: 204 };
-      return undefined;
+      return options.answer(url, method, body);
     });
     await open();
+    // another admin saves a text of their own
+    options.change({ "soulseek.description": "from elsewhere" });
     type("plays the tuba");
     pickPicture();
     saveButton().click();
@@ -166,36 +161,103 @@ describe("your own profile page", () => {
       "Profile text changed meanwhile. Check your changes and save again."
     );
 
-    refuse = false;
+    expect(options.value("soulseek.description")).toBe("from elsewhere");
+
     saveButton().click();
     await flush();
-    const puts = net.requests.filter((r) => r.method === "PUT").map((r) => r.url.pathname);
-    expect(puts).toEqual(["/api/v0/profile", "/api/v0/profile", "/api/v0/profile/picture"]);
+    expect(writes(net)).toEqual([
+      "PATCH /options/file",
+      "PATCH /options/file",
+      "PUT /profile/picture"
+    ]);
+    expect(options.value("soulseek.description")).toBe("plays the tuba");
+  });
+
+  const dislikeBox = () => document.querySelector<HTMLInputElement>('[aria-label="Add dislike"]')!;
+  const dislike = (interest: string) => {
+    const box = dislikeBox();
+    box.value = interest;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    box.closest("form")!.requestSubmit();
+  };
+
+  it("lands an interest added while the text and picture are saving", async () => {
+    const options = asAdmin();
+    let stored!: () => void;
+    const upload = new Promise<void>((done) => (stored = done));
+    fakeNetwork(async (url, method, body) => {
+      if (url.pathname.endsWith("/api/v0/profile")) return own;
+      if (method === "PUT") {
+        options.change({ "soulseek.picture": "me.jpg" });
+        await upload;
+        return { status: 204 };
+      }
+      return options.answer(url, method, body);
+    });
+    await open();
+    type("plays bass");
+    pickPicture();
+    saveButton().click();
+    dislike("ska");
+    await flush();
+    // the upload is still answering, and the options it changed are not read again yet
+    dislike("emo");
+    await flush();
+    stored();
+    await flush();
+    await flush();
+    expect(options.value("soulseek.description")).toBe("plays bass");
+    expect(options.value("soulseek.interests.hated")).toEqual(["polka", "ska", "emo"]);
+  });
+
+  it("lands a text saved while an interest is saving", async () => {
+    const options = asAdmin();
+    fakeNetwork((url, method, body) =>
+      url.pathname.endsWith("/api/v0/profile") ? own : options.answer(url, method, body)
+    );
+    await open();
+    type("plays bass");
+    dislike("ska");
+    saveButton().click();
+    await flush();
+    await flush();
+    expect(options.value("soulseek.description")).toBe("plays bass");
+    expect(options.value("soulseek.interests.hated")).toEqual(["polka", "ska"]);
+  });
+
+  it("keeps a text changed elsewhere while the save waited for an interest", async () => {
+    const options = asAdmin();
+    fakeNetwork((url, method, body) =>
+      url.pathname.endsWith("/api/v0/profile") ? own : options.answer(url, method, body)
+    );
+    await open();
+    options.change({ "soulseek.description": "from elsewhere" });
+    type("plays bass");
+    // refused, which reads the options again before the text's turn
+    dislike("ska");
+    saveButton().click();
+    await flush();
+    await flush();
+    expect(options.value("soulseek.description")).toBe("from elsewhere");
+    expect(document.body.textContent).toContain(
+      "Profile text changed meanwhile. Check your changes and save again."
+    );
   });
 
   it("saves interests as they change, each on one list only", async () => {
-    const view = asAdmin();
-    let stored = own;
-    const net = fakeNetwork((url, method, body) => {
-      if (url.pathname.endsWith("/api/v0/options/view")) return view;
-      if (url.pathname.endsWith("/api/v0/profile") && method === "GET") return stored;
-      if (url.pathname.endsWith("/api/v0/profile/interests")) {
-        stored = { ...stored, interests: body as typeof own.interests };
-        return changed();
-      }
-      return undefined;
-    });
+    const options = asAdmin();
+    const net = fakeNetwork((url, method, body) =>
+      url.pathname.endsWith("/api/v0/profile") ? own : options.answer(url, method, body)
+    );
     await open();
 
-    const dislike = document.querySelector<HTMLInputElement>('[aria-label="Add dislike"]')!;
-    dislike.value = " jazz ";
-    dislike.dispatchEvent(new Event("input", { bubbles: true }));
-    flushSync();
-    dislike.closest("form")!.requestSubmit();
+    dislike(" jazz ");
     await flush();
-    const puts = net.requests.filter((r) => r.method === "PUT");
-    expect(puts.map((r) => r.body)).toEqual([{ liked: ["dub"], hated: ["polka", "jazz"] }]);
-    expect(dislike.value).toBe("");
+    expect(saves(net)).toEqual([
+      { "soulseek.interests.liked": ["dub"], "soulseek.interests.hated": ["polka", "jazz"] }
+    ]);
+    expect(dislikeBox().value).toBe("");
     expect(document.querySelector('[aria-label="Remove jazz"]')).not.toBeNull();
 
     // focus stays in the list a chip is taken off, and goes to its box once the list is empty
@@ -204,6 +266,6 @@ describe("your own profile page", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove jazz");
     document.querySelector<HTMLButtonElement>('[aria-label="Remove jazz"]')!.click();
     await flush();
-    expect(document.activeElement).toBe(dislike);
+    expect(document.activeElement).toBe(dislikeBox());
   });
 });
