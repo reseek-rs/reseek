@@ -227,17 +227,13 @@ async fn what_was_sent_to_a_user_is_told_only_at_the_address_reported_for_them()
   })
   .await;
   let asked = asked_on(server, "[transfers.groups.user_defined.friends]\n").await;
-  for (username, group) in [
-    ("alice", "friends"),
-    ("carol", "default"),
-    ("mallory", "default"),
-  ] {
+  for username in ["alice", "carol", "mallory"] {
     asked.sent_to(username);
     let sent = asked.app.state.uploads.sent().total().files;
     let told = async |at: &str| asked.info(username, at).await.description;
     let theirs = told(REPORTED).await;
     assert!(
-      theirs.starts_with(&format!("{username} {group} "))
+      theirs.starts_with(&format!("{username} default "))
         && theirs.contains(&format!(" 1/{sent} ")),
       "{theirs}"
     );
@@ -322,6 +318,44 @@ async fn a_reason_of_the_groups_replaces_a_days_limit_and_never_another_refusals
     told("alice", SHARED).await.as_deref(),
     Some("Overwhelmed with requests; try again later.")
   );
+}
+
+#[tokio::test]
+async fn a_text_names_the_group_that_sets_it_whatever_group_ranks_above() {
+  let asked = asked(
+    "[transfers.groups]\norder = [\"friends\", \"jazz\", \"buddies\", \"leechers\"]\n\
+     [transfers.groups.user_defined.friends]\nupload = { limits = { daily = { files = 1 } } }\n\
+     [transfers.groups.user_defined.jazz.answers]\nrefusal_reason = \"no more, {{group}}\"\n\
+     [transfers.groups.buddies.answers]\ndescription = \"hi {{group}}\"\n",
+  )
+  .await;
+  let app = &asked.app;
+  for (path, body) in [
+    ("groups", Some(json!({ "groups": ["friends", "jazz"] }))),
+    ("buddy", None),
+  ] {
+    let path = format!("/api/v0/users/alice/{path}");
+    let (status, answer) = app.call("PUT", &path, body).await;
+    assert_eq!(status, 204, "{path}: {answer}");
+  }
+  asked.one_today("alice").await;
+
+  assert_eq!(
+    asked.info("alice", REPORTED).await.description,
+    "hi buddies"
+  );
+  assert_eq!(
+    asked.refused("alice", SHARED).await.as_deref(),
+    Some("no more, jazz")
+  );
+  let (_, alice) = app.call("GET", "/api/v0/profile/preview/alice", None).await;
+  let made_up = previewed_in(app, &["friends", "jazz", "buddies"]).await;
+  for preview in [alice, made_up] {
+    assert_eq!(
+      (&preview["description"], &preview["group"]),
+      (&json!("hi buddies"), &json!("friends"))
+    );
+  }
 }
 
 #[tokio::test]

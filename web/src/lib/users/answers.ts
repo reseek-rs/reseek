@@ -114,7 +114,7 @@ export const ANSWER_FIELDS: AnswerField[] = [
 /** The variables of the profile text and the limit message, with what each stands for */
 export const VARIABLES = {
   user: "Username",
-  group: "Highest group",
+  group: "Group this text belongs to",
   country: "Country code",
   sent: "Total size sent",
   files_sent: "Files sent",

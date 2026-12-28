@@ -87,6 +87,7 @@ const preview = ({
   const freeSlot = told("free_slot") ?? "real";
   const variables: Record<string, string> = {
     user: username,
+    group: from("description") ?? "default",
     country: countryCode ?? "unknown",
     sent_to_user: sent,
     shared_files: "18406",

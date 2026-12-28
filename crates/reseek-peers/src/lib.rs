@@ -40,7 +40,7 @@ use tracing::{debug, info, warn};
 pub use browse::{browse, directory_contents};
 pub use search::{IncomingSearches, dropped_by_client, search};
 
-use reseek_config::{NOT_SHARED, Options};
+use reseek_config::{DEFAULT_GROUP, NOT_SHARED, Options};
 use reseek_core::activity::Activity;
 use reseek_core::error::ServiceError;
 use reseek_core::state::StateOwner;
@@ -470,15 +470,17 @@ async fn previewed(
   blocked: bool,
   placement: &Placement,
 ) -> Preview {
-  let told = if blocked {
-    Told::blocked(edges, options, username, from)
+  let (told, group) = if blocked {
+    let told = Told::blocked(edges, options, username, from);
+    (told, DEFAULT_GROUP)
   } else {
-    Told::placed(edges, options, username, from, placement)
+    let told = Told::placed(edges, options, username, from, placement);
+    (told, placement.highest(options))
   };
   Preview {
     username: username.to_string(),
     info: profile(&told, options).await,
-    group: told.group().to_string(),
+    group: group.to_string(),
     blocked,
     country: told.country(),
     sources: told.sources(),

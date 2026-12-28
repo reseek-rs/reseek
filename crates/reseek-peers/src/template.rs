@@ -35,7 +35,7 @@ pub(crate) fn may_name_sent_to_user(template: &str) -> bool {
 pub struct Variables<'a> {
   /// the name of the user asking, as they gave it
   pub user: &'a str,
-  /// the name of the highest group they are in
+  /// the name of the group that sets the text, `default` when none does
   pub group: &'a str,
   /// their country as ISO 3166-1 alpha-2, `None` when it is not known
   pub country: Option<&'a str>,

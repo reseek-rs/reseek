@@ -83,7 +83,7 @@ pub enum FreeSlot {
 pub enum TemplateVariable {
   /// name of the user asking
   User,
-  /// their highest group
+  /// the group this text belongs to, `default` when no group sets it
   Group,
   /// two-letter code of their country, or `unknown`
   Country,

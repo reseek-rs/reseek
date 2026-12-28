@@ -54,8 +54,6 @@ pub(crate) struct Told<'a> {
   options: &'a Options,
   username: &'a str,
   from: Asked<'a>,
-  /// the group they are told they are in
-  group: &'a str,
   /// the group whose queue the real figures are of
   queue: &'a str,
   answers: Answers,
@@ -63,7 +61,7 @@ pub(crate) struct Told<'a> {
 
 impl<'a> Told<'a> {
   /// What `username`, blocked from uploads and asking from `from`, is told under `options`.
-  /// Their groups count for nothing, so they are told they are in the group of everyone.
+  /// Their groups count for nothing.
   pub(crate) fn blocked(
     edges: &'a Edges,
     options: &'a Options,
@@ -75,7 +73,6 @@ impl<'a> Told<'a> {
       options,
       username,
       from,
-      group: DEFAULT_GROUP,
       queue: DEFAULT_GROUP,
       answers: blocked_answers(options),
     }
@@ -95,7 +92,6 @@ impl<'a> Told<'a> {
       options,
       username,
       from,
-      group: placement.highest(options),
       queue: &placement.queue,
       answers: answers(options, placement),
     }
@@ -119,12 +115,11 @@ impl<'a> Told<'a> {
 
   /// The profile text, naming the figures told beside it, `figures`.
   pub(crate) async fn description(&self, figures: Figures) -> String {
-    let template = self
-      .answers
-      .description
-      .as_ref()
-      .map_or(&self.options.soulseek.description, |answer| &answer.value);
-    self.render(template, || figures).await
+    let (template, group) = match &self.answers.description {
+      Some(answer) => (&answer.value, answer.group.as_deref()),
+      None => (&self.options.soulseek.description, None),
+    };
+    self.render(template, group, || figures).await
   }
 
   /// The profile picture's bytes, `None` without one or when it could not be read.
@@ -140,15 +135,21 @@ impl<'a> Told<'a> {
   pub(crate) async fn refusal_reason(&self, built_in: &str) -> String {
     match &self.answers.refusal_reason {
       Some(answer) if !answer.value.is_empty() => {
-        self.render(&answer.value, || self.figures()).await
+        let group = answer.group.as_deref();
+        self.render(&answer.value, group, || self.figures()).await
       }
       _ => built_in.to_string(),
     }
   }
 
-  /// `template` with its variables replaced. What they stand for is worked out only for a text
-  /// that may have one.
-  async fn render(&self, template: &str, figures: impl FnOnce() -> Figures) -> String {
+  /// `template`, which `group` sets or no group does, with its variables replaced. What they
+  /// stand for is worked out only for a text that may have one.
+  async fn render(
+    &self,
+    template: &str,
+    group: Option<&str>,
+    figures: impl FnOnce() -> Figures,
+  ) -> String {
     if !template::may_have_variables(template) {
       return template.to_string();
     }
@@ -167,7 +168,7 @@ impl<'a> Told<'a> {
     let figures = figures();
     Variables {
       user: self.username,
-      group: self.group,
+      group: group.unwrap_or(DEFAULT_GROUP),
       country: country.as_deref(),
       sent: sent.total(),
       people_sent_to: sent.people(),
@@ -194,11 +195,6 @@ impl<'a> Told<'a> {
       Asked::StandIn(made_up) => made_up.country.clone(),
       from => self.edges.users.country_at(from.address()?),
     }
-  }
-
-  /// The group they are told they are in.
-  pub(crate) fn group(&self) -> &str {
-    self.group
   }
 
   /// The group each value of the profile comes from, none of them for a blocked user.
