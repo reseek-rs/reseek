@@ -35,8 +35,8 @@
 
 {#each ANSWER_FIELDS as field (field.key)}
   {const id = $derived(`answer-${field.key}`)}
-  {const why = $derived(held(field.key))}
   {const own = $derived(draft[field.key].choice === "own")}
+  {const hint = $derived(held(field.key) ?? (own ? field.hint : undefined))}
   <div
     class="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-start">
     <!-- the choice carries the name for a screen reader, since a label can't point at it -->
@@ -50,7 +50,7 @@
         <Segmented
           size="sm"
           label={field.label}
-          aria-describedby={why ? `${id}-hint` : undefined}
+          aria-describedby={hint ? `${id}-hint` : undefined}
           options={[
             ...(unsettable(field.key) ? [{ id: "unset" as const, label: "Not set" }] : []),
             ...field.choices
@@ -83,7 +83,7 @@
           {onrefuse}
           onremove={() => {}} />
       {/if}
-      {#if why}<p id={`${id}-hint`} class="text-xs text-pretty text-fg-muted">{why}</p>{/if}
+      {#if hint}<p id={`${id}-hint`} class="text-xs text-pretty text-fg-muted">{hint}</p>{/if}
     </div>
   </div>
 {/each}

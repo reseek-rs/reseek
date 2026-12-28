@@ -59,9 +59,6 @@ use reseek_users::Directory;
 /// Why an upload fails once the client is gone, as the daemon stops.
 const SHUT_DOWN: &str = "the client has been shut down";
 
-/// Why an upload waiting in the queue of a group with no upload slots ends.
-const NO_SLOTS: &str = "No upload slots";
-
 /// The answer to a call for the upload `id` to `username` when there is none.
 fn not_found(username: &str, id: Uuid) -> ServiceError {
   ServiceError::not_found(format!("No upload {id} to {username}"))
@@ -238,7 +235,6 @@ impl Uploads {
       };
       let options = &current.values;
       self.queue.configure(options);
-      self.end_slotless();
       self.governor.configure(options);
     }
   }
@@ -424,36 +420,18 @@ impl Uploads {
   /// Cancels every upload to `username` still waiting in the queue, ending each with
   /// "Blocked"; for a user just blocked from uploads.
   pub fn blocked(&self, username: &str) {
-    self.cancel_waiting(username, BLOCKED);
-  }
-
-  /// Cancels the uploads waiting in a queue with no slots, which would never start: after a change
-  /// of the options, and every minute for the users who moved into such a group since.
-  pub fn end_slotless(&self) {
-    for username in self.queue.users() {
-      self.end_slotless_of(&username);
-    }
-  }
-
-  /// Cancels the uploads waiting for `username` when the queue they wait in has no slots. A
-  /// request in their name may be a stranger's, so it is asked of the user's own groups.
-  fn end_slotless_of(&self, username: &str) {
-    let options = self.config.current();
-    let groups = &options.values.transfers.groups;
-    if groups.has_no_slots(&self.users.queue_group(username)) {
-      self.cancel_waiting(username, NO_SLOTS);
-    }
-  }
-
-  /// Cancels every upload to `username` still waiting in the queue, ending each with `reason`.
-  fn cancel_waiting(&self, username: &str, reason: &'static str) {
     let waiting = self.queue.waiting(username);
     let canceled = waiting
       .iter()
-      .filter(|id| self.cancel_running(**id, false, Some(reason)))
+      .filter(|id| self.cancel_running(**id, false, Some(BLOCKED)))
       .count();
     if canceled > 0 {
-      info!(username, canceled, reason, "queued uploads canceled");
+      info!(
+        username,
+        canceled,
+        reason = BLOCKED,
+        "queued uploads canceled"
+      );
     }
   }
 

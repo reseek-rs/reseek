@@ -143,17 +143,12 @@ export type UploadKey =
   | "speed_limit"
   | `limits.${LimitWindow}.${LimitMeasure}`;
 
-/** The upload slots of a group whose members get no uploads, as the options and a draft hold them */
-export const NO_SLOTS = "none";
-
 /** A count a group can set: its dotted key inside the upload settings, and what `0` means */
 export type UploadField = {
   key: Exclude<UploadKey, "strategy">;
   label: string;
   /** what `0` is called in a summary */
   none: string;
-  /** what `NO_SLOTS` is called, for the slots alone */
-  refused?: string;
   /** a set value in a summary */
   text: (n: number) => string;
   /** the per-user limit it is, for one */
@@ -187,7 +182,6 @@ export const UPLOAD_COUNTS: UploadField[] = [
     key: "slots",
     label: "Upload slots",
     none: "Every slot",
-    refused: "No uploads",
     text: (n) => plural(n, "slot", "slots")
   },
   {
@@ -236,7 +230,7 @@ export const groupOption = (group: UploadGroup, key: UploadKey | ThresholdKey): 
 
 /**
  * The draft of a group's upload settings: the text each field's input holds, empty for one not
- * set, `0` for no limit and `NO_SLOTS` for no uploads
+ * set and `0` for no limit
  */
 export const uploadDraft = (upload: Upload | null | undefined): Record<string, string> =>
   Object.fromEntries(
@@ -263,12 +257,7 @@ export const uploadOf = (draft: Record<string, string>): { upload: Upload } | { 
     limits: Object.fromEntries(LIMIT_WINDOWS.map((w) => [w, {}]))
   };
   for (const field of UPLOAD_COUNTS) {
-    const text = draft[field.key] ?? "";
-    if (field.refused && text.trim() === NO_SLOTS) {
-      upload[field.key] = NO_SLOTS;
-      continue;
-    }
-    const n = countIn(text, field.label, 0);
+    const n = countIn(draft[field.key] ?? "", field.label, 0);
     if (typeof n === "string") return { error: n };
     if (field.limit)
       (upload.limits as Record<string, Upload>)[field.limit.window][field.limit.measure] = n;
@@ -284,7 +273,6 @@ export const settingsText = (upload: Upload | null | undefined): string[] => {
     ...(typeof strategy === "string" ? [STRATEGIES[strategy] ?? strategy] : []),
     ...UPLOAD_COUNTS.flatMap((field) => {
       const held = at(upload, field.key);
-      if (field.refused && held === NO_SLOTS) return [field.refused];
       if (typeof held !== "number") return [];
       return [held === 0 ? field.none : field.text(held)];
     })
@@ -313,11 +301,9 @@ export const notSetBy = (names: string[], upload: Upload | null | undefined) => 
 /** The name a group is shown by: the default group is everyone */
 export const groupLabel = (name: string) => (name === DEFAULT ? "Everyone" : name);
 
-/** The slots of a user's queue: null is every slot and 0 none */
-const slotsText = (slots: number | null | undefined) => {
-  if (slots === 0) return "no uploads";
-  return slots ? plural(slots, "slot", "slots") : "every slot";
-};
+/** The slots of a user's queue: null is every slot */
+const slotsText = (slots: number | null | undefined) =>
+  slots ? plural(slots, "slot", "slots") : "every slot";
 
 /**
  * What a user's uploads get and which group each comes from, "Queue: buddies · Speed: no limit

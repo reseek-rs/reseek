@@ -9,12 +9,10 @@ use reseek::testing::soulseek::Server;
 use reseek::testing::{SCAN, TRUSTED, TestApp};
 use reseek_config::{LARGEST_FIGURE, NOT_SHARED};
 use reseek_peers::{enqueue_download, place_in_queue, search, user_info};
-use reseek_shares::testing::eventually;
 use reseek_transfer_records::Record;
 use reseek_transfer_records::fixtures::{Row, insert};
 use reseek_transfer_records::state::State;
 use reseek_uploads::NotQueued;
-use reseek_users::testing::country::database;
 use serde_json::{Value, json};
 use soulseek_client::handler::{Matches, SearchReply};
 use soulseek_client::soulseek_proto;
@@ -324,63 +322,6 @@ async fn a_reason_of_the_groups_replaces_a_days_limit_and_never_another_refusals
     told("alice", SHARED).await.as_deref(),
     Some("Overwhelmed with requests; try again later.")
   );
-}
-
-#[tokio::test]
-async fn a_member_of_a_group_with_no_slots_is_refused_with_its_reason() {
-  let asked = asked(
-    "[transfers.groups.user_defined.friends]\nupload = { slots = \"none\" }\n\
-     answers = { refusal_reason = \"closed to {{user}}\" }\n\
-     [transfers.groups.user_defined.quiet]\nupload = { slots = \"none\" }\n",
-  )
-  .await;
-  let (status, _) = asked
-    .app
-    .call(
-      "PUT",
-      "/api/v0/users/carol/groups",
-      Some(json!({ "groups": ["quiet"] })),
-    )
-    .await;
-  assert_eq!(status, 204);
-  assert_eq!(figures(&asked.info("alice", REPORTED).await), (0, false, 0));
-  assert_eq!(
-    asked.refused("alice", SHARED).await.as_deref(),
-    Some("closed to alice")
-  );
-  assert_eq!(
-    asked.refused("carol", SHARED).await.as_deref(),
-    Some(NOT_SHARED),
-    "worded as a block when no group says otherwise"
-  );
-  reseek_users::testing::reported(&asked.app.state.users).update("alice", true, |facts| {
-    facts.privileged = true;
-  });
-  assert_eq!(asked.refused("alice", SHARED).await, None);
-}
-
-#[tokio::test]
-async fn a_country_is_refused_but_for_the_buddies_above_it() {
-  let dir = tempfile::tempdir().unwrap();
-  let countries = dir.path().join("country.mmdb");
-  std::fs::write(&countries, database(&[("198.51.100.0/24", "SE")])).unwrap();
-  let asked = asked(&format!(
-    "[users]\ncountry_database = '{}'\n[transfers.groups.user_defined]\nfriends = {{}}\n\
-     closed = {{ countries = [\"SE\"], upload = {{ slots = \"none\" }}, \
-     answers = {{ refusal_reason = \"not in {{{{country}}}}\" }} }}\n",
-    countries.display()
-  ))
-  .await;
-  let countries = &asked.app.state.countries;
-  eventually("the country database loaded", async || {
-    countries.of(from(REPORTED).ip()).is_some()
-  })
-  .await;
-  assert_eq!(
-    asked.refused("carol", SHARED).await.as_deref(),
-    Some("not in SE")
-  );
-  assert_eq!(asked.refused("bob", SHARED).await, None, "a buddy");
 }
 
 #[tokio::test]

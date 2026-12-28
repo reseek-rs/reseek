@@ -85,7 +85,6 @@ async fn run(app: AppState) {
       let uploads = app.uploads.clone();
       move || {
         uploads.collect_idle_turns();
-        uploads.end_slotless();
         async {}
       }
     },

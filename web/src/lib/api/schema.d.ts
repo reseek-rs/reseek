@@ -5519,8 +5519,8 @@ export interface components {
             /** @description the place in the upload queue of every file asked about, from 1 */
             queuePlace?: components["schemas"]["Figure"] | null;
             /**
-             * @description why a download is refused for a group with no upload slots, or a daily or weekly limit, its
-             *     variables as typed; empty for the built-in reason
+             * @description why a download is refused for a daily or weekly limit, its variables as typed; empty for the
+             *     built-in reason
              */
             refusalReason?: string | null;
             /** @description how many upload slots we have */
@@ -9513,8 +9513,7 @@ export interface components {
             queue: string;
             /**
              * Format: int32
-             * @description the slots of that queue, null for every slot and 0 for none, which refuses the user's
-             *     requests
+             * @description the slots of that queue, null for every slot
              */
             slots?: number | null;
             /**

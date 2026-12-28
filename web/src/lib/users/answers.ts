@@ -32,6 +32,8 @@ export type AnswerField = {
   label: string;
   /** what a summary calls it */
   noun: string;
+  /** what a value of its own is for, where the label leaves it open */
+  hint?: string;
   /** every choice it has but not set */
   choices: { id: Choice; label: string }[];
 } & ({ kind: "text" | "picture" | "slot" } | { kind: "figure"; min: number; max: number });
@@ -98,8 +100,9 @@ export const ANSWER_FIELDS: AnswerField[] = [
   figure("queue_place", "Place in queue", "place in queue", 1),
   {
     key: "refusal_reason",
-    label: "Refusal message",
-    noun: "refusal message",
+    label: "Limit message",
+    noun: "limit message",
+    hint: "For daily and weekly limits",
     kind: "text",
     choices: [
       { id: "none", label: "Default" },
@@ -108,7 +111,7 @@ export const ANSWER_FIELDS: AnswerField[] = [
   }
 ];
 
-/** The variables of the profile text and the refusal message, with what each stands for */
+/** The variables of the profile text and the limit message, with what each stands for */
 export const VARIABLES = {
   user: "Username",
   group: "Highest group",

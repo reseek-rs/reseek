@@ -178,8 +178,6 @@ async fn each_user_is_told_what_their_group_sets() {
      [transfers.groups.user_defined.friends.answers]\ndescription = \"hi friend {{user}}\"\n\
      upload_slots = 40\nqueue_length = 12\nfree_slot = \"no\"\nupload_speed = 3\n\
      refusal_reason = \"too big, {{user}}\"\n\
-     [transfers.groups.user_defined.closed]\nupload = { slots = \"none\" }\n\
-     answers = { refusal_reason = \"closed to {{user}}\" }\n\
      [blocking]\nrefusal_reason = \"no, {{user}}\"\n",
   )
   .unwrap();
@@ -202,13 +200,8 @@ async fn each_user_is_told_what_their_group_sets() {
 
   let friend = Scripted::start(&server).await;
   let blocked = Scripted::start(&server).await;
-  let refused = Scripted::start(&server).await;
   api
     .set_groups(friend.name(), &["friends".to_string()])
-    .await
-    .unwrap();
-  api
-    .set_groups(refused.name(), &["closed".to_string()])
     .await
     .unwrap();
   let uploads = serde_json::from_value(serde_json::json!({ "scopes": ["uploads"] })).unwrap();
@@ -238,14 +231,6 @@ async fn each_user_is_told_what_their_group_sets() {
   assert_eq!(
     asks_file(&mut side, "Music\\other.mp3").await,
     "File not shared."
-  );
-
-  let mut side = from(refused.name(), home).await.unwrap();
-  let info = asks_info(&mut side).await;
-  assert_eq!((info.upload_slots, info.has_free_upload_slot), (0, false));
-  assert_eq!(
-    asks_file(&mut side, "Music\\song.mp3").await,
-    format!("closed to {}", refused.name())
   );
 
   let mut side = from(blocked.name(), home).await.unwrap();

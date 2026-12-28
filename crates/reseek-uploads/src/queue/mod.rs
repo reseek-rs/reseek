@@ -151,7 +151,6 @@ fn group(name: &str, upload: &GroupUpload, everyone: &GroupUpload, global: u32) 
     slots: match upload.slots {
       None | Some(Slots::Every) => global,
       Some(Slots::Count(count)) => count.get().min(global),
-      Some(Slots::None) => 0,
     },
     used: BTreeSet::new(),
   }
@@ -616,21 +615,6 @@ pub(super) mod tests {
     assert!(started(&mut bob));
     assert!(!started(&mut dave), "the buddies' one slot is taken");
     assert!(started(&mut carol), "so the default group gets the next");
-  }
-
-  #[test]
-  fn a_group_with_no_slots_starts_nothing_while_the_others_do() {
-    let (queue, groups) = queue(
-      "[transfers.upload]\nslots = 3\n\
-       [transfers.groups.user_defined.closed.upload]\nslots = \"none\"\n",
-    );
-    groups.set("bob", "closed");
-    let (_, mut bob) = ready(&queue, "bob");
-    let (_, mut carol) = ready(&queue, "carol");
-    assert!(!started(&mut bob));
-    assert!(started(&mut carol));
-    let told = queue.forecast("closed");
-    assert_eq!((told.total_slots, told.free_slots), (0, 0));
   }
 
   #[test]

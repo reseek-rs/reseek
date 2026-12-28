@@ -65,7 +65,7 @@ describe("the change of what a group's members are told", () => {
     ["upload_slots", "2147483648", "Upload slots must be at most 2147483647"],
     ["upload_speed", "2097152", "Upload speed (KiB/s) must be at most 2097151"],
     ["queue_length", " ", "Queue length is empty"],
-    ["refusal_reason", " ", "Refusal message is empty"]
+    ["refusal_reason", " ", "Limit message is empty"]
   ] as const)("refuses %s of '%s', as the daemon would", (key, text, error) => {
     const draft = answersDraft(null);
     draft[key] = { choice: "own", text };

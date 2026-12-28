@@ -311,7 +311,6 @@
             id={`group-${field.key}`}
             unset={unset(field.key)}
             none={field.key === "slots" ? "Every slot" : "No limit"}
-            refused={field.refused}
             always={alwaysSet(start.name, field.key)}
             held={held(field.key)}
             bind:value={draft[field.key]} />

@@ -886,56 +886,6 @@ async fn blocking_a_user_or_importing_their_block_cancels_their_queued_uploads()
 }
 
 #[tokio::test]
-async fn uploads_waiting_in_a_group_left_with_no_slots_are_canceled() {
-  let groups = |slots: &str| {
-    format!(
-      "[transfers.groups.user_defined.vip.upload]\nslots = {slots}\n\
-       [transfers.groups.user_defined.closed.upload]\nslots = \"none\"\n"
-    )
-  };
-  let (files, app) = shared_app(&groups("5")).await;
-  let uploads = &app.state.uploads;
-  let put_in = async |username: &str, group: &str| {
-    let uri = format!("/api/v0/users/{username}/groups");
-    let body = json!({ "groups": [group] });
-    assert_eq!(app.call("PUT", &uri, Some(body)).await.0, 204);
-  };
-  put_in("zoe", "vip").await;
-  let waiting = |username: &str| {
-    let (id, cancel) = (Uuid::new_v4(), CancellationToken::new());
-    uploads.queue_upload(id, username, SHARED);
-    uploads.in_flight(id, cancel.clone(), true);
-    (id, cancel)
-  };
-  let [(zoe, zoe_canceled), (yan, yan_canceled), (_, kept)] = ["zoe", "yan", "alice"].map(waiting);
-  uploads.end_slotless();
-  assert!(!zoe_canceled.is_cancelled() && !yan_canceled.is_cancelled());
-
-  app
-    .configure_live(
-      &config(files.path(), &groups("\"none\"")),
-      "transfers.groups.user_defined",
-    )
-    .await;
-  eventually("zoe's upload is canceled", async || {
-    zoe_canceled.is_cancelled()
-  })
-  .await;
-  assert_eq!(uploads.cancel_reason(zoe), Some("No upload slots"));
-
-  // moved into such a group while waiting, then sent another file
-  put_in("yan", "closed").await;
-  let sent = uploads.send("yan", vec![SHARED.to_string()]).await;
-  assert_eq!(sent.failed.len(), 1, "{sent:?}");
-  assert_eq!(
-    sent.failed[0].message,
-    "the group closed has no upload slots"
-  );
-  assert_eq!(uploads.cancel_reason(yan), Some("No upload slots"));
-  assert!(!kept.is_cancelled());
-}
-
-#[tokio::test]
 async fn a_file_sent_to_a_user_unasked_is_refused_unless_it_is_shared() {
   let (_files, app) = shared_app("").await;
   let (status, answer) = app

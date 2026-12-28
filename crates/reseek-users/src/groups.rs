@@ -131,7 +131,6 @@ impl Placement {
     let groups = &options.transfers.groups;
     let global = options.transfers.upload.slots;
     let slots = match groups.upload(&self.queue).and_then(|upload| upload.slots) {
-      Some(Slots::None) => Some(0),
       Some(Slots::Count(count)) => Some(count.get()).filter(|&count| count < global),
       Some(Slots::Every) | None => None,
     };
@@ -587,9 +586,6 @@ mod tests {
     let uploads = buddy.uploads(&options, false);
     assert_eq!(uploads.speed_limit, None, "the buddies' 0 is no limit");
     assert_eq!(uploads.slots, None, "and every slot");
-    options.transfers.groups.buddies.upload.slots = Some(Slots::None);
-    assert_eq!(buddy.uploads(&options, false).slots, Some(0));
-    options.transfers.groups.buddies.upload.slots = Some(Slots::Every);
     assert_eq!(
       uploads.limits,
       [GroupLimit {
