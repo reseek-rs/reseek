@@ -76,7 +76,7 @@
           name={ownName() ?? ""}
           {pictureUrl}
           src={pickedUrl}
-          alt="The group's profile picture"
+          alt="Group profile picture"
           disabled={false}
           removable={false}
           {onpick}

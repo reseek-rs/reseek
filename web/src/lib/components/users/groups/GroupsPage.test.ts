@@ -115,18 +115,18 @@ describe("the groups page", () => {
       .querySelectorAll<HTMLButtonElement>("button")
       .forEach((b) => b.textContent?.trim() === "Edit" && b.click());
     await flush();
-    pick("Profile text", "Own text");
+    pick("Profile text", "Custom");
     typeIn(document.querySelector("#answer-description")!, "hi ");
     button("Variables").click();
     flushSync();
     button("Insert user").click();
     await flush();
-    pick("Profile picture", "Own picture");
+    pick("Profile picture", "Custom");
     const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "me.jpg", { type: "image/jpeg" });
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input, "files", { value: [file], configurable: true });
     input.dispatchEvent(new Event("change", { bubbles: true }));
-    pick("Queue length", "Number");
+    pick("Queue length", "Custom");
     typeIn(document.querySelector("#answer-queue_length")!, "12");
     button("Save").click();
     await flush();
@@ -167,7 +167,7 @@ describe("the groups page", () => {
 
   it.each([
     ["nothing", {}, "Refused uploads"],
-    ["one setting", { upload_slots: "real" }, "Refused uploads · Custom upload slots"]
+    ["one setting", { upload_slots: "real" }, "Refused uploads · Overrides upload slots"]
   ])("says blocked users are told %s of their own", async (_, answers, line) => {
     session.principal = { name: "me", role: "Administrator" } as never;
     const options = view();

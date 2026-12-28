@@ -172,10 +172,10 @@
   const sees = $derived((own && !byCountry) || start.name === BUDDIES);
   const countriesHint = $derived.by(() => {
     if (countryProblem) return countryProblem;
-    if (!byCountry || "error" in codes) return "Two-letter codes, for a group by country";
+    if (!byCountry || "error" in codes) return "Two-letter country codes";
     const names = listText(codes.map(countryName));
     return valueAt(view.values, "users.country_database" satisfies OptionKey) === "off"
-      ? `${names}. No one is in the group while the country database is off.`
+      ? `${names}. The country database is off, so the group has no members.`
       : names;
   });
 
@@ -419,11 +419,11 @@
     {#if !everyone}
       <section class="flex flex-col gap-3" aria-labelledby="group-answers">
         <div class="flex flex-col gap-0.5">
-          <h4 id="group-answers" class="text-sm font-medium">What they see</h4>
+          <h4 id="group-answers" class="text-sm font-medium">Response overrides</h4>
           <p class="text-xs text-pretty text-fg-muted">
             {blocked
-              ? "Not set shows your profile and the real figures"
-              : "Not set shows what a lower group sets, else your profile and the real figures. Only what is shown changes."}
+              ? "Shown to blocked users in place of your profile and the real figures"
+              : "Shown to members in place of your profile and the real figures"}
           </p>
         </div>
         <AnswersForm

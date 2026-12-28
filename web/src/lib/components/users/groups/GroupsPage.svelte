@@ -137,7 +137,7 @@
   /** a group's settings in the options in effect */
   const settingsOf = (g: { name: string; builtin: boolean }) =>
     valueAt(app.options, g.builtin ? `transfers.groups.${g.name}` : `${USER_DEFINED}.${g.name}`);
-  const custom = (nouns: string[]) => (nouns.length ? `Custom ${listText(nouns)}` : null);
+  const custom = (nouns: string[]) => (nouns.length ? `Overrides ${listText(nouns)}` : null);
   /** what a group sets of what its members are told, in a few words, null for nothing */
   const told = (g: { name: string; builtin: boolean }) =>
     custom(answerNouns(valueAt(settingsOf(g), "answers") as Answers | null | undefined));

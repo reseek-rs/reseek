@@ -52,7 +52,7 @@ const figure = (
   kind: "figure",
   choices: [
     { id: "real", label: "Real" },
-    { id: "own", label: "Number" }
+    { id: "own", label: "Custom" }
   ],
   min,
   max
@@ -66,8 +66,8 @@ export const ANSWER_FIELDS: AnswerField[] = [
     noun: "profile text",
     kind: "text",
     choices: [
-      { id: "none", label: "No text" },
-      { id: "own", label: "Own text" }
+      { id: "none", label: "None" },
+      { id: "own", label: "Custom" }
     ]
   },
   {
@@ -76,8 +76,8 @@ export const ANSWER_FIELDS: AnswerField[] = [
     noun: "picture",
     kind: "picture",
     choices: [
-      { id: "none", label: "No picture" },
-      { id: "own", label: "Own picture" }
+      { id: "none", label: "None" },
+      { id: "own", label: "Custom" }
     ]
   },
   figure("upload_slots", "Upload slots", "upload slots"),
@@ -102,27 +102,27 @@ export const ANSWER_FIELDS: AnswerField[] = [
     noun: "refusal message",
     kind: "text",
     choices: [
-      { id: "none", label: "Built-in" },
-      { id: "own", label: "Own text" }
+      { id: "none", label: "Default" },
+      { id: "own", label: "Custom" }
     ]
   }
 ];
 
 /** The variables of the profile text and the refusal message, with what each stands for */
 export const VARIABLES = {
-  user: "Their username",
-  group: "Their highest group",
-  country: "Their country code",
-  sent: "Size of everything sent",
+  user: "Username",
+  group: "Highest group",
+  country: "Country code",
+  sent: "Total size sent",
   files_sent: "Files sent",
   people_sent_to: "Users sent to",
-  sent_to_user: "Size of everything sent to them",
-  files_sent_to_user: "Files sent to them",
-  shared_files: "Shared files they see",
-  shared_folders: "Shared folders they see",
-  slots: "Upload slots they are shown",
-  free_slot: "Free upload slot they are shown, yes or no",
-  queue_length: "Queue length they are shown",
+  sent_to_user: "Size sent to the user",
+  files_sent_to_user: "Files sent to the user",
+  shared_files: "Shared files visible to the user",
+  shared_folders: "Shared folders visible to the user",
+  slots: "Upload slots",
+  free_slot: "Free upload slot, yes or no",
+  queue_length: "Queue length",
   time: "Date and time"
 } satisfies Record<Schemas["TemplateVariable"], string>;
 

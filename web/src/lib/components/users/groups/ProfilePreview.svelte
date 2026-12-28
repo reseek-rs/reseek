@@ -68,7 +68,7 @@
   );
 </script>
 
-<Card title="Preview" description="Your profile as one user sees it">
+<Card title="Profile preview" description="Your profile as a user sees it">
   {#snippet action()}
     <Suggest.Box
       bind:value={typed}
@@ -115,7 +115,7 @@
           <ProfileView
             name={ownName() ?? ""}
             pictureUrl={shown.pictureUrl}
-            alt="The picture they see"
+            alt="Profile picture shown to the user"
             description={shown.description}
             uploadSlots={shown.uploadSlots}
             freeUploadSlot={shown.freeUploadSlot}
