@@ -6,15 +6,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use api_types::jobs::{JobEnding, JobSchedule, ScheduleName};
 use chrono::Utc;
-use reseek::testing::{TRUSTED, TestApp, app};
+use reseek::testing::soulseek::{Server, member};
+use reseek::testing::{TRUSTED, TestApp, app, request};
 use reseek_shares::testing::eventually;
 use reseek_users::testing::country::database;
 use serde_json::json;
 use soulseek_client::soulseek_proto;
-use soulseek_proto::server::{GetPeerAddressResponse, UserStatus};
+use soulseek_proto::server::{GetPeerAddressResponse, RoomData, UserJoinedRoom, UserStatus};
 use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
 
-use crate::support::{edges, from};
+use crate::support::{REPORTED, edges, from, reported};
 
 /// The configuration naming `source`.
 fn config(source: &str) -> String {
@@ -188,4 +189,105 @@ async fn a_request_is_placed_with_one_question_for_an_address_the_server_does_no
     .await;
   assert!(!placement.goes_by_name(), "a stranger's");
   assert_eq!(asked_for.load(Ordering::Relaxed) - before, 1);
+}
+
+#[tokio::test]
+async fn a_user_is_shown_in_their_addresss_country_until_the_server_says_another() {
+  let dir = tempfile::tempdir().unwrap();
+  let file = dir.path().join("country.mmdb");
+  let known = database(&[(&format!("{REPORTED}/32"), "SE")]);
+  std::fs::write(&file, known).unwrap();
+  let app = reseek::testing::soulseek::app(&config(file.to_str().unwrap())).await;
+  let named = |username: &str, country: &str| {
+    let mut user = member(username);
+    user.country_code = country.into();
+    user
+  };
+  let server = Server::start(move |request| match request {
+    ServerRequest::JoinRoom(join) => vec![ServerResponse::JoinRoom(RoomData {
+      name: join.room.clone(),
+      users: vec![named("alice", ""), named("bob", "NO"), named("carol", "")],
+      private: None,
+    })],
+    request => reported(request),
+  })
+  .await;
+  server.login(&app).await;
+  for username in ["alice", "bob"] {
+    let (status, _) = app
+      .call("PUT", &format!("/api/v0/users/{username}/buddy"), None)
+      .await;
+    assert_eq!(status, 204);
+    reseek_peers::user_info(&edges(&app), username, from(REPORTED)).await;
+  }
+  let country = async |username: &str| {
+    let path = format!("/api/v0/users/{username}/summary");
+    let (status, user) = app.call("GET", &path, None).await;
+    assert_eq!(status, 200, "{user}");
+    user["countryCode"].clone()
+  };
+  assert_eq!(country("alice").await, "SE");
+  assert_eq!(country("bob").await, "SE", "the server said nothing yet");
+
+  let room = Some(json!({ "name": "lobby" }));
+  let (status, joined) = app.call("POST", "/api/v0/rooms/joined", room).await;
+  assert_eq!(status, 201, "{joined}");
+  let expected = json!({ "alice": "SE", "bob": "NO", "carol": null });
+  let shown = |users: &serde_json::Value| {
+    let users = users.as_array().unwrap().iter();
+    let by_name = users.map(|user| {
+      let name = user["username"].as_str().unwrap().to_string();
+      (name, user["countryCode"].clone())
+    });
+    serde_json::Value::Object(by_name.collect())
+  };
+  assert_eq!(shown(&joined["users"]), expected);
+  let (_, users) = app
+    .call("GET", "/api/v0/rooms/joined/lobby/users", None)
+    .await;
+  assert_eq!(shown(&users), expected);
+  eventually("the server's word kept", async || {
+    country("bob").await == "NO"
+  })
+  .await;
+  assert_eq!(country("alice").await, "SE", "a blank takes nothing away");
+
+  let mut stream = app
+    .stream_from(
+      "127.0.0.1:40000",
+      request("GET", "/api/v0/live?topics=rooms", None),
+    )
+    .await;
+  stream.until("hello").await;
+  server.send(vec![ServerResponse::UserJoinedRoom(UserJoinedRoom {
+    room: "lobby".into(),
+    user: member("alice"),
+  })]);
+  loop {
+    let frame = stream.next().await.expect("the join is pushed");
+    if frame.data["user"]["username"] == "alice" {
+      assert_eq!(frame.data["user"]["countryCode"], "SE");
+      break;
+    }
+  }
+}
+
+#[tokio::test]
+async fn the_source_is_told_with_when_it_was_refreshed() {
+  let app = app(&config("off"), &[]).await;
+  let source = async || {
+    let (status, body) = app
+      .call("GET", "/api/v0/users/country-database", None)
+      .await;
+    assert_eq!(status, 200);
+    (body["source"].clone(), body["refreshedAt"].is_null())
+  };
+  assert_eq!(source().await, (json!("off"), true));
+  let file = app.dir.path().join("country.mmdb");
+  std::fs::write(&file, database(&[("192.0.2.0/24", "SE")])).unwrap();
+  name_source(&app, file.to_str().unwrap()).await;
+  eventually("the file loaded", async || {
+    source().await == (json!("file"), false)
+  })
+  .await;
 }

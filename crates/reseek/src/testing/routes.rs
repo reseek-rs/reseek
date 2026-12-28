@@ -80,6 +80,9 @@ pub fn probe(operation: &Operation) -> Request<Body> {
       "{path}" => "QWxidW0".to_string(),
       "{filename}" => "reseek.log".to_string(),
       "{type}" => "Noop".to_string(),
+      "{name}" if route.ends_with("/answers") || route.ends_with("/picture") => {
+        "buddies".to_string()
+      }
       "{name}" => "home".to_string(),
       "{key}" => "rooms".to_string(),
       "{interest}" => "jazz".to_string(),
@@ -184,7 +187,7 @@ fn body(method: &Method, route: &str) -> Option<Payload> {
     ("PATCH", "/api/v0/options") => json(json!({})),
     ("PUT", "/api/v0/profile") => json(json!({ "description": "hello" })),
     ("PUT", "/api/v0/profile/interests") => json(json!({ "liked": ["jazz"], "hated": [] })),
-    ("PUT", "/api/v0/profile/picture") => Some(Payload::Picture),
+    ("PUT", "/api/v0/profile/picture" | "/api/v0/groups/{name}/picture") => Some(Payload::Picture),
     ("POST", "/api/v0/options/file/validate") => json(json!({ "text": "" })),
     ("POST", "/api/v0/session") => json(json!({ "username": "admin", "password": "x" })),
     ("POST", "/api/v0/tokens") => json(json!({ "name": "script", "role": "ReadOnly" })),

@@ -337,7 +337,8 @@ pub struct KnownUser {
   pub is_privileged: bool,
   /// the last statistics fetched, null when never
   pub statistics: Option<StoredStatistics>,
-  /// the user's country as ISO 3166-1 alpha-2, from a room member list; null when never seen
+  /// the user's country as ISO 3166-1 alpha-2, from the server's room member lists, else from the
+  /// country database when their address is known; null when neither says
   #[schema(example = "DE")]
   pub country_code: Option<String>,
   /// every group the user is in but the default group: privileged and leechers when they

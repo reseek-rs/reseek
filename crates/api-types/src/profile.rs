@@ -57,6 +57,54 @@ pub struct OwnProfile {
   pub options_revision: String,
 }
 
+/// The group each value of a [`ProfilePreview`] comes from, `blacklisted` for what blocked users
+/// are told; null for a value of our profile or a real figure.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewSources {
+  /// the group that sets the text
+  #[schema(example = "friends")]
+  pub description: Option<String>,
+  /// the group that sets the picture
+  pub picture: Option<String>,
+  /// the group that sets the number of slots
+  pub upload_slots: Option<String>,
+  /// the group that sets whether a slot is free
+  pub free_upload_slot: Option<String>,
+  /// the group that sets the queue length
+  pub queue_length: Option<String>,
+}
+
+/// Our profile as one user would be sent it if they asked now, the reply of
+/// `GET /profile/preview/{username}`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfilePreview {
+  /// the user
+  #[schema(example = "alice")]
+  pub username: String,
+  /// the highest group they are in, `default` for a user in none and `blacklisted` for one blocked
+  /// from uploads, whose groups count for nothing
+  #[schema(example = "friends")]
+  pub group: String,
+  /// the country the country database gives their address, as ISO 3166-1 alpha-2, which decides
+  /// the groups by country; null when their address is not known or the database does not say
+  #[schema(example = "DE")]
+  pub country_code: Option<String>,
+  /// the profile text, its variables replaced
+  pub description: String,
+  /// where the picture is fetched, a URL that changes whenever the picture does; null without one
+  pub picture_url: Option<String>,
+  /// the upload slots they are told of
+  pub upload_slots: u32,
+  /// whether they are told one of those slots is free
+  pub free_upload_slot: bool,
+  /// how many uploads they are told are queued
+  pub queue_length: u32,
+  /// the group each value comes from
+  pub sources: PreviewSources,
+}
+
 /// The new text of our profile, the body of `PUT /profile`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

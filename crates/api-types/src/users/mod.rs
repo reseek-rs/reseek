@@ -1,9 +1,13 @@
 //! Other users: their presence, statistics, info and address, browsing their shares, the
 //! known-users directory with its profiles, and the bodies and queries of the user calls.
 
+mod answers;
 pub mod blocking;
+mod country;
 mod profiles;
 
+pub use answers::*;
+pub use country::*;
 pub use profiles::*;
 
 use chrono::{DateTime, Utc};

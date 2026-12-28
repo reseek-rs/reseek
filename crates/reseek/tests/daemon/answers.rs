@@ -375,3 +375,123 @@ async fn a_blocked_user_is_told_what_is_set_for_them_whatever_their_groups() {
   assert_ne!(found.upload_speed, 3 * 1024);
   assert_eq!(asked.place("mallory", REPORTED, SHARED).await, Some(9));
 }
+
+#[tokio::test]
+async fn a_preview_is_what_the_user_is_sent_and_names_the_group_of_each_value() {
+  let asked = asked(
+    "[transfers.groups]\norder = [\"friends\", \"buddies\", \"leechers\"]\n\
+     [transfers.groups.user_defined.friends.answers]\n\
+     description = \"hi {{user}}, {{files_sent_to_user}} sent\"\npicture = \"FRIENDS_PICTURE\"\n\
+     queue_length = 12\n\
+     [transfers.groups.buddies.answers]\npicture = \"\"\nupload_slots = 9\n\
+     [transfers.groups.blacklisted.answers]\nqueue_length = 2\n",
+  )
+  .await;
+  asked.sent_to("alice");
+  let app = &asked.app;
+  let (status, _) = app.call("PUT", "/api/v0/users/alice/buddy", None).await;
+  assert_eq!(status, 204);
+  let none = json!(null);
+  for (username, group, sources) in [
+    (
+      "alice",
+      "friends",
+      [
+        json!("friends"),
+        json!("friends"),
+        json!("buddies"),
+        none.clone(),
+        json!("friends"),
+      ],
+    ),
+    (
+      "bob",
+      "buddies",
+      [
+        none.clone(),
+        json!("buddies"),
+        json!("buddies"),
+        none.clone(),
+        none.clone(),
+      ],
+    ),
+    (
+      "mallory",
+      "blacklisted",
+      // a block tells of no slots until something else is set
+      [
+        none.clone(),
+        none.clone(),
+        json!("blacklisted"),
+        json!("blacklisted"),
+        json!("blacklisted"),
+      ],
+    ),
+  ] {
+    let path = format!("/api/v0/profile/preview/{username}");
+    let (status, preview) = app.call("GET", &path, None).await;
+    assert_eq!(status, 200, "{preview}");
+    assert_eq!(preview["group"], group);
+    let [description, picture, slots, free, queue] = sources;
+    assert_eq!(
+      preview["sources"],
+      json!({
+        "description": description, "picture": picture, "uploadSlots": slots,
+        "freeUploadSlot": free, "queueLength": queue,
+      }),
+      "{username}"
+    );
+    let sent = asked.info(username, REPORTED).await;
+    assert_eq!(preview["description"], sent.description);
+    assert_eq!(
+      (
+        &preview["uploadSlots"],
+        &preview["freeUploadSlot"],
+        &preview["queueLength"]
+      ),
+      (
+        &json!(sent.upload_slots),
+        &json!(sent.has_free_upload_slot),
+        &json!(sent.queue_length)
+      ),
+      "{username}"
+    );
+    let shown = match preview["pictureUrl"].as_str() {
+      Some(url) => {
+        let answer = app.send(reseek::testing::request("GET", url, None)).await;
+        assert_eq!(answer.status, 200, "{url}");
+        Some(answer.body.to_vec())
+      }
+      None => None,
+    };
+    assert_eq!(
+      shown,
+      sent.picture.map(|picture| picture.to_vec()),
+      "{username}"
+    );
+  }
+}
+
+#[tokio::test]
+async fn a_preview_of_someone_never_seen_makes_them_no_user_we_know() {
+  let asked = asked(
+    "[transfers.groups.leechers.answers]\nqueue_length = 90\n\
+     [transfers.groups.user_defined.friends]\n",
+  )
+  .await;
+  let path = "/api/v0/profile/preview/zoe";
+  let (status, preview) = asked.app.call("GET", path, None).await;
+  assert_eq!(status, 200, "{preview}");
+  assert_eq!(
+    (&preview["group"], &preview["queueLength"]),
+    (&json!("leechers"), &json!(90)),
+    "the server is asked what they share"
+  );
+  let (status, _) = asked.app.call("DELETE", "/api/v0/users/zoe", None).await;
+  assert_eq!(status, 404, "looked at only");
+
+  let offline = reseek::testing::app(TRUSTED, &[]).await;
+  let (status, preview) = offline.call("GET", path, None).await;
+  assert_eq!(status, 200, "{preview}");
+  assert_eq!(preview["group"], "default", "nothing is known of them");
+}

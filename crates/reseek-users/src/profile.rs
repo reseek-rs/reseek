@@ -11,14 +11,15 @@ use super::groups::Placement;
 use super::store::{Info, Stored};
 use reseek_config::Options;
 
-/// What the directory holds about `username`, from their row when there is one, with the
-/// block that applies to them and the groups `placement` puts them in, while the alternative
-/// speed limits are in force when `alternative`.
+/// What the directory holds about `username`, from their row when there is one, with their
+/// `country`, the block that applies to them and the groups `placement` puts them in, while the
+/// alternative speed limits are in force when `alternative`.
 pub fn known(
   options: &Options,
   alternative: bool,
   username: &str,
   stored: Option<&Stored>,
+  country: Option<String>,
   block: Option<Block>,
   placement: Placement,
 ) -> KnownUser {
@@ -38,7 +39,7 @@ pub fn known(
         fetched_at,
         stale: false,
       }),
-    country_code: stored.and_then(|s| s.country_code.clone()),
+    country_code: country,
     groups: placement.groups,
     uploads,
     block,
@@ -183,14 +184,22 @@ mod tests {
     };
     let options = Options::default();
     let placement = || crate::groups::place(&options, &Default::default(), false, None);
-    let user = known(&options, false, "alice", Some(&stored), None, placement());
+    let user = known(
+      &options,
+      false,
+      "alice",
+      Some(&stored),
+      None,
+      None,
+      placement(),
+    );
     let alice = summary(user, Some(&stored), &figures());
     assert_eq!(
       alice.description.as_deref(),
       Some("Jazz.\nVinyl rips.\nAsk first.")
     );
     assert_eq!(alice.notes.as_deref(), Some("met in #indie\nfast"));
-    let bob = known(&options, false, "bob", None, None, placement());
+    let bob = known(&options, false, "bob", None, None, None, placement());
     let empty = summary(bob, None, &figures());
     assert_eq!((empty.description, empty.notes), (None, None));
   }

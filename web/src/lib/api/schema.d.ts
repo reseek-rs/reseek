@@ -794,6 +794,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/groups/{name}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the members of `leechers`, `buddies` or a user-defined group are told about our account in
+         *     place of what everyone is told, or for `blacklisted` every user blocked from uploads.
+         */
+        get: operations["group_answers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v0/groups/{name}/members": {
         parameters: {
             query?: never;
@@ -826,6 +846,31 @@ export interface paths {
          */
         post: operations["move_members"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/groups/{name}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The picture a group's members are sent with our profile. */
+        get: operations["get_group_picture"];
+        /**
+         * Sets the picture a group's members are sent: a JPEG, PNG, GIF, WebP or BMP image of at most
+         *     1 MiB, kept as a JPEG at most 512 pixels on its longest side.
+         */
+        put: operations["put_group_picture"];
+        post?: never;
+        /**
+         * Takes out what a group sets for the picture, so its members are sent the one of their next group
+         *     or of our profile, and removes the picture uploaded for it.
+         */
+        delete: operations["delete_group_picture"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1410,6 +1455,27 @@ export interface paths {
         post?: never;
         /** Stops sending a picture with our profile and removes the one kept. */
         delete: operations["delete_profile_picture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/profile/preview/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Our profile as a user would be sent it if they asked now, with the group each value comes from:
+         *     their groups' answers over our profile, or what blocked users are told. The server is asked
+         *     about them while logged in, and they are not made a user we know.
+         */
+        get: operations["get_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3057,6 +3123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/users/country-database": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the countries of users' addresses come from, and when the database was last refreshed. */
+        get: operations["country_database"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v0/users/watched": {
         parameters: {
             query?: never;
@@ -4443,6 +4526,24 @@ export interface components {
              */
             redelivered?: components["schemas"]["PrivateMessage"] | null;
         };
+        /**
+         * @description The database that gives the country of a user's address, the reply of
+         *     `GET /users/country-database`.
+         */
+        CountryDatabase: {
+            /**
+             * Format: date-time
+             * @description when it was last downloaded, or read when it is a file; null while it is off or not loaded
+             */
+            refreshedAt?: string | null;
+            /** @description where `users.country_database` takes it from */
+            source: components["schemas"]["CountrySource"];
+        };
+        /**
+         * @description Where the country database comes from.
+         * @enum {string}
+         */
+        CountrySource: "off" | "dbIpLite" | "url" | "file";
         /** @description The body of `POST /tokens`. At most one of `expiresIn` and `expiresAt` is given. */
         CreateToken: {
             /**
@@ -5130,6 +5231,8 @@ export interface components {
             /** @description the layer whose value is in effect */
             source: components["schemas"]["OptionSource"];
         };
+        /** @description A figure a group is told, `"real"` or a whole number. */
+        Figure: components["schemas"]["RealFigure"] | number;
         /**
          * @description A file a peer shares, as a search response, a browse or a folder listing carries it. The
          *     named attribute fields are taken from `attributes`.
@@ -5364,6 +5467,41 @@ export interface components {
             name: string;
         };
         /**
+         * @description Whether a group is told that an upload slot is free.
+         * @enum {string}
+         */
+        FreeSlot: "real" | "yes" | "no";
+        /**
+         * @description What a group sets of what its members are told, the reply of `GET /groups/{name}/answers`; for
+         *     `blacklisted`, what every user blocked from uploads is told. A setting that is null is taken
+         *     from the next group down the order the user is in that sets it, and in the end from our profile
+         *     and the real figures, which a blocked user gets at once.
+         */
+        GroupAnswers: {
+            /**
+             * @description the profile text, its variables such as `{{user}}` as typed; empty for no text
+             * @example hi {{user}}
+             */
+            description?: string | null;
+            /** @description whether an upload slot is free */
+            freeSlot?: components["schemas"]["FreeSlot"] | null;
+            /** @description the profile picture */
+            picture?: components["schemas"]["GroupPicture"] | null;
+            /** @description how many uploads are queued */
+            queueLength?: components["schemas"]["Figure"] | null;
+            /** @description the place in the upload queue of every file asked about, from 1 */
+            queuePlace?: components["schemas"]["Figure"] | null;
+            /**
+             * @description why a download is refused for a block or a daily or weekly limit, its variables as typed;
+             *     empty for the built-in reason
+             */
+            refusalReason?: string | null;
+            /** @description how many upload slots we have */
+            uploadSlots?: components["schemas"]["Figure"] | null;
+            /** @description our upload speed in search results, in KiB/s */
+            uploadSpeed?: components["schemas"]["Figure"] | null;
+        };
+        /**
          * @description What decides who is in a group.
          * @enum {string}
          */
@@ -5408,6 +5546,20 @@ export interface components {
              * @example friends
              */
             to: string;
+        };
+        /** @description The profile picture a group sets. */
+        GroupPicture: {
+            /** @enum {string} */
+            kind: "none";
+        } | {
+            /** @enum {string} */
+            kind: "file";
+            /**
+             * @description where the picture is fetched, a URL that changes whenever the picture does; null when the
+             *     file cannot be read, and no picture is sent
+             * @example /api/v0/groups/friends/picture?v=2cea274d0bedc39ec4ab6ba9e59ec889e3ed6fb56a1cf088a64d9b383378dc97
+             */
+            url?: string | null;
         };
         /** @description A group as the groups page lists it, the items of `GET /groups`. */
         GroupSummary: components["schemas"]["UserGroup"] & {
@@ -5901,7 +6053,8 @@ export interface components {
             /** @description our private conversation with the user, null when there is none */
             conversation?: components["schemas"]["ConversationSummary"] | null;
             /**
-             * @description the user's country as ISO 3166-1 alpha-2, from a room member list; null when never seen
+             * @description the user's country as ISO 3166-1 alpha-2, from the server's room member lists, else from the
+             *     country database when their address is known; null when neither says
              * @example DE
              */
             countryCode?: string | null;
@@ -6976,6 +7129,25 @@ export interface components {
          * @enum {string}
          */
         PortMappingStatus: "off" | "mapping" | "mapped" | "failed";
+        /**
+         * @description The group each value of a [`ProfilePreview`] comes from, `blacklisted` for what blocked users
+         *     are told; null for a value of our profile or a real figure.
+         */
+        PreviewSources: {
+            /**
+             * @description the group that sets the text
+             * @example friends
+             */
+            description?: string | null;
+            /** @description the group that sets whether a slot is free */
+            freeUploadSlot?: string | null;
+            /** @description the group that sets the picture */
+            picture?: string | null;
+            /** @description the group that sets the queue length */
+            queueLength?: string | null;
+            /** @description the group that sets the number of slots */
+            uploadSlots?: string | null;
+        };
         /** @description The identity a request acts as. */
         Principal: {
             /**
@@ -7121,6 +7293,47 @@ export interface components {
              */
             timeZone?: string | null;
         };
+        /**
+         * @description Our profile as one user would be sent it if they asked now, the reply of
+         *     `GET /profile/preview/{username}`.
+         */
+        ProfilePreview: {
+            /**
+             * @description the country the country database gives their address, as ISO 3166-1 alpha-2, which decides
+             *     the groups by country; null when their address is not known or the database does not say
+             * @example DE
+             */
+            countryCode?: string | null;
+            /** @description the profile text, its variables replaced */
+            description: string;
+            /** @description whether they are told one of those slots is free */
+            freeUploadSlot: boolean;
+            /**
+             * @description the highest group they are in, `default` for a user in none and `blacklisted` for one blocked
+             *     from uploads, whose groups count for nothing
+             * @example friends
+             */
+            group: string;
+            /** @description where the picture is fetched, a URL that changes whenever the picture does; null without one */
+            pictureUrl?: string | null;
+            /**
+             * Format: int32
+             * @description how many uploads they are told are queued
+             */
+            queueLength: number;
+            /** @description the group each value comes from */
+            sources: components["schemas"]["PreviewSources"];
+            /**
+             * Format: int32
+             * @description the upload slots they are told of
+             */
+            uploadSlots: number;
+            /**
+             * @description the user
+             * @example alice
+             */
+            username: string;
+        };
         /** @description Where the text, the picture and the interests of our profile come from. */
         ProfileSources: {
             /** @description the layer that sets `soulseek.description` */
@@ -7254,6 +7467,11 @@ export interface components {
              */
             localId: number;
         };
+        /**
+         * @description How the real figure is written.
+         * @enum {string}
+         */
+        RealFigure: "real";
         /**
          * @description An interest the server recommends, with its score: above zero it is recommended, higher
          *     first; zero and below it is recommended against.
@@ -7577,8 +7795,8 @@ export interface components {
         /** @description A member of a room we are in. */
         RoomUser: components["schemas"]["UserStatistics"] & {
             /**
-             * @description the member's country as ISO 3166-1 alpha-2; null while the member is offline or when the
-             *     server sent a blank
+             * @description the member's country as ISO 3166-1 alpha-2, from the server, else from the country database
+             *     when their address is known; null when neither says
              * @example DE
              */
             countryCode?: string | null;
@@ -7790,8 +8008,8 @@ export interface components {
         /** @description One peer's answer to a search. */
         SearchResponse: {
             /**
-             * @description the peer's country as ISO 3166-1 alpha-2, from the users directory; null when the
-             *     directory has none for them
+             * @description the peer's country as ISO 3166-1 alpha-2, from the server, else from the country
+             *     database when their address is known; null when neither says
              * @example NL
              */
             country?: string | null;
@@ -12503,6 +12721,44 @@ export interface operations {
             };
         };
     };
+    group_answers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the group */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupAnswers"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     let_go: {
         parameters: {
             query?: never;
@@ -12598,6 +12854,189 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_group_picture: {
+        parameters: {
+            query?: {
+                /**
+                 * @description the picture's tag, so the URL changes whenever the picture does and a cached copy is never
+                 *     stale; the server does not read it
+                 */
+                v?: string;
+            };
+            header?: never;
+            path: {
+                /** @description the group */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": components["schemas"]["FileContent"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_group_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the group */
+                name: string;
+            };
+            cookie?: never;
+        };
+        /** @description the image */
+        requestBody: {
+            content: {
+                "image/bmp": components["schemas"]["FileContent"];
+                "image/gif": components["schemas"]["FileContent"];
+                "image/jpeg": components["schemas"]["FileContent"];
+                "image/png": components["schemas"]["FileContent"];
+                "image/webp": components["schemas"]["FileContent"];
+            };
+        };
+        responses: {
+            /** @description changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_group_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the group */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14413,6 +14852,47 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_preview: {
+        parameters: {
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+            };
+            header?: never;
+            path: {
+                /** @description the user */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfilePreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20463,6 +20943,33 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    country_database: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountryDatabase"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -3880,6 +3880,55 @@
         }
       }
     },
+    "/api/v0/groups/{name}/answers": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "What the members of `leechers`, `buddies` or a user-defined group are told about our account in\nplace of what everyone is told, or for `blacklisted` every user blocked from uploads.",
+        "operationId": "group_answers",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "the group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupAnswers"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v0/groups/{name}/members": {
       "delete": {
         "tags": [
@@ -4004,6 +4053,240 @@
             }
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/groups/{name}/picture": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "The picture a group's members are sent with our profile.",
+        "operationId": "get_group_picture",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "the group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "the picture's tag, so the URL changes whenever the picture does and a cached copy is never\nstale; the server does not read it",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Sets the picture a group's members are sent: a JPEG, PNG, GIF, WebP or BMP image of at most\n1 MiB, kept as a JPEG at most 512 pixels on its longest side.",
+        "operationId": "put_group_picture",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "the group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "the image",
+          "content": {
+            "image/bmp": {
+              "schema": {
+                "$ref": "#/components/schemas/FileContent"
+              }
+            },
+            "image/gif": {
+              "schema": {
+                "$ref": "#/components/schemas/FileContent"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "$ref": "#/components/schemas/FileContent"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "$ref": "#/components/schemas/FileContent"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "$ref": "#/components/schemas/FileContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "changed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Takes out what a group sets for the picture, so its members are sent the one of their next group\nor of our profile, and removes the picture uploaded for it.",
+        "operationId": "delete_group_picture",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "the group",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "removed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -6185,6 +6468,64 @@
             }
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/profile/preview/{username}": {
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Our profile as a user would be sent it if they asked now, with the group each value comes from:\ntheir groups' answers over our profile, or what blocked users are told. The server is asked\nabout them while logged in, and they are not made a user we know.",
+        "operationId": "get_preview",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "description": "the user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
@@ -14430,6 +14771,35 @@
         }
       }
     },
+    "/api/v0/users/country-database": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Where the countries of users' addresses come from, and when the database was last refreshed.",
+        "operationId": "country_database",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountryDatabase"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v0/users/watched": {
       "get": {
         "tags": [
@@ -18300,6 +18670,37 @@
           }
         }
       },
+      "CountryDatabase": {
+        "type": "object",
+        "description": "The database that gives the country of a user's address, the reply of\n`GET /users/country-database`.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "refreshedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "when it was last downloaded, or read when it is a file; null while it is off or not loaded"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CountrySource",
+            "description": "where `users.country_database` takes it from"
+          }
+        }
+      },
+      "CountrySource": {
+        "type": "string",
+        "description": "Where the country database comes from.",
+        "enum": [
+          "off",
+          "dbIpLite",
+          "url",
+          "file"
+        ]
+      },
       "CreateToken": {
         "type": "object",
         "description": "The body of `POST /tokens`. At most one of `expiresIn` and `expiresAt` is given.",
@@ -19821,6 +20222,21 @@
           }
         }
       },
+      "Figure": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RealFigure",
+            "description": "the real figure, whatever a group further down sets"
+          },
+          {
+            "type": "integer",
+            "format": "int32",
+            "description": "this number, whatever the real one is",
+            "minimum": 0
+          }
+        ],
+        "description": "A figure a group is told, `\"real\"` or a whole number."
+      },
       "File": {
         "type": "object",
         "description": "A file a peer shares, as a search response, a browse or a folder listing carries it. The\nnamed attribute fields are taken from `attributes`.",
@@ -20305,6 +20721,102 @@
           }
         }
       },
+      "FreeSlot": {
+        "type": "string",
+        "description": "Whether a group is told that an upload slot is free.",
+        "enum": [
+          "real",
+          "yes",
+          "no"
+        ]
+      },
+      "GroupAnswers": {
+        "type": "object",
+        "description": "What a group sets of what its members are told, the reply of `GET /groups/{name}/answers`; for\n`blacklisted`, what every user blocked from uploads is told. A setting that is null is taken\nfrom the next group down the order the user is in that sets it, and in the end from our profile\nand the real figures, which a blocked user gets at once.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the profile text, its variables such as `{{user}}` as typed; empty for no text",
+            "example": "hi {{user}}"
+          },
+          "freeSlot": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FreeSlot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "whether an upload slot is free"
+          },
+          "picture": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GroupPicture"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the profile picture"
+          },
+          "queueLength": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Figure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "how many uploads are queued"
+          },
+          "queuePlace": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Figure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the place in the upload queue of every file asked about, from 1"
+          },
+          "refusalReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "why a download is refused for a block or a daily or weekly limit, its variables as typed;\nempty for the built-in reason"
+          },
+          "uploadSlots": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Figure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "how many upload slots we have"
+          },
+          "uploadSpeed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Figure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "our upload speed in search results, in KiB/s"
+          }
+        }
+      },
       "GroupKind": {
         "type": "string",
         "description": "What decides who is in a group.",
@@ -20391,6 +20903,49 @@
             "example": "friends"
           }
         }
+      },
+      "GroupPicture": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "no picture is sent",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "none"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "an image file",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "file"
+                ]
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "where the picture is fetched, a URL that changes whenever the picture does; null when the\nfile cannot be read, and no picture is sent",
+                "example": "/api/v0/groups/friends/picture?v=2cea274d0bedc39ec4ab6ba9e59ec889e3ed6fb56a1cf088a64d9b383378dc97"
+              }
+            }
+          }
+        ],
+        "description": "The profile picture a group sets."
       },
       "GroupSummary": {
         "allOf": [
@@ -21340,7 +21895,7 @@
               "string",
               "null"
             ],
-            "description": "the user's country as ISO 3166-1 alpha-2, from a room member list; null when never seen",
+            "description": "the user's country as ISO 3166-1 alpha-2, from the server's room member lists, else from the\ncountry database when their address is known; null when neither says",
             "example": "DE"
           },
           "endpoint": {
@@ -24029,6 +24584,48 @@
           "failed"
         ]
       },
+      "PreviewSources": {
+        "type": "object",
+        "description": "The group each value of a [`ProfilePreview`] comes from, `blacklisted` for what blocked users\nare told; null for a value of our profile or a real figure.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the group that sets the text",
+            "example": "friends"
+          },
+          "freeUploadSlot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the group that sets whether a slot is free"
+          },
+          "picture": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the group that sets the picture"
+          },
+          "queueLength": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the group that sets the queue length"
+          },
+          "uploadSlots": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the group that sets the number of slots"
+          }
+        }
+      },
       "Principal": {
         "type": "object",
         "description": "The identity a request acts as.",
@@ -24258,6 +24855,70 @@
             ],
             "description": "the time zone the daemon's local time follows, as an IANA name, which its log lines and\nits schedules' times of day are in; null when the system names none",
             "example": "Europe/Berlin"
+          }
+        }
+      },
+      "ProfilePreview": {
+        "type": "object",
+        "description": "Our profile as one user would be sent it if they asked now, the reply of\n`GET /profile/preview/{username}`.",
+        "required": [
+          "username",
+          "group",
+          "description",
+          "uploadSlots",
+          "freeUploadSlot",
+          "queueLength",
+          "sources"
+        ],
+        "properties": {
+          "countryCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the country the country database gives their address, as ISO 3166-1 alpha-2, which decides\nthe groups by country; null when their address is not known or the database does not say",
+            "example": "DE"
+          },
+          "description": {
+            "type": "string",
+            "description": "the profile text, its variables replaced"
+          },
+          "freeUploadSlot": {
+            "type": "boolean",
+            "description": "whether they are told one of those slots is free"
+          },
+          "group": {
+            "type": "string",
+            "description": "the highest group they are in, `default` for a user in none and `blacklisted` for one blocked\nfrom uploads, whose groups count for nothing",
+            "example": "friends"
+          },
+          "pictureUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "where the picture is fetched, a URL that changes whenever the picture does; null without one"
+          },
+          "queueLength": {
+            "type": "integer",
+            "format": "int32",
+            "description": "how many uploads they are told are queued",
+            "minimum": 0
+          },
+          "sources": {
+            "$ref": "#/components/schemas/PreviewSources",
+            "description": "the group each value comes from"
+          },
+          "uploadSlots": {
+            "type": "integer",
+            "format": "int32",
+            "description": "the upload slots they are told of",
+            "minimum": 0
+          },
+          "username": {
+            "type": "string",
+            "description": "the user",
+            "example": "alice"
           }
         }
       },
@@ -24504,6 +25165,13 @@
             "description": "the `localId` of the newest message shown as read"
           }
         }
+      },
+      "RealFigure": {
+        "type": "string",
+        "description": "How the real figure is written.",
+        "enum": [
+          "real"
+        ]
       },
       "Recommendation": {
         "type": "object",
@@ -25156,7 +25824,7 @@
                   "string",
                   "null"
                 ],
-                "description": "the member's country as ISO 3166-1 alpha-2; null while the member is offline or when the\nserver sent a blank",
+                "description": "the member's country as ISO 3166-1 alpha-2, from the server, else from the country database\nwhen their address is known; null when neither says",
                 "example": "DE"
               },
               "self": {
@@ -25522,7 +26190,7 @@
               "string",
               "null"
             ],
-            "description": "the peer's country as ISO 3166-1 alpha-2, from the users directory; null when the\ndirectory has none for them",
+            "description": "the peer's country as ISO 3166-1 alpha-2, from the server, else from the country\ndatabase when their address is known; null when neither says",
             "example": "NL"
           },
           "fileCount": {

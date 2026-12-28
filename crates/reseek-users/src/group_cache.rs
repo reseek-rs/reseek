@@ -254,6 +254,13 @@ impl GroupCache {
     self.facts.of(username)
   }
 
+  /// Keeps `address` for `username`, when anything is known of them.
+  pub fn keep_address(&self, username: &str, address: IpAddr) {
+    self.facts.update(username, false, |facts| {
+      facts.address = Some(address);
+    });
+  }
+
   /// What is known of every user, for the writes that make a row.
   pub fn reported(&self) -> Reported {
     self.facts.clone()
@@ -628,6 +635,28 @@ impl Directory {
     }
   }
 
+  /// The groups `username` would be answered by if they asked now, with the address known for them:
+  /// the server is asked for both while logged in, without making their row, since a preview is no
+  /// reason to know a user. Logged out, what is known decides.
+  pub async fn placement_previewed(
+    self: &Arc<Self>,
+    client: &Client,
+    username: &str,
+  ) -> (Placement, Option<IpAddr>) {
+    if client.username().is_none() {
+      let at = self.address_known(username);
+      return (self.placed(username, at, false), at);
+    }
+    let at = self
+      .reported_address(username)
+      .await
+      .or_else(|| self.address_known(username));
+    let placement = self
+      .asked_placement(client, username, at, false, false)
+      .await;
+    (placement, at)
+  }
+
   /// The groups `username`, asking from `from`, is in, to let them in when they are in any of
   /// `allowed`. When what is known puts them in none of those and the server's word could, it is
   /// asked first as [`Directory::fetch_placement`] asks, without making their row: a user refused
@@ -764,7 +793,8 @@ impl Directory {
   }
 
   /// Keeps the address the server reported for `username`, when anything is known of them, and
-  /// pushes the summary of a user with a row whom it moves to other countries' groups.
+  /// pushes the summary of a user with a row whom it moves to other countries' groups or shows in
+  /// another country.
   pub(super) async fn address_reported(&self, username: &str, address: IpAddr) {
     let mut before = None;
     let known = self.groups.update(username, false, |facts| {
@@ -774,8 +804,11 @@ impl Directory {
       return;
     }
     let options = self.config.current();
-    let country = |address| self.country_grouped_by(&options.values, address);
-    if country(before) != country(Some(address)) {
+    let grouped = |address| self.country_grouped_by(&options.values, address);
+    let moved = grouped(before) != grouped(Some(address));
+    let shown = self.known.country(username).is_none()
+      && before.and_then(|address| self.country_at(address)) != self.country_at(address);
+    if moved || shown {
       self.forget(username);
       self.push(username).await;
     }

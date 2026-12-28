@@ -16,7 +16,10 @@ use std::sync::Arc;
 
 use api_types::auth::Principal;
 use api_types::options::{OptionsChanged, RevisionQuery};
-use api_types::profile::{Interests, OwnProfile, ProfileSources, ProfileText};
+use api_types::profile::{
+  Interests, OwnProfile, PreviewSources, ProfilePreview, ProfileSources, ProfileText,
+};
+use api_types::users::UsernameQuery;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -30,8 +33,9 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use super::error::ApiError;
-use super::extract::{Json, Query};
+use super::extract::{Json, NamedUser, Query};
 use super::options::{kept, remote};
+use super::users::group_picture_url;
 use crate::app::AppState;
 use crate::http::auth::{Administrator, AnyRole, Authorized, require_interactive};
 use reseek_config::{Options, view};
@@ -56,6 +60,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
       put_profile_picture,
       delete_profile_picture
     ))
+    .routes(routes!(get_preview))
     .routes(routes!(put_interests))
     .merge(recommendations::routes())
     .merge(password::routes())
@@ -80,7 +85,7 @@ async fn get_profile(
     description: current.values.soulseek.description.clone(),
     has_picture: picture.is_some(),
     // the URL changes with the picture, so a page showing the old one fetches the new one
-    picture_url: picture.map(|p| format!("{PICTURE_URL}?v={}", picture_tag(&p))),
+    picture_url: picture.map(|p| own_picture_url(&p)),
     upload_slots: forecast.total_slots,
     free_upload_slot: forecast.free_slots > 0,
     queue_length: forecast.queue_length,
@@ -95,6 +100,46 @@ async fn get_profile(
       hated: source_of(&current, HATED),
     },
     options_revision: current.revision.clone(),
+  })
+}
+
+/// Our profile as a user would be sent it if they asked now, with the group each value comes from:
+/// their groups' answers over our profile, or what blocked users are told. The server is asked
+/// about them while logged in, and they are not made a user we know.
+#[utoipa::path(
+  get, path = "/profile/preview/{username}", tag = "profile",
+  params(("username" = String, Path, description = "the user"), UsernameQuery),
+  responses(
+    (status = 200, body = ProfilePreview), (status = 400, body = api_types::ErrorBody),
+    (status = 401, body = api_types::ErrorBody)
+  )
+)]
+async fn get_preview(
+  State(app): State<AppState>,
+  _caller: Authorized<AnyRole>,
+  NamedUser(username): NamedUser,
+) -> Json<ProfilePreview> {
+  let preview = reseek_peers::preview(&app.peers, &username).await;
+  let (info, sources) = (preview.info, preview.sources);
+  Json(ProfilePreview {
+    username,
+    group: preview.group,
+    country_code: preview.country,
+    description: info.description,
+    picture_url: info.picture.map(|picture| match &sources.picture {
+      Some(group) => group_picture_url(group, &picture),
+      None => own_picture_url(&picture),
+    }),
+    upload_slots: info.upload_slots,
+    free_upload_slot: info.has_free_upload_slot,
+    queue_length: info.queue_length,
+    sources: PreviewSources {
+      description: sources.description,
+      picture: sources.picture,
+      upload_slots: sources.upload_slots,
+      free_upload_slot: sources.free_upload_slot,
+      queue_length: sources.queue_length,
+    },
   })
 }
 
@@ -224,35 +269,9 @@ async fn put_profile_picture(
     &current,
     "Blocked profile picture change; remote configuration is disabled",
   )?;
-  let declared = headers
-    .get(header::CONTENT_TYPE)
-    .and_then(|value| value.to_str().ok())
-    .map(essence)
-    .unwrap_or_default();
-  if !UPLOAD_TYPES.contains(&declared.as_str()) {
-    return Err(
-      ServiceError::unsupported_media("The picture must be a JPEG, PNG, GIF, WebP or BMP image")
-        .into(),
-    );
-  }
-  // every refusal comes before the upload is read, so a refused one changes no picture
+  // a change that cannot be made is refused before the upload is read
   target(&current, &admin.principal, PICTURE, false)?;
-  let upload = match Limited::new(body, MAX_UPLOAD).collect().await {
-    Ok(collected) => collected.to_bytes(),
-    Err(e) if e.is::<LengthLimitError>() => {
-      return Err(ServiceError::too_large("The picture is larger than 1 MiB").into());
-    }
-    Err(e) => {
-      return Err(ServiceError::invalid("Could not read the request body", e.to_string()).into());
-    }
-  };
-  let jpeg = tokio::task::spawn_blocking(move || profile::reencode(&upload))
-    .await
-    .map_err(ServiceError::internal)?
-    .map_err(|e| {
-      debug!(error = %e, kind = declared, "profile picture refused");
-      ServiceError::invalid("Could not read the picture", e.to_string()).logged()
-    })?;
+  let jpeg = uploaded(&headers, body).await?;
   let _writing = app.profile_writes.lock().await;
   // checked again under the lock, against the file as the change before this one left it
   let target = target(&app.config.current(), &admin.principal, PICTURE, false)?;
@@ -341,6 +360,48 @@ async fn delete_profile_picture(
   Ok(StatusCode::NO_CONTENT)
 }
 
+/// The picture sent as the `body` of a request with `headers`, as it is kept; refused when it is
+/// larger than [`MAX_UPLOAD`] or no image of [`UPLOAD_TYPES`], by its header and by its bytes.
+pub(in crate::api) async fn uploaded(
+  headers: &HeaderMap,
+  body: Body,
+) -> Result<Vec<u8>, ServiceError> {
+  let declared = headers
+    .get(header::CONTENT_TYPE)
+    .and_then(|value| value.to_str().ok())
+    .map(essence)
+    .unwrap_or_default();
+  if !UPLOAD_TYPES.contains(&declared.as_str()) {
+    return Err(ServiceError::unsupported_media(
+      "The picture must be a JPEG, PNG, GIF, WebP or BMP image",
+    ));
+  }
+  let upload = match Limited::new(body, MAX_UPLOAD).collect().await {
+    Ok(collected) => collected.to_bytes(),
+    Err(e) if e.is::<LengthLimitError>() => {
+      return Err(ServiceError::too_large("The picture is larger than 1 MiB"));
+    }
+    Err(e) => {
+      return Err(ServiceError::invalid(
+        "Could not read the request body",
+        e.to_string(),
+      ));
+    }
+  };
+  tokio::task::spawn_blocking(move || profile::reencode(&upload))
+    .await
+    .map_err(ServiceError::internal)?
+    .map_err(|e| {
+      debug!(error = %e, kind = declared, "profile picture refused");
+      ServiceError::invalid("Could not read the picture", e.to_string()).logged()
+    })
+}
+
+/// Where our own `picture` is fetched.
+fn own_picture_url(picture: &[u8]) -> String {
+  format!("{PICTURE_URL}?v={}", picture_tag(picture))
+}
+
 /// The layer that sets `key`, as the API writes it.
 fn source_of(current: &Loaded<Options>, key: &str) -> api_types::options::OptionSource {
   view::source(current.sources.get(key).cloned().unwrap_or(Source::Default))
@@ -362,7 +423,7 @@ fn locked(current: &Loaded<Options>, key: &str) -> Result<(), ServiceError> {
 
 /// Where a change of a profile option goes.
 #[derive(PartialEq, Eq)]
-enum Target {
+pub(in crate::api) enum Target {
   /// the configuration file `name`, as it was read at `revision`
   File {
     name: String,
@@ -377,7 +438,7 @@ enum Target {
 /// runtime override. Refused, before anything changes, for a key the environment or the
 /// command line sets, and for taking out (`unsetting`) a key a file that cannot be written
 /// sets, also under a runtime override, since the file's value would then be in effect.
-fn target(
+pub(in crate::api) fn target(
   current: &Loaded<Options>,
   by: &Principal,
   key: &str,
@@ -412,7 +473,7 @@ fn target(
 }
 
 /// How a write of a profile option failed.
-enum Failed {
+pub(in crate::api) enum Failed {
   /// nothing was changed
   Unwritten(ServiceError),
   /// the value was written, but a runtime override of the key from before could not be removed
@@ -431,7 +492,7 @@ impl From<Failed> for ServiceError {
 /// the options changed since `read`, the revision the change was made against, when one is
 /// given. A runtime override of one of them from before is removed after the write, so the
 /// values written are the ones in effect. Gives the last step that changed a value.
-async fn write(
+pub(in crate::api) async fn write(
   app: &AppState,
   by: &Principal,
   target: Target,
@@ -496,7 +557,7 @@ async fn write(
 
 /// Writes `bytes` to a file of its own next to `path`, to be moved over it once the change is
 /// accepted, so a reader never sees half a picture and two uploads never share a file.
-async fn stage(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
+pub(in crate::api) async fn stage(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
   let dir = path.parent().expect("the kept picture is in a directory");
   tokio::fs::create_dir_all(dir).await?;
   let staged = dir.join(format!("picture.{}.part", Uuid::new_v4()));
@@ -505,7 +566,7 @@ async fn stage(path: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
 }
 
 /// Removes a picture a refused change left behind.
-async fn discard(path: &Path) {
+pub(in crate::api) async fn discard(path: &Path) {
   if let Err(e) = tokio::fs::remove_file(path).await {
     warn!(path = %path.display(), error = %e, "picture of a refused change not removed");
   }

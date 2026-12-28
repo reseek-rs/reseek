@@ -50,7 +50,7 @@ use reseek_telemetry::Telemetry;
 pub use reseek_uploads::OVERWHELMED;
 use reseek_uploads::{ENQUEUE_FAILED, NotQueued, QUEUE_FULL, Uploads};
 use reseek_users::{Directory as Users, Placement, upload_permitted};
-use told::Told;
+use told::{Asked, Told};
 
 /// Requests with a `.` or `..` part, which a peer could send at any rate.
 static TRAVERSING: LogLimiter = LogLimiter::new();
@@ -319,7 +319,8 @@ pub async fn enqueue_download(
   if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
     uploads.request_refused();
     let options = edges.config.current();
-    let told = Told::blocked(edges, &options.values, username, endpoint.ip());
+    let from = Asked::From(endpoint.ip());
+    let told = Told::blocked(edges, &options.values, username, from);
     return Err(NotQueued::Refused(told.refusal_reason(NOT_SHARED).await));
   }
   let sees = edges.users.sees_from(username, endpoint.ip()).await;
@@ -328,7 +329,8 @@ pub async fn enqueue_download(
     .await;
   if let Err(NotQueued::Limited { reason, placement }) = &requested {
     let options = edges.config.current();
-    let told = Told::placed(edges, &options.values, username, endpoint.ip(), placement);
+    let from = Asked::From(endpoint.ip());
+    let told = Told::placed(edges, &options.values, username, from, placement);
     return Err(NotQueued::Refused(told.refusal_reason(reason).await));
   }
   requested?;
@@ -369,13 +371,71 @@ pub async fn user_info(edges: &Edges, username: &str, endpoint: SocketAddr) -> U
   let options = edges.config.current();
   let (options, from) = (&options.values, endpoint.ip());
   if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
-    return profile(&Told::blocked(edges, options, username, from), options).await;
+    let told = Told::blocked(edges, options, username, Asked::From(from));
+    return profile(&told, options).await;
   }
   edges.activity.record(Some(username), ActivityKind::Profile);
   let placement = placement(edges, username, from).await;
   debug!(username, queue = placement.queue, "user info asked for");
-  let told = Told::placed(edges, options, username, from, &placement);
+  let told = Told::placed(edges, options, username, Asked::From(from), &placement);
   profile(&told, options).await
+}
+
+/// Our user info as one user would get it, with where each value comes from.
+#[derive(Clone, Debug)]
+pub struct Preview {
+  /// what they would be sent
+  pub info: UserInfo,
+  /// the highest group they are in, `blacklisted` for a user blocked from uploads
+  pub group: String,
+  /// the country of the address known for them, as ISO 3166-1 alpha-2
+  pub country: Option<String>,
+  /// the group each value comes from
+  pub sources: Sources,
+}
+
+/// The group each value of our user info comes from, `None` for our profile and the real figures.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sources {
+  /// where the text comes from
+  pub description: Option<String>,
+  /// where the picture comes from
+  pub picture: Option<String>,
+  /// where the number of slots comes from
+  pub upload_slots: Option<String>,
+  /// where it comes from whether a slot is free
+  pub free_upload_slot: Option<String>,
+  /// where the queue length comes from
+  pub queue_length: Option<String>,
+}
+
+/// Our user info as `username` themselves would get it if they asked now, from the address known
+/// for them. The server is asked about them while logged in, and nothing is noted as asked for.
+pub async fn preview(edges: &Edges, username: &str) -> Preview {
+  let (placement, at) = match edges.network() {
+    Some(network) => {
+      edges
+        .users
+        .placement_previewed(network.client(), username)
+        .await
+    }
+    // the network goes only when the daemon stops
+    None => (edges.users.placement(username), None),
+  };
+  let options = edges.config.current();
+  let options = &options.values;
+  let from = Asked::Preview(at);
+  let told = if edges.users.is_blocked(username, at, BlockScope::Uploads) {
+    Told::blocked(edges, options, username, from)
+  } else {
+    Told::placed(edges, options, username, from, &placement)
+  };
+  Preview {
+    info: profile(&told, options).await,
+    group: told.group().to_string(),
+    country: told.country(),
+    sources: told.sources(),
+  }
 }
 
 /// The groups `username`, asking from `from`, is answered by, or a stranger's when the request
@@ -420,12 +480,12 @@ pub async fn place_in_queue(
   let options = edges.config.current();
   let (options, from) = (&options.values, endpoint.ip());
   if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
-    return Told::blocked(edges, options, username, from).queue_place(None);
+    return Told::blocked(edges, options, username, Asked::From(from)).queue_place(None);
   }
   let place = edges.uploads().place(username, filename.as_str())?;
   let placement = placement(edges, username, from).await;
   if placement.stranger {
     return None;
   }
-  Told::placed(edges, options, username, from, &placement).queue_place(Some(place))
+  Told::placed(edges, options, username, Asked::From(from), &placement).queue_place(Some(place))
 }

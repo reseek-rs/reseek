@@ -827,8 +827,9 @@ impl Messaging {
       .collect()
   }
 
-  /// `room` with the tickers of users whose room messages are hidden marked hidden, as it is
-  /// handed out; the room keeps who was marked, so a block that changes nothing pushes nothing.
+  /// `room` with the tickers of users whose room messages are hidden marked hidden and its users'
+  /// countries filled in, as it is handed out; the room keeps who was marked, so a block that
+  /// changes nothing pushes nothing.
   pub(super) fn marked(&self, room: Room) -> Room {
     self.marked_in(&mut self.rooms.tracker(), room)
   }
@@ -840,7 +841,15 @@ impl Messaging {
       ticker.hidden = hidden.contains(&ticker.username);
     }
     tracker.handed_out_hidden(&room.name, hidden);
+    self.fill_countries(&mut room.users);
     room
+  }
+
+  /// Gives each of `users` the server named no country for the one the users directory has.
+  pub(super) fn fill_countries(&self, users: &mut [RoomUser]) {
+    for user in users.iter_mut().filter(|user| user.country_code.is_none()) {
+      user.country_code = self.users.country_of(&user.username);
+    }
   }
 
   pub(super) fn tickers(&self, room: &str) -> Result<Vec<RoomTicker>, ServiceError> {
@@ -872,11 +881,10 @@ impl Messaging {
   }
 
   pub(super) fn room_users(&self, room: &str) -> Result<Vec<RoomUser>, ServiceError> {
-    let tracker = self.rooms.tracker();
-    tracker
-      .room(room)
-      .map(|room| room.users)
-      .ok_or_else(|| not_in(room))
+    let tracked = self.rooms.tracker().room(room);
+    let mut users = tracked.ok_or_else(|| not_in(room))?.users;
+    self.fill_countries(&mut users);
+    Ok(users)
   }
 
   pub(super) async fn joined_rooms(&self) -> Result<Vec<JoinedRoom>, ServiceError> {

@@ -24,7 +24,7 @@ use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, trace, warn};
 
-use super::told::Told;
+use super::told::{Asked, Told};
 use super::{Edges, blocked, log_refused};
 use reseek_config::Options;
 use reseek_network::options::QUERY_BUDGET;
@@ -269,10 +269,10 @@ async fn answer(
   let users = &edges.users;
   let placement;
   let told = if users.is_blocked(username, Some(to), BlockScope::Uploads) {
-    Told::blocked(edges, options, username, to)
+    Told::blocked(edges, options, username, Asked::From(to))
   } else {
     placement = users.placement_searching(client, username, to).await;
-    Told::placed(edges, options, username, to, &placement)
+    Told::placed(edges, options, username, Asked::From(to), &placement)
   };
   let figures = told.figures();
   let average_speed = edges.state.current().user.statistics.average_speed;

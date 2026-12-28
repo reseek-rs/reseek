@@ -23,8 +23,8 @@ pub struct RoomUser {
   pub statistics: UserStatistics,
   /// every upload slot of the member is busy; null when the server did not say
   pub slots_full: Option<bool>,
-  /// the member's country as ISO 3166-1 alpha-2; null while the member is offline or when the
-  /// server sent a blank
+  /// the member's country as ISO 3166-1 alpha-2, from the server, else from the country database
+  /// when their address is known; null when neither says
   #[schema(example = "DE")]
   pub country_code: Option<String>,
   /// the member is us

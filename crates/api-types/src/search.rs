@@ -254,8 +254,8 @@ pub struct SearchRequest {
 pub struct SearchResponse {
   /// the peer that answered
   pub username: String,
-  /// the peer's country as ISO 3166-1 alpha-2, from the users directory; null when the
-  /// directory has none for them
+  /// the peer's country as ISO 3166-1 alpha-2, from the server, else from the country
+  /// database when their address is known; null when neither says
   #[schema(example = "NL")]
   pub country: Option<String>,
   /// the search's token, as the peer echoed it

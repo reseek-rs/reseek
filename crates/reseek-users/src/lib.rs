@@ -126,7 +126,7 @@ pub struct Directory {
   events: EventBus,
   /// the shares, told when a user's groups change what they see
   shares: Arc<Shares>,
-  /// the country database, for the groups that go by country
+  /// the country database, for the groups that go by country and the countries users are shown in
   countries: Arc<Countries>,
   toucher: Toucher,
   blocks: Blocks,
@@ -178,7 +178,7 @@ pub struct Parts {
   pub events: EventBus,
   /// the shares, whose browse views follow which shares each user sees
   pub shares: Arc<Shares>,
-  /// the country database, for the groups that go by country
+  /// the country database, for the groups that go by country and the countries users are shown in
   pub countries: Arc<Countries>,
 }
 
@@ -387,10 +387,7 @@ impl Directory {
   /// configuration's blacklist. Without `ip` the address the client has cached for the user is
   /// checked, so a blocked address counts for messages too.
   pub fn is_blocked(&self, username: &str, ip: Option<IpAddr>, scope: BlockScope) -> bool {
-    let ip = ip.or_else(|| {
-      let endpoint = self.client.get()?.users().cached_address(username)?;
-      Some(endpoint.ip())
-    });
+    let ip = ip.or_else(|| self.cached_address(username));
     self.blocks.is_blocked(username, ip, scope)
   }
 
@@ -453,15 +450,7 @@ impl Directory {
       .map_err(internal)?;
     let config = self.config.current();
     let alternative = self.state.current().alternative_speed_limits;
-    let placement = self.placement_of(&config.values, username, row.as_ref());
-    let user = profile::known(
-      &config.values,
-      alternative,
-      username,
-      row.as_ref(),
-      block,
-      placement,
-    );
+    let user = self.known_user(&config.values, alternative, username, row.as_ref(), block);
     let user = self.with_network_and_conversation(user).await;
     let summary = profile::summary(user, row.as_ref(), &figures);
     let mut summaries = lock(&self.summaries);
@@ -478,10 +467,53 @@ impl Directory {
     Ok(summary)
   }
 
-  /// The country last seen for `username`, when they have a row and one was seen; read from
-  /// memory.
+  /// The country of `username`: the server's word, kept with their row, else the country
+  /// database's for the address known for them. Read from memory.
   pub fn country_of(&self, username: &str) -> Option<String> {
-    self.known.country(username)
+    self
+      .known
+      .country(username)
+      .or_else(|| self.country_at(self.address_known(username)?))
+  }
+
+  /// The address known for `username` without asking the server: the one the client has cached,
+  /// else the last the server reported in this run.
+  pub(crate) fn address_known(&self, username: &str) -> Option<IpAddr> {
+    self
+      .cached_address(username)
+      .or_else(|| self.groups.facts(username)?.address)
+  }
+
+  fn cached_address(&self, username: &str) -> Option<IpAddr> {
+    let endpoint = self.client.get()?.users().cached_address(username)?;
+    Some(endpoint.ip())
+  }
+
+  /// What the directory holds about `username`, whose row is `row` when they have one and whom
+  /// `block` applies to.
+  fn known_user(
+    &self,
+    options: &Options,
+    alternative: bool,
+    username: &str,
+    row: Option<&Stored>,
+    block: Option<Block>,
+  ) -> KnownUser {
+    // the client forgets an address within minutes, and a country shown once is to stay
+    if let Some(address) = self.cached_address(username) {
+      self.groups.keep_address(username, address);
+    }
+    let placement = self.placement_of(options, username, row);
+    let country = self.country_of(username);
+    profile::known(
+      options,
+      alternative,
+      username,
+      row,
+      country,
+      block,
+      placement,
+    )
   }
 
   /// The country of `address` in the country database, `None` when it does not say or is off.

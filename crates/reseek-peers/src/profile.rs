@@ -1,7 +1,7 @@
 //! The picture of our profile: read for each peer asking for our user info, and as it is kept, an
 //! upload re-encoded to one small JPEG in the data directory, which
 //! `soulseek.picture` points at. Every client can show a JPEG, and the older ones cannot show a
-//! PNG.
+//! PNG. The picture of a group is kept the same way, beside it.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -13,6 +13,7 @@ use reseek_shares::LogLimiter;
 use tracing::warn;
 
 use reseek_config::Options;
+use reseek_users::picture_tag;
 
 /// Profile pictures not read, which a peer's every user info request would repeat.
 static PICTURE_UNREAD: LogLimiter = LogLimiter::new();
@@ -24,7 +25,7 @@ pub async fn picture(options: &Options) -> Option<Vec<u8>> {
 }
 
 /// The bytes of the profile picture at `path`, `None` when it could not be read.
-pub(crate) async fn read_picture(path: &Path) -> Option<Vec<u8>> {
+pub async fn read_picture(path: &Path) -> Option<Vec<u8>> {
   match tokio::fs::read(path).await {
     Ok(bytes) => Some(bytes),
     Err(e) => {
@@ -61,6 +62,21 @@ const MAX_DECODE_ALLOCATION: u64 = 64 * 1024 * 1024;
 /// Where the picture is kept, under the data directory `data`.
 pub fn stored_path(data: &Path) -> PathBuf {
   data.join("profile").join("picture.jpg")
+}
+
+/// Where a group's picture `jpeg` is kept, under the data directory `data`. The name comes from the
+/// picture, so a new one never takes the place of one still told, whatever its group is named.
+pub fn stored_group_path(data: &Path, jpeg: &[u8]) -> PathBuf {
+  group_directory(data).join(format!("{}.jpg", picture_tag(jpeg)))
+}
+
+/// Whether `path` is a picture kept by [`stored_group_path`].
+pub fn is_stored_group_picture(data: &Path, path: &Path) -> bool {
+  path.parent() == Some(&group_directory(data))
+}
+
+fn group_directory(data: &Path) -> PathBuf {
+  data.join("profile").join("groups")
 }
 
 /// Why an upload could not be made into a picture.

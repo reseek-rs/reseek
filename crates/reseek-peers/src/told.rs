@@ -14,7 +14,7 @@ use reseek_uploads::Forecast;
 use reseek_users::{Answer, Answers, Asker, Placement, answers};
 
 use crate::template::{self, Variables};
-use crate::{Edges, profile};
+use crate::{Edges, Sources, profile};
 
 /// Bytes in a KiB, which the made-up upload speed is set in and told in bytes.
 const KIB: u32 = 1024;
@@ -27,12 +27,30 @@ pub(crate) struct Figures {
   pub(crate) queue_length: u32,
 }
 
+/// Where a user is told from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Asked {
+  /// a request from this address in the user's name, which is confirmed before it counts as theirs
+  From(IpAddr),
+  /// a preview, for the user themselves at the address known for them
+  Preview(Option<IpAddr>),
+}
+
+impl Asked {
+  fn address(self) -> Option<IpAddr> {
+    match self {
+      Self::From(address) => Some(address),
+      Self::Preview(address) => address,
+    }
+  }
+}
+
 /// A user asking, and what their groups are told.
 pub(crate) struct Told<'a> {
   edges: &'a Edges,
   options: &'a Options,
   username: &'a str,
-  from: IpAddr,
+  from: Asked,
   /// the group they are told they are in
   group: &'a str,
   /// the group whose queue the real figures are of, `None` for a blocked user, who waits in none
@@ -47,7 +65,7 @@ impl<'a> Told<'a> {
     edges: &'a Edges,
     options: &'a Options,
     username: &'a str,
-    from: IpAddr,
+    from: Asked,
   ) -> Self {
     Self {
       edges,
@@ -66,7 +84,7 @@ impl<'a> Told<'a> {
     edges: &'a Edges,
     options: &'a Options,
     username: &'a str,
-    from: IpAddr,
+    from: Asked,
     placement: &'a Placement,
   ) -> Self {
     Self {
@@ -145,11 +163,14 @@ impl<'a> Told<'a> {
     }
     let edges = self.edges;
     let shared = self.shared().await;
-    let country = edges.users.country_at(self.from);
+    let country = self.country();
     let sent = edges.uploads().sent();
     // anyone can ask in any name, whatever groups the name is in, and is told only of their own
     let theirs = template::may_name_sent_to_user(template)
-      && edges.users.is_at(self.username, self.from).await;
+      && match self.from {
+        Asked::From(address) => edges.users.is_at(self.username, address).await,
+        Asked::Preview(_) => true,
+      };
     let figures = figures();
     Variables {
       user: self.username,
@@ -171,15 +192,44 @@ impl<'a> Told<'a> {
     .render(template)
   }
 
+  /// The country they are told they are in, that of their address in the country database.
+  pub(crate) fn country(&self) -> Option<String> {
+    self.edges.users.country_at(self.from.address()?)
+  }
+
+  /// The group they are told they are in.
+  pub(crate) fn group(&self) -> &str {
+    self.group
+  }
+
+  /// The group each value of the profile comes from.
+  pub(crate) fn sources(&self) -> Sources {
+    let answers = &self.answers;
+    Sources {
+      description: group_of(answers.description.as_ref()),
+      picture: group_of(answers.picture.as_ref()),
+      upload_slots: group_of(answers.upload_slots.as_ref()),
+      free_upload_slot: group_of(answers.free_slot.as_ref()),
+      queue_length: group_of(answers.queue_length.as_ref()),
+    }
+  }
+
   /// The shares they see on a browse, which is none for a user blocked from it.
   async fn shared(&self) -> SharedCounts {
     let Edges { users, shares, .. } = self.edges;
-    if users.is_blocked(self.username, Some(self.from), BlockScope::Browse) {
+    if users.is_blocked(self.username, self.from.address(), BlockScope::Browse) {
       return SharedCounts::default();
     }
-    let sees = users.sees_from(self.username, self.from).await;
+    let sees = match self.from {
+      Asked::From(address) => users.sees_from(self.username, address).await,
+      Asked::Preview(_) => users.sees(self.username),
+    };
     shares.counts_seen_by(&shares.view(&sees))
   }
+}
+
+fn group_of<T>(answer: Option<&Answer<T>>) -> Option<String> {
+  answer.map(|answer| answer.group.clone())
 }
 
 /// The figures `answers` give over the `real` ones.

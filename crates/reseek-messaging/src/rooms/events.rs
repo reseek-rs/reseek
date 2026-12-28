@@ -208,11 +208,12 @@ impl Messaging {
       }
       return;
     }
-    let member = room_user(user, &us);
+    let mut member = room_user(user, &us);
     if !self.rooms.tracker().user_joined(&room, member.clone()) {
       return debug!(room, "a join to a room we are not in dropped");
     }
     trace!(room, username, "user joined a room");
+    self.fill_countries(std::slice::from_mut(&mut member));
     self
       .live
       .publish(LiveFrame::RoomsUserJoined(RoomUserJoined {

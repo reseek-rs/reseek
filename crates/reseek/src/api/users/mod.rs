@@ -4,14 +4,18 @@
 //! such as `..`.
 //!
 //! Reading takes the ReadOnly role and changing what we keep about a user, their groups
-//! included, ReadWrite; forgetting a user, importing blocks and giving privileges take
-//! Administrator.
+//! included, ReadWrite; forgetting a user, importing blocks, giving privileges and changing the
+//! picture a group is shown take Administrator.
 
+mod answers;
 mod blocking;
+mod country;
 mod directory;
 mod groups;
 mod network;
 mod privileges;
+
+pub(super) use answers::picture_url as group_picture_url;
 
 use utoipa_axum::router::OpenApiRouter;
 
@@ -22,6 +26,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
   network::routes()
     .merge(directory::routes())
     .merge(groups::routes())
+    .merge(answers::routes())
+    .merge(country::routes())
     .merge(blocking::routes())
     .merge(privileges::routes())
 }
