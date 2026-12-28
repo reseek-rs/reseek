@@ -98,8 +98,7 @@
     key={group.key}
     siblings={group.siblings}
     inside={group.inside}
-    name={group.label}
-    {dormant} />
+    name={group.label} />
   {#if group.kind === "folder"}
     {#if folded}
       <FolderIcon class="size-4 shrink-0 text-fg-muted" />

@@ -358,8 +358,7 @@
         siblings={line.siblings}
         inside={() => foldersUnder(line.node)}
         name={line.node.label}
-        {ontoggle}
-        dormant />
+        {ontoggle} />
       {@render folder(line.node, line.depth)}
     </div>
   {:else}

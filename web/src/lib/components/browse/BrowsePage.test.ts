@@ -156,9 +156,6 @@ describe("browse progress", () => {
     /** the outermost element in the line `key` that shows `text` and nothing else */
     const showing = (key: string, text: string) => () =>
       [...line(key).querySelectorAll("span")].find((s) => s.textContent === text)!;
-    expect(
-      await hovered(() => line("folder:Music\\CD2").querySelector("button[aria-expanded]")!)
-    ).toMatch(/-click for the folders beside it too/);
     expect(await hovered(showing("folder:Music\\CD2", "CD2"))).toBe("Music\\CD2");
     expect(await hovered(showing("Music\\1.flac", "1.flac"))).toBe("Music\\1.flac");
     unmount(host);
