@@ -3,14 +3,15 @@
 //! A slot count or speed limit that is not set has no limit. Speed limits are in KiB/s.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use api_types::users::BuiltinGroup;
 use cascade::Cascade;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::NOT_SHARED;
 use super::answers::{Figure, GroupAnswers, LARGEST_FIGURE};
+use super::{NOT_SHARED, word_or_count};
 use crate::enums::{
   DestinationExists, FreeSlot, GroupColor, QueueStrategy, RequestStyle, RetryPartial,
 };
@@ -343,6 +344,13 @@ impl Groups {
     }
   }
 
+  /// Whether the users waiting in the queue of the group `name` get no uploads.
+  pub fn has_no_slots(&self, name: &str) -> bool {
+    self
+      .upload(name)
+      .is_some_and(|upload| upload.slots == Some(Slots::None))
+  }
+
   /// What the members of the group `name` are told; `None` for privileged, `default` and
   /// blacklisted, whose answers no group's members fall through to, and a name no group has.
   pub fn answers(&self, name: &str) -> Option<&GroupAnswers> {
@@ -387,7 +395,7 @@ impl Default for Buddies {
   fn default() -> Self {
     Self {
       upload: GroupUpload {
-        slots: Some(0),
+        slots: Some(Slots::Every),
         speed_limit: Some(0),
         ..GroupUpload::default()
       },
@@ -414,8 +422,9 @@ pub struct GroupUpload {
   /// its own.
   pub strategy: Option<QueueStrategy>,
   /// Maximum number of uploads of the group's own queue running at once, shared by its
-  /// members. `0` for every slot.
-  pub slots: Option<u32>,
+  /// members. `0` for every slot. `none` for no uploads: the download requests of its members are
+  /// refused with the group's refusal reason.
+  pub slots: Option<Slots>,
   /// Total upload speed limit of the group's members together in KiB/s. `0` for no limit.
   pub speed_limit: Option<u32>,
   /// Per-user limits of the group.
@@ -431,6 +440,49 @@ impl GroupUpload {
   /// Whether the group has a queue of its own.
   pub fn own_queue(&self) -> bool {
     self.slots.is_some() || self.strategy.is_some()
+  }
+}
+
+/// The upload slots of a group, written as `none` or a whole number, `0` for every slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slots {
+  /// every slot
+  Every,
+  /// at most this many at once
+  Count(NonZeroU32),
+  /// no slot, so its members' requests are refused
+  None,
+}
+
+/// How [`Slots::None`] is written.
+const NO_SLOTS: &str = "none";
+
+impl From<u32> for Slots {
+  fn from(count: u32) -> Self {
+    NonZeroU32::new(count).map_or(Self::Every, Self::Count)
+  }
+}
+
+impl Serialize for Slots {
+  fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+    match self {
+      Self::Every => serializer.serialize_u32(0),
+      Self::Count(count) => serializer.serialize_u32(count.get()),
+      Self::None => serializer.serialize_str(NO_SLOTS),
+    }
+  }
+}
+
+impl<'de> Deserialize<'de> for Slots {
+  fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+    let count = word_or_count::deserialize(deserializer, NO_SLOTS)?;
+    Ok(count.map_or(Self::None, Self::from))
+  }
+}
+
+impl Cascade for Slots {
+  fn shape() -> cascade::Shape {
+    cascade::Shape::leaf(cascade::Kind::String)
   }
 }
 
@@ -548,5 +600,38 @@ impl Default for TransfersUi {
     Self {
       queue_refresh: Duration::from_secs(120),
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use serde_json::json;
+
+  use super::*;
+  use crate::Options;
+
+  #[test]
+  fn a_groups_slots_are_every_one_a_count_or_none() {
+    let options: Options = toml::from_str(
+      "[transfers.groups.user_defined]\nevery = { upload = { slots = 0 } }\n\
+       few = { upload = { slots = 3 } }\nblocked = { upload = { slots = \"None\" } }\n\
+       unset = {}\n",
+    )
+    .unwrap();
+    let groups = &options.transfers.groups;
+    let written = |name: &str| serde_json::to_value(groups.upload(name).unwrap().slots).unwrap();
+    assert_eq!(written("every"), json!(0));
+    assert_eq!(written("few"), json!(3));
+    assert_eq!(written("blocked"), json!("none"));
+    assert_eq!(written("unset"), json!(null));
+    assert_eq!(written(BUDDIES_GROUP), json!(0), "every slot by default");
+    let refused: Vec<&str> = groups
+      .ordered()
+      .into_iter()
+      .chain([DEFAULT_GROUP])
+      .filter(|name| groups.has_no_slots(name))
+      .collect();
+    assert_eq!(refused, ["blocked"]);
+    assert!(serde_json::from_value::<Slots>(json!("many")).is_err());
   }
 }

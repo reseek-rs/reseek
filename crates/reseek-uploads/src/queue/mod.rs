@@ -29,7 +29,7 @@ use uuid::Uuid;
 pub use position::Forecast;
 
 use reseek_config::enums::QueueStrategy;
-use reseek_config::{DEFAULT_GROUP, GroupUpload, Groups, Options, PRIVILEGED_GROUP};
+use reseek_config::{DEFAULT_GROUP, GroupUpload, Groups, Options, PRIVILEGED_GROUP, Slots};
 
 /// Looks up the group a user is in, without waiting.
 pub type GroupOf = Box<dyn Fn(&str) -> String + Send + Sync>;
@@ -142,16 +142,17 @@ fn known_group(state: &mut State, name: String) -> String {
   DEFAULT_GROUP.to_string()
 }
 
-/// A group's table entry from its options: at most `global` slots, `0` or none being all of
-/// them, and the queue order of `everyone` when it sets none.
+/// A group's table entry from its options: at most `global` slots, all of them when it sets no
+/// count, and the queue order of `everyone` when it sets none.
 fn group(name: &str, upload: &GroupUpload, everyone: &GroupUpload, global: u32) -> Group {
   Group {
     name: name.to_string(),
     strategy: upload.strategy.or(everyone.strategy).unwrap_or_default(),
-    slots: upload
-      .slots
-      .filter(|&slots| slots != 0)
-      .map_or(global, |slots| slots.min(global)),
+    slots: match upload.slots {
+      None | Some(Slots::Every) => global,
+      Some(Slots::Count(count)) => count.get().min(global),
+      Some(Slots::None) => 0,
+    },
     used: BTreeSet::new(),
   }
 }
@@ -615,6 +616,21 @@ pub(super) mod tests {
     assert!(started(&mut bob));
     assert!(!started(&mut dave), "the buddies' one slot is taken");
     assert!(started(&mut carol), "so the default group gets the next");
+  }
+
+  #[test]
+  fn a_group_with_no_slots_starts_nothing_while_the_others_do() {
+    let (queue, groups) = queue(
+      "[transfers.upload]\nslots = 3\n\
+       [transfers.groups.user_defined.closed.upload]\nslots = \"none\"\n",
+    );
+    groups.set("bob", "closed");
+    let (_, mut bob) = ready(&queue, "bob");
+    let (_, mut carol) = ready(&queue, "carol");
+    assert!(!started(&mut bob));
+    assert!(started(&mut carol));
+    let told = queue.forecast("closed");
+    assert_eq!((told.total_slots, told.free_slots), (0, 0));
   }
 
   #[test]

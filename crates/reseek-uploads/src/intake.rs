@@ -7,10 +7,11 @@
 //! A request of a user not in the queue is refused when the queue holds [`QUEUED_USERS`]
 //! users, or [`QUEUED_PER_ADDRESS`] from the request's address, counting those being decided.
 //! A request for a file not shared to the request, or shared and gone from disk, is refused.
-//! One for a file it sees that is queued to its user already is answered as queued, and one
-//! past the limits of its user's group is refused, unless the user is privileged. A request for
-//! a file of a relay agent that cannot say now whether it has it, being away, loading its shares
-//! or slow to answer, is failed instead, so the peer asks again.
+//! So is one whose user's queue has no slots, which also ends the uploads still waiting there,
+//! unless the user is privileged. One for a file it sees that is queued to its user already is
+//! answered as queued, and one past the limits of its user's group is refused, unless the user is
+//! privileged. A request for a file of a relay agent that cannot say now whether it has it, being
+//! away, loading its shares or slow to answer, is failed instead, so the peer asks again.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::net::IpAddr;
@@ -55,6 +56,9 @@ pub enum NotQueued {
     /// the groups of the request
     placement: Box<Placement>,
   },
+  /// refused for a queue with no upload slots, with the groups that decided it, which may be told
+  /// a reason of their own
+  NoSlots(Box<Placement>),
   /// the file cannot be queued now; the peer is told the upload failed, so it asks again
   Later,
   /// something here failed, as said
@@ -72,6 +76,9 @@ impl std::fmt::Display for NotQueued {
     match self {
       Self::Refused(reason) => f.write_str(reason),
       Self::Limited { reason, .. } => f.write_str(reason),
+      Self::NoSlots(placement) => {
+        write!(f, "the group {} has no upload slots", placement.queue)
+      }
       Self::Later => f.write_str("the file cannot be queued now"),
       Self::Failed(error) => f.write_str(error),
     }
@@ -259,6 +266,8 @@ pub(super) enum Refusal {
   Peer(&'static str),
   /// a daily or weekly limit of the request's groups is reached, as said
   Limit(&'static str, Box<Placement>),
+  /// the queue the request's groups put it in has no slots
+  NoSlots(Box<Placement>),
   /// the file is a relay agent's that is away; the peer is told to ask again later
   Later,
   /// something here failed, as said; the peer is told only that
@@ -270,6 +279,7 @@ impl From<Refusal> for NotQueued {
     match refusal {
       Refusal::Peer(reason) => Self::Refused(reason.to_string()),
       Refusal::Limit(reason, placement) => Self::Limited { reason, placement },
+      Refusal::NoSlots(placement) => Self::NoSlots(placement),
       Refusal::Later => Self::Later,
       Refusal::Failed(error) => Self::Failed(error),
     }
@@ -437,8 +447,9 @@ impl Uploads {
 
   /// Decides the request of `username` from `from`, who sees the shares of the groups `sees`,
   /// for `filename`, which passed the network's edge, and queues the upload when it is accepted.
-  /// A refusal carries the reason the peer is told. One for a daily or weekly limit also carries
-  /// the groups that decided it, so the caller can tell the reason those groups set.
+  /// A refusal carries the reason the peer is told. One for a daily or weekly limit or a queue with
+  /// no slots carries the groups that decided it, so the caller can tell the reason those groups
+  /// set.
   pub async fn request(
     &self,
     username: &str,
@@ -520,6 +531,19 @@ impl Uploads {
           );
         }
         return Err(refusal.into());
+      }
+      Err(Refusal::NoSlots(placement)) => {
+        enqueue.requests_rejected.inc();
+        if let Some(suppressed) = REFUSED.allow() {
+          debug!(
+            username,
+            filename,
+            group = placement.queue,
+            suppressed,
+            "upload request refused; the group has no upload slots"
+          );
+        }
+        return Err(NotQueued::NoSlots(placement));
       }
       Err(Refusal::Later) => {
         enqueue.requests_rejected.inc();
@@ -628,11 +652,12 @@ impl Uploads {
     }
   }
 
-  /// Whether `username` may have `filename`: shared with them, on disk, and within the limits
-  /// of their group unless they are privileged. A request `from` an address that does not
-  /// count as theirs is held to a stranger's limits; `None` is a file we send of our own accord.
-  /// A file they see that is queued or being sent to them already stands for itself, and is not
-  /// held to the limits, which count it and so could turn it away.
+  /// Whether `username` may have `filename`: shared with them, on disk, and, unless they are
+  /// privileged, waiting in a queue with slots and within the limits of their group. One refused
+  /// for a queue with no slots ends the user's uploads still waiting there. A request `from` an
+  /// address that does not count as theirs is held to a stranger's limits; `None` is a file we send
+  /// of our own accord. A file they see that is queued or being sent to them already stands for
+  /// itself, and is not held to the limits, which count it and so could turn it away.
   async fn decide(
     &self,
     username: &str,
@@ -645,6 +670,17 @@ impl Uploads {
       Locating::NotShared => return Err(Refusal::Peer(NOT_SHARED)),
       Locating::Later => return Err(Refusal::Later),
     };
+    let client = self.client().map_err(Refusal::Failed)?;
+    let placement = match from {
+      Some(from) => self.users.placement_from(&client, username, from).await,
+      None => self.users.fetch_placement(&client, username, false).await,
+    };
+    let options = self.config.current();
+    let groups = &options.values.transfers.groups;
+    if !placement.privileged && groups.has_no_slots(&placement.queue) {
+      self.end_slotless_of(username);
+      return Err(Refusal::NoSlots(Box::new(placement)));
+    }
     let asked = from.is_some();
     if self
       .sending_already(username, filename, asked)
@@ -653,11 +689,6 @@ impl Uploads {
     {
       return Ok(Decided::Already);
     }
-    let client = self.client().map_err(Refusal::Failed)?;
-    let placement = match from {
-      Some(from) => self.users.placement_from(&client, username, from).await,
-      None => self.users.fetch_placement(&client, username, false).await,
-    };
     if placement.privileged {
       debug!(username, "limits bypassed; the user is privileged");
       return Ok(Decided::Accepted(located));
@@ -674,7 +705,6 @@ impl Uploads {
         ))
       })?;
     trace!(username, ?figures, "upload figures");
-    let options = self.config.current();
     match limits::refusal(&options.values, &placement.limits, &figures, located.size) {
       // clients ask again after exactly these words, so no reason of a group's replaces them
       Some(reason @ (limits::TOO_MANY_FILES | limits::TOO_MANY_MEGABYTES)) => {

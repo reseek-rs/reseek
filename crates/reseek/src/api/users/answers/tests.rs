@@ -6,6 +6,7 @@ use std::path::Path;
 
 use axum::body::Body;
 use image::Rgba;
+use reseek_config::Slots;
 use reseek_peers::profile::MAX_UPLOAD;
 use reseek_peers::testing::png;
 use reseek_shares::testing::eventually;
@@ -125,7 +126,7 @@ async fn each_groups_picture_round_trips_and_leaves_the_rest_of_the_group() {
   let groups = &app.state.config.current().values.transfers.groups;
   let friends = &groups.user_defined["friends"];
   assert_eq!(friends.answers.description.as_deref(), Some("hi"));
-  assert_eq!(friends.upload.slots, Some(3));
+  assert_eq!(friends.upload.slots, Some(Slots::from(3)));
   assert!(groups.user_defined.contains_key("others"));
   app.state.config.reload().await.unwrap();
 }

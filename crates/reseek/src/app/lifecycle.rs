@@ -80,11 +80,12 @@ async fn run(app: AppState) {
     app,
     Duration::ZERO,
     Duration::from_secs(60),
-    "enqueue turns",
+    "upload queue",
     {
-      let intake = app.uploads.clone();
+      let uploads = app.uploads.clone();
       move || {
-        intake.collect_idle_turns();
+        uploads.collect_idle_turns();
+        uploads.end_slotless();
         async {}
       }
     },

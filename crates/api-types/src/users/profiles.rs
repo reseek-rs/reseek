@@ -83,7 +83,8 @@ pub struct UserUploads {
   /// slots or a queue order of its own, else default
   #[schema(example = "buddies")]
   pub queue: String,
-  /// the slots of that queue, null for every slot
+  /// the slots of that queue, null for every slot and 0 for none, which refuses the user's
+  /// requests
   pub slots: Option<u32>,
   /// the group whose speed limit the user's uploads count against, which its members share:
   /// privileged, else the highest of their groups that sets one, else default

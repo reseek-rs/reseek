@@ -16,6 +16,7 @@ use api_types::users::blocking::BlockScope;
 use api_types::users::{BuddyChange, UserPresence};
 use chrono::Utc;
 use reseek::testing::{app, request, text_request};
+use reseek_config::Slots;
 use reseek_transfer_records::fixtures::{Row, insert};
 use reseek_users::BlockingService;
 use reseek_users::Touch;
@@ -208,14 +209,14 @@ async fn a_group_made_at_run_time_outlasts_a_config_file_change() {
     defined.keys().collect::<Vec<_>>(),
     ["friends", "mates", "vip"]
   );
-  assert_eq!(defined["mates"].upload.slots, Some(3));
+  assert_eq!(defined["mates"].upload.slots, Some(Slots::from(3)));
   assert_eq!(
     defined["mates"].color,
     reseek_config::enums::GroupColor::Pink
   );
   assert_eq!(
     defined["vip"].upload.slots,
-    Some(4),
+    Some(Slots::from(4)),
     "the file's change shows"
   );
   let (_, listed) = app.call("GET", "/api/v0/groups", None).await;

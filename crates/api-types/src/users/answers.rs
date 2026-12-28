@@ -26,8 +26,8 @@ pub struct GroupAnswers {
   pub upload_speed: Option<Figure>,
   /// the place in the upload queue of every file asked about, from 1
   pub queue_place: Option<Figure>,
-  /// why a download is refused for a block or a daily or weekly limit, its variables as typed;
-  /// empty for the built-in reason
+  /// why a download is refused for a block, a group with no upload slots, or a daily or weekly
+  /// limit, its variables as typed; empty for the built-in reason
   pub refusal_reason: Option<String>,
 }
 

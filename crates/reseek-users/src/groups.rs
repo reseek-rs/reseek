@@ -22,7 +22,7 @@ use super::store::Stored;
 use reseek_config::enums::FreeSlot;
 use reseek_config::{
   BLACKLISTED_GROUP, BUDDIES_GROUP, BUILTIN_GROUPS, DEFAULT_GROUP, Figure, GroupAnswers,
-  GroupPicture, GroupUpload, LEECHERS_GROUP, Limits, Options, PRIVILEGED_GROUP,
+  GroupPicture, GroupUpload, LEECHERS_GROUP, Limits, Options, PRIVILEGED_GROUP, Slots,
 };
 
 /// What a user's groups are worked out from, besides the configuration, the buddy list and the
@@ -130,10 +130,11 @@ impl Placement {
   pub fn uploads(&self, options: &Options, alternative: bool) -> UserUploads {
     let groups = &options.transfers.groups;
     let global = options.transfers.upload.slots;
-    let slots = groups
-      .upload(&self.queue)
-      .and_then(|upload| upload.slots)
-      .filter(|&slots| slots != 0 && slots < global);
+    let slots = match groups.upload(&self.queue).and_then(|upload| upload.slots) {
+      Some(Slots::None) => Some(0),
+      Some(Slots::Count(count)) => Some(count.get()).filter(|&count| count < global),
+      Some(Slots::Every) | None => None,
+    };
     let speed_limit = match self.speed.as_str() {
       PRIVILEGED_GROUP => options.transfers.upload_speed_limit(alternative),
       name => groups.upload(name).and_then(|upload| upload.speed_limit),
@@ -521,13 +522,13 @@ mod tests {
     let mut options = Options::default();
     let groups = &mut options.transfers.groups;
     groups.leechers.upload = GroupUpload {
-      slots: Some(1),
+      slots: Some(Slots::from(1)),
       speed_limit: Some(32),
       ..GroupUpload::default()
     };
     groups.leechers.upload.limits.daily.files = Some(10);
     let throttled = GroupUpload {
-      slots: Some(1),
+      slots: Some(Slots::from(1)),
       speed_limit: Some(50),
       ..GroupUpload::default()
     };
@@ -575,6 +576,9 @@ mod tests {
     let uploads = buddy.uploads(&options, false);
     assert_eq!(uploads.speed_limit, None, "the buddies' 0 is no limit");
     assert_eq!(uploads.slots, None, "and every slot");
+    options.transfers.groups.buddies.upload.slots = Some(Slots::None);
+    assert_eq!(buddy.uploads(&options, false).slots, Some(0));
+    options.transfers.groups.buddies.upload.slots = Some(Slots::Every);
     assert_eq!(
       uploads.limits,
       [GroupLimit {

@@ -20791,7 +20791,7 @@
               "string",
               "null"
             ],
-            "description": "why a download is refused for a block or a daily or weekly limit, its variables as typed;\nempty for the built-in reason"
+            "description": "why a download is refused for a block, a group with no upload slots, or a daily or weekly\nlimit, its variables as typed; empty for the built-in reason"
           },
           "uploadSlots": {
             "oneOf": [
@@ -28941,7 +28941,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "the slots of that queue, null for every slot",
+            "description": "the slots of that queue, null for every slot and 0 for none, which refuses the user's\nrequests",
             "minimum": 0
           },
           "speed": {

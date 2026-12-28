@@ -10,11 +10,13 @@ import {
   type GroupForm,
   movedIn,
   nameProblem,
+  NO_SLOTS,
   settingNames,
   settingsText,
   notSetBy,
   uploadDraft,
   uploadOf,
+  uploadsText,
   type Upload,
   withAudience,
   withGroup,
@@ -108,6 +110,21 @@ describe("a group's upload settings", () => {
         )
       }
     });
+  });
+
+  it("tell a group that gets no uploads from one with every slot", () => {
+    const refused = { ...upload, slots: NO_SLOTS };
+    expect(uploadOf(uploadDraft(refused))).toEqual({ upload: refused });
+    expect(settingsText({ slots: NO_SLOTS })).toEqual(["No uploads"]);
+    expect(settingNames({ slots: NO_SLOTS })).toEqual(["slots"]);
+    expect(uploadOf({ ...uploadDraft(null), speed_limit: NO_SLOTS })).toHaveProperty("error");
+    const queue = (slots: number | null) =>
+      uploadsText({ queue: "jazz", slots, speed: "default", limits: [] }).split(" · ")[0];
+    expect([0, null, 1].map(queue)).toEqual([
+      "Queue: jazz (no uploads)",
+      "Queue: jazz (every slot)",
+      "Queue: jazz (1 slot)"
+    ]);
   });
 
   it("refuse a number a person can fix before saving", () => {

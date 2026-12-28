@@ -253,6 +253,7 @@ fn decision(queued: Result<(), NotQueued>, filename: &RemoteFilename) -> UploadR
     Ok(()) => UploadReply::Queue,
     Err(NotQueued::Refused(reason)) => UploadReply::Deny(reason),
     Err(NotQueued::Limited { reason, .. }) => UploadReply::Deny(reason.into()),
+    Err(NotQueued::NoSlots(_)) => UploadReply::Deny(NOT_SHARED.into()),
     Err(NotQueued::Later) => UploadReply::Later,
     Err(NotQueued::Failed(error)) => {
       warn!(%filename, %error, "upload request resolver failed");
@@ -295,8 +296,9 @@ fn blocked(edges: &Edges, username: &str, endpoint: Option<SocketAddr>, scope: B
 /// a request finding too many waiting to be decided is dropped, one from a new user is refused
 /// when the queue holds as many users as it takes, overall or from the peer's address, and a
 /// user blocked from uploads is told the refusal reason of the blocked users' answers; the upload
-/// engine decides the rest, and one it refuses for a daily or weekly limit is told the reason their
-/// groups set. Every other refusal is told in its own words, which other clients act on.
+/// engine decides the rest, and one it refuses for a daily or weekly limit or a group with no
+/// upload slots is told the reason their groups set. Every other refusal is told in its own words,
+/// which other clients act on.
 pub async fn enqueue_download(
   edges: &Edges,
   username: &str,
@@ -327,7 +329,13 @@ pub async fn enqueue_download(
   let requested = uploads
     .request(username, endpoint.ip(), filename.as_str(), sees)
     .await;
-  if let Err(NotQueued::Limited { reason, placement }) = &requested {
+  let decided_by = match &requested {
+    Err(NotQueued::Limited { reason, placement }) => Some((*reason, placement)),
+    // worded as a block is, unless their groups say otherwise
+    Err(NotQueued::NoSlots(placement)) => Some((NOT_SHARED, placement)),
+    Ok(()) | Err(NotQueued::Refused(_) | NotQueued::Later | NotQueued::Failed(_)) => None,
+  };
+  if let Some((reason, placement)) = decided_by {
     let options = edges.config.current();
     let from = Asked::From(endpoint.ip());
     let told = Told::placed(edges, &options.values, username, from, placement);
