@@ -279,6 +279,104 @@ describe("the groups page", () => {
     await unmount(component);
   });
 
+  describe("previewing the profile for groups", () => {
+    /** The page with the preview set to groups; `answer` is asked for the preview in given groups */
+    const openGroups = async (answer: (groups: string[]) => unknown) => {
+      session.principal = { name: "me", role: "ReadOnly" } as never;
+      const daemon = { groups: ["privileged", "jazz", "rock", "default"] };
+      const net = fakeNetwork((url) => {
+        if (url.pathname.endsWith("/groups")) return { groups: daemon.groups.map((n) => group(n)) };
+        if (url.pathname.endsWith("/profile/preview")) return answer(asksOf(url));
+        return undefined;
+      });
+      live.start();
+      const component = mount(GroupsPage, { target: document.body });
+      await flush();
+      const way = document.querySelector('[role="radiogroup"][aria-label="Preview for"]')!;
+      button("Groups", way).click();
+      await flush();
+      const asks = () =>
+        net.requests
+          .filter((r) => r.url.pathname.endsWith("/profile/preview"))
+          .map((r) => asksOf(r.url));
+      return { net, component, daemon, asks };
+    };
+    const asksOf = (url: URL) => url.searchParams.getAll("group");
+    const told = (groups: string[]) => ({
+      ...previewOf("me"),
+      description: `told ${groups.join(" over ") || "everyone"}`
+    });
+    const toggles = () => [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Groups"] button')
+    ];
+    const press = (label: string) => {
+      toggles()
+        .find((b) => b.textContent?.trim() === label)!
+        .click();
+      flushSync();
+    };
+    const busy = () => document.querySelector('[aria-busy="true"]') !== null;
+
+    it("starts from everyone and stacks the groups chosen, highest first", async () => {
+      const { component, asks } = await openGroups(told);
+      expect(toggles().map((b) => b.textContent?.trim())).toEqual([
+        "Blocked users",
+        "privileged",
+        "jazz",
+        "rock"
+      ]);
+      expect(document.body.textContent).toContain("told everyone");
+      press("rock");
+      await flush();
+      press("jazz");
+      await flush();
+      expect(asks()).toEqual([[], ["rock"], ["jazz", "rock"]]);
+      expect(document.body.textContent).toContain("told jazz over rock");
+      press("rock");
+      await flush();
+      expect(asks().at(-1)).toEqual(["jazz"]);
+      await unmount(component);
+    });
+
+    it("ends on the groups chosen last, whatever becomes of the answers before", async () => {
+      const waiting = new Map<string, (answer: unknown) => void>();
+      const { component, asks } = await openGroups((groups) =>
+        groups.length ? new Promise((done) => waiting.set(groups.join(), done)) : told(groups)
+      );
+      press("jazz");
+      press("rock");
+      press("jazz");
+      await flush();
+      expect(asks()).toEqual([[], ["jazz"]]);
+      expect(busy()).toBe(true);
+      waiting.get("jazz")!({ status: 500, body: { error: "No answer for jazz" } });
+      await flush();
+      expect(document.body.textContent).not.toContain("No answer for jazz");
+      expect(busy()).toBe(true);
+      expect(asks()).toEqual([[], ["jazz"], ["rock"]]);
+      waiting.get("rock")!(told(["rock"]));
+      await flush();
+      expect(document.body.textContent).toContain("told rock");
+      expect(busy()).toBe(false);
+      await unmount(component);
+    });
+
+    it("follows the options, and drops a chosen group they no longer have", async () => {
+      const { net, component, daemon, asks } = await openGroups(told);
+      press("jazz");
+      press("rock");
+      await flush();
+      const before = asks().length;
+      daemon.groups = ["privileged", "rock", "default"];
+      net.frame("application.options", {} as never);
+      await flush();
+      expect(asks().slice(before)).toEqual([["rock"]]);
+      expect(toggles().map((b) => b.textContent?.trim())).not.toContain("jazz");
+      expect(document.body.textContent).toContain("told rock");
+      await unmount(component);
+    });
+  });
+
   it("writes a move still waiting when the page is left", async () => {
     const { net, component } = await start();
     button("Move rock up").click();

@@ -5,7 +5,7 @@ import { valueAt } from "../src/lib/config/values.ts";
 import { options } from "./application.ts";
 import { ME } from "./names.ts";
 import { bytes, get, json, type Route } from "./router.ts";
-import { byName, picture } from "./users.ts";
+import { byName, groupList, GROUPS, picture } from "./users.ts";
 
 const changed = (): Schemas["OptionsChanged"] => ({
   applied: [],
@@ -48,10 +48,11 @@ const groupAnswers = (name: string): Schemas["GroupAnswers"] => {
   };
 };
 
-/** Our profile as `username` is sent it: each value from the first of their groups to set it */
-const preview = (username: string): Schemas["ProfilePreview"] => {
-  const user = byName(username);
-  const groups = user.block ? ["blacklisted"] : user.groups.map((g) => g.name);
+/** Who a preview is for, with the groups they are in, highest first */
+type Reader = { username: string; groups: string[]; countryCode: string | null; sent: string };
+
+/** Our profile as a user is sent it: each value from the first of their groups to set it */
+const preview = ({ username, groups, countryCode, sent }: Reader): Schemas["ProfilePreview"] => {
   const from = (key: string) => groups.find((name) => (answersOf(name)[key] ?? null) !== null);
   const told = (key: string) => {
     const group = from(key);
@@ -66,8 +67,8 @@ const preview = (username: string): Schemas["ProfilePreview"] => {
   const freeSlot = told("free_slot") ?? "real";
   const variables: Record<string, string> = {
     user: username,
-    country: user.countryCode ?? "unknown",
-    sent_to_user: "3.2 GiB",
+    country: countryCode ?? "unknown",
+    sent_to_user: sent,
     shared_files: "18406",
     slots: String(uploadSlots),
     queue_length: String(queueLength)
@@ -77,7 +78,7 @@ const preview = (username: string): Schemas["ProfilePreview"] => {
   return {
     username,
     group: groups[0] ?? "default",
-    countryCode: user.countryCode,
+    countryCode,
     description: String(
       told("description") ?? valueAt(options().values, "soulseek.description")
     ).replaceAll(/\{\{([a-z_]+)\}\}/g, (typed, name: string) => variables[name] ?? typed),
@@ -96,6 +97,30 @@ const preview = (username: string): Schemas["ProfilePreview"] => {
   };
 };
 
+const userPreview = (username: string) => {
+  const user = byName(username);
+  return preview({
+    username,
+    groups: user.block ? ["blacklisted"] : user.groups.map((g) => g.name),
+    countryCode: user.countryCode ?? null,
+    sent: "3.2 GiB"
+  });
+};
+
+/** The preview for a user made up, who is in exactly the groups `chosen` */
+const groupPreview = (chosen: string[]) => {
+  const ranked = ["privileged", ...groupList().groups.map((g) => g.name)].filter(
+    (name) => name !== "default" && chosen.includes(name)
+  );
+  const countries = ranked.flatMap((name) => GROUPS.find((g) => g.name === name)?.countries ?? []);
+  return preview({
+    username: ME,
+    groups: chosen.includes("blacklisted") ? ["blacklisted"] : ranked,
+    countryCode: countries[0] ?? null,
+    sent: "0 B"
+  });
+};
+
 export const profileRoutes: Route[] = [
   get("/api/v0/profile", () => ({
     description: String(valueAt(options().values, "soulseek.description")),
@@ -109,8 +134,9 @@ export const profileRoutes: Route[] = [
   json("put", "/api/v0/profile", changed),
   json("put", "/api/v0/profile/interests", changed),
   bytes("get", "/api/v0/profile/picture", () => picture(ME)),
+  get("/api/v0/profile/preview", ({ query }) => groupPreview(query.getAll("group"))),
   get("/api/v0/profile/preview/{username}", ({ path, query }) =>
-    preview(query.get("username") ?? path.username)
+    userPreview(query.get("username") ?? path.username)
   ),
   get("/api/v0/groups/{name}/answers", ({ path }) => groupAnswers(path.name)),
   bytes("get", "/api/v0/groups/{name}/picture", ({ path }) => picture(path.name))

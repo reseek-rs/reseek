@@ -511,7 +511,7 @@
   {/if}
 {/if}
 
-<ProfilePreview />
+<ProfilePreview groups={[...privileged, ...ranked]} />
 
 {#if view.data && admin}
   <Section section={COUNTRIES} view={view.data} onchanged={view.load} />

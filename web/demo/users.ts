@@ -372,7 +372,8 @@ const recommendations = (seed: number): Schemas["Recommendations"] => ({
   }))
 });
 
-const groupList = (): Schemas["GroupList"] => ({
+/** Every group, highest first but for default */
+export const groupList = (): Schemas["GroupList"] => ({
   groups: [
     {
       name: "default",
