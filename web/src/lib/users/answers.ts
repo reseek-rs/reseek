@@ -2,7 +2,7 @@ import type { Schemas } from "#lib/api/client.js";
 import type { OptionKey } from "#lib/config/keys.js";
 import { valueAt } from "#lib/config/values.js";
 
-import { BLACKLISTED, BUDDIES, countIn, LEECHERS } from "./groups";
+import { BUDDIES, countIn, LEECHERS } from "./groups";
 
 /** What a group sets of what its members are told, as the options hold it */
 export type Answers = Record<string, unknown>;
@@ -127,9 +127,9 @@ export const VARIABLES = {
 } satisfies Record<Schemas["TemplateVariable"], string>;
 
 /** The built-in groups whose members' answers can be set, each setting an option of its own */
-type AnswerGroup = typeof BUDDIES | typeof LEECHERS | typeof BLACKLISTED;
+type AnswerGroup = typeof BUDDIES | typeof LEECHERS;
 
-const ANSWER_GROUPS: AnswerGroup[] = [BUDDIES, LEECHERS, BLACKLISTED];
+const ANSWER_GROUPS: AnswerGroup[] = [BUDDIES, LEECHERS];
 
 /** The built-in group with answers of its own named `name`, if it is one */
 export const answerGroup = (name: string): AnswerGroup | null =>
@@ -207,17 +207,9 @@ export const answersChange = (
   return { changed, picture };
 };
 
-/**
- * What a group sets of what its members are told, as a summary names it; nothing for none. A
- * setting that is as `stock` gives it, the group's own default, is left out
- */
-export const answerNouns = (
-  answers: Answers | null | undefined,
-  stock: (key: AnswerKey) => unknown = () => null
-): string[] =>
-  ANSWER_FIELDS.filter((f) => (valueAt(answers, f.key) ?? null) !== (stock(f.key) ?? null)).map(
-    (f) => f.noun
-  );
+/** What a group sets of what its members are told, as a summary names it; nothing for none */
+export const answerNouns = (answers: Answers | null | undefined): string[] =>
+  ANSWER_FIELDS.filter((f) => (valueAt(answers, f.key) ?? null) !== null).map((f) => f.noun);
 
 /** `text` with the variable `name` in place of what is selected, and where the caret goes */
 export const withVariable = (text: string, name: string, start: number, end: number) => {

@@ -1,5 +1,5 @@
 //! The regular expressions users write in the configuration (share filters, search request
-//! filters and blacklisted name patterns), all compiled one way so what validation accepts is
+//! filters and blocked name patterns), all compiled one way so what validation accepts is
 //! what the engines run.
 
 use regex::{Regex, RegexBuilder};

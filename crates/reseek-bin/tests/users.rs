@@ -177,7 +177,7 @@ async fn a_user_is_browsed_with_progress_asked_about_and_watched() {
   let dir = tempfile::tempdir().unwrap();
   std::fs::write(
     dir.path().join("config.toml"),
-    "[transfers.groups.blacklisted]\nmembers = [\"mallory\"]\n",
+    "[blocking]\nusers = [\"mallory\"]\n",
   )
   .unwrap();
   let name = soulfind::username("daemon");

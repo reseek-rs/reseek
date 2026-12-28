@@ -57,8 +57,8 @@ pub struct OwnProfile {
   pub options_revision: String,
 }
 
-/// The group each value of a [`ProfilePreview`] comes from, `blacklisted` for what blocked users
-/// are told; null for a value of our profile or a real figure.
+/// The group each value of a [`ProfilePreview`] comes from; null for a value of our profile, a
+/// real figure and what a blocked user is told.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewSources {
@@ -75,16 +75,19 @@ pub struct PreviewSources {
   pub queue_length: Option<String>,
 }
 
-/// The groups a profile preview is for.
+/// Who a profile preview is for.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct GroupPreviewQuery {
-  /// a group the made-up user is in, `privileged` and `blacklisted` among them. Repeat the
-  /// parameter for several, in any order. Without one the preview is what a user in no group is
-  /// sent. A group the configuration does not have is refused
+  /// a group the made-up user is in, `privileged` among them. Repeat the parameter for
+  /// several, in any order. Without one the preview is what a user in no group is sent. A group
+  /// the configuration does not have is refused
   #[serde(default)]
   pub group: Vec<String>,
+  /// the made-up user is blocked from everything, so their groups count for nothing
+  #[serde(default)]
+  pub blocked: bool,
 }
 
 /// Our profile as one user would be sent it if they asked now, the reply of
@@ -95,10 +98,12 @@ pub struct ProfilePreview {
   /// the user. One made up has our own username while logged in, else `user`
   #[schema(example = "alice")]
   pub username: String,
-  /// the highest group they are in, `default` for a user in none and `blacklisted` for one blocked
-  /// from uploads, whose groups count for nothing
+  /// the highest group they are in, `default` for a user in none and for one blocked from
+  /// uploads
   #[schema(example = "friends")]
   pub group: String,
+  /// they are blocked from uploads, so their groups count for nothing
+  pub blocked: bool,
   /// the country the country database gives their address, as ISO 3166-1 alpha-2, which decides
   /// the groups by country; null when their address is not known or the database does not say. For
   /// a user made up, the first country of the highest group by country chosen, null without one

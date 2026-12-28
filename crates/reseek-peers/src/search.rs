@@ -442,7 +442,7 @@ mod tests {
     harness::edges(&format!(
       "[filters.search]\nrequest = [{filters}]\n\
        [throttling.search.incoming]\nconcurrency = 1\ncircuit_breaker = 100\n\
-       [transfers.groups.blacklisted]\ncidrs = [\"192.0.2.0/24\"]\n"
+       [blocking]\nnetworks = [\"192.0.2.0/24\"]\n"
     ))
     .await
   }

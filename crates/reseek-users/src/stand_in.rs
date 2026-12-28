@@ -1,9 +1,9 @@
-//! A user made up for a preview, in the groups chosen for them. What they get and are told is
-//! resolved from those groups as it is for a real user, and no real user is looked up.
+//! A user made up for a preview, in the groups chosen for them or blocked. What they get
+//! and are told is resolved as it is for a real user, and no real user is looked up.
 
 use std::collections::BTreeSet;
 
-use reseek_config::{BLACKLISTED_GROUP, BUILTIN_GROUPS, DEFAULT_GROUP, Options, PRIVILEGED_GROUP};
+use reseek_config::{BUILTIN_GROUPS, DEFAULT_GROUP, Options, PRIVILEGED_GROUP};
 use reseek_core::error::ServiceError;
 
 use crate::groups::{self, Placement};
@@ -15,17 +15,18 @@ pub struct StandIn {
   pub placement: Placement,
   /// the first country of the highest group by country chosen, `None` without one
   pub country: Option<String>,
-  /// `blacklisted` was chosen, so they are blocked from everything
+  /// they are blocked from everything
   pub blocked: bool,
 }
 
 impl StandIn {
-  /// A user in `chosen` under `options`, in whatever order and however often each is named.
+  /// A user in `chosen` under `options`, in whatever order and however often each is named, or
+  /// one `blocked` from everything, for whom they count for nothing.
   ///
   /// # Errors
   ///
   /// A 400 naming the first of `chosen` that `options` does not have.
-  pub fn new(options: &Options, chosen: &[String]) -> Result<Self, ServiceError> {
+  pub fn new(options: &Options, chosen: &[String], blocked: bool) -> Result<Self, ServiceError> {
     let config = &options.transfers.groups;
     if let Some(unknown) = chosen.iter().find(|name| {
       !BUILTIN_GROUPS.contains(&name.as_str()) && !config.user_defined.contains_key(*name)
@@ -47,13 +48,13 @@ impl StandIn {
     // another country and add one of the same that was not chosen
     let groups = chosen
       .iter()
-      .filter(|name| ![DEFAULT_GROUP, BLACKLISTED_GROUP].contains(name))
+      .filter(|name| **name != DEFAULT_GROUP)
       .map(|name| groups::describe(options, name))
       .collect();
     Ok(Self {
       placement: groups::place_in(options, groups, chosen.contains(PRIVILEGED_GROUP)),
       country,
-      blocked: chosen.contains(BLACKLISTED_GROUP),
+      blocked,
     })
   }
 }

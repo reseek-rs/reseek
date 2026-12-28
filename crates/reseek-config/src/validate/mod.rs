@@ -4,7 +4,8 @@
 //! map gives up only that entry.
 
 mod analysis;
-pub mod blacklist;
+mod blocking;
+pub mod blocklist;
 mod fields;
 mod general;
 mod paths;
@@ -48,7 +49,8 @@ pub fn validate(options: &Options, context: &Context) -> Result<(), Vec<Invalid>
     &downloads,
     case_sensitive,
   ));
-  transfers::check(&options.transfers, case_sensitive, &mut report);
+  blocking::check(&options.blocking, case_sensitive, &mut report);
+  transfers::check(&options.transfers, &mut report);
   web::check(&options.web, &mut report);
   soulseek::check(&options.soulseek, &mut report);
   scripts::check(&options.integrations, &mut report);
@@ -103,7 +105,7 @@ mod tests {
     let dir = tempfile::tempdir().unwrap();
     let mut options = Options::default();
     options.shares.filters = vec![pattern.clone()];
-    options.transfers.groups.blacklisted.patterns = vec![pattern.clone()];
+    options.blocking.patterns = vec![pattern.clone()];
     options.filters.search.request = vec![pattern];
     let started_sensitive = Context {
       started_case_sensitive: true,
@@ -118,7 +120,7 @@ mod tests {
       [
         "filters.search.request",
         "shares.filters",
-        "transfers.groups.blacklisted.patterns"
+        "blocking.patterns"
       ],
       "{invalid:?}"
     );

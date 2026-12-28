@@ -1,13 +1,11 @@
-//! What the members of a user group, and blocked users, are told about our account in place of what
-//! everyone is told.
+//! What the members of a user group are told about our account in place of what everyone is told.
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-/// What a group sets of what its members are told, the reply of `GET /groups/{name}/answers`; for
-/// `blacklisted`, what every user blocked from uploads is told. A setting that is null is taken
-/// from the next group down the order the user is in that sets it, and in the end from our profile
-/// and the real figures, which a blocked user gets at once.
+/// What a group sets of what its members are told, the reply of `GET /groups/{name}/answers`. A
+/// setting that is null is taken from the next group down the order the user is in that sets it,
+/// and in the end from our profile and the real figures.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupAnswers {
@@ -26,8 +24,8 @@ pub struct GroupAnswers {
   pub upload_speed: Option<Figure>,
   /// the place in the upload queue of every file asked about, from 1
   pub queue_place: Option<Figure>,
-  /// why a download is refused for a block, a group with no upload slots, or a daily or weekly
-  /// limit, its variables as typed; empty for the built-in reason
+  /// why a download is refused for a group with no upload slots, or a daily or weekly limit, its
+  /// variables as typed; empty for the built-in reason
   pub refusal_reason: Option<String>,
 }
 

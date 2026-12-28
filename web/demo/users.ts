@@ -74,10 +74,13 @@ export const GROUPS: {
   }
 ];
 
-/** Who is refused beyond the users blocked by name: names, networks and a blocklist file */
+/**
+ * Who is refused beyond the users blocked by name: names, networks, countries and a blocklist file
+ */
 export const BLOCK_RULES = {
   patterns: ["_leech_", "^bot\\d{3,}$"],
-  cidrs: ["203.0.113.64/26"],
+  networks: ["203.0.113.64/26"],
+  countries: ["KP"],
   file: "/etc/reseek/blocklist.txt"
 };
 
@@ -498,7 +501,8 @@ export const userRoutes: Route[] = [
   ),
   get("/api/v0/users/blocked", () => ({
     rules: {
-      cidrs: BLOCK_RULES.cidrs,
+      networks: BLOCK_RULES.networks,
+      countries: BLOCK_RULES.countries,
       patterns: BLOCK_RULES.patterns,
       blocklistFile: { path: BLOCK_RULES.file, entries: 214 }
     },

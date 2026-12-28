@@ -6,6 +6,7 @@
 mod analysis;
 mod answers;
 mod authentication;
+mod blocking;
 mod flags;
 mod logging;
 mod notifications;
@@ -31,6 +32,7 @@ pub use answers::{Figure, GroupAnswers, GroupPicture, LARGEST_FIGURE};
 pub use authentication::{
   ApiKey, Authentication, Local, LocalUser, Oidc, OidcLogout, OidcRoleMapping, Proxy, RoleMapping,
 };
+pub use blocking::{Blocking, Blocklist};
 pub use flags::Flags;
 pub use logging::{Logger, Logging, Metrics, MetricsAuthentication};
 pub use notifications::{
@@ -50,10 +52,10 @@ pub use soulseek::{
   SoulseekConnection, SoulseekInterests, SoulseekLimits, SoulseekProxy,
 };
 pub use transfers::{
-  BLACKLISTED_GROUP, BUDDIES_GROUP, BUILTIN_GROUPS, Blacklisted, Buddies, DEFAULT_GROUP,
-  Destination, Download, Group, GroupUpload, Groups, LEECHERS_GROUP, LeecherThresholds, Leechers,
-  Limit, Limits, PRIVILEGED_GROUP, Permissions, Received, Retry, Slots, Transfers, TransfersUi,
-  Upload, UserDefinedGroup, is_group_name,
+  BUDDIES_GROUP, BUILTIN_GROUPS, Buddies, DEFAULT_GROUP, Destination, Download, Group, GroupUpload,
+  Groups, LEECHERS_GROUP, LeecherThresholds, Leechers, Limit, Limits, PRIVILEGED_GROUP,
+  Permissions, Received, Retry, Slots, Transfers, TransfersUi, Upload, UserDefinedGroup,
+  is_group_name,
 };
 pub use users::{CountryDatabase, DBIP_COUNTRY_LITE, Users};
 pub use web::{Certificate, Cors, Https, Live, Web, WebFiles};
@@ -108,8 +110,6 @@ pub struct Options {
   pub shares: Shares,
   /// Uploads, downloads and upload groups.
   pub transfers: Transfers,
-  /// Address blocklist.
-  pub blacklist: Blacklist,
   /// Filters on requests from other users.
   pub filters: Filters,
   /// Searches made from the UI.
@@ -167,7 +167,6 @@ impl Default for Options {
       directories: Directories::default(),
       shares: Shares::default(),
       transfers: Transfers::default(),
-      blacklist: Blacklist::default(),
       filters: Filters::default(),
       search: Search::default(),
       rooms: Vec::new(),
@@ -188,20 +187,6 @@ impl Default for Options {
       analysis: Analysis::default(),
     }
   }
-}
-
-/// Address blocklist.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
-#[serde(default)]
-pub struct Blacklist {
-  /// Refuses users at the addresses in the blocklist file.
-  #[cascade(env = "RESEEK_BLACKLIST", cli = "--enable-blacklist")]
-  pub enabled: bool,
-  /// Blocklist file in CIDR, P2P or DAT format, read again when a blocklist setting changes. Listed
-  /// users also have their private messages dropped and room messages hidden, once their address is
-  /// known. A relative path counts from the file that sets it.
-  #[cascade(env = "RESEEK_BLACKLIST_FILE", cli = "--blacklist-file", path)]
-  pub file: Option<std::path::PathBuf>,
 }
 
 /// Filters on requests from other users.
@@ -375,26 +360,5 @@ impl Default for Chat {
 }
 
 /// What a peer is told for a file we do not share to them, and a user blocked from uploads unless
-/// the blocked users' answers give another reason.
+/// `blocking.refusal_reason` gives another reason.
 pub const NOT_SHARED: &str = "File not shared.";
-
-/// User blocking.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
-#[serde(default)]
-pub struct Blocking {
-  /// What a new block covers unless it says otherwise. Any of `uploads`, `searches`, `browse`,
-  /// `messages`, `rooms`, `downloads` and `distributed`.
-  #[cascade(env = "RESEEK_BLOCKING_DEFAULT_SCOPES")]
-  pub default_scopes: Vec<String>,
-}
-
-impl Default for Blocking {
-  fn default() -> Self {
-    Self {
-      default_scopes: api_types::users::blocking::BlockScope::DEFAULT
-        .iter()
-        .map(ToString::to_string)
-        .collect(),
-    }
-  }
-}

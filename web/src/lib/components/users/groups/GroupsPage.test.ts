@@ -37,6 +37,7 @@ const group = (name: string, builtin = false) => ({
 const previewOf = (username: string) => ({
   username,
   group: "jazz",
+  blocked: false,
   countryCode: null,
   description: `hi ${username}`,
   pictureUrl: null,
@@ -144,50 +145,6 @@ describe("the groups page", () => {
         }
       }
     });
-    await unmount(component);
-  });
-
-  it("offers not set for blocked users only where nothing is set by default", async () => {
-    const { net, component } = await start();
-    const edits = [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
-      (b) => b.textContent?.trim() === "Edit"
-    );
-    edits.at(-1)!.click();
-    await flush();
-    expect(document.body.textContent).not.toContain("Upload settings");
-    expect(pick("Upload slots", "Not set")).toBe(false);
-    expect(pick("Upload speed (KiB/s)", "Not set")).toBe(true);
-    pick("Upload slots", "Real");
-    save().click();
-    await flush();
-    expect(net.requests.find((r) => r.method === "PATCH")?.body).toMatchObject({
-      set: { "transfers.groups.blacklisted.answers.upload_slots": "real" },
-      unset: []
-    });
-    await unmount(component);
-  });
-
-  it.each([
-    ["nothing", {}, "Refused uploads"],
-    ["one setting", { upload_slots: "real" }, "Refused uploads · Overrides upload slots"]
-  ])("says blocked users are told %s of their own", async (_, answers, line) => {
-    session.principal = { name: "me", role: "Administrator" } as never;
-    const options = view();
-    const { transfers } = options.values as {
-      transfers: { groups: { blacklisted: { answers: object } } };
-    };
-    Object.assign(transfers.groups.blacklisted.answers, answers);
-    app.options = options.values;
-    fakeNetwork((url) => {
-      if (url.pathname.endsWith("/options/view")) return options;
-      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies", true)] };
-      return {};
-    });
-    const component = mount(GroupsPage, { target: document.body });
-    await flush();
-    await flush();
-    const blocked = document.querySelector('a[href*="tab=blocked"]')!.closest("li")!;
-    expect(blocked.querySelector("p")?.textContent?.trim()).toBe(line);
     await unmount(component);
   });
 
@@ -315,6 +272,11 @@ describe("the groups page", () => {
         .click();
       flushSync();
     };
+    /** where the preview says the figure named `label` is from */
+    const figureSource = (label: string) =>
+      [...document.querySelectorAll("dl:last-of-type dt")]
+        .findLast((dt) => dt.textContent?.trim() === label)
+        ?.nextElementSibling?.textContent?.trim();
     const busy = () => document.querySelector('[aria-busy="true"]') !== null;
 
     it("starts from everyone and stacks the groups chosen, highest first", async () => {
@@ -335,6 +297,20 @@ describe("the groups page", () => {
       press("rock");
       await flush();
       expect(asks().at(-1)).toEqual(["jazz"]);
+      await unmount(component);
+    });
+
+    it("asks for a blocked user, whose figures no group sets", async () => {
+      const { net, component } = await openGroups((groups) => ({
+        ...told(groups),
+        group: "default",
+        blocked: true
+      }));
+      press("Blocked users");
+      await flush();
+      const { searchParams } = net.requests.at(-1)!.url;
+      expect(searchParams.get("blocked")).toBe("true");
+      expect(figureSource("Queue length")).toBe("Blocked users");
       await unmount(component);
     });
 

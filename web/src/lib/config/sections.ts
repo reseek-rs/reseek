@@ -160,23 +160,17 @@ export const BLOCKING: Section = {
   title: "Blocking",
   group: "Network",
   fields: [
-    { key: "transfers.groups.blacklisted.members", label: "Blocked users" },
-    {
-      key: "transfers.groups.blacklisted.patterns",
-      label: "Blocked name patterns",
-      control: "regex-list"
-    },
-    { key: "transfers.groups.blacklisted.cidrs", label: "Blocked networks", control: "cidr-list" },
+    { key: "blocking.users", label: "Blocked users" },
+    { key: "blocking.patterns", label: "Blocked name patterns", control: "regex-list" },
+    { key: "blocking.networks", label: "Blocked networks", control: "cidr-list" },
+    { key: "blocking.countries", label: "Blocked countries" },
     { key: "blocking.default_scopes", label: "Default block scopes" },
+    { key: "blocking.refusal_reason", label: "Message to blocked users" },
+    { key: "blocking.blocklist.enabled", label: "Address blocklist" },
     {
-      key: "transfers.groups.blacklisted.answers.refusal_reason",
-      label: "Message to blocked users"
-    },
-    { key: "blacklist.enabled", label: "Address blocklist" },
-    {
-      key: "blacklist.file",
+      key: "blocking.blocklist.file",
       label: "Blocklist file",
-      enabledWhen: { key: "blacklist.enabled", values: [true] }
+      enabledWhen: { key: "blocking.blocklist.enabled", values: [true] }
     }
   ]
 };

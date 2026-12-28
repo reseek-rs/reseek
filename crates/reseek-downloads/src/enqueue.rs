@@ -341,10 +341,7 @@ impl Downloads {
       Some(endpoint.ip())
     };
     if self.users.is_blocked(username, ip, BlockScope::Downloads) {
-      debug!(
-        username,
-        "enqueue from a blacklisted user refused as offline"
-      );
+      debug!(username, "enqueue from a blocked user refused as offline");
       return Err(ServiceError::offline(username));
     }
     if whole {

@@ -18,10 +18,10 @@
   import { ownName } from "#lib/users/actions.js";
   import { UserFinder, userOf, userValue } from "#lib/users/finder.svelte.js";
   import { groupLabel, type GroupSummary } from "#lib/users/groups.js";
-  import { previewChoices, Preview } from "#lib/users/preview.svelte.js";
+  import { Preview } from "#lib/users/preview.svelte.js";
 
-  // our profile as a user is sent it, one named or one made up who is in the groups chosen, with
-  // the group each value comes from
+  // our profile as a user is sent it, one named or one made up who is blocked or in the groups
+  // chosen, with the group each value comes from
   type Props = {
     /** the configured groups without default, highest first, a new array each time they are read */
     groups: GroupSummary[];
@@ -45,15 +45,16 @@
     user = { username: typed };
   };
 
-  const choices = $derived(previewChoices(groups));
   const picked = new SvelteSet<string>();
+  /** previewed for a blocked user, whose groups count for nothing */
+  let blocked = $state(false);
   /** the groups picked that there still are, highest first */
-  const chosen = $derived(choices.map((g) => g.name).filter((group) => picked.has(group)));
+  const chosen = $derived(groups.map((g) => g.name).filter((group) => picked.has(group)));
   const toggle = (group: string) => {
     if (!picked.delete(group)) picked.add(group);
   };
 
-  const asked = $derived(way === "groups" ? { groups: chosen } : user);
+  const asked = $derived(way === "groups" ? { groups: chosen, blocked } : user);
   const preview = new Preview(() => asked);
   // the page reads the groups again when the options change and every minute, and the preview
   // follows that read rather than the options, so it never asks for a group just deleted
@@ -74,15 +75,17 @@
     preview.shown && "username" in preview.shown.asked ? preview.shown.asked.username : null
   );
   const PROFILE = "Your profile";
-  const REAL = "Real figure";
+  const BLOCKED = "Blocked users";
+  /** where a figure no group sets comes from */
+  const figure = $derived(shown?.blocked ? BLOCKED : "Real figure");
   const sources = $derived(
     shown
       ? [
           { label: "Profile text", group: shown.sources.description, else: PROFILE },
           { label: "Profile picture", group: shown.sources.picture, else: PROFILE },
-          { label: "Free upload slot", group: shown.sources.freeUploadSlot, else: REAL },
-          { label: "Upload slots", group: shown.sources.uploadSlots, else: REAL },
-          { label: "Queue length", group: shown.sources.queueLength, else: REAL }
+          { label: "Free upload slot", group: shown.sources.freeUploadSlot, else: figure },
+          { label: "Upload slots", group: shown.sources.uploadSlots, else: figure },
+          { label: "Queue length", group: shown.sources.queueLength, else: figure }
         ]
       : []
   );
@@ -125,7 +128,8 @@
       role="group"
       aria-label="Groups"
       class={["flex flex-wrap gap-inline", way !== "groups" && "invisible"]}>
-      {#each choices as g (g.name)}
+      <Filter.Chip pressed={blocked} onclick={() => (blocked = !blocked)}>{BLOCKED}</Filter.Chip>
+      {#each groups as g (g.name)}
         <Filter.Chip pressed={picked.has(g.name)} onclick={() => toggle(g.name)}>
           <span class="flex items-center gap-1.5">
             <GroupDot color={g.color} />{groupLabel(g.name)}
@@ -150,7 +154,9 @@
         <p class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           {#if shownFor !== null}<Username name={shownFor} class="font-medium" />{/if}
           <Flag code={shown.countryCode} />
-          <span class="text-fg-muted">{groupLabel(shown.group)}</span>
+          <span class="text-fg-muted">
+            {shown.blocked ? BLOCKED : groupLabel(shown.group)}
+          </span>
         </p>
         {#key shownFor}
           <ProfileView

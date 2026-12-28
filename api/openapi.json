@@ -3885,7 +3885,7 @@
         "tags": [
           "users"
         ],
-        "summary": "What the members of `leechers`, `buddies` or a user-defined group are told about our account in\nplace of what everyone is told, or for `blacklisted` every user blocked from uploads.",
+        "summary": "What the members of `leechers`, `buddies` or a user-defined group are told about our account in\nplace of what everyone is told.",
         "operationId": "group_answers",
         "parameters": [
           {
@@ -6484,19 +6484,28 @@
         "tags": [
           "profile"
         ],
-        "summary": "Our profile as a user in exactly the groups given would be sent it if they asked now, with the\ngroup each value comes from. The user is made up: nothing was sent to them, and the server is\nnot asked. With `blacklisted` among the groups the others count for nothing, as for any blocked\nuser.",
+        "summary": "Our profile as a user in exactly the groups given, or a blocked one, would be sent it if they\nasked now, with the group each value comes from. The user is made up: nothing was sent to them,\nand the server is not asked.",
         "operationId": "get_group_preview",
         "parameters": [
           {
             "name": "group",
             "in": "query",
-            "description": "a group the made-up user is in, `privileged` and `blacklisted` among them. Repeat the\nparameter for several, in any order. Without one the preview is what a user in no group is\nsent. A group the configuration does not have is refused",
+            "description": "a group the made-up user is in, `privileged` among them. Repeat the parameter for\nseveral, in any order. Without one the preview is what a user in no group is sent. A group\nthe configuration does not have is refused",
             "required": false,
             "schema": {
               "type": "array",
               "items": {
                 "type": "string"
               }
+            }
+          },
+          {
+            "name": "blocked",
+            "in": "query",
+            "description": "the made-up user is blocked from everything, so their groups count for nothing",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -14594,7 +14603,7 @@
           {
             "name": "includeConfig",
             "in": "query",
-            "description": "also list the users the configuration's blacklisted group names, and its rules",
+            "description": "also list the users the configuration blocks by name, and its rules",
             "required": false,
             "schema": {
               "type": "boolean",
@@ -17659,44 +17668,6 @@
           }
         }
       },
-      "BlacklistRules": {
-        "type": "object",
-        "description": "The configuration's rules that block users by pattern, address or file.",
-        "required": [
-          "patterns",
-          "cidrs"
-        ],
-        "properties": {
-          "blocklistFile": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/BlocklistFile"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "the managed blocklist file, null when none is configured"
-          },
-          "cidrs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "networks whose addresses are blocked",
-            "example": [
-              "203.0.113.0/24"
-            ]
-          },
-          "patterns": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "regular expressions matched against usernames"
-          }
-        }
-      },
       "Block": {
         "type": "object",
         "description": "A blocked user.",
@@ -17843,6 +17814,55 @@
           }
         }
       },
+      "BlockRules": {
+        "type": "object",
+        "description": "The configuration's rules that block users by pattern, address, country or file.",
+        "required": [
+          "patterns",
+          "networks",
+          "countries"
+        ],
+        "properties": {
+          "blocklistFile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BlocklistFile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the managed blocklist file, null when none is configured"
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "countries whose addresses are blocked, as ISO 3166-1 alpha-2",
+            "example": [
+              "SE"
+            ]
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "networks whose addresses are blocked",
+            "example": [
+              "203.0.113.0/24"
+            ]
+          },
+          "patterns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "regular expressions matched against usernames"
+          }
+        }
+      },
       "BlockScope": {
         "type": "string",
         "description": "What a block stops.",
@@ -17873,7 +17893,7 @@
         ],
         "properties": {
           "rules": {
-            "$ref": "#/components/schemas/BlacklistRules",
+            "$ref": "#/components/schemas/BlockRules",
             "description": "the configuration's rules, empty when they were not asked for"
           },
           "users": {
@@ -18046,8 +18066,7 @@
           "privileged",
           "leechers",
           "buddies",
-          "default",
-          "blacklisted"
+          "default"
         ]
       },
       "BulkAction": {
@@ -20784,7 +20803,7 @@
       },
       "GroupAnswers": {
         "type": "object",
-        "description": "What a group sets of what its members are told, the reply of `GET /groups/{name}/answers`; for\n`blacklisted`, what every user blocked from uploads is told. A setting that is null is taken\nfrom the next group down the order the user is in that sets it, and in the end from our profile\nand the real figures, which a blocked user gets at once.",
+        "description": "What a group sets of what its members are told, the reply of `GET /groups/{name}/answers`. A\nsetting that is null is taken from the next group down the order the user is in that sets it,\nand in the end from our profile and the real figures.",
         "properties": {
           "description": {
             "type": [
@@ -20843,7 +20862,7 @@
               "string",
               "null"
             ],
-            "description": "why a download is refused for a block, a group with no upload slots, or a daily or weekly\nlimit, its variables as typed; empty for the built-in reason"
+            "description": "why a download is refused for a group with no upload slots, or a daily or weekly limit, its\nvariables as typed; empty for the built-in reason"
           },
           "uploadSlots": {
             "oneOf": [
@@ -24638,7 +24657,7 @@
       },
       "PreviewSources": {
         "type": "object",
-        "description": "The group each value of a [`ProfilePreview`] comes from, `blacklisted` for what blocked users\nare told; null for a value of our profile or a real figure.",
+        "description": "The group each value of a [`ProfilePreview`] comes from; null for a value of our profile, a\nreal figure and what a blocked user is told.",
         "properties": {
           "description": {
             "type": [
@@ -24916,6 +24935,7 @@
         "required": [
           "username",
           "group",
+          "blocked",
           "description",
           "uploadSlots",
           "freeUploadSlot",
@@ -24923,6 +24943,10 @@
           "sources"
         ],
         "properties": {
+          "blocked": {
+            "type": "boolean",
+            "description": "they are blocked from uploads, so their groups count for nothing"
+          },
           "countryCode": {
             "type": [
               "string",
@@ -24941,7 +24965,7 @@
           },
           "group": {
             "type": "string",
-            "description": "the highest group they are in, `default` for a user in none and `blacklisted` for one blocked\nfrom uploads, whose groups count for nothing",
+            "description": "the highest group they are in, `default` for a user in none and for one blocked from\nuploads",
             "example": "friends"
           },
           "pictureUrl": {

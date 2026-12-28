@@ -28,7 +28,7 @@ use tokio::io::AsyncReadExt;
 use crate::support::{edges, exposed, from};
 
 const CONFIG: &str = "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n\
-                      [transfers.groups.blacklisted]\ncidrs = [\"192.0.2.0/24\"]\n";
+                      [blocking]\nnetworks = [\"192.0.2.0/24\"]\n";
 
 fn name(text: &str) -> RemoteFilename {
   RemoteFilename::from(text)
@@ -146,11 +146,7 @@ async fn a_file_sent_unasked_is_refused_for_a_name_of_no_file_or_a_blocked_sende
 
 #[tokio::test]
 async fn an_address_blocked_with_a_user_is_refused_with_the_reason_for_blocked_users() {
-  let app = app(
-    &format!("{CONFIG}[transfers.groups.blacklisted.answers]\nrefusal_reason = \"Banned\"\n"),
-    &[],
-  )
-  .await;
+  let app = app(&format!("{CONFIG}refusal_reason = \"Banned\"\n"), &[]).await;
   let block = json!({ "scopes": ["uploads"], "addresses": ["198.51.100.0/24"] });
   let answer = app
     .send(request("PUT", "/api/v0/users/mallory/block", Some(block)))
@@ -245,7 +241,7 @@ async fn sharing_an_album(dir: &Path) -> TestApp {
   std::fs::write(album.join("Disc 2").join("02.mp3"), "two").unwrap();
   let config = format!(
     "[shares]\ndirectories = [\"{}\"]\n\
-     [transfers.groups.blacklisted]\nmembers = [\"mallory\"]\n",
+     [blocking]\nusers = [\"mallory\"]\n",
     dir.join("Music").display()
   );
   app(&config, &[SCAN]).await
@@ -495,7 +491,7 @@ async fn sharing_abbey_road(dir: &Path, filters: &str) -> TestApp {
      [filters.search]\nrequest = [{filters}]\n\
      [throttling.search.incoming]\nconcurrency = 1\ncircuit_breaker = 100\n\
      [web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n\
-     [transfers.groups.blacklisted]\ncidrs = [\"192.0.2.0/24\"]\n",
+     [blocking]\nnetworks = [\"192.0.2.0/24\"]\n",
     dir.join("Music").display()
   );
   app(&config, &[SCAN]).await

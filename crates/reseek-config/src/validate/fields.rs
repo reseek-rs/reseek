@@ -38,6 +38,26 @@ pub(crate) fn is_regex(pattern: &str, case_sensitive: bool) -> bool {
   reseek_shares::patterns::compile(pattern, case_sensitive).is_ok()
 }
 
+/// One country, as its two-letter code in either case. `key` is the option that lists it.
+pub(crate) fn country_code(key: &str, value: &str) -> Result<(), String> {
+  if value.len() != 2 || !value.bytes().all(|b| b.is_ascii_alphabetic()) {
+    return Err(format!(
+      "The country '{value}' in {key} is not a two-letter country code."
+    ));
+  }
+  Ok(())
+}
+
+/// A reason a download is refused with, empty for the built-in one.
+pub(crate) fn refusal_reason(name: &str, value: &str) -> Result<(), String> {
+  if !value.is_empty() && value.trim().is_empty() {
+    return Err(format!(
+      "The field {name} must not contain only whitespace."
+    ));
+  }
+  Ok(())
+}
+
 /// One address range.
 pub(crate) fn cidr(value: &str) -> Result<(), String> {
   value

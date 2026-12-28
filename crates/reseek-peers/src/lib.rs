@@ -296,10 +296,10 @@ fn blocked(edges: &Edges, username: &str, endpoint: Option<SocketAddr>, scope: B
 /// A peer asks us to queue an upload of `filename`: a name with a `.` or `..` part is refused,
 /// a request finding too many waiting to be decided is dropped, one from a new user is refused
 /// when the queue holds as many users as it takes, overall or from the peer's address, and a
-/// user blocked from uploads is told the refusal reason of the blocked users' answers; the upload
-/// engine decides the rest, and one it refuses for a daily or weekly limit or a group with no
-/// upload slots is told the reason their groups set. Every other refusal is told in its own words,
-/// which other clients act on.
+/// user blocked from uploads is told `blocking.refusal_reason`; the upload engine decides the rest,
+/// and one it refuses for a daily or weekly limit or a group with no upload slots is told the
+/// reason their groups set. Every other refusal is told in its own words, which other clients act
+/// on.
 pub async fn enqueue_download(
   edges: &Edges,
   username: &str,
@@ -397,15 +397,18 @@ pub struct Preview {
   pub username: String,
   /// what they would be sent
   pub info: UserInfo,
-  /// the highest group they are in, `blacklisted` for a user blocked from uploads
+  /// the highest group they are in, `default` for a user blocked from uploads
   pub group: String,
+  /// they are blocked from uploads, so their groups count for nothing
+  pub blocked: bool,
   /// their country, as ISO 3166-1 alpha-2
   pub country: Option<String>,
   /// the group each value comes from
   pub sources: Sources,
 }
 
-/// The group each value of our user info comes from, `None` for our profile and the real figures.
+/// The group each value of our user info comes from, `None` for our profile and the real figures,
+/// and for what a blocked user is told.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sources {
   /// where the text comes from
@@ -442,22 +445,26 @@ pub async fn preview(edges: &Edges, username: &str) -> Preview {
 /// The name of a user made up for a preview while logged out.
 const MADE_UP: &str = "user";
 
-/// Our user info as a user in exactly `groups` would get it if they asked now. They are made up:
-/// they have our own name while logged in, nothing was sent to them, and the server is asked
-/// nothing. `blacklisted` blocks them from everything, so their other groups count for nothing.
+/// Our user info as a user in exactly `groups`, or one `blocked` from everything, would get it if
+/// they asked now. They are made up: they have our own name while logged in, nothing was sent to
+/// them, and the server is asked nothing. The groups of a blocked user count for nothing.
 ///
 /// # Errors
 ///
 /// A 400 naming the first of `groups` the configuration does not have.
-pub async fn preview_in(edges: &Edges, groups: &[String]) -> Result<Preview, ServiceError> {
+pub async fn preview_in(
+  edges: &Edges,
+  groups: &[String],
+  blocked: bool,
+) -> Result<Preview, ServiceError> {
   let options = edges.config.current();
-  let made_up = StandIn::new(&options.values, groups)?;
+  let made_up = StandIn::new(&options.values, groups, blocked)?;
   let username = edges
     .network()
     .and_then(|network| network.client().username())
     .unwrap_or_else(|| MADE_UP.to_string());
   let from = Asked::StandIn(&made_up);
-  let (blocked, placement) = (made_up.blocked, &made_up.placement);
+  let placement = &made_up.placement;
   Ok(previewed(edges, &options.values, &username, from, blocked, placement).await)
 }
 
@@ -480,6 +487,7 @@ async fn previewed(
     username: username.to_string(),
     info: profile(&told, options).await,
     group: told.group().to_string(),
+    blocked,
     country: told.country(),
     sources: told.sources(),
   }
@@ -515,24 +523,25 @@ async fn profile(told: &Told<'_>, options: &Options) -> UserInfo {
 }
 
 /// A peer asks for its place in our upload queue: the place their groups are told, or the real
-/// one. A blocked user is not answered unless a place is made up for them. Nor is a file the queue
-/// does not hold, or a request in a group member's name that is not confirmed as theirs, since the
-/// queue holds nothing of a stranger's under their name.
+/// one. A blocked user is not answered. Nor is a file the queue does not hold, or a request in a
+/// group member's name that is not confirmed as theirs, since the queue holds nothing of a
+/// stranger's under their name.
 pub async fn place_in_queue(
   edges: &Edges,
   username: &str,
   endpoint: SocketAddr,
   filename: &RemoteFilename,
 ) -> Option<u32> {
-  let options = edges.config.current();
-  let (options, from) = (&options.values, endpoint.ip());
   if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
-    return Told::blocked(edges, options, username, Asked::From(from)).queue_place(None);
+    return None;
   }
   let place = edges.uploads().place(username, filename.as_str())?;
+  let options = edges.config.current();
+  let (options, from) = (&options.values, endpoint.ip());
   let placement = placement(edges, username, from).await;
   if placement.stranger {
     return None;
   }
-  Told::placed(edges, options, username, Asked::From(from), &placement).queue_place(Some(place))
+  let told = Told::placed(edges, options, username, Asked::From(from), &placement);
+  Some(told.queue_place(place))
 }

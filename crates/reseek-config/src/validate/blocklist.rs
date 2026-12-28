@@ -24,7 +24,7 @@ pub enum Format {
 
 /// The message for a file whose format cannot be told.
 pub const UNDETECTED: &str =
-  "Could not detect the blacklist format. Only the CIDR, P2P and DAT formats are supported.";
+  "Could not detect the blocklist format. Only the CIDR, P2P and DAT formats are supported.";
 
 /// Whether a trimmed line of a blocklist holds a range: it is not blank or a comment.
 pub fn is_data(line: &str) -> bool {

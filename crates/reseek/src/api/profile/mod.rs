@@ -127,10 +127,9 @@ async fn get_preview(
   ))
 }
 
-/// Our profile as a user in exactly the groups given would be sent it if they asked now, with the
-/// group each value comes from. The user is made up: nothing was sent to them, and the server is
-/// not asked. With `blacklisted` among the groups the others count for nothing, as for any blocked
-/// user.
+/// Our profile as a user in exactly the groups given, or a blocked one, would be sent it if they
+/// asked now, with the group each value comes from. The user is made up: nothing was sent to them,
+/// and the server is not asked.
 #[utoipa::path(
   get, path = "/profile/preview", tag = "profile", params(GroupPreviewQuery),
   responses(
@@ -143,7 +142,7 @@ async fn get_group_preview(
   _caller: Authorized<AnyRole>,
   Query(query): Query<GroupPreviewQuery>,
 ) -> Result<Json<ProfilePreview>, ApiError> {
-  let preview = reseek_peers::preview_in(&app.peers, &query.group).await?;
+  let preview = reseek_peers::preview_in(&app.peers, &query.group, query.blocked).await?;
   Ok(Json(preview_shown(preview)))
 }
 
@@ -153,6 +152,7 @@ fn preview_shown(preview: Preview) -> ProfilePreview {
   ProfilePreview {
     username: preview.username,
     group: preview.group,
+    blocked: preview.blocked,
     country_code: preview.country,
     description: info.description,
     picture_url: info.picture.map(|picture| match &sources.picture {

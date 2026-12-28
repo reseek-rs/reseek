@@ -6,6 +6,7 @@
 use std::io::{Read, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -40,6 +41,8 @@ pub struct Countries {
   directory: PathBuf,
   http: reqwest::Client,
   loaded: Mutex<Option<Arc<Loaded>>>,
+  /// how many databases were loaded
+  loads: AtomicU64,
   /// the source that failed last and when, none once a source did not
   failed: Mutex<Option<(CountryDatabase, DateTime<Utc>)>>,
 }
@@ -63,6 +66,7 @@ impl Countries {
       directory: data.join(DIRECTORY),
       http: outbound::download_client().await?,
       loaded: Mutex::default(),
+      loads: AtomicU64::new(0),
       failed: Mutex::default(),
     });
     match countries.source() {
@@ -86,6 +90,12 @@ impl Countries {
     }
     let loaded = lock(&self.loaded).clone()?;
     country(&loaded.reader, address)
+  }
+
+  /// How many databases were loaded so far. What was worked out from [`Self::of`] at one count may
+  /// not hold at the next.
+  pub(crate) fn loads(&self) -> u64 {
+    self.loads.load(Ordering::Acquire)
   }
 
   /// When the database the configuration names was last downloaded or read; none when it is not
@@ -182,6 +192,8 @@ impl Countries {
       refreshed_at,
       reader,
     }));
+    // after the database is in place, so whoever sees the count is answered from it
+    self.loads.fetch_add(1, Ordering::Release);
     summary
   }
 

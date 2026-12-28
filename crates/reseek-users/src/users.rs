@@ -1,8 +1,8 @@
 //! [`Users`], which answers the API's user calls: what the server or a user's client says about
 //! the user (their address, their shares and one of their folders, their info, presence and
 //! statistics, and watching them), and the users directory, which the [`Directory`] answers. A
-//! user the configuration's blacklist names is answered as offline, so the two look the same.
-//! Asking about a user's presence, info or shares asks the server for their statistics again
+//! user the configuration blocks by name or pattern is answered as offline, so the two look the
+//! same. Asking about a user's presence, info or shares asks the server for their statistics again
 //! too, since the server does not push those.
 
 use soulseek_client::soulseek_proto;
@@ -135,7 +135,7 @@ impl Users {
     }
   }
 
-  /// Refuses a user the configuration's blacklist names, as if they were offline.
+  /// Refuses a user the configuration blocks by name or pattern, as if they were offline.
   fn reachable(&self, username: &str) -> Result<(), ServiceError> {
     if self.directory.configuration_blocks(username) {
       debug!(

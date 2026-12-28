@@ -21,8 +21,8 @@ use api_types::users::{
 use super::store::Stored;
 use reseek_config::enums::FreeSlot;
 use reseek_config::{
-  BLACKLISTED_GROUP, BUDDIES_GROUP, BUILTIN_GROUPS, DEFAULT_GROUP, Figure, GroupAnswers,
-  GroupPicture, GroupUpload, LEECHERS_GROUP, Limits, Options, PRIVILEGED_GROUP, Slots,
+  BUDDIES_GROUP, BUILTIN_GROUPS, DEFAULT_GROUP, Figure, GroupAnswers, GroupPicture, GroupUpload,
+  LARGEST_FIGURE, LEECHERS_GROUP, Limits, Options, PRIVILEGED_GROUP, Slots,
 };
 
 /// What a user's groups are worked out from, besides the configuration, the buddy list and the
@@ -362,26 +362,17 @@ fn first_set<'a, S, T>(
     .find_map(|(name, settings)| Some((*name, get(settings)?)))
 }
 
-/// Who asks, as far as what they are told goes.
-#[derive(Clone, Copy, Debug)]
-pub enum Asker<'a> {
-  /// a user blocked from uploads, whatever groups they are in
-  Blocked,
-  /// a user in these groups, or a stranger in those of their address
-  In(&'a Placement),
-}
-
 /// One setting of what a user is told.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answer<T> {
   /// what it is set to, which can be no text, no picture or the real figure
   pub value: T,
-  /// the group that sets it, `blacklisted` for a blocked user
-  pub group: String,
+  /// the group that sets it, `None` for what a blocked user is told
+  pub group: Option<String>,
 }
 
 /// What a user is told of this account in place of what everyone is told. A setting that is
-/// `None` comes from no group, so it is our profile's or the real figure.
+/// `None` is not set, so it is our profile's or the real figure.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answers {
   /// profile text, its variables not yet replaced; empty for no text
@@ -402,14 +393,11 @@ pub struct Answers {
   pub refusal_reason: Option<Answer<String>>,
 }
 
-/// What `asker` is told under `options`: each setting from the highest group they are in that
-/// sets it, and for a blocked user from the blocked users' answers alone.
-pub fn answers(options: &Options, asker: Asker) -> Answers {
+/// What a user in the groups of `placement`, or a stranger in those of their address, is told under
+/// `options`: each setting from the highest group they are in that sets it.
+pub fn answers(options: &Options, placement: &Placement) -> Answers {
   let config = &options.transfers.groups;
-  let chain = match asker {
-    Asker::Blocked => vec![(BLACKLISTED_GROUP, &config.blacklisted.answers)],
-    Asker::In(placement) => chain(options, &placement.groups, |name| config.answers(name)),
-  };
+  let chain = chain(options, &placement.groups, |name| config.answers(name));
   Answers {
     description: answer(&chain, |set| set.description.as_ref()),
     picture: answer(&chain, |set| set.picture.as_ref()),
@@ -422,13 +410,29 @@ pub fn answers(options: &Options, asker: Asker) -> Answers {
   }
 }
 
+/// What a user blocked from uploads is told under `options`, whatever groups they are in: no
+/// upload slots, the longest queue and the reason set for blocks. The rest is what everyone is
+/// told.
+pub fn blocked_answers(options: &Options) -> Answers {
+  fn told<T>(value: T) -> Option<Answer<T>> {
+    Some(Answer { value, group: None })
+  }
+  Answers {
+    upload_slots: told(Figure::Fixed(0)),
+    free_slot: told(FreeSlot::No),
+    queue_length: told(Figure::Fixed(LARGEST_FIGURE)),
+    refusal_reason: told(options.blocking.refusal_reason.clone()),
+    ..Answers::default()
+  }
+}
+
 fn answer<T: Clone>(
   chain: &[(&str, &GroupAnswers)],
   get: fn(&GroupAnswers) -> Option<&T>,
 ) -> Option<Answer<T>> {
   first_set(chain, get).map(|(group, value)| Answer {
     value: value.clone(),
-    group: group.to_string(),
+    group: Some(group.to_string()),
   })
 }
 
@@ -661,13 +665,12 @@ mod tests {
       "privileged",
       "jazz",
       "budies",
-      "blacklisted",
     ]
     .map(String::from)
     .to_vec();
     assert_eq!(
       unknown_sender_groups(&options),
-      ["budies", "blacklisted"].map(String::from).into()
+      ["budies".to_string()].into()
     );
   }
 
@@ -708,7 +711,7 @@ mod tests {
   fn from_group<T>(value: T, group: &str) -> Option<Answer<T>> {
     Some(Answer {
       value,
-      group: group.to_string(),
+      group: Some(group.to_string()),
     })
   }
 
@@ -782,7 +785,7 @@ mod tests {
       ..Facts::default()
     };
     let told = |options: &Options, facts: &Facts, buddy, country| {
-      answers(options, Asker::In(&place(options, facts, buddy, country)))
+      answers(options, &place(options, facts, buddy, country))
     };
     assert_eq!(
       told(&options, &facts, true, Some("SE")),
@@ -811,24 +814,6 @@ mod tests {
       told(&options, &Facts::default(), false, None),
       Answers::default(),
       "our profile and the real figures"
-    );
-  }
-
-  #[test]
-  fn a_blocked_user_is_told_the_blocked_users_answers_and_no_groups() {
-    let mut options = options();
-    options.transfers.groups.buddies.answers.description = Some("hi".into());
-    options.transfers.groups.blacklisted.answers.queue_length = None;
-    options.transfers.groups.blacklisted.answers.picture = Some(GroupPicture::None);
-    assert_eq!(
-      answers(&options, Asker::Blocked),
-      Answers {
-        picture: from_group(GroupPicture::None, "blacklisted"),
-        upload_slots: from_group(Figure::Fixed(0), "blacklisted"),
-        free_slot: from_group(FreeSlot::No, "blacklisted"),
-        refusal_reason: from_group(reseek_config::NOT_SHARED.into(), "blacklisted"),
-        ..Answers::default()
-      }
     );
   }
 }

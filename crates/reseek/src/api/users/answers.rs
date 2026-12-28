@@ -1,6 +1,6 @@
-//! What a group's members, and blocked users, are told of our account: reading what a group sets,
-//! and its picture, uploaded as our own profile's is. The other settings are options, changed as
-//! the group's upload settings are.
+//! What a group's members are told of our account: reading what a group sets, and its
+//! picture, uploaded as our own profile's is. The other settings are options, changed as the
+//! group's upload settings are.
 
 use std::collections::BTreeMap;
 use std::path::Path as FilePath;
@@ -11,7 +11,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use cascade::Loaded;
-use reseek_config::{self as config, BLACKLISTED_GROUP, Options, enums};
+use reseek_config::{self as config, Options, enums};
 use reseek_core::error::ServiceError;
 use reseek_peers::profile::{read_picture, stored_group_path};
 use reseek_users::{picture_response, picture_tag};
@@ -47,7 +47,7 @@ pub fn picture_url(name: &str, picture: &[u8]) -> String {
 }
 
 /// What the members of `leechers`, `buddies` or a user-defined group are told about our account in
-/// place of what everyone is told, or for `blacklisted` every user blocked from uploads.
+/// place of what everyone is told.
 #[utoipa::path(
   operation_id = "group_answers",
   get, path = "/groups/{name}/answers", tag = "users",
@@ -216,14 +216,10 @@ fn figure(figure: config::Figure) -> Figure {
   }
 }
 
-/// What the group `name` of `options` sets, or blocked users are told for `blacklisted`.
+/// What the group `name` of `options` sets.
 fn answers<'a>(options: &'a Options, name: &str) -> Result<&'a config::GroupAnswers, ServiceError> {
-  let groups = &options.transfers.groups;
-  match name {
-    BLACKLISTED_GROUP => Some(&groups.blacklisted.answers),
-    name => groups.answers(name),
-  }
-  .ok_or_else(|| ServiceError::not_found(format!("No answers can be set for a group {name}")))
+  let set = options.transfers.groups.answers(name);
+  set.ok_or_else(|| ServiceError::not_found(format!("No answers can be set for a group {name}")))
 }
 
 /// A change of the picture a group sets, as the options are written.

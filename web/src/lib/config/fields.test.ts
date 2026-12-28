@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ANSWER_FIELDS, answerOption } from "#lib/users/answers.js";
-import {
-  BLACKLISTED,
-  BUDDIES,
-  LEECHERS,
-  ORDER,
-  USER_DEFINED,
-  VISIBLE_TO
-} from "#lib/users/groups.js";
+import { BUDDIES, LEECHERS, ORDER, USER_DEFINED, VISIBLE_TO } from "#lib/users/groups.js";
 
 import { type ConfigView, controlOf, errorsByKey, fromDraft, toDraft } from "./fields";
 import fixture from "./fixtures/view.json";
@@ -45,7 +38,7 @@ describe("the settings forms", () => {
     const fields = [...sections, BLOCKING].flatMap((s) => s.fields);
     const named = new Set(fields.map((f) => f.key));
     const told = new Set<string>(
-      ([BUDDIES, LEECHERS, BLACKLISTED] as const).flatMap((group) =>
+      ([BUDDIES, LEECHERS] as const).flatMap((group) =>
         ANSWER_FIELDS.map((answer) => answerOption(group, answer.key))
       )
     );

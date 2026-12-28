@@ -35,8 +35,6 @@ pub enum BuiltinGroup {
   Buddies,
   /// everyone in no group with upload settings of its own
   Default,
-  /// the users who are never served
-  Blacklisted,
 }
 
 impl BuiltinGroup {
@@ -47,7 +45,6 @@ impl BuiltinGroup {
       Self::Leechers => "leechers",
       Self::Buddies => "buddies",
       Self::Default => "default",
-      Self::Blacklisted => "blacklisted",
     }
   }
 }
@@ -527,7 +524,7 @@ mod tests {
   #[test]
   fn a_builtin_group_is_written_as_the_api_writes_it() {
     use BuiltinGroup::*;
-    for group in [Privileged, Leechers, Buddies, Default, Blacklisted] {
+    for group in [Privileged, Leechers, Buddies, Default] {
       assert_eq!(serde_json::to_value(group).unwrap(), group.as_str());
     }
   }

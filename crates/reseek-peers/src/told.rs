@@ -7,11 +7,11 @@ use std::net::IpAddr;
 
 use api_types::users::blocking::BlockScope;
 use reseek_config::enums::FreeSlot;
-use reseek_config::{BLACKLISTED_GROUP, Figure, GroupPicture, Options};
+use reseek_config::{DEFAULT_GROUP, Figure, GroupPicture, Options};
 use reseek_shares::SharedCounts;
 use reseek_transfer_records::sent::Sent;
 use reseek_uploads::Forecast;
-use reseek_users::{Answer, Answers, Asker, Placement, StandIn, answers};
+use reseek_users::{Answer, Answers, Placement, StandIn, answers, blocked_answers};
 
 use crate::template::{self, Variables};
 use crate::{Edges, Sources, profile};
@@ -56,14 +56,14 @@ pub(crate) struct Told<'a> {
   from: Asked<'a>,
   /// the group they are told they are in
   group: &'a str,
-  /// the group whose queue the real figures are of, `None` for a blocked user, who waits in none
-  queue: Option<&'a str>,
+  /// the group whose queue the real figures are of
+  queue: &'a str,
   answers: Answers,
 }
 
 impl<'a> Told<'a> {
-  /// What `username`, blocked from uploads and asking from `from`, is told under `options`. The
-  /// real figures are those of everyone, since a blocked user's groups count for nothing.
+  /// What `username`, blocked from uploads and asking from `from`, is told under `options`.
+  /// Their groups count for nothing, so they are told they are in the group of everyone.
   pub(crate) fn blocked(
     edges: &'a Edges,
     options: &'a Options,
@@ -75,9 +75,9 @@ impl<'a> Told<'a> {
       options,
       username,
       from,
-      group: BLACKLISTED_GROUP,
-      queue: None,
-      answers: answers(options, Asker::Blocked),
+      group: DEFAULT_GROUP,
+      queue: DEFAULT_GROUP,
+      answers: blocked_answers(options),
     }
   }
 
@@ -96,18 +96,14 @@ impl<'a> Told<'a> {
       username,
       from,
       group: placement.highest(options),
-      queue: Some(&placement.queue),
-      answers: answers(options, Asker::In(placement)),
+      queue: &placement.queue,
+      answers: answers(options, placement),
     }
   }
 
   /// The upload figures, each made up or as the queue has it now.
   pub(crate) fn figures(&self) -> Figures {
-    let uploads = self.edges.uploads();
-    let real = match self.queue {
-      Some(queue) => uploads.forecast_in(queue),
-      None => uploads.default_forecast(),
-    };
+    let real = self.edges.uploads().forecast_in(self.queue);
     figures(&self.answers, &real)
   }
 
@@ -116,17 +112,9 @@ impl<'a> Told<'a> {
     figure(self.answers.upload_speed.as_ref(), KIB, real)
   }
 
-  /// The place in the queue of a file whose place is `real`. A file the queue does not hold has
-  /// none, unless one is made up for a blocked user, whose files it never holds.
-  pub(crate) fn queue_place(&self, real: Option<u32>) -> Option<u32> {
-    match (&self.answers.queue_place, real) {
-      (answer, Some(real)) => Some(figure(answer.as_ref(), 1, real)),
-      (Some(answer), None) if self.queue.is_none() => match answer.value {
-        Figure::Fixed(place) => Some(place),
-        Figure::Real => None,
-      },
-      (_, None) => None,
-    }
+  /// The place in the queue of a file whose place is `real`.
+  pub(crate) fn queue_place(&self, real: u32) -> u32 {
+    figure(self.answers.queue_place.as_ref(), 1, real)
   }
 
   /// The profile text, naming the figures told beside it, `figures`.
@@ -148,7 +136,7 @@ impl<'a> Told<'a> {
     }
   }
 
-  /// The reason a download is refused, `built_in` unless their groups set one.
+  /// The reason a download is refused, `built_in` unless their groups or the block set one.
   pub(crate) async fn refusal_reason(&self, built_in: &str) -> String {
     match &self.answers.refusal_reason {
       Some(answer) if !answer.value.is_empty() => {
@@ -213,7 +201,7 @@ impl<'a> Told<'a> {
     self.group
   }
 
-  /// The group each value of the profile comes from.
+  /// The group each value of the profile comes from, none of them for a blocked user.
   pub(crate) fn sources(&self) -> Sources {
     let answers = &self.answers;
     Sources {
@@ -245,7 +233,7 @@ impl<'a> Told<'a> {
 }
 
 fn group_of<T>(answer: Option<&Answer<T>>) -> Option<String> {
-  answer.map(|answer| answer.group.clone())
+  answer.and_then(|answer| answer.group.clone())
 }
 
 /// The figures `answers` give over the `real` ones.

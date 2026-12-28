@@ -180,7 +180,7 @@ async fn each_user_is_told_what_their_group_sets() {
      refusal_reason = \"too big, {{user}}\"\n\
      [transfers.groups.user_defined.closed]\nupload = { slots = \"none\" }\n\
      answers = { refusal_reason = \"closed to {{user}}\" }\n\
-     [transfers.groups.blacklisted.answers]\nrefusal_reason = \"no, {{user}}\"\n",
+     [blocking]\nrefusal_reason = \"no, {{user}}\"\n",
   )
   .unwrap();
   // over the megabytes a week allows

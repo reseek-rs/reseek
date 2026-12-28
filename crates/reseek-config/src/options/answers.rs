@@ -37,9 +37,9 @@ pub struct GroupAnswers {
   pub upload_speed: Option<Figure>,
   /// Place in the upload queue of every file the user asks about, starting at 1, or `real`.
   pub queue_place: Option<Figure>,
-  /// Reason a download is refused for a block, a group with no upload slots, or a daily or weekly
-  /// limit. Variables are replaced as in the profile text. Empty for the built-in reason. The
-  /// queued limits keep their built-in reasons, which other clients ask again after.
+  /// Reason a download is refused for a group with no upload slots, or a daily or weekly limit.
+  /// Variables are replaced as in the profile text. Empty for the built-in reason. The queued
+  /// limits keep their built-in reasons, which other clients ask again after.
   pub refusal_reason: Option<String>,
 }
 
@@ -121,13 +121,13 @@ mod tests {
   use std::path::Path;
 
   use cascade::{Lasts, Overrides, Watcher};
-  use serde_json::{Value, json};
+  use serde_json::Value;
 
   use super::*;
+  use crate::Options;
   use crate::load::{self, ConfigFiles, Sources};
   use crate::paths::Defaults;
   use crate::view::config_view;
-  use crate::{NOT_SHARED, Options};
 
   const USER_DEFINED: &str = "transfers.groups.user_defined";
   const BUDDIES: &str = "transfers.groups.buddies.answers";
@@ -248,29 +248,14 @@ mod tests {
   }
 
   #[test]
-  fn a_setting_left_out_is_inherited_and_a_blocked_user_is_told_of_no_slots() {
+  fn a_setting_left_out_is_inherited() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
       dir.path().join("config.toml"),
-      format!(
-        "[{USER_DEFINED}.friends]\n[transfers.groups.blacklisted.answers]\nqueue_length = \"real\"\n"
-      ),
+      format!("[{USER_DEFINED}.friends]\n"),
     )
     .unwrap();
     let config = watcher(dir.path());
     assert_eq!(answers(&config), [(); 2].map(|()| GroupAnswers::default()));
-    assert_eq!(
-      shown(&config, "blacklisted/answers"),
-      json!({
-        "description": null,
-        "picture": null,
-        "upload_slots": 0,
-        "queue_length": "real",
-        "free_slot": "no",
-        "upload_speed": null,
-        "queue_place": null,
-        "refusal_reason": NOT_SHARED,
-      })
-    );
   }
 }

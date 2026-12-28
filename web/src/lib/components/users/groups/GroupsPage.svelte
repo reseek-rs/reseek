@@ -38,10 +38,9 @@
   import { call, type Outcome } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
   import { easeOutSoft, motionFast } from "#lib/ui/motion.js";
-  import { answerNouns, answerOption, type Answers } from "#lib/users/answers.js";
+  import { answerNouns, type Answers } from "#lib/users/answers.js";
   import { countriesOf, countryName } from "#lib/users/countries.js";
   import {
-    BLACKLISTED,
     BUDDIES,
     deletePatch,
     DEFAULT,
@@ -139,27 +138,11 @@
   /** a group's settings in the options in effect */
   const settingsOf = (g: { name: string; builtin: boolean }) =>
     valueAt(app.options, g.builtin ? `transfers.groups.${g.name}` : `${USER_DEFINED}.${g.name}`);
-  const custom = (nouns: string[]) => (nouns.length ? `Overrides ${listText(nouns)}` : null);
   /** what a group sets of what its members are told, in a few words, null for nothing */
-  const told = (g: { name: string; builtin: boolean }) =>
-    custom(answerNouns(valueAt(settingsOf(g), "answers") as Answers | null | undefined));
-  /** the users blocked from uploads, who are in no group of the list */
-  const BLOCKED = { name: BLACKLISTED, builtin: true, members: 0 };
-  /**
-   * what blocked users are told that differs from the defaults, which set some of it; null for
-   * nothing, and for a user who can't read the defaults
-   */
-  const toldBlocked = $derived.by(() => {
-    const read = view.data;
-    if (!read) return null;
-    const set = valueAt(read.values, `transfers.groups.${BLACKLISTED}.answers`);
-    return custom(
-      answerNouns(
-        set as Answers | null | undefined,
-        (key) => read.fields[answerOption(BLACKLISTED, key)]?.default
-      )
-    );
-  });
+  const told = (g: { name: string; builtin: boolean }) => {
+    const nouns = answerNouns(valueAt(settingsOf(g), "answers") as Answers | null | undefined);
+    return nouns.length ? `Overrides ${listText(nouns)}` : null;
+  };
   /** what a group sets, in a few words */
   const uploads = (g: GroupSummary) => {
     // the server's privileged users go before every group, with every slot and no limits
@@ -473,24 +456,6 @@
         {#each everyone as g (g.name)}
           <li data-line={g.name} class={lineClass(g, false)}>{@render row(g, null)}</li>
         {/each}
-        <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pr-5 pl-5">
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span class="flex flex-wrap items-center gap-x-2">
-              <span class="text-sm font-medium">{groupLabel(BLACKLISTED)}</span>
-              <a
-                href={href("/users?tab=blocked")}
-                class="shrink-0 text-xs text-accent hover:underline">
-                Show list
-              </a>
-            </span>
-            <p class="text-xs text-fg-muted">
-              {["Refused uploads", toldBlocked].filter(Boolean).join(" · ")}
-            </p>
-          </div>
-          {#if editable}
-            <Button size="sm" variant="outline" onclick={() => (editing = BLOCKED)}>Edit</Button>
-          {/if}
-        </li>
       </ul>
       {#if defined.every((g) => g.builtin)}
         <EmptyRow text="No groups of your own yet" class="border-t" />

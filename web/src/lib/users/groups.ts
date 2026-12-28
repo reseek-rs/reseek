@@ -25,16 +25,13 @@ export const BUDDIES = "buddies" satisfies Builtin;
 export const LEECHERS = "leechers" satisfies Builtin;
 /** The group everyone is in, below every other, which holds what no group above sets */
 export const DEFAULT = "default" satisfies Builtin;
-/** The users blocked from uploads, whose groups count for nothing */
-export const BLACKLISTED = "blacklisted" satisfies Builtin;
 
 /** The names a user-defined group cannot take; the type check fails unless it lists them all */
 const BUILTIN: string[] = Object.keys({
   privileged: true,
   leechers: true,
   buddies: true,
-  default: true,
-  blacklisted: true
+  default: true
 } satisfies Record<Builtin, true>);
 
 /** Why `name` can't name a user-defined group, null when it can; `taken` are the names in use */
@@ -313,14 +310,8 @@ export const notSetBy = (names: string[], upload: Upload | null | undefined) => 
   return names.filter((name) => !held.has(name));
 };
 
-/** The name a group is shown by, for the groups that are not called by their own */
-const LABELS: Record<string, string> = {
-  [DEFAULT]: "Everyone",
-  [BLACKLISTED]: "Blocked users"
-};
-
 /** The name a group is shown by: the default group is everyone */
-export const groupLabel = (name: string) => LABELS[name] ?? name;
+export const groupLabel = (name: string) => (name === DEFAULT ? "Everyone" : name);
 
 /** The slots of a user's queue: null is every slot and 0 none */
 const slotsText = (slots: number | null | undefined) => {

@@ -1,11 +1,10 @@
-//! The options outside the larger sections: the base and download directories, the blocklist,
-//! search filters, logging, metrics, throttling, retention, blocking and the rooms to join.
+//! The options outside the larger sections: the base and download directories, search
+//! filters, logging, metrics, throttling, retention and the rooms to join.
 
 use soulseek_client::soulseek_proto;
 use std::time::Duration;
 use tracing_subscriber::EnvFilter;
 
-use super::blacklist::{UNDETECTED, detect_file};
 use super::fields::{
   duration_at_least, duration_off_or_at_least, http_url, is_regex, length, off_or_at_least, range,
   url_path,
@@ -13,7 +12,7 @@ use super::fields::{
 use super::paths::{download_directory, not_empty, readable_file};
 use super::{Context, Report};
 use crate::enums::LogLevel;
-use crate::{Blacklist, CountryDatabase, Logging, Options, Retention, TransferRetention};
+use crate::{CountryDatabase, Logging, Options, Retention, TransferRetention};
 
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);
@@ -49,7 +48,6 @@ pub(super) fn check(options: &Options, context: &Context, report: &mut Report) {
       report.check(key, download_directory(key, path, default));
     }
   }
-  check_blacklist(&options.blacklist, report);
   for filter in &options.filters.search.request {
     if !is_regex(filter, context.started_case_sensitive) {
       report.add(
@@ -110,11 +108,6 @@ pub(super) fn check(options: &Options, context: &Context, report: &mut Report) {
   ] {
     report.check(key, schedule.check(least));
   }
-  for scope in &options.blocking.default_scopes {
-    if let Err(message) = scope.parse::<api_types::users::blocking::BlockScope>() {
-      report.add("blocking.default_scopes", message);
-    }
-  }
   for room in &options.rooms {
     if let Err(reason) = soulseek_proto::validate_room_name(room) {
       report.add(
@@ -132,27 +125,6 @@ pub(super) fn check(options: &Options, context: &Context, report: &mut Report) {
       Duration::from_secs(30),
     ),
   );
-}
-
-fn check_blacklist(blacklist: &Blacklist, report: &mut Report) {
-  let key = "blacklist.file";
-  match &blacklist.file {
-    Some(file) => match readable_file(key, file) {
-      Err(message) => report.add(key, message),
-      Ok(()) if blacklist.enabled => {
-        // a file that cannot be read was refused by the readable check above
-        if detect_file(file).ok().flatten().is_none() {
-          report.add(key, UNDETECTED);
-        }
-      }
-      Ok(()) => {}
-    },
-    None if blacklist.enabled => report.add(
-      key,
-      "The field blacklist.enabled is true, but no blacklist.file has been specified.",
-    ),
-    None => {}
-  }
 }
 
 fn check_country_database(database: &CountryDatabase, report: &mut Report) {
@@ -299,23 +271,6 @@ mod tests {
     ] {
       assert!(metrics_url(taken).is_err(), "{taken:?}");
     }
-  }
-
-  #[test]
-  fn an_enabled_blacklist_needs_a_detectable_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut options = Options::default();
-    options.blacklist.enabled = true;
-    assert_eq!(
-      problems(&options)[0].1,
-      "The field blacklist.enabled is true, but no blacklist.file has been specified."
-    );
-    let file = dir.path().join("list.txt");
-    std::fs::write(&file, "# nothing but words\nhello\n").unwrap();
-    options.blacklist.file = Some(file.clone());
-    assert_eq!(problems(&options)[0].1, UNDETECTED);
-    std::fs::write(&file, "1.2.4.0/24\n").unwrap();
-    assert!(problems(&options).is_empty());
   }
 
   #[test]

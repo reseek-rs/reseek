@@ -803,7 +803,7 @@ export interface paths {
         };
         /**
          * What the members of `leechers`, `buddies` or a user-defined group are told about our account in
-         *     place of what everyone is told, or for `blacklisted` every user blocked from uploads.
+         *     place of what everyone is told.
          */
         get: operations["group_answers"];
         put?: never;
@@ -1468,10 +1468,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Our profile as a user in exactly the groups given would be sent it if they asked now, with the
-         *     group each value comes from. The user is made up: nothing was sent to them, and the server is
-         *     not asked. With `blacklisted` among the groups the others count for nothing, as for any blocked
-         *     user.
+         * Our profile as a user in exactly the groups given, or a blocked one, would be sent it if they
+         *     asked now, with the group each value comes from. The user is made up: nothing was sent to them,
+         *     and the server is not asked.
          */
         get: operations["get_group_preview"];
         put?: never;
@@ -4009,20 +4008,6 @@ export interface components {
             /** @description the signed logout token naming the provider session or the subject to sign out */
             logout_token: string;
         };
-        /** @description The configuration's rules that block users by pattern, address or file. */
-        BlacklistRules: {
-            /** @description the managed blocklist file, null when none is configured */
-            blocklistFile?: components["schemas"]["BlocklistFile"] | null;
-            /**
-             * @description networks whose addresses are blocked
-             * @example [
-             *       "203.0.113.0/24"
-             *     ]
-             */
-            cidrs: string[];
-            /** @description regular expressions matched against usernames */
-            patterns: string[];
-        };
         /** @description A blocked user. */
         Block: {
             /**
@@ -4113,6 +4098,27 @@ export interface components {
              */
             scopes?: components["schemas"]["BlockScope"][] | null;
         };
+        /** @description The configuration's rules that block users by pattern, address, country or file. */
+        BlockRules: {
+            /** @description the managed blocklist file, null when none is configured */
+            blocklistFile?: components["schemas"]["BlocklistFile"] | null;
+            /**
+             * @description countries whose addresses are blocked, as ISO 3166-1 alpha-2
+             * @example [
+             *       "SE"
+             *     ]
+             */
+            countries: string[];
+            /**
+             * @description networks whose addresses are blocked
+             * @example [
+             *       "203.0.113.0/24"
+             *     ]
+             */
+            networks: string[];
+            /** @description regular expressions matched against usernames */
+            patterns: string[];
+        };
         /**
          * @description What a block stops.
          * @enum {string}
@@ -4126,7 +4132,7 @@ export interface components {
         /** @description Every blocked user, and the configuration's rules that block users without naming them. */
         BlockedUsers: {
             /** @description the configuration's rules, empty when they were not asked for */
-            rules: components["schemas"]["BlacklistRules"];
+            rules: components["schemas"]["BlockRules"];
             /** @description the blocked users */
             users: components["schemas"]["Block"][];
         };
@@ -4216,7 +4222,7 @@ export interface components {
          * @description A name every instance gives a group of its own, which a user-defined group cannot take.
          * @enum {string}
          */
-        BuiltinGroup: "privileged" | "leechers" | "buddies" | "default" | "blacklisted";
+        BuiltinGroup: "privileged" | "leechers" | "buddies" | "default";
         /**
          * @description What a bulk call does to each of its transfers.
          * @enum {string}
@@ -5494,10 +5500,9 @@ export interface components {
          */
         FreeSlot: "real" | "yes" | "no";
         /**
-         * @description What a group sets of what its members are told, the reply of `GET /groups/{name}/answers`; for
-         *     `blacklisted`, what every user blocked from uploads is told. A setting that is null is taken
-         *     from the next group down the order the user is in that sets it, and in the end from our profile
-         *     and the real figures, which a blocked user gets at once.
+         * @description What a group sets of what its members are told, the reply of `GET /groups/{name}/answers`. A
+         *     setting that is null is taken from the next group down the order the user is in that sets it,
+         *     and in the end from our profile and the real figures.
          */
         GroupAnswers: {
             /**
@@ -5514,8 +5519,8 @@ export interface components {
             /** @description the place in the upload queue of every file asked about, from 1 */
             queuePlace?: components["schemas"]["Figure"] | null;
             /**
-             * @description why a download is refused for a block, a group with no upload slots, or a daily or weekly
-             *     limit, its variables as typed; empty for the built-in reason
+             * @description why a download is refused for a group with no upload slots, or a daily or weekly limit, its
+             *     variables as typed; empty for the built-in reason
              */
             refusalReason?: string | null;
             /** @description how many upload slots we have */
@@ -7152,8 +7157,8 @@ export interface components {
          */
         PortMappingStatus: "off" | "mapping" | "mapped" | "failed";
         /**
-         * @description The group each value of a [`ProfilePreview`] comes from, `blacklisted` for what blocked users
-         *     are told; null for a value of our profile or a real figure.
+         * @description The group each value of a [`ProfilePreview`] comes from; null for a value of our profile, a
+         *     real figure and what a blocked user is told.
          */
         PreviewSources: {
             /**
@@ -7320,6 +7325,8 @@ export interface components {
          *     `GET /profile/preview/{username}` and, for a user made up, of `GET /profile/preview`.
          */
         ProfilePreview: {
+            /** @description they are blocked from uploads, so their groups count for nothing */
+            blocked: boolean;
             /**
              * @description the country the country database gives their address, as ISO 3166-1 alpha-2, which decides
              *     the groups by country; null when their address is not known or the database does not say. For
@@ -7332,8 +7339,8 @@ export interface components {
             /** @description whether they are told one of those slots is free */
             freeUploadSlot: boolean;
             /**
-             * @description the highest group they are in, `default` for a user in none and `blacklisted` for one blocked
-             *     from uploads, whose groups count for nothing
+             * @description the highest group they are in, `default` for a user in none and for one blocked from
+             *     uploads
              * @example friends
              */
             group: string;
@@ -14895,11 +14902,13 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description a group the made-up user is in, `privileged` and `blacklisted` among them. Repeat the
-                 *     parameter for several, in any order. Without one the preview is what a user in no group is
-                 *     sent. A group the configuration does not have is refused
+                 * @description a group the made-up user is in, `privileged` among them. Repeat the parameter for
+                 *     several, in any order. Without one the preview is what a user in no group is sent. A group
+                 *     the configuration does not have is refused
                  */
                 group?: string[];
+                /** @description the made-up user is blocked from everything, so their groups count for nothing */
+                blocked?: boolean;
             };
             header?: never;
             path?: never;
@@ -20843,7 +20852,7 @@ export interface operations {
     blocked: {
         parameters: {
             query?: {
-                /** @description also list the users the configuration's blacklisted group names, and its rules */
+                /** @description also list the users the configuration blocks by name, and its rules */
                 includeConfig?: boolean;
             };
             header?: never;

@@ -1,16 +1,16 @@
 //! Who is blocked from what: our blocks, kept in `blocks` and in memory for the check every
-//! network edge makes, and the configuration's blacklist of names, patterns, networks and the
-//! blocklist file. A block of ours may name addresses too, and then blocks anyone connecting
-//! from them from its scopes. Each answer is remembered a while, keyed by user, address and
-//! scope.
+//! network edge makes, and the configuration's rules: names, patterns, networks, countries
+//! and the blocklist file. A block of ours may name addresses too, and then blocks anyone
+//! connecting from them from its scopes. Each answer is remembered a while, keyed by user, address
+//! and scope.
 
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
-use api_types::users::blocking::{BlacklistRules, Block, BlockScope, BlockSource, BlocklistFile};
+use api_types::users::blocking::{Block, BlockRules, BlockScope, BlockSource, BlocklistFile};
 use chrono::{DateTime, Utc};
 use regex::Regex;
 use reseek_shares::lock;
@@ -18,6 +18,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use tracing::warn;
 
 use super::blocklist::Blocklist;
+use super::country::Countries;
 use super::group_cache::Reported;
 use super::store::ensure;
 use reseek_config::Options;
@@ -213,56 +214,67 @@ pub fn expire(conn: &Connection, now: DateTime<Utc>) -> rusqlite::Result<Vec<Str
   rows.collect()
 }
 
-/// The configuration's blacklist, compiled.
+/// The configuration's rules, compiled.
 #[derive(Debug, Default)]
 struct Rules {
-  members: HashSet<String>,
+  users: HashSet<String>,
   patterns: Vec<Regex>,
-  cidrs: Vec<IpRange>,
+  networks: Vec<IpRange>,
+  /// two-letter codes, in capitals as the country database gives them
+  countries: Vec<String>,
   /// the texts as configured, for listing
   pattern_texts: Vec<String>,
-  cidr_texts: Vec<String>,
+  network_texts: Vec<String>,
 }
 
 impl Rules {
-  /// The blacklist of `options`, its name patterns matching case when `case_sensitive`.
+  /// The rules of `options`, their name patterns matching case when `case_sensitive`.
   fn of(options: &Options, case_sensitive: bool) -> Self {
-    let blacklisted = &options.transfers.groups.blacklisted;
-    let patterns = blacklisted
+    let blocking = &options.blocking;
+    let patterns = blocking
       .patterns
       .iter()
       .filter_map(|text| {
         reseek_shares::patterns::compile(text, case_sensitive)
-          .inspect_err(|e| warn!(pattern = text, error = %e, "blacklist pattern not used"))
+          .inspect_err(|e| warn!(pattern = text, error = %e, "blocked name pattern not used"))
           .ok()
       })
       .collect();
-    let cidrs = blacklisted
-      .cidrs
+    let networks = blocking
+      .networks
       .iter()
       .filter_map(|text| {
         text
           .parse::<IpRange>()
-          .inspect_err(|e| warn!(cidr = text, error = %e, "blacklist network not used"))
+          .inspect_err(|e| warn!(network = text, error = %e, "blocked network not used"))
           .ok()
       })
       .collect();
     Self {
-      members: blacklisted.members.iter().cloned().collect(),
+      users: blocking.users.iter().cloned().collect(),
       patterns,
-      cidrs,
-      pattern_texts: blacklisted.patterns.clone(),
-      cidr_texts: blacklisted.cidrs.clone(),
+      networks,
+      countries: blocking
+        .countries
+        .iter()
+        .map(|code| code.to_ascii_uppercase())
+        .collect(),
+      pattern_texts: blocking.patterns.clone(),
+      network_texts: blocking.networks.clone(),
     }
   }
 
-  fn blocks(&self, username: &str, ip: Option<IpAddr>, blocklist: Option<&Blocklist>) -> bool {
-    self.members.contains(username)
-      || self.patterns.iter().any(|p| p.is_match(username))
-      || ip.is_some_and(|ip| {
-        self.cidrs.iter().any(|range| range.contains(ip))
-          || blocklist.is_some_and(|list| list.contains(ip))
-      })
+  fn block_name(&self, username: &str) -> bool {
+    self.users.contains(username) || self.patterns.iter().any(|p| p.is_match(username))
+  }
+
+  fn block_address(&self, ip: IpAddr, countries: &Countries) -> bool {
+    self.networks.iter().any(|range| range.contains(ip))
+      // most configurations block no country, and their checks skip the lookup
+      || !self.countries.is_empty()
+        && countries
+          .of(ip)
+          .is_some_and(|country| self.countries.contains(&country))
   }
 }
 
@@ -311,6 +323,8 @@ impl Decision {
 struct Remembered {
   answers: HashMap<DecisionKey, Decision>,
   forgets: u64,
+  /// [`Countries::loads`] when the answers were worked out
+  country_loads: u64,
 }
 
 impl Remembered {
@@ -321,14 +335,14 @@ impl Remembered {
   }
 }
 
-/// Who is blocked: our blocks and the configuration's blacklist, with the remembered answers.
-#[derive(Default)]
+/// Who is blocked: our blocks and the configuration's rules, with the remembered answers.
 pub struct Blocks {
-  /// whether the blacklist's name patterns match case, as the daemon started with
+  /// whether the configured name patterns match case, as the daemon started with
   case_sensitive: bool,
   active: RwLock<HashMap<String, Active>>,
   rules: RwLock<Arc<Rules>>,
   blocklist: RwLock<Option<LoadedBlocklist>>,
+  countries: Arc<Countries>,
   decisions: Mutex<Remembered>,
   /// held from a write of the blocks table to the change of `active` that follows it, so of
   /// two changes of one user's block made at once both keep the same one
@@ -336,20 +350,38 @@ pub struct Blocks {
 }
 
 impl Blocks {
-  /// The check for `options`, with our unexpired blocks `ours`.
-  pub fn new(options: &Options, ours: &[Block]) -> Self {
+  /// The check for `options`, with our unexpired blocks `ours` and the country of each address
+  /// from `countries`.
+  pub fn new(options: &Options, ours: &[Block], countries: Arc<Countries>) -> Self {
+    let case_sensitive = options.flags.case_sensitive_regex;
     let blocks = Self {
-      case_sensitive: options.flags.case_sensitive_regex,
-      ..Self::default()
+      case_sensitive,
+      active: RwLock::default(),
+      rules: RwLock::new(Arc::new(Rules::of(options, case_sensitive))),
+      blocklist: RwLock::default(),
+      countries,
+      decisions: Mutex::default(),
+      changing: tokio::sync::Mutex::default(),
     };
-    blocks.configure(options);
     for block in ours {
       blocks.set(block);
     }
     blocks
   }
 
-  /// Takes the configuration's blacklist from `options` and forgets every remembered answer.
+  /// The remembered answers, forgotten first when a country database was loaded since they were
+  /// worked out.
+  fn remembered(&self) -> MutexGuard<'_, Remembered> {
+    let mut remembered = lock(&self.decisions);
+    let loads = self.countries.loads();
+    if remembered.country_loads != loads {
+      remembered.country_loads = loads;
+      remembered.forget(|_| true);
+    }
+    remembered
+  }
+
+  /// Takes the configuration's rules from `options` and forgets every remembered answer.
   pub fn configure(&self, options: &Options) {
     let rules = Rules::of(options, self.case_sensitive);
     *self.rules.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(rules);
@@ -440,27 +472,28 @@ impl Blocks {
       .rules
       .read()
       .unwrap_or_else(PoisonError::into_inner)
-      .blocks(username, None, None)
+      .block_name(username)
   }
 
   /// The users the configuration names.
-  pub fn configured_members(&self) -> Vec<String> {
+  pub fn configured_users(&self) -> Vec<String> {
     let rules = self.rules.read().unwrap_or_else(PoisonError::into_inner);
-    let mut members: Vec<String> = rules.members.iter().cloned().collect();
-    members.sort();
-    members
+    let mut users: Vec<String> = rules.users.iter().cloned().collect();
+    users.sort();
+    users
   }
 
   /// The configuration's rules that block without naming a user.
-  pub fn rules(&self) -> BlacklistRules {
+  pub fn rules(&self) -> BlockRules {
     let rules = self.rules.read().unwrap_or_else(PoisonError::into_inner);
     let blocklist = self
       .blocklist
       .read()
       .unwrap_or_else(PoisonError::into_inner);
-    BlacklistRules {
+    BlockRules {
       patterns: rules.pattern_texts.clone(),
-      cidrs: rules.cidr_texts.clone(),
+      networks: rules.network_texts.clone(),
+      countries: rules.countries.clone(),
       blocklist_file: blocklist.as_ref().map(|loaded| BlocklistFile {
         path: loaded.path.display().to_string(),
         entries: u32::try_from(loaded.list.count()).unwrap_or(u32::MAX),
@@ -472,7 +505,8 @@ impl Blocks {
   /// it was worked out for; nothing is worked out, so a user without one is taken as not
   /// blocked. For a check that must stay cheap and is followed by the full one.
   pub fn remembers_blocked(&self, username: &str, scope: BlockScope) -> bool {
-    lock(&self.decisions)
+    self
+      .remembered()
       .answers
       .iter()
       .any(|((name, _, remembered), decision)| {
@@ -481,7 +515,7 @@ impl Blocks {
   }
 
   /// Whether a block of ours that has not expired blocks `username` from `scope`; the
-  /// configuration's blacklist is not asked.
+  /// configuration's rules are not asked.
   pub fn ours_blocks(&self, username: &str, scope: BlockScope) -> bool {
     self
       .active
@@ -493,12 +527,12 @@ impl Blocks {
 
   /// Whether `username`, connecting from `ip` when known, is blocked from `scope`: by our
   /// block with that scope, by a block of ours with that scope naming `ip`, or by the
-  /// configuration's blacklist, which blocks from every scope. A user blocked without an
+  /// configuration's rules, which block from every scope. A user blocked without an
   /// address is blocked from every address.
   pub fn is_blocked(&self, username: &str, ip: Option<IpAddr>, scope: BlockScope) -> bool {
     let key = (username.to_string(), ip, scope);
     let forgets = {
-      let mut decisions = lock(&self.decisions);
+      let mut decisions = self.remembered();
       let forgets = decisions.forgets;
       let mut remembered = |key: &DecisionKey| {
         let decision = decisions.answers.get_mut(key).filter(|d| d.fresh())?;
@@ -529,14 +563,20 @@ impl Blocks {
         .read()
         .unwrap_or_else(PoisonError::into_inner)
         .clone();
-      let blocklist = self
-        .blocklist
-        .read()
-        .unwrap_or_else(PoisonError::into_inner);
-      rules.blocks(username, ip, blocklist.as_ref().map(|loaded| &*loaded.list))
+      rules.block_name(username)
+        || ip.is_some_and(|ip| {
+          rules.block_address(ip, &self.countries)
+            || self
+              .blocklist
+              .read()
+              .unwrap_or_else(PoisonError::into_inner)
+              .as_ref()
+              .is_some_and(|loaded| loaded.list.contains(ip))
+        })
     };
-    let mut remembered = lock(&self.decisions);
-    // a block changed while this was worked out, so the answer may be the one from before
+    let mut remembered = self.remembered();
+    // a block or the country database changed while this was worked out, so the answer may be the
+    // one from before
     if remembered.forgets != forgets {
       return blocked;
     }
@@ -567,7 +607,17 @@ impl Blocks {
 
 #[cfg(test)]
 mod tests {
+  use reseek_config::testing::temp_config;
+
   use super::*;
+  use crate::testing::country::database;
+
+  /// The check for `options`, with no country database.
+  async fn blocks_of(options: &Options) -> Blocks {
+    let temp = temp_config("");
+    let countries = Countries::open(temp.config.clone(), &temp.paths.data);
+    Blocks::new(options, &[], countries.await.unwrap())
+  }
 
   fn ours(username: &str, scopes: &[BlockScope]) -> Block {
     Block {
@@ -594,9 +644,9 @@ mod tests {
     assert_eq!(bits(&BlockScope::DEFAULT), 31, "the default scopes");
   }
 
-  #[test]
-  fn a_block_change_is_seen_at_once_despite_the_remembered_answer() {
-    let blocks = Blocks::new(&Options::default(), &[]);
+  #[tokio::test]
+  async fn a_block_change_is_seen_at_once_despite_the_remembered_answer() {
+    let blocks = blocks_of(&Options::default()).await;
     assert!(!blocks.is_blocked("alice", None, BlockScope::Uploads));
     blocks.set(&ours("alice", &[BlockScope::Uploads]));
     assert!(blocks.is_blocked("alice", None, BlockScope::Uploads));
@@ -616,9 +666,9 @@ mod tests {
     assert!(!blocks.is_blocked("alice", None, BlockScope::Uploads));
   }
 
-  #[test]
-  fn an_address_blocked_with_a_user_blocks_anyone_from_it_in_its_scopes() {
-    let blocks = Blocks::new(&Options::default(), &[]);
+  #[tokio::test]
+  async fn an_address_blocked_with_a_user_blocks_anyone_from_it_in_its_scopes() {
+    let blocks = blocks_of(&Options::default()).await;
     let at = |ip: &str, scope| blocks.is_blocked("carol", Some(ip.parse().unwrap()), scope);
     assert!(
       !at("203.0.113.7", BlockScope::Uploads),
@@ -658,12 +708,12 @@ mod tests {
     assert!(addresses_of(many).is_err());
   }
 
-  #[test]
-  fn a_full_cache_drops_the_least_recently_used_answer() {
+  #[tokio::test]
+  async fn a_full_cache_drops_the_least_recently_used_answer() {
     // everyone asked about is blocked, so the cheap check tells whose answer is remembered
     let mut options = Options::default();
-    options.transfers.groups.blacklisted.patterns = vec!["^(user|newcomer)".to_string()];
-    let blocks = Blocks::new(&options, &[]);
+    options.blocking.patterns = vec!["^(user|newcomer)".to_string()];
+    let blocks = blocks_of(&options).await;
     for n in 0..DECISIONS {
       assert!(blocks.is_blocked(&format!("user{n}"), None, BlockScope::Uploads));
     }
@@ -676,14 +726,14 @@ mod tests {
     assert!(held("newcomer"));
   }
 
-  #[test]
-  fn the_configuration_blocks_by_name_pattern_and_network_from_every_scope() {
+  #[tokio::test]
+  async fn the_configuration_blocks_by_name_pattern_and_network_from_every_scope() {
     let mut options = Options::default();
-    let blacklisted = &mut options.transfers.groups.blacklisted;
-    blacklisted.members = vec!["Mallory".to_string()];
-    blacklisted.patterns = vec!["^spam".to_string()];
-    blacklisted.cidrs = vec!["203.0.113.0/24".to_string()];
-    let blocks = Blocks::new(&options, &[]);
+    let blocking = &mut options.blocking;
+    blocking.users = vec!["Mallory".to_string()];
+    blocking.patterns = vec!["^spam".to_string()];
+    blocking.networks = vec!["203.0.113.0/24".to_string()];
+    let blocks = blocks_of(&options).await;
     assert!(blocks.is_blocked("Mallory", None, BlockScope::Distributed));
     assert!(
       !blocks.is_blocked("mallory", None, BlockScope::Uploads),
@@ -700,7 +750,7 @@ mod tests {
       "a negative answer without an address does not stand for one with"
     );
     assert!(!from("198.51.100.7"));
-    options.transfers.groups.blacklisted.members.clear();
+    options.blocking.users.clear();
     blocks.configure(&options);
     assert!(!blocks.is_blocked("Mallory", None, BlockScope::Distributed));
     options.flags.case_sensitive_regex = true;
@@ -711,12 +761,12 @@ mod tests {
     );
   }
 
-  #[test]
-  fn the_cheap_check_only_reads_what_is_remembered() {
+  #[tokio::test]
+  async fn the_cheap_check_only_reads_what_is_remembered() {
     let mut options = Options::default();
-    options.transfers.groups.blacklisted.members = vec!["mallory".to_string()];
-    options.transfers.groups.blacklisted.cidrs = vec!["203.0.113.0/24".to_string()];
-    let blocks = Blocks::new(&options, &[]);
+    options.blocking.users = vec!["mallory".to_string()];
+    options.blocking.networks = vec!["203.0.113.0/24".to_string()];
+    let blocks = blocks_of(&options).await;
     assert!(
       !blocks.remembers_blocked("mallory", BlockScope::Searches),
       "nothing remembered yet, so not blocked"
@@ -732,5 +782,45 @@ mod tests {
     );
     blocks.configure(&options);
     assert!(!blocks.remembers_blocked("carol", BlockScope::Searches));
+  }
+
+  #[tokio::test]
+  async fn a_country_blocks_the_addresses_the_database_places_there_from_every_scope() {
+    let mut options = Options::default();
+    options.blocking.countries = vec!["se".to_string()];
+    let [there, elsewhere, unknown] = ["192.0.2.7", "198.51.100.7", "203.0.113.7"];
+    let blocked = |blocks: &Blocks, ip: &str| {
+      BlockScope::ALL.map(|scope| blocks.is_blocked("carol", Some(ip.parse().unwrap()), scope))
+    };
+    assert_eq!(blocked(&blocks_of(&options).await, there), [false; 7]);
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("country.mmdb");
+    let write = |country: &str| {
+      let networks = [("192.0.2.0/24", country), ("198.51.100.0/24", "DK")];
+      std::fs::write(&file, database(&networks)).unwrap();
+    };
+    write("SE");
+    let temp = temp_config(&format!(
+      "[users]\ncountry_database = '{}'\n",
+      file.display()
+    ));
+    let countries = Countries::open(temp.config.clone(), &temp.paths.data)
+      .await
+      .unwrap();
+    let blocks = Blocks::new(&options, &[], countries.clone());
+    assert_eq!(blocked(&blocks, there), [true; 7]);
+    assert_eq!(blocked(&blocks, elsewhere), [false; 7]);
+    assert_eq!(blocked(&blocks, unknown), [false; 7]);
+    assert!(!blocks.is_blocked("carol", None, BlockScope::Uploads));
+    assert!(blocks.remembers_blocked("carol", BlockScope::Searches));
+
+    write("NO");
+    countries.refresh().await.unwrap();
+    assert!(
+      !blocks.remembers_blocked("carol", BlockScope::Searches),
+      "a new database forgets the answers of the last"
+    );
+    assert_eq!(blocked(&blocks, there), [false; 7]);
   }
 }

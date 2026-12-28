@@ -36,7 +36,6 @@
   import {
     alwaysSet,
     audienceOf,
-    BLACKLISTED,
     BUDDIES,
     DEFAULT,
     groupOption,
@@ -68,9 +67,9 @@
   // one group's settings as a form: a user-defined group's name and color, the upload settings,
   // what its members are told, the leechers' thresholds and the shares the group sees. Each
   // setting a group leaves not set comes from a lower group, and for everyone from the global
-  // transfer settings. The blocked users have only what they are told
+  // transfer settings
   type Props = {
-    /** the group, the blocked users among them, null for a new one */
+    /** the group, null for a new one */
     group: Pick<GroupSummary, "name" | "builtin" | "members"> | null;
     /** the options, read again once a save is written */
     views: Views & { data: ConfigView };
@@ -119,11 +118,9 @@
   const builtin = own ? null : uploadGroup(start.name);
   /** everyone's settings, whose not set is the global transfer settings */
   const everyone = start.name === DEFAULT;
-  /** the blocked users, who have no uploads to set and see no shares */
-  const blocked = start.name === BLACKLISTED;
   /** the built-in group with answers of its own, each an option a file may hold */
   const toldGroup = own ? null : answerGroup(start.name);
-  const title = blocked ? "Blocked users" : start.name ? `Group ${start.name}` : "New group";
+  const title = start.name ? `Group ${start.name}` : "New group";
 
   let name = $state(start.name);
   /** open from the start when a limit is set, so a set limit is never hidden */
@@ -156,13 +153,8 @@
     builtin && clearing(view, groupOption(builtin, key));
   /** why a built-in group's answer can't be cleared here, null when it can */
   const heldAnswer = (key: AnswerKey) => toldGroup && clearing(view, answerOption(toldGroup, key));
-  /**
-   * whether an answer can be left not set: not one a file holds, nor one with a default, which
-   * is back once the option is cleared
-   */
-  const unsettable = (key: AnswerKey) =>
-    !toldGroup ||
-    (!heldAnswer(key) && (view.fields[answerOption(toldGroup, key)]?.default ?? null) === null);
+  /** whether an answer can be left not set, as one a file holds can't */
+  const unsettable = (key: AnswerKey) => !heldAnswer(key);
 
   const codes = $derived(countriesIn(countries));
   const countryProblem = $derived("error" in codes ? codes.error : null);
@@ -290,8 +282,7 @@
       if (!moved.ok) toast(`Could not move the members of ${start.name}: ${moved.error}`, "error");
     }
     saving = false;
-    const done = blocked ? title : `Group ${name}`;
-    toast(withHidden(`${done} ${start.name ? "saved" : "created"}`, change.hidden));
+    toast(withHidden(`Group ${name} ${start.name ? "saved" : "created"}`, change.hidden));
     onsaved();
     onclose();
   };
@@ -414,16 +405,14 @@
       </div>
     {/if}
 
-    {#if !blocked}{@render uploadSettings()}{/if}
+    {@render uploadSettings()}
 
     {#if !everyone}
       <section class="flex flex-col gap-3" aria-labelledby="group-answers">
         <div class="flex flex-col gap-0.5">
           <h4 id="group-answers" class="text-sm font-medium">Response overrides</h4>
           <p class="text-xs text-pretty text-fg-muted">
-            {blocked
-              ? "Shown to blocked users in place of your profile and the real figures"
-              : "Shown to members in place of your profile and the real figures"}
+            Shown to members in place of your profile and the real figures
           </p>
         </div>
         <AnswersForm

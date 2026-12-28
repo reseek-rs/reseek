@@ -19,7 +19,7 @@ const fromFile = { layer: "file" as const, file: "config.toml" };
 /** The figures everyone is told */
 const FIGURES = { uploadSlots: 4, freeUploadSlot: false, queueLength: 9 };
 
-/** What the options set for the members of the group `name`, or for blocked users */
+/** What the options set for the members of the group `name` */
 const answersOf = (name: string) => {
   const groups = valueAt(options().values, "transfers.groups");
   return (valueAt(groups, `${name}.answers`) ??
@@ -49,21 +49,41 @@ const groupAnswers = (name: string): Schemas["GroupAnswers"] => {
 };
 
 /** Who a preview is for, with the groups they are in, highest first */
-type Reader = { username: string; groups: string[]; countryCode: string | null; sent: string };
+type Reader = {
+  username: string;
+  groups: string[];
+  blocked: boolean;
+  countryCode: string | null;
+  sent: string;
+};
 
-/** Our profile as a user is sent it: each value from the first of their groups to set it */
-const preview = ({ username, groups, countryCode, sent }: Reader): Schemas["ProfilePreview"] => {
+/** The figures blocked users are told */
+const BLOCKED_FIGURES = { uploadSlots: 0, freeUploadSlot: false, queueLength: 2147483647 };
+
+/**
+ * Our profile as a user is sent it: each value from the first of their groups to set it, and for a
+ * blocked user from none
+ */
+const preview = ({
+  username,
+  groups: all,
+  blocked,
+  countryCode,
+  sent
+}: Reader): Schemas["ProfilePreview"] => {
+  const groups = blocked ? [] : all;
+  const real = blocked ? BLOCKED_FIGURES : FIGURES;
   const from = (key: string) => groups.find((name) => (answersOf(name)[key] ?? null) !== null);
   const told = (key: string) => {
     const group = from(key);
     return group === undefined ? undefined : answersOf(group)[key];
   };
-  const figure = (key: string, real: number) => {
+  const figure = (key: string, unset: number) => {
     const set = told(key);
-    return typeof set === "number" ? set : real;
+    return typeof set === "number" ? set : unset;
   };
-  const uploadSlots = figure("upload_slots", FIGURES.uploadSlots);
-  const queueLength = figure("queue_length", FIGURES.queueLength);
+  const uploadSlots = figure("upload_slots", real.uploadSlots);
+  const queueLength = figure("queue_length", real.queueLength);
   const freeSlot = told("free_slot") ?? "real";
   const variables: Record<string, string> = {
     user: username,
@@ -78,6 +98,7 @@ const preview = ({ username, groups, countryCode, sent }: Reader): Schemas["Prof
   return {
     username,
     group: groups[0] ?? "default",
+    blocked,
     countryCode,
     description: String(
       told("description") ?? valueAt(options().values, "soulseek.description")
@@ -85,7 +106,7 @@ const preview = ({ username, groups, countryCode, sent }: Reader): Schemas["Prof
     pictureUrl:
       picture === "" ? null : pictureFrom ? pictureUrl(pictureFrom) : "/api/v0/profile/picture",
     uploadSlots,
-    freeUploadSlot: freeSlot === "real" ? FIGURES.freeUploadSlot : freeSlot === "yes",
+    freeUploadSlot: freeSlot === "real" ? real.freeUploadSlot : freeSlot === "yes",
     queueLength,
     sources: {
       description: from("description") ?? null,
@@ -101,21 +122,23 @@ const userPreview = (username: string) => {
   const user = byName(username);
   return preview({
     username,
-    groups: user.block ? ["blacklisted"] : user.groups.map((g) => g.name),
+    groups: user.groups.map((g) => g.name),
+    blocked: !!user.block,
     countryCode: user.countryCode ?? null,
     sent: "3.2 GiB"
   });
 };
 
-/** The preview for a user made up, who is in exactly the groups `chosen` */
-const groupPreview = (chosen: string[]) => {
+/** The preview for a user made up, who is in exactly the groups `chosen`, or `blocked` */
+const groupPreview = (chosen: string[], blocked: boolean) => {
   const ranked = ["privileged", ...groupList().groups.map((g) => g.name)].filter(
     (name) => name !== "default" && chosen.includes(name)
   );
   const countries = ranked.flatMap((name) => GROUPS.find((g) => g.name === name)?.countries ?? []);
   return preview({
     username: ME,
-    groups: chosen.includes("blacklisted") ? ["blacklisted"] : ranked,
+    groups: ranked,
+    blocked,
     countryCode: countries[0] ?? null,
     sent: "0 B"
   });
@@ -134,7 +157,9 @@ export const profileRoutes: Route[] = [
   json("put", "/api/v0/profile", changed),
   json("put", "/api/v0/profile/interests", changed),
   bytes("get", "/api/v0/profile/picture", () => picture(ME)),
-  get("/api/v0/profile/preview", ({ query }) => groupPreview(query.getAll("group"))),
+  get("/api/v0/profile/preview", ({ query }) =>
+    groupPreview(query.getAll("group"), query.get("blocked") === "true")
+  ),
   get("/api/v0/profile/preview/{username}", ({ path, query }) =>
     userPreview(query.get("username") ?? path.username)
   ),

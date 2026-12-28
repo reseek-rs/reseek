@@ -10,11 +10,9 @@ use api_types::users::BuiltinGroup;
 use cascade::Cascade;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::answers::{Figure, GroupAnswers, LARGEST_FIGURE};
-use super::{NOT_SHARED, word_or_count};
-use crate::enums::{
-  DestinationExists, FreeSlot, GroupColor, QueueStrategy, RequestStyle, RetryPartial,
-};
+use super::answers::GroupAnswers;
+use super::word_or_count;
+use crate::enums::{DestinationExists, GroupColor, QueueStrategy, RequestStyle, RetryPartial};
 
 /// Uploads, downloads and upload groups.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
@@ -259,15 +257,12 @@ pub const LEECHERS_GROUP: &str = BuiltinGroup::Leechers.as_str();
 pub const BUDDIES_GROUP: &str = BuiltinGroup::Buddies.as_str();
 /// The group of everyone in no group with upload settings of its own.
 pub const DEFAULT_GROUP: &str = BuiltinGroup::Default.as_str();
-/// The group of users who are never served.
-pub const BLACKLISTED_GROUP: &str = BuiltinGroup::Blacklisted.as_str();
 /// The names a user-defined group cannot have.
-pub const BUILTIN_GROUPS: [&str; 5] = [
+pub const BUILTIN_GROUPS: [&str; 4] = [
   PRIVILEGED_GROUP,
   LEECHERS_GROUP,
   BUDDIES_GROUP,
   DEFAULT_GROUP,
-  BLACKLISTED_GROUP,
 ];
 
 /// Whether `name` can name a group: 1 to 32 of `a-z`, `0-9`, `_` and `-`.
@@ -292,8 +287,6 @@ pub struct Groups {
   pub leechers: Leechers,
   /// The buddies.
   pub buddies: Buddies,
-  /// Users who are never served.
-  pub blacklisted: Blacklisted,
   /// User-defined groups by name. A name is 1 to 32 characters from `a-z`, `0-9`, `_` and `-`.
   #[cascade(user_keyed)]
   pub user_defined: BTreeMap<String, UserDefinedGroup>,
@@ -306,7 +299,6 @@ impl Default for Groups {
       default: Group::default(),
       leechers: Leechers::default(),
       buddies: Buddies::default(),
-      blacklisted: Blacklisted::default(),
       user_defined: BTreeMap::new(),
     }
   }
@@ -352,7 +344,7 @@ impl Groups {
   }
 
   /// What the members of the group `name` are told; `None` for privileged, `default` and
-  /// blacklisted, whose answers no group's members fall through to, and a name no group has.
+  /// a name no group has.
   pub fn answers(&self, name: &str) -> Option<&GroupAnswers> {
     match name {
       LEECHERS_GROUP => Some(&self.leechers.answers),
@@ -513,41 +505,6 @@ impl Default for LeecherThresholds {
     Self {
       files: 1,
       directories: 1,
-    }
-  }
-}
-
-/// Users who are never served.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
-#[serde(default)]
-pub struct Blacklisted {
-  /// Usernames.
-  pub members: Vec<String>,
-  /// Regular expressions matched against usernames.
-  pub patterns: Vec<String>,
-  /// Networks whose users are refused. Their private messages are also dropped and their room
-  /// messages hidden, once their address is known.
-  pub cidrs: Vec<String>,
-  /// What every user blocked from uploads is told about this account, wherever the block was
-  /// made. They start at no slots, no free slot and the longest queue. A setting left unset is
-  /// taken from the profile and the real figures, whatever groups the user is in, and a blocked
-  /// user has no real place in the queue.
-  pub answers: GroupAnswers,
-}
-
-impl Default for Blacklisted {
-  fn default() -> Self {
-    Self {
-      members: Vec::new(),
-      patterns: Vec::new(),
-      cidrs: Vec::new(),
-      answers: GroupAnswers {
-        upload_slots: Some(Figure::Fixed(0)),
-        queue_length: Some(Figure::Fixed(LARGEST_FIGURE)),
-        free_slot: Some(FreeSlot::No),
-        refusal_reason: Some(NOT_SHARED.to_string()),
-        ..GroupAnswers::default()
-      },
     }
   }
 }

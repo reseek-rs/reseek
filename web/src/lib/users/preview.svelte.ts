@@ -3,23 +3,19 @@ import { same } from "#lib/lists/keyed.svelte.js";
 import { Loader } from "#lib/loader.svelte.js";
 import { call } from "#lib/request.js";
 
-import { BLACKLISTED, type GroupSummary } from "./groups";
-
-/** Who the profile is previewed for: a user, or one made up who is in exactly `groups` */
-export type Asked = { username: string } | { groups: string[] };
-
-/** A group the preview can be asked for */
-export type GroupChoice = Pick<GroupSummary, "name" | "color">;
-
-/** The groups a preview can be asked for. A block goes before every group */
-export const previewChoices = (groups: GroupSummary[]): GroupChoice[] => [
-  { name: BLACKLISTED },
-  ...groups
-];
+/**
+ * Who the profile is previewed for: a user, or one made up who is in exactly `groups`, or
+ * `blocked` whatever their groups
+ */
+export type Asked = { username: string } | { groups: string[]; blocked: boolean };
 
 const read = (asked: Asked) =>
   "groups" in asked
-    ? call(() => api.GET("/api/v0/profile/preview", { params: { query: { group: asked.groups } } }))
+    ? call(() =>
+        api.GET("/api/v0/profile/preview", {
+          params: { query: { group: asked.groups, blocked: asked.blocked } }
+        })
+      )
     : call(() => api.GET("/api/v0/profile/preview/{username}", { params: byUser(asked.username) }));
 
 /**

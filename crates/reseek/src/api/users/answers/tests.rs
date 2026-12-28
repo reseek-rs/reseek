@@ -73,8 +73,7 @@ async fn what_a_group_sets_is_told_apart_from_what_it_leaves() {
   let app = app(
     &with_groups(
       "[transfers.groups.user_defined.friends.answers]\ndescription = \"\"\npicture = \"\"\n\
-       upload_slots = 40\nqueue_length = \"real\"\nfree_slot = \"no\"\n\
-       [transfers.groups.blacklisted.answers]\nrefusal_reason = \"no, {{user}}\"\n",
+       upload_slots = 40\nqueue_length = \"real\"\nfree_slot = \"no\"\n",
     ),
     &[],
   )
@@ -87,9 +86,6 @@ async fn what_a_group_sets_is_told_apart_from_what_it_leaves() {
       "refusalReason": null,
     })
   );
-  let blocked = answers(&app, "blacklisted").await;
-  assert_eq!(blocked["refusalReason"], "no, {{user}}");
-  assert_eq!(blocked["picture"], json!(null));
   for group in ["privileged", "default", "nobody"] {
     let path = format!("/api/v0/groups/{group}/answers");
     assert_eq!(app.send(request("GET", &path, None)).await.status, 404);
@@ -113,7 +109,7 @@ async fn each_groups_picture_round_trips_and_leaves_the_rest_of_the_group() {
     &[],
   )
   .await;
-  for group in ["friends", "buddies", "leechers", "blacklisted"] {
+  for group in ["friends", "buddies", "leechers"] {
     upload(&app, group, BLUE).await;
     let blue = picture(&app, group).await;
     upload(&app, group, RED).await;

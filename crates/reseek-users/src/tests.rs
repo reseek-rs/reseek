@@ -22,7 +22,7 @@ use crate::testing::hold_summary;
 use crate::{BlockingService, Directory, Touch, blocking, info, touch};
 
 const CONFIG: &str = "[soulseek]\nusername = \"me\"\n\
-                      [transfers.groups.blacklisted]\nmembers = [\"mallory\"]\n\
+                      [blocking]\nusers = [\"mallory\"]\n\
                       [transfers.groups.user_defined.friends]\ncolor = \"teal\"\n\
                       [transfers.groups.user_defined.vip.upload]\nslots = 2\n";
 
@@ -560,7 +560,7 @@ async fn the_blocklist_turned_on_in_the_file_blocks_at_once_and_waits_for_no_res
   std::fs::write(&list, "203.0.113.0/24\n").unwrap();
   let config = |enabled: bool| {
     format!(
-      "[blacklist]\nenabled = {enabled}\nfile = {:?}\n",
+      "[blocking.blocklist]\nenabled = {enabled}\nfile = {:?}\n",
       list.to_str().unwrap()
     )
   };

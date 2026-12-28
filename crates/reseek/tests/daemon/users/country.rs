@@ -8,12 +8,14 @@ use api_types::jobs::{JobEnding, JobSchedule, ScheduleName};
 use chrono::Utc;
 use reseek::testing::soulseek::{Server, member};
 use reseek::testing::{TRUSTED, TestApp, app, request};
+use reseek_config::NOT_SHARED;
 use reseek_shares::testing::eventually;
+use reseek_uploads::NotQueued;
 use reseek_users::testing::country::database;
 use serde_json::json;
 use soulseek_client::soulseek_proto;
 use soulseek_proto::server::{GetPeerAddressResponse, RoomData, UserJoinedRoom, UserStatus};
-use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
+use soulseek_proto::{RemoteFilename, ServerRequest, ServerResponse, UserPresence};
 
 use crate::support::{REPORTED, edges, from, reported};
 
@@ -147,6 +149,36 @@ async fn a_countrys_group_goes_by_the_address_asking_and_the_queue_by_the_one_re
     .await;
   assert_eq!(users.queue_group("alice"), "default");
   assert_eq!(slots("alice", "192.0.2.9").await, 4);
+}
+
+#[tokio::test]
+async fn a_blocked_country_is_refused_only_while_there_is_a_database() {
+  let dir = tempfile::tempdir().unwrap();
+  let file = dir.path().join("country.mmdb");
+  std::fs::write(&file, database(&[("192.0.2.0/24", "SE")])).unwrap();
+  let blocking = "[blocking]\ncountries = [\"se\"]\nrefusal_reason = \"not in {{country}}\"\n";
+  let with = |source: &str| format!("{}{blocking}", config(source));
+  let app = app(&with(file.to_str().unwrap()), &[]).await;
+  let edges = edges(&app);
+  let refused = async |address: &str| {
+    let file = RemoteFilename::from("Music\\a.mp3");
+    match reseek_peers::enqueue_download(&edges, "alice", from(address), &file).await {
+      Err(NotQueued::Refused(reason)) => reason,
+      other => panic!("not refused: {other:?}"),
+    }
+  };
+  assert_eq!(refused("192.0.2.9").await, "not in SE");
+  assert_eq!(refused("198.51.100.7").await, NOT_SHARED, "not blocked");
+  let (_, blocked) = app.call("GET", "/api/v0/users/blocked", None).await;
+  assert_eq!(blocked["rules"]["countries"], json!(["SE"]));
+
+  app
+    .configure_live(&with("off"), "users.country_database")
+    .await;
+  eventually("the block lifted", async || {
+    refused("192.0.2.9").await == NOT_SHARED
+  })
+  .await;
 }
 
 #[tokio::test]

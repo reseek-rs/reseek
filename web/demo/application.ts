@@ -83,10 +83,11 @@ const SET: Record<string, unknown> = {
   "chat.highlight_words": ["lantern", "field recording"],
   "analysis.on_download": true,
   "metrics.enabled": true,
-  "blacklist.enabled": true,
-  "blacklist.file": BLOCK_RULES.file,
-  "transfers.groups.blacklisted.patterns": BLOCK_RULES.patterns,
-  "transfers.groups.blacklisted.cidrs": BLOCK_RULES.cidrs,
+  "blocking.blocklist.enabled": true,
+  "blocking.blocklist.file": BLOCK_RULES.file,
+  "blocking.patterns": BLOCK_RULES.patterns,
+  "blocking.networks": BLOCK_RULES.networks,
+  "blocking.countries": BLOCK_RULES.countries,
   "transfers.groups.user_defined": Object.fromEntries(
     GROUPS.map((g) => [
       g.name,

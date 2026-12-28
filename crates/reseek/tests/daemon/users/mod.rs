@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 
 const CONFIG: &str = "[soulseek]\nusername = \"me\"\n\
                       [web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n\
-                      [transfers.groups.blacklisted]\nmembers = [\"mallory\"]\n\
+                      [blocking]\nusers = [\"mallory\"]\n\
                       [transfers.groups.user_defined.friends]\ncolor = \"teal\"\n\
                       [transfers.groups.user_defined.vip.upload]\nslots = 2\n";
 
@@ -335,7 +335,8 @@ async fn an_import_counts_what_it_added_and_skipped() {
 
 #[tokio::test]
 async fn a_block_of_no_scope_is_refused() {
-  let app = app(&format!("{CONFIG}[blocking]\ndefault_scopes = []\n"), &[]).await;
+  let config = CONFIG.replace("[blocking]\n", "[blocking]\ndefault_scopes = []\n");
+  let app = app(&config, &[]).await;
   let (status, _) = app
     .call("PUT", "/api/v0/users/oscar/block", Some(json!({})))
     .await;

@@ -7,7 +7,7 @@ use std::net::IpAddr;
 use std::path::Path;
 
 use reseek_config::cidr::{IpRange, unmapped};
-use reseek_config::validate::blacklist::{
+use reseek_config::validate::blocklist::{
   Format, UNDETECTED, detect, is_data, without_leading_zeros,
 };
 
@@ -50,7 +50,7 @@ impl Blocklist {
           Format::Dat => "DAT",
         };
         format!(
-          "Failed to parse {name} blacklist line {} '{line}': {reason}",
+          "Failed to parse {name} blocklist line {} '{line}': {reason}",
           index + 1
         )
       })?;

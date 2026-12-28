@@ -7,7 +7,7 @@ use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
 use chrono::Utc;
 use reseek::testing::soulseek::Server;
 use reseek::testing::{SCAN, TRUSTED, TestApp};
-use reseek_config::NOT_SHARED;
+use reseek_config::{LARGEST_FIGURE, NOT_SHARED};
 use reseek_peers::{enqueue_download, place_in_queue, search, user_info};
 use reseek_shares::testing::eventually;
 use reseek_transfer_records::Record;
@@ -178,9 +178,9 @@ async fn each_asker_is_told_what_their_groups_set_and_the_same_figures_in_a_sear
   let mallory = asked.info("mallory", REPORTED).await;
   assert_eq!(
     mallory.description,
-    "mallory blacklisted 0 no 2147483647 0/1 1 {{nope}}"
+    "mallory default 0 no 2147483647 0/1 1 {{nope}}"
   );
-  assert_eq!(figures(&mallory), (0, false, i32::MAX as u32));
+  assert_eq!(figures(&mallory), (0, false, LARGEST_FIGURE));
 
   // an answer bound for elsewhere is a stranger's too
   let state = &asked.app.state;
@@ -232,7 +232,7 @@ async fn what_was_sent_to_a_user_is_told_only_at_the_address_reported_for_them()
   for (username, group) in [
     ("alice", "friends"),
     ("carol", "default"),
-    ("mallory", "blacklisted"),
+    ("mallory", "default"),
   ] {
     asked.sent_to(username);
     let sent = asked.app.state.uploads.sent().total().files;
@@ -285,7 +285,7 @@ async fn a_reason_of_the_groups_replaces_a_days_limit_and_never_another_refusals
      answers = {{ refusal_reason = \"not now {{{{user}}}}, {{{{queue_length}}}} wait\", \
      queue_length = 8 }}\n\
      [transfers.groups.buddies]\n{limited}answers = {{ refusal_reason = \"\" }}\n\
-     [transfers.groups.blacklisted.answers]\nrefusal_reason = \"no, {{{{user}}}}\"\n"
+     [blocking]\nrefusal_reason = \"no, {{{{user}}}} of {{{{group}}}}\"\n"
   ))
   .await;
   for username in ["alice", "bob"] {
@@ -310,7 +310,7 @@ async fn a_reason_of_the_groups_replaces_a_days_limit_and_never_another_refusals
   );
   assert_eq!(
     told("mallory", SHARED).await.as_deref(),
-    Some("no, mallory")
+    Some("no, mallory of default")
   );
   for not_there in ["Music\\Album\\02.mp3", "Music\\..\\secret.txt"] {
     assert_eq!(
@@ -413,11 +413,11 @@ async fn made_up_figures_change_neither_the_queue_nor_the_slots() {
 }
 
 #[tokio::test]
-async fn a_blocked_user_is_told_what_is_set_for_them_whatever_their_groups() {
+async fn a_blocked_user_is_told_the_fixed_figures_whatever_their_groups() {
   let asked = asked(
-    "[transfers.groups.user_defined.friends.answers]\nupload_slots = 40\nupload_speed = 3\n\
-     [transfers.groups.blacklisted.answers]\ndescription = \"\"\nupload_slots = \"real\"\n\
-     free_slot = \"yes\"\nqueue_length = 2\nqueue_place = 9\n",
+    "[transfers.groups.user_defined.friends.answers]\ndescription = \"hi\"\npicture = \"\"\n\
+     upload_slots = 40\nfree_slot = \"yes\"\nqueue_length = 2\nupload_speed = 3\nqueue_place = 9\n\
+     refusal_reason = \"ask later\"\n",
   )
   .await;
   let groups = json!({ "groups": ["friends"] });
@@ -427,12 +427,22 @@ async fn a_blocked_user_is_told_what_is_set_for_them_whatever_their_groups() {
     .await;
   assert_eq!(status, 204);
   let info = asked.info("mallory", REPORTED).await;
-  assert_eq!(info.description, "");
-  assert_eq!(figures(&info), (6, true, 2));
+  assert_eq!(
+    info.description,
+    "mallory default 0 no 2147483647 0/0 1 {{nope}}"
+  );
+  assert_eq!(info.picture.as_deref(), Some(b"ours".as_slice()));
+  assert_eq!(figures(&info), (0, false, LARGEST_FIGURE));
   let found = asked.found("mallory").await;
-  assert_eq!((found.has_free_upload_slot, found.queue_length), (true, 2));
+  assert_eq!(
+    (found.has_free_upload_slot, found.queue_length),
+    (false, LARGEST_FIGURE)
+  );
   assert_ne!(found.upload_speed, 3 * 1024);
-  assert_eq!(asked.place("mallory", REPORTED, SHARED).await, Some(9));
+  assert_eq!(
+    asked.refused("mallory", SHARED).await.as_deref(),
+    Some(NOT_SHARED)
+  );
 }
 
 #[tokio::test]
@@ -442,8 +452,7 @@ async fn a_preview_is_what_the_user_is_sent_and_names_the_group_of_each_value() 
      [transfers.groups.user_defined.friends.answers]\n\
      description = \"hi {{user}}, {{files_sent_to_user}} sent\"\npicture = \"FRIENDS_PICTURE\"\n\
      queue_length = 12\n\
-     [transfers.groups.buddies.answers]\npicture = \"\"\nupload_slots = 9\n\
-     [transfers.groups.blacklisted.answers]\nqueue_length = 2\n",
+     [transfers.groups.buddies.answers]\npicture = \"\"\nupload_slots = 9\n",
   )
   .await;
   asked.sent_to("alice");
@@ -474,23 +483,13 @@ async fn a_preview_is_what_the_user_is_sent_and_names_the_group_of_each_value() 
         none.clone(),
       ],
     ),
-    (
-      "mallory",
-      "blacklisted",
-      // a block tells of no slots until something else is set
-      [
-        none.clone(),
-        none.clone(),
-        json!("blacklisted"),
-        json!("blacklisted"),
-        json!("blacklisted"),
-      ],
-    ),
+    ("mallory", "default", [(); 5].map(|()| none.clone())),
   ] {
     let path = format!("/api/v0/profile/preview/{username}");
     let (status, preview) = app.call("GET", &path, None).await;
     assert_eq!(status, 200, "{preview}");
     assert_eq!(preview["group"], group);
+    assert_eq!(preview["blocked"], username == "mallory");
     let [description, picture, slots, free, queue] = sources;
     assert_eq!(
       preview["sources"],
@@ -638,22 +637,23 @@ async fn a_preview_in_groups_is_what_a_member_of_them_all_is_sent() {
 async fn a_preview_as_blocked_counts_no_other_group() {
   let asked = asked(
     "[transfers.groups.user_defined.friends]\nupload = { slots = 3 }\n\
-     answers = { description = \"hi\", upload_slots = 40 }\n\
-     [transfers.groups.blacklisted.answers]\nupload_slots = \"real\"\nqueue_length = 2\n",
+     answers = { description = \"hi\", upload_slots = 40 }\n",
   )
   .await;
   let ours = asked.app.state.network.client().username().unwrap();
-  let blocked = previewed_in(&asked.app, &["friends", "blacklisted", "privileged"]).await;
-  assert_eq!(blocked["group"], "blacklisted");
+  let path = "/api/v0/profile/preview?group=friends&group=privileged&blocked=true";
+  let (status, blocked) = asked.app.call("GET", path, None).await;
+  assert_eq!(status, 200, "{blocked}");
+  assert_eq!(
+    (&blocked["group"], &blocked["blocked"]),
+    (&json!("default"), &json!(true))
+  );
   assert_eq!(
     blocked["description"],
-    format!("{ours} blacklisted 6 no 2 0/0 0 {{{{nope}}}}"),
+    format!("{ours} default 0 no 2147483647 0/0 0 {{{{nope}}}}"),
     "a blocked user sees no shares"
   );
-  assert_eq!(
-    origins(&blocked),
-    [&json!(null), &json!("blacklisted"), &json!("blacklisted")]
-  );
+  assert_eq!(origins(&blocked), [&json!(null); 3]);
 }
 
 #[tokio::test]
@@ -702,13 +702,12 @@ async fn a_preview_in_groups_leaves_no_trace() {
   let ours = app.state.network.client().username().unwrap();
   // what the login asked of our own name is not the preview's
   asked.server.sent_by_now(app, |_| false).await;
-  for groups in [
-    &[][..],
-    &["friends", "nordic", "leechers", "privileged"],
-    &["blacklisted"],
-  ] {
+  for groups in [&[][..], &["friends", "nordic", "leechers", "privileged"]] {
     previewed_in(app, groups).await;
   }
+  let path = "/api/v0/profile/preview?blocked=true";
+  let (status, blocked) = app.call("GET", path, None).await;
+  assert_eq!((status, &blocked["blocked"]), (200, &json!(true)));
   let asked_of_us = asked
     .server
     .sent_by_now(app, |request| match request {

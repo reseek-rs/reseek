@@ -73,7 +73,7 @@ impl std::str::FromStr for BlockScope {
 pub enum BlockSource {
   /// set from the API, and removable there
   Api,
-  /// the configuration's blacklisted group or managed blocklist; changed only there
+  /// the configuration's blocking options; changed only there
   Config,
 }
 
@@ -147,7 +147,7 @@ fn default_include_config() -> bool {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct BlockedQuery {
-  /// also list the users the configuration's blacklisted group names, and its rules
+  /// also list the users the configuration blocks by name, and its rules
   #[serde(default = "default_include_config")]
   #[param(default = true)]
   pub include_config: bool,
@@ -160,18 +160,21 @@ pub struct BlockedUsers {
   /// the blocked users
   pub users: Vec<Block>,
   /// the configuration's rules, empty when they were not asked for
-  pub rules: BlacklistRules,
+  pub rules: BlockRules,
 }
 
-/// The configuration's rules that block users by pattern, address or file.
+/// The configuration's rules that block users by pattern, address, country or file.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct BlacklistRules {
+pub struct BlockRules {
   /// regular expressions matched against usernames
   pub patterns: Vec<String>,
   /// networks whose addresses are blocked
   #[schema(example = json!(["203.0.113.0/24"]))]
-  pub cidrs: Vec<String>,
+  pub networks: Vec<String>,
+  /// countries whose addresses are blocked, as ISO 3166-1 alpha-2
+  #[schema(example = json!(["SE"]))]
+  pub countries: Vec<String>,
   /// the managed blocklist file, null when none is configured
   pub blocklist_file: Option<BlocklistFile>,
 }

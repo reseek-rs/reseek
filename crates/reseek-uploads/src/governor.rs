@@ -240,10 +240,10 @@ mod tests {
     let pace = |group: &'static str| governor.pace(Arc::new(move || group.to_string()));
     let never = CancellationToken::new();
     let before = tokio::time::Instant::now();
-    assert_eq!(pace("blacklisted").chunk(50_000, &never).await, 307);
+    assert_eq!(pace("gone").chunk(50_000, &never).await, 307);
     assert_eq!(pace(PRIVILEGED_GROUP).chunk(50_000, &never).await, 716);
     assert_eq!(tokio::time::Instant::now(), before);
-    // the default group's bucket is the one the blacklisted user emptied
+    // the default group's bucket is the one the group without a bucket emptied
     assert_eq!(pace(DEFAULT_GROUP).chunk(50_000, &never).await, 307);
     assert_eq!(
       tokio::time::Instant::now() - before,

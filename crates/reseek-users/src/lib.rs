@@ -8,7 +8,7 @@
 //! [`Directory::placement_from`] and [`Directory::placement_letting_in`], and watching users,
 //! [`Directory::watch`]. [`answers()`] is what a user in those groups is told of this account.
 //! [`Users`] answers the API's user calls with it and with what the network says about users.
-//! [`StandIn`] is a user made up for a preview, in the groups chosen for them.
+//! [`StandIn`] is a user made up for a preview, in the groups chosen for them or blocked.
 //! [`UserService`] and [`BlockingService`] are the calls the API makes of them. [`Countries`]
 //! gives the country of an address.
 
@@ -44,7 +44,7 @@ mod users;
 pub use blocking::reason_fits;
 pub use blocking_service::{BlockImport, BlockingService, Imported};
 pub use country::Countries;
-pub use groups::{Answer, Answers, Asker, Placement, answers, upload_permitted};
+pub use groups::{Answer, Answers, Placement, answers, blocked_answers, upload_permitted};
 pub use interests::{HATED, LIKED};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -129,7 +129,8 @@ pub struct Directory {
   events: EventBus,
   /// the shares, told when a user's groups change what they see
   shares: Arc<Shares>,
-  /// the country database, for the groups that go by country and the countries users are shown in
+  /// the country database, for the blocked countries, the groups that go by country and the
+  /// countries users are shown in
   countries: Arc<Countries>,
   toucher: Toucher,
   blocks: Blocks,
@@ -181,7 +182,8 @@ pub struct Parts {
   pub events: EventBus,
   /// the shares, whose browse views follow which shares each user sees
   pub shares: Arc<Shares>,
-  /// the country database, for the groups that go by country and the countries users are shown in
+  /// the country database, for the blocked countries, the groups that go by country and the
+  /// countries users are shown in
   pub countries: Arc<Countries>,
 }
 
@@ -219,11 +221,11 @@ impl Directory {
       .await
       .map_err(|e| format!("users.db: {e}"))?;
     let options = config.current().values.clone();
-    let blocks = Blocks::new(&options, &ours);
+    let blocks = Blocks::new(&options, &ours, countries.clone());
     if let Some(path) = blocklist_file(&options) {
       let list = load_blocklist(path.clone())
         .await
-        .map_err(|e| format!("blacklist not loaded from {}: {e}", path.display()))?;
+        .map_err(|e| format!("blocklist not loaded from {}: {e}", path.display()))?;
       blocks.set_blocklist(Some((path, list)));
     }
     let (toucher, receiver) = Toucher::channel();
@@ -297,7 +299,7 @@ impl Directory {
     }
   }
 
-  /// Whether the configuration's blacklist names `username`; nothing of ours counts.
+  /// Whether the configuration blocks `username` by name or pattern; nothing of ours counts.
   pub fn configuration_blocks(&self, username: &str) -> bool {
     self.blocks.configuration_blocks(username)
   }
@@ -387,7 +389,7 @@ impl Directory {
   }
 
   /// Whether `username`, connecting from `ip`, is blocked from `scope`, by our block or the
-  /// configuration's blacklist. Without `ip` the address the client has cached for the user is
+  /// configuration's rules. Without `ip` the address the client has cached for the user is
   /// checked, so a blocked address counts for messages too.
   pub fn is_blocked(&self, username: &str, ip: Option<IpAddr>, scope: BlockScope) -> bool {
     let ip = ip.or_else(|| self.cached_address(username));
@@ -739,7 +741,7 @@ impl Directory {
     *before = now;
   }
 
-  /// Takes every configuration change: the blacklist is compiled again, the blocklist file
+  /// Takes every configuration change: the blocking rules are compiled again, the blocklist file
   /// read again when its settings changed, the shares' groups checked, the server told what
   /// changed in our interests, and the cached summaries dropped, since groups may have moved.
   async fn follow_configuration(self: Arc<Self>, shutdown: CancellationToken) {
@@ -760,7 +762,7 @@ impl Directory {
           if change
             .changed
             .iter()
-            .any(|key| key.starts_with("blacklist."))
+            .any(|key| key.starts_with("blocking.blocklist."))
           {
             self.reload_blocklist(options).await;
           }
@@ -803,7 +805,7 @@ impl Directory {
       Err(e) => error!(
         path = %path.display(),
         error = e,
-        "blacklist not reloaded; the list loaded before stays"
+        "blocklist not reloaded; the list loaded before stays"
       ),
     }
   }
@@ -811,11 +813,8 @@ impl Directory {
 
 /// The blocklist file to load, when the blocklist is on.
 fn blocklist_file(options: &Options) -> Option<PathBuf> {
-  options
-    .blacklist
-    .enabled
-    .then(|| options.blacklist.file.clone())
-    .flatten()
+  let blocklist = &options.blocking.blocklist;
+  blocklist.enabled.then(|| blocklist.file.clone()).flatten()
 }
 
 /// Reads the blocklist file at `path` on a blocking thread, logging what it holds and how long
@@ -828,7 +827,7 @@ async fn load_blocklist(path: PathBuf) -> Result<Blocklist, String> {
       count = list.count(),
       path = %path.display(),
       ms = started.elapsed().as_millis() as u64,
-      "blacklist loaded"
+      "blocklist loaded"
     );
     Ok(list)
   })

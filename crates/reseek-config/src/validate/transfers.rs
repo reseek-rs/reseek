@@ -1,10 +1,12 @@
-//! Uploads, downloads and the user groups: slots, speeds, retries, where downloads go,
-//! and the groups' names, patterns and networks.
+//! Uploads, downloads and the user groups: slots, speeds, retries, where downloads go
+//! and the groups' names, order and answers.
 
 use std::time::Duration;
 
 use super::Report;
-use super::fields::{at_least, cidr, duration_at_least, is_regex, optional_at_least, range};
+use super::fields::{
+  at_least, country_code, duration_at_least, is_regex, optional_at_least, range, refusal_reason,
+};
 use super::paths::readable_file;
 use crate::mode::to_unix_file_mode;
 use crate::safety::{non_traversing, relative_everywhere};
@@ -13,7 +15,7 @@ use crate::{
   Groups, LARGEST_FIGURE, LEECHERS_GROUP, PRIVILEGED_GROUP, Transfers, is_group_name,
 };
 
-pub(super) fn check(transfers: &Transfers, case_sensitive: bool, report: &mut Report) {
+pub(super) fn check(transfers: &Transfers, report: &mut Report) {
   let upload = &transfers.upload;
   report.check(
     "transfers.upload.slots",
@@ -86,22 +88,10 @@ pub(super) fn check(transfers: &Transfers, case_sensitive: bool, report: &mut Re
   ] {
     report.check(key, at_least(key, value, 1));
   }
-  for pattern in &groups.blacklisted.patterns {
-    if !is_regex(pattern, case_sensitive) {
-      report.add(
-        "transfers.groups.blacklisted.patterns",
-        format!("The pattern '{pattern}' is not a valid regular expression."),
-      );
-    }
-  }
-  for range in &groups.blacklisted.cidrs {
-    report.check("transfers.groups.blacklisted.cidrs", cidr(range));
-  }
   check_order(groups, report);
   for (group, answers) in [
     ("buddies", &groups.buddies.answers),
     ("leechers", &groups.leechers.answers),
-    ("blacklisted", &groups.blacklisted.answers),
   ] {
     let section = format!("transfers.groups.{group}.answers");
     for (field, message) in answer_problems(&section, answers) {
@@ -124,12 +114,7 @@ pub(super) fn check(transfers: &Transfers, case_sensitive: bool, report: &mut Re
       );
     }
     for code in &group.countries {
-      if code.len() != 2 || !code.bytes().all(|b| b.is_ascii_alphabetic()) {
-        report.add(
-          key,
-          format!("The country '{code}' in {key}.countries is not a two-letter country code."),
-        );
-      }
+      report.check(key, country_code(&format!("{key}.countries"), code));
     }
     for (_, message) in answer_problems(&format!("{key}.answers"), &group.answers) {
       report.add(key, message);
@@ -165,13 +150,9 @@ fn answer_problems(section: &str, answers: &GroupAnswers) -> Vec<(&'static str, 
     }
   }
   if let Some(reason) = &answers.refusal_reason
-    && !reason.is_empty()
-    && reason.trim().is_empty()
+    && let Err(message) = refusal_reason(&format!("{section}.refusal_reason"), reason)
   {
-    problems.push((
-      "refusal_reason",
-      format!("The field {section}.refusal_reason must not contain only whitespace."),
-    ));
+    problems.push(("refusal_reason", message));
   }
   problems
 }
@@ -255,7 +236,7 @@ mod tests {
 
   fn problems(transfers: &Transfers) -> Vec<(String, String)> {
     let mut report = Report::default();
-    check(transfers, false, &mut report);
+    check(transfers, &mut report);
     report.0.into_iter().map(|i| (i.key, i.message)).collect()
   }
 

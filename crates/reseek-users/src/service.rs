@@ -391,11 +391,11 @@ impl BlockingService for Directory {
         rules: Default::default(),
       });
     }
-    // a member we also block ourselves is listed once, as our block, which is the one that can
+    // a user we also block ourselves is listed once, as our block, which is the one that can
     // be lifted here
     let configured: Vec<Block> = self
       .blocks
-      .configured_members()
+      .configured_users()
       .iter()
       .filter(|name| !users.iter().any(|ours| &ours.username == *name))
       .map(|name| blocking::configured(name))
@@ -466,7 +466,7 @@ impl BlockingService for Directory {
       if self.blocks.configuration_blocks(username) {
         return Err(ServiceError::conflict(
           "Blocked by the configuration",
-          Some("Change transfers.groups.blacklisted to unblock the user".to_string()),
+          Some("Change the blocking options to unblock the user".to_string()),
         ));
       }
       return Err(ServiceError::not_found(format!(

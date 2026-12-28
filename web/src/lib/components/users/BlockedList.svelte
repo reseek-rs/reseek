@@ -179,17 +179,21 @@
 
 <LoadError loader={blocked} />
 
-{#if rules && (rules.patterns.length || rules.cidrs.length || rules.blocklistFile)}
+{#if
+  rules &&
+  (rules.patterns.length || rules.networks.length || rules.countries.length || rules.blocklistFile)
+}
   <Notice kind="info">
     The configuration also blocks
     {listText(
       [
         rules.patterns.length && plural(rules.patterns.length, "name pattern", "name patterns"),
-        rules.cidrs.length && plural(rules.cidrs.length, "address range", "address ranges"),
+        rules.networks.length && plural(rules.networks.length, "network", "networks"),
+        rules.countries.length && plural(rules.countries.length, "country", "countries"),
         rules.blocklistFile &&
           `${plural(rules.blocklistFile.entries, "entry", "entries")} from ${rules.blocklistFile.path}`
       ].filter((p): p is string => !!p)
-    )}. These rules are set in Settings, under Groups.
+    )}
   </Notice>
 {/if}
 
