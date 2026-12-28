@@ -57,7 +57,7 @@ use reseek_scripts::Scripts;
 use reseek_searches::Searches;
 use reseek_telemetry::Telemetry;
 use reseek_uploads::Uploads;
-use reseek_users::{Directory, Users};
+use reseek_users::{Countries, Directory, Users};
 use service::Application;
 use signals::spawn_signals;
 use startup::{check_default_login, config_error, log_startup, warn_about, write_template};
@@ -129,6 +129,8 @@ pub struct AppState {
   pub databases: Arc<Databases>,
   /// the users directory, which the network engines touch and ask who is blocked
   pub users: Arc<Directory>,
+  /// the country database, which gives the country of an address
+  pub countries: Arc<Countries>,
   /// the files under the download and log directories, and which of them downloads write
   pub files: Arc<Files>,
   /// what we share, with the queries other users are answered from
@@ -262,6 +264,9 @@ impl AppState {
     )
     .await
     .map_err(StartError::Open)?;
+    let countries = Countries::open(config.clone(), &paths.data)
+      .await
+      .map_err(|e| StartError::Open(format!("country database HTTP client: {e}")))?;
     let event_log_db = event_log.database();
     let telemetry = Telemetry::new(transfers.clone(), shutdown.clone());
     let relay = Relay::new(
@@ -404,6 +409,7 @@ impl AppState {
       telemetry,
       databases,
       users,
+      countries,
       files,
       shares,
       relay,

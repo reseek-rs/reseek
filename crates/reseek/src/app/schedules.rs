@@ -19,13 +19,16 @@ use tokio::time::MissedTickBehavior;
 use tracing::{Instrument, debug, info_span, warn};
 
 use super::{AppState, maintenance};
-use reseek_config::Options;
+use reseek_config::{CountryDatabase, Options};
 use reseek_core::error::ServiceError;
 use reseek_jobs::RunOutcome;
 use reseek_jobs::store::LastRun;
 
 /// How long the scheduler waits at most before it looks at the schedules again.
 const LOOK_AGAIN: Duration = Duration::from_secs(60);
+
+/// How often the country database is refreshed: a month, as often as DB-IP publishes one.
+const COUNTRY_DATABASE: Timing = Timing::every(Duration::from_secs(2_630_016));
 
 /// A run of a schedule, as it ends.
 type Work = Pin<Box<dyn Future<Output = RunOutcome> + Send>>;
@@ -59,6 +62,7 @@ fn entries(app: &AppState, options: &Options, started: DateTime<Utc>) -> Vec<Ent
   } else {
     None
   };
+  let country_off = options.users.country_database == CountryDatabase::Off;
   let wishlist = app.searches.wishlist_interval();
   vec![
     Entry {
@@ -106,6 +110,20 @@ fn entries(app: &AppState, options: &Options, started: DateTime<Utc>) -> Vec<Ent
       runnable: release_off.is_none(),
     },
     Entry {
+      schedule: ScheduleName::CountryDatabase,
+      title: "Country database",
+      description: "Updates the database of countries by address",
+      option: None,
+      timing: if country_off {
+        Timing::Off
+      } else {
+        COUNTRY_DATABASE
+      },
+      note: country_off.then(|| "Turned off by users.country_database".to_string()),
+      never_ran_from: None,
+      runnable: !country_off,
+    },
+    Entry {
       schedule: ScheduleName::Wishlist,
       title: "Wishlist",
       description: "Searches for the next wishlist item",
@@ -144,6 +162,11 @@ async fn due(
     // what a release check found is in the state, which a restart empties, so a check made
     // before this start does not count
     ScheduleName::ReleaseCheck => scheduled.filter(|at| *at >= app.jobs.scheduler_started()),
+    // the database itself counts: one from another source than the option names is due at once
+    ScheduleName::CountryDatabase => match app.countries.retry_at() {
+      Some(at) => return Some(at.max(now)),
+      None => app.countries.refreshed_at(),
+    },
     ScheduleName::Cleanup | ScheduleName::Vacuum | ScheduleName::Wishlist => scheduled,
   };
   entry
@@ -282,6 +305,7 @@ fn running(app: &AppState, schedule: ScheduleName) -> bool {
     ScheduleName::Cleanup
     | ScheduleName::Vacuum
     | ScheduleName::ReleaseCheck
+    | ScheduleName::CountryDatabase
     | ScheduleName::Wishlist => app.jobs.schedule_running(schedule),
   }
 }
@@ -307,6 +331,7 @@ async fn start(app: &AppState, schedule: ScheduleName, starter: JobStarter) {
       Box::pin(async move { maintenance::vacuum(&run, starter, listed).await })
     }
     ScheduleName::ReleaseCheck => Box::pin(async move { release_check(&run).await }),
+    ScheduleName::CountryDatabase => Box::pin(async move { country_database(&run).await }),
     ScheduleName::Wishlist => Box::pin(async move { run.searches.wishlist_turn().await }),
   };
   if !app.jobs.begin_schedule(schedule) {
@@ -366,6 +391,20 @@ async fn release_check(app: &AppState) -> RunOutcome {
         job_id: None,
       }
     }
+  }
+}
+
+/// Downloads the country database again, or reads its file again.
+async fn country_database(app: &AppState) -> RunOutcome {
+  let (ending, summary, error) = match app.countries.refresh().await {
+    Ok(summary) => (JobEnding::Succeeded, summary, None),
+    Err(e) => (JobEnding::Failed, None, Some(e)),
+  };
+  RunOutcome {
+    ending,
+    error,
+    summary,
+    job_id: None,
   }
 }
 

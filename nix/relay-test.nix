@@ -47,6 +47,7 @@
         port_mapping = false;
       };
       flags.no_version_check = true;
+      users.country_database = "off";
       web.https.disabled = true;
     };
   };

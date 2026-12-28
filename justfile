@@ -77,7 +77,7 @@ release-check PLATFORM:
     dist/reseek-{{ PLATFORM }} --version
     dist/reseek-agent-{{ PLATFORM }} --version
     app="$(mktemp -d)"
-    RESEEK_PASSWORD=release-check dist/reseek-{{ PLATFORM }} --app-dir "$app" --no-logo \
+    RESEEK_PASSWORD=release-check RESEEK_USERS_COUNTRY_DATABASE=off dist/reseek-{{ PLATFORM }} --app-dir "$app" --no-logo \
       --no-https --no-version-check --http-ip-address 127.0.0.1 --http-port 5039 &
     daemon=$!
     trap 'kill "$daemon" 2> /dev/null || true; rm -rf "$app"' EXIT
@@ -124,7 +124,7 @@ docker-check: docker
     #!/usr/bin/env bash
     set -euo pipefail
     runtime="$(command -v podman || command -v docker)"
-    id="$("$runtime" run -d -e RESEEK_PASSWORD=docker-check reseek)"
+    id="$("$runtime" run -d -e RESEEK_PASSWORD=docker-check -e RESEEK_USERS_COUNTRY_DATABASE=off reseek)"
     trap '"$runtime" rm -f "$id" > /dev/null' EXIT
     for _ in $(seq 60); do
       if [ "$("$runtime" inspect -f '{{{{.State.Running}}' "$id")" != true ]; then break; fi

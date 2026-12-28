@@ -73,10 +73,16 @@ async fn start(dir: tempfile::TempDir, env: &[(&str, &str)]) -> TestApp {
   let defaults = Defaults::new(Some(dir.path()));
   // tests never reach the release feed, and the startup share scan raises a job and its events
   // beside what the test does, so a test that wants one sets RESEEK_NO_SHARE_SCAN=false
-  let quiet = [
+  let mut quiet = vec![
     ("RESEEK_NO_VERSION_CHECK", "true"),
     ("RESEEK_NO_SHARE_SCAN", "true"),
   ];
+  // nor do they reach a country database's host. a variable would outrank the file, whose
+  // option a test changes while the daemon runs
+  let config = std::fs::read_to_string(dir.path().join("config.toml")).unwrap();
+  if !config.contains("country_database") {
+    quiet.push(("RESEEK_USERS_COUNTRY_DATABASE", "off"));
+  }
   let unset = quiet
     .iter()
     .filter(|(name, _)| env.iter().all(|(set, _)| set != name));

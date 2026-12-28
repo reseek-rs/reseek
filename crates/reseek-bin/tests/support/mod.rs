@@ -184,6 +184,8 @@ impl Daemon {
       ])
       .args(args)
       .env_clear()
+      // never the country database's host
+      .env("RESEEK_USERS_COUNTRY_DATABASE", "off")
       .envs(env.iter().copied());
     let mut process = Process::spawn(&mut command);
     let port = Self::started(&mut process);

@@ -7,7 +7,8 @@
 //! groups, [`Directory::placement`], [`Directory::fetch_placement`] and
 //! [`Directory::placement_letting_in`], and watching users, [`Directory::watch`]. [`Users`]
 //! answers the API's user calls with it and with what the network says about users.
-//! [`UserService`] and [`BlockingService`] are the calls the API makes of them.
+//! [`UserService`] and [`BlockingService`] are the calls the API makes of them. [`Countries`]
+//! gives the country of an address.
 
 #![warn(missing_docs)]
 
@@ -16,6 +17,7 @@ mod blocking_service;
 mod blocklist;
 mod browse;
 mod buddies;
+mod country;
 mod group_cache;
 mod groups;
 mod identity;
@@ -38,6 +40,7 @@ mod users;
 
 pub use blocking::reason_fits;
 pub use blocking_service::{BlockImport, BlockingService, Imported};
+pub use country::Countries;
 pub use groups::{Placement, upload_permitted};
 pub use interests::{HATED, LIKED};
 

@@ -7625,7 +7625,7 @@ export interface components {
          *     its kept last run know it by.
          * @enum {string}
          */
-        ScheduleName: "share-rescan" | "cleanup" | "vacuum" | "release-check" | "wishlist";
+        ScheduleName: "share-rescan" | "cleanup" | "vacuum" | "release-check" | "country-database" | "wishlist";
         /** @description The data of `ScriptRunCompleted`: how one run of a script went. */
         ScriptRunCompleted: {
             /**

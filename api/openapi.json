@@ -25250,6 +25250,7 @@
           "cleanup",
           "vacuum",
           "release-check",
+          "country-database",
           "wishlist"
         ]
       },

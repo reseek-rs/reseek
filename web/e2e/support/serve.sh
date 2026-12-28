@@ -47,6 +47,8 @@ disabled = true
 no_connect = true
 no_version_check = true
 no_share_scan = true
+[users]
+country_database = "off"
 TOML
 # standard output is the daemon's log, which daemon.ts reads
 [ -n "${E2E_SEED:-}" ] && "$E2E_SEED" "$dir" >&2

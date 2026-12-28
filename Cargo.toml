@@ -95,6 +95,8 @@ humantime-serde = "1"
 igd-next = { version = "0.18", default-features = false, features = ["aio_tokio"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "gif", "webp"] }
 lofty = "0.26"
+# reads the country database
+maxminddb = "0.34"
 mime_guess = "2"
 netdev = { version = "0.48", default-features = false, features = ["gateway"] }
 notify = "9"

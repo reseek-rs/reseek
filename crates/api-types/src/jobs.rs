@@ -286,6 +286,8 @@ pub enum ScheduleName {
   Vacuum,
   /// checks for a new release
   ReleaseCheck,
+  /// downloads the country database again, or reads its file again
+  CountryDatabase,
   /// sends the next wishlist search
   Wishlist,
 }
@@ -298,6 +300,7 @@ impl ScheduleName {
       Self::Cleanup => "cleanup",
       Self::Vacuum => "vacuum",
       Self::ReleaseCheck => "release-check",
+      Self::CountryDatabase => "country-database",
       Self::Wishlist => "wishlist",
     }
   }
@@ -363,7 +366,14 @@ mod tests {
   #[test]
   fn a_schedule_name_is_written_as_the_api_writes_it() {
     use ScheduleName::*;
-    for name in [ShareRescan, Cleanup, Vacuum, ReleaseCheck, Wishlist] {
+    for name in [
+      ShareRescan,
+      Cleanup,
+      Vacuum,
+      ReleaseCheck,
+      CountryDatabase,
+      Wishlist,
+    ] {
       assert_eq!(serde_json::to_value(name).unwrap(), name.as_str());
     }
   }

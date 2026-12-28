@@ -49,6 +49,11 @@ pub fn info() -> VersionInfo {
   }
 }
 
+/// How reseek names itself in the requests it makes, with `full`, the version as [`info`] has it.
+pub fn user_agent(full: &str) -> String {
+  format!("reseek v{full}")
+}
+
 /// Reads the release feed.
 pub struct Releases {
   http: reqwest::Client,
@@ -119,7 +124,7 @@ impl Releases {
     let response = self
       .http
       .get(&self.feed)
-      .header("User-Agent", format!("reseek v{full}"))
+      .header("User-Agent", user_agent(full))
       .header("Accept", "application/vnd.github+json")
       .send()
       .await
