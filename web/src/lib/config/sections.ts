@@ -166,7 +166,10 @@ export const BLOCKING: Section = {
     },
     { key: "transfers.groups.blacklisted.cidrs", label: "Blocked networks", control: "cidr-list" },
     { key: "blocking.default_scopes", label: "Default block scopes" },
-    { key: "blocking.refusal_message", label: "Message to blocked users" },
+    {
+      key: "transfers.groups.blacklisted.answers.refusal_reason",
+      label: "Message to blocked users"
+    },
     { key: "blacklist.enabled", label: "Address blocklist" },
     {
       key: "blacklist.file",
@@ -581,7 +584,8 @@ export const sections: Section[] = [
       ...under("Users", [
         { key: "retention.users", label: "Users not seen" },
         { key: "users.cache_pictures", label: "Keep profile pictures" },
-        { key: "users.picture_max_bytes", label: "Largest profile picture kept" }
+        { key: "users.picture_max_bytes", label: "Largest profile picture kept" },
+        { key: "users.country_database", label: "Country database" }
       ])
     ]
   },

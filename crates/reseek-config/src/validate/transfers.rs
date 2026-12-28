@@ -4,12 +4,13 @@
 use std::time::Duration;
 
 use super::Report;
-use super::fields::{at_least, cidr, duration_at_least, is_regex, optional_at_least};
+use super::fields::{at_least, cidr, duration_at_least, is_regex, optional_at_least, range};
+use super::paths::readable_file;
 use crate::mode::to_unix_file_mode;
 use crate::safety::{non_traversing, relative_everywhere};
 use crate::{
-  BUDDIES_GROUP, BUILTIN_GROUPS, DEFAULT_GROUP, Destination, Groups, LEECHERS_GROUP,
-  PRIVILEGED_GROUP, Transfers, is_group_name,
+  BUDDIES_GROUP, BUILTIN_GROUPS, DEFAULT_GROUP, Destination, Figure, GroupAnswers, GroupPicture,
+  Groups, LARGEST_FIGURE, LEECHERS_GROUP, PRIVILEGED_GROUP, Transfers, is_group_name,
 };
 
 pub(super) fn check(transfers: &Transfers, case_sensitive: bool, report: &mut Report) {
@@ -97,7 +98,17 @@ pub(super) fn check(transfers: &Transfers, case_sensitive: bool, report: &mut Re
     report.check("transfers.groups.blacklisted.cidrs", cidr(range));
   }
   check_order(groups, report);
-  for name in groups.user_defined.keys() {
+  for (group, answers) in [
+    ("buddies", &groups.buddies.answers),
+    ("leechers", &groups.leechers.answers),
+    ("blacklisted", &groups.blacklisted.answers),
+  ] {
+    let section = format!("transfers.groups.{group}.answers");
+    for (field, message) in answer_problems(&section, answers) {
+      report.add(&format!("{section}.{field}"), message);
+    }
+  }
+  for (name, group) in &groups.user_defined {
     let key = &format!("transfers.groups.user_defined.{name}");
     if BUILTIN_GROUPS.contains(&name.as_str()) {
       report.add(
@@ -112,7 +123,49 @@ pub(super) fn check(transfers: &Transfers, case_sensitive: bool, report: &mut Re
         format!("The group name '{name}' must be 1 to 32 characters from a-z, 0-9, _ and -."),
       );
     }
+    for (_, message) in answer_problems(&format!("{key}.answers"), &group.answers) {
+      report.add(key, message);
+    }
   }
+}
+
+/// What is wrong with a group's answers, each problem with the field it is about. `section` is
+/// where the answers are, for the messages. A variable no template knows is no problem.
+fn answer_problems(section: &str, answers: &GroupAnswers) -> Vec<(&'static str, String)> {
+  let mut problems = Vec::new();
+  if let Some(GroupPicture::File(path)) = &answers.picture
+    && let Err(message) = readable_file(&format!("{section}.picture"), path)
+  {
+    problems.push(("picture", message));
+  }
+  for (field, figure, min, max) in [
+    ("upload_slots", answers.upload_slots, 0, LARGEST_FIGURE),
+    ("queue_length", answers.queue_length, 0, LARGEST_FIGURE),
+    // told in bytes per second
+    (
+      "upload_speed",
+      answers.upload_speed,
+      0,
+      LARGEST_FIGURE / 1024,
+    ),
+    ("queue_place", answers.queue_place, 1, LARGEST_FIGURE),
+  ] {
+    if let Some(Figure::Fixed(number)) = figure
+      && let Err(message) = range(&format!("{section}.{field}"), number, min, max)
+    {
+      problems.push((field, message));
+    }
+  }
+  if let Some(reason) = &answers.refusal_reason
+    && !reason.is_empty()
+    && reason.trim().is_empty()
+  {
+    problems.push((
+      "refusal_reason",
+      format!("The field {section}.refusal_reason must not contain only whitespace."),
+    ));
+  }
+  problems
 }
 
 /// A speed limit, when set, is at least 1 KiB/s; no limit is the option left unset.
@@ -246,6 +299,58 @@ mod tests {
       ],
       "a name no group has is passed over"
     );
+  }
+
+  #[test]
+  fn answers_refuse_what_cannot_be_told_and_keep_unknown_variables() {
+    let mut transfers = Transfers::default();
+    let mut answers = GroupAnswers {
+      description: Some("{{nope}} {{ {{user".into()),
+      refusal_reason: Some("{{nope}}".into()),
+      upload_slots: Some(Figure::Fixed(LARGEST_FIGURE)),
+      queue_length: Some(Figure::Fixed(0)),
+      queue_place: Some(Figure::Real),
+      picture: Some(GroupPicture::None),
+      ..GroupAnswers::default()
+    };
+    transfers.groups.leechers.answers = answers.clone();
+    assert_eq!(problems(&transfers), []);
+
+    answers = GroupAnswers {
+      picture: Some(GroupPicture::File("/nowhere/friends.jpg".into())),
+      upload_slots: Some(Figure::Fixed(LARGEST_FIGURE + 1)),
+      upload_speed: Some(Figure::Fixed(LARGEST_FIGURE / 1024 + 1)),
+      queue_place: Some(Figure::Fixed(0)),
+      refusal_reason: Some(" ".into()),
+      ..GroupAnswers::default()
+    };
+    transfers.groups.leechers.answers = answers.clone();
+    transfers.groups.user_defined.insert(
+      "friends".into(),
+      UserDefinedGroup {
+        answers,
+        ..UserDefinedGroup::default()
+      },
+    );
+    let fields = [
+      "picture",
+      "upload_slots",
+      "upload_speed",
+      "queue_place",
+      "refusal_reason",
+    ];
+    let found = problems(&transfers);
+    let keys: Vec<&str> = found.iter().map(|(key, _)| key.as_str()).collect();
+    let leechers = fields.map(|field| format!("transfers.groups.leechers.answers.{field}"));
+    let friends = "transfers.groups.user_defined.friends";
+    assert_eq!(keys[..5], leechers);
+    assert_eq!(keys[5..], [friends; 5], "an entry's problems go by its key");
+    for (field, (_, message)) in fields.iter().zip(&found[5..]) {
+      assert!(
+        message.contains(&format!("{friends}.answers.{field} ")),
+        "{message}"
+      );
+    }
   }
 
   #[test]

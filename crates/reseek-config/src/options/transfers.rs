@@ -9,7 +9,11 @@ use api_types::users::BuiltinGroup;
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
-use crate::enums::{DestinationExists, GroupColor, QueueStrategy, RequestStyle, RetryPartial};
+use super::NOT_SHARED;
+use super::answers::{Figure, GroupAnswers, LARGEST_FIGURE};
+use crate::enums::{
+  DestinationExists, FreeSlot, GroupColor, QueueStrategy, RequestStyle, RetryPartial,
+};
 
 /// Uploads, downloads and upload groups.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
@@ -346,6 +350,8 @@ pub struct Buddies {
   /// start at no limit, so buddies have a queue of their own served before everyone else and a
   /// buddy who shares too little is not slowed by the leechers' settings.
   pub upload: GroupUpload,
+  /// What buddies are told about this account.
+  pub answers: GroupAnswers,
 }
 
 impl Default for Buddies {
@@ -356,6 +362,7 @@ impl Default for Buddies {
         speed_limit: Some(0),
         ..GroupUpload::default()
       },
+      answers: GroupAnswers::default(),
     }
   }
 }
@@ -404,6 +411,8 @@ impl GroupUpload {
 pub struct Leechers {
   /// Upload queue and limits of the group.
   pub upload: GroupUpload,
+  /// What the group is told about this account.
+  pub answers: GroupAnswers,
   /// Minimum a user must share to stay out of the group.
   pub thresholds: LeecherThresholds,
 }
@@ -428,7 +437,7 @@ impl Default for LeecherThresholds {
 }
 
 /// Users who are never served.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
 #[serde(default)]
 pub struct Blacklisted {
   /// Usernames.
@@ -438,6 +447,28 @@ pub struct Blacklisted {
   /// Networks whose users are refused. Their private messages are also dropped and their room
   /// messages hidden, once their address is known.
   pub cidrs: Vec<String>,
+  /// What every user blocked from uploads is told about this account, wherever the block was
+  /// made. They start at no slots, no free slot and the longest queue. A setting left unset is
+  /// taken from the profile and the real figures, whatever groups the user is in, and a blocked
+  /// user has no real place in the queue.
+  pub answers: GroupAnswers,
+}
+
+impl Default for Blacklisted {
+  fn default() -> Self {
+    Self {
+      members: Vec::new(),
+      patterns: Vec::new(),
+      cidrs: Vec::new(),
+      answers: GroupAnswers {
+        upload_slots: Some(Figure::Fixed(0)),
+        queue_length: Some(Figure::Fixed(LARGEST_FIGURE)),
+        free_slot: Some(FreeSlot::No),
+        refusal_reason: Some(NOT_SHARED.to_string()),
+        ..GroupAnswers::default()
+      },
+    }
+  }
 }
 
 /// A user-defined group.
@@ -446,6 +477,8 @@ pub struct Blacklisted {
 pub struct UserDefinedGroup {
   /// Upload queue and limits of the group.
   pub upload: GroupUpload,
+  /// What the group is told about this account.
+  pub answers: GroupAnswers,
   /// Color the group is shown in.
   pub color: GroupColor,
 }

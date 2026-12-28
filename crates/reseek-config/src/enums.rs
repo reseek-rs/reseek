@@ -158,6 +158,19 @@ option_enum! {
 }
 
 option_enum! {
+  /// Whether a group is told that an upload slot is free.
+  pub enum FreeSlot {
+    /// what is true
+    #[default]
+    Real = "real",
+    /// one is free
+    Yes = "yes",
+    /// none is free
+    No = "no",
+  }
+}
+
+option_enum! {
   /// How a download asks the peer for the file.
   pub enum RequestStyle {
     /// the queue request every current client sends; the peer does not answer it

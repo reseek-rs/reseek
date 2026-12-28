@@ -137,7 +137,10 @@ describe("the options a group's save writes", () => {
     transfers: {
       groups: {
         order: ["buddies", "jazz", "leechers"],
-        user_defined: { jazz: { color: "teal", upload: null }, bop: { color: "red" } },
+        user_defined: {
+          jazz: { color: "teal", upload: null, answers: { description: "hi" } },
+          bop: { color: "red" }
+        },
         buddies: { upload: { slots: 0, speed_limit: 0 } },
         leechers: { upload: { limits: { daily: { files: 10 } } } }
       }
@@ -177,6 +180,7 @@ describe("the options a group's save writes", () => {
     expect(jazz.color).toBe("teal");
     expect((jazz.upload as Upload).slots).toBe(3);
     expect((jazz.upload as Upload).speed_limit).toBeNull();
+    expect(jazz.answers).toEqual({ description: "hi" });
     expect(patch.set["transfers.groups.order"]).toBeUndefined();
   });
 

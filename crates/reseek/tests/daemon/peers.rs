@@ -145,9 +145,9 @@ async fn a_file_sent_unasked_is_refused_for_a_name_of_no_file_or_a_blocked_sende
 }
 
 #[tokio::test]
-async fn an_address_blocked_with_a_user_is_refused_with_the_refusal_message() {
+async fn an_address_blocked_with_a_user_is_refused_with_the_reason_for_blocked_users() {
   let app = app(
-    &format!("{CONFIG}[blocking]\nrefusal_message = \"Banned\"\n"),
+    &format!("{CONFIG}[transfers.groups.blacklisted.answers]\nrefusal_reason = \"Banned\"\n"),
     &[],
   )
   .await;

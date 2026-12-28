@@ -32,8 +32,7 @@
         "browse",
         "messages",
         "rooms"
-      ],
-      "refusal_message": "File not shared."
+      ]
     },
     "chat": {
       "accept_private_room_invitations": true,
@@ -332,11 +331,31 @@
       },
       "groups": {
         "blacklisted": {
+          "answers": {
+            "description": null,
+            "free_slot": "no",
+            "picture": null,
+            "queue_length": 2147483647,
+            "queue_place": null,
+            "refusal_reason": "File not shared.",
+            "upload_slots": 0,
+            "upload_speed": null
+          },
           "cidrs": [],
           "members": [],
           "patterns": []
         },
         "buddies": {
+          "answers": {
+            "description": null,
+            "free_slot": null,
+            "picture": null,
+            "queue_length": null,
+            "queue_place": null,
+            "refusal_reason": null,
+            "upload_slots": null,
+            "upload_speed": null
+          },
           "upload": {
             "limits": {
               "daily": {
@@ -385,6 +404,16 @@
           }
         },
         "leechers": {
+          "answers": {
+            "description": null,
+            "free_slot": null,
+            "picture": null,
+            "queue_length": null,
+            "queue_place": null,
+            "refusal_reason": null,
+            "upload_slots": null,
+            "upload_speed": null
+          },
           "thresholds": {
             "directories": 1,
             "files": 1
@@ -446,6 +475,7 @@
     },
     "users": {
       "cache_pictures": true,
+      "country_database": "https://download.db-ip.com/free/dbip-country-lite-{{year}}-{{month}}.mmdb.gz",
       "picture_max_bytes": "1.9 MiB"
     },
     "web": {
@@ -711,22 +741,6 @@
         "messages",
         "rooms"
       ],
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "blocking.refusal_message": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": "RESEEK_BLOCKING_REFUSAL_MESSAGE",
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "What a user blocked from uploads is told when they try to download from this account.",
-      "choices": null,
-      "default": "File not shared.",
       "apply": "live",
       "secret": false,
       "notApplied": null,
@@ -3516,6 +3530,138 @@
       "notApplied": null,
       "entries": []
     },
+    "transfers.groups.blacklisted.answers.description": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Profile text. Variables such as `{{user}}`, the name of the user asking, are replaced with their values, and an unknown one is left as written. Empty for no text.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.blacklisted.answers.free_slot": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Whether an upload slot is free: `yes`, `no` or `real`.",
+      "choices": [
+        "real",
+        "yes",
+        "no"
+      ],
+      "default": "no",
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.blacklisted.answers.picture": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Profile picture: JPEG, GIF or BMP. Empty for no picture. A relative path counts from the file that sets it.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.blacklisted.answers.queue_length": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Number of queued uploads, or `real`.",
+      "choices": null,
+      "default": 2147483647,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.blacklisted.answers.queue_place": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Place in the upload queue of every file the user asks about, starting at 1, or `real`.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.blacklisted.answers.refusal_reason": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Reason a download is refused for a block, a group with no slots or a limit reached. Variables are replaced as in the profile text. Empty for the built-in reason.",
+      "choices": null,
+      "default": "File not shared.",
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.blacklisted.answers.upload_slots": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Number of upload slots, or `real`.",
+      "choices": null,
+      "default": 0,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.blacklisted.answers.upload_speed": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Upload speed in search results in KiB/s, or `real`.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
     "transfers.groups.blacklisted.cidrs": {
       "source": {
         "layer": "default"
@@ -3565,6 +3711,138 @@
       "doc": "Regular expressions matched against usernames.",
       "choices": null,
       "default": [],
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.buddies.answers.description": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Profile text. Variables such as `{{user}}`, the name of the user asking, are replaced with their values, and an unknown one is left as written. Empty for no text.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.buddies.answers.free_slot": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Whether an upload slot is free: `yes`, `no` or `real`.",
+      "choices": [
+        "real",
+        "yes",
+        "no"
+      ],
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.buddies.answers.picture": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Profile picture: JPEG, GIF or BMP. Empty for no picture. A relative path counts from the file that sets it.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.buddies.answers.queue_length": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Number of queued uploads, or `real`.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.buddies.answers.queue_place": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Place in the upload queue of every file the user asks about, starting at 1, or `real`.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.buddies.answers.refusal_reason": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Reason a download is refused for a block, a group with no slots or a limit reached. Variables are replaced as in the profile text. Empty for the built-in reason.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.buddies.answers.upload_slots": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Number of upload slots, or `real`.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.buddies.answers.upload_speed": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Upload speed in search results in KiB/s, or `real`.",
+      "choices": null,
+      "default": null,
       "apply": "live",
       "secret": false,
       "notApplied": null,
@@ -3960,6 +4238,138 @@
       "notApplied": null,
       "entries": []
     },
+    "transfers.groups.leechers.answers.description": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Profile text. Variables such as `{{user}}`, the name of the user asking, are replaced with their values, and an unknown one is left as written. Empty for no text.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.leechers.answers.free_slot": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Whether an upload slot is free: `yes`, `no` or `real`.",
+      "choices": [
+        "real",
+        "yes",
+        "no"
+      ],
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.leechers.answers.picture": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Profile picture: JPEG, GIF or BMP. Empty for no picture. A relative path counts from the file that sets it.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.leechers.answers.queue_length": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Number of queued uploads, or `real`.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.leechers.answers.queue_place": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Place in the upload queue of every file the user asks about, starting at 1, or `real`.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.leechers.answers.refusal_reason": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Reason a download is refused for a block, a group with no slots or a limit reached. Variables are replaced as in the profile text. Empty for the built-in reason.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.leechers.answers.upload_slots": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Number of upload slots, or `real`.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "transfers.groups.leechers.answers.upload_speed": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": null,
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Upload speed in search results in KiB/s, or `real`.",
+      "choices": null,
+      "default": null,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
     "transfers.groups.leechers.thresholds.directories": {
       "source": {
         "layer": "default"
@@ -4323,6 +4733,74 @@
           "secret": false
         },
         {
+          "key": "answers.description",
+          "kind": "string",
+          "doc": "Profile text. Variables such as `{{user}}`, the name of the user asking, are replaced with their values, and an unknown one is left as written. Empty for no text.",
+          "choices": null,
+          "default": null,
+          "secret": false
+        },
+        {
+          "key": "answers.picture",
+          "kind": "string",
+          "doc": "Profile picture: JPEG, GIF or BMP. Empty for no picture. A relative path counts from the file that sets it.",
+          "choices": null,
+          "default": null,
+          "secret": false
+        },
+        {
+          "key": "answers.upload_slots",
+          "kind": "string",
+          "doc": "Number of upload slots, or `real`.",
+          "choices": null,
+          "default": null,
+          "secret": false
+        },
+        {
+          "key": "answers.queue_length",
+          "kind": "string",
+          "doc": "Number of queued uploads, or `real`.",
+          "choices": null,
+          "default": null,
+          "secret": false
+        },
+        {
+          "key": "answers.free_slot",
+          "kind": "string",
+          "doc": "Whether an upload slot is free: `yes`, `no` or `real`.",
+          "choices": [
+            "real",
+            "yes",
+            "no"
+          ],
+          "default": null,
+          "secret": false
+        },
+        {
+          "key": "answers.upload_speed",
+          "kind": "string",
+          "doc": "Upload speed in search results in KiB/s, or `real`.",
+          "choices": null,
+          "default": null,
+          "secret": false
+        },
+        {
+          "key": "answers.queue_place",
+          "kind": "string",
+          "doc": "Place in the upload queue of every file the user asks about, starting at 1, or `real`.",
+          "choices": null,
+          "default": null,
+          "secret": false
+        },
+        {
+          "key": "answers.refusal_reason",
+          "kind": "string",
+          "doc": "Reason a download is refused for a block, a group with no slots or a limit reached. Variables are replaced as in the profile text. Empty for the built-in reason.",
+          "choices": null,
+          "default": null,
+          "secret": false
+        },
+        {
           "key": "color",
           "kind": "string",
           "doc": "Color the group is shown in.",
@@ -4564,6 +5042,22 @@
       "doc": "Stores the profile pictures of other users.",
       "choices": null,
       "default": true,
+      "apply": "live",
+      "secret": false,
+      "notApplied": null,
+      "entries": []
+    },
+    "users.country_database": {
+      "source": {
+        "layer": "default"
+      },
+      "file": "config.toml",
+      "envVar": "RESEEK_USERS_COUNTRY_DATABASE",
+      "cliFlag": null,
+      "kind": "string",
+      "doc": "Database in MaxMind format that gives the country of a user's address: a URL, an absolute path, or `off`. In a URL, `{{year}}` and `{{month}}` are replaced with the current year and the month in two digits.",
+      "choices": null,
+      "default": "https://download.db-ip.com/free/dbip-country-lite-{{year}}-{{month}}.mmdb.gz",
       "apply": "live",
       "secret": false,
       "notApplied": null,

@@ -15,6 +15,14 @@ import { valueAt } from "./values";
 const unlisted = new Set(["relay.mode"]);
 
 /**
+ * The answers a group's members get that no form names yet. The message to blocked users is left
+ * out because the Blocking form has it
+ * TODO: name these with the groups page's settings once it has a form for them
+ */
+const withoutForm =
+  /^transfers\.groups\.(?!blacklisted\.answers\.refusal_reason$)(buddies|leechers|blacklisted)\.answers\./;
+
+/**
  * The daemon's options view of the default configuration with an empty config.toml, written by
  * `just config-fixture`; `just lint` fails once the daemon's options differ from it
  */
@@ -43,7 +51,8 @@ describe("the settings forms", () => {
       key.startsWith("transfers.groups.leechers.thresholds.");
     expect(
       Object.keys(view.fields).filter(
-        (key) => !named.has(key) && !unlisted.has(key) && !onGroupsPage(key)
+        (key) =>
+          !named.has(key) && !unlisted.has(key) && !onGroupsPage(key) && !withoutForm.test(key)
       )
     ).toEqual([]);
     expect(fields.filter((f) => f.label === f.key)).toEqual([]);

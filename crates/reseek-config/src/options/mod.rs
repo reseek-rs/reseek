@@ -4,6 +4,7 @@
 //! and whether the value is secret.
 
 mod analysis;
+mod answers;
 mod authentication;
 mod flags;
 mod logging;
@@ -15,7 +16,9 @@ mod schedules;
 mod search;
 mod soulseek;
 mod transfers;
+mod users;
 mod web;
+mod word_or_count;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -24,6 +27,7 @@ use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
 pub use analysis::{Analysis, Spectrogram, Workers, processors};
+pub use answers::{Figure, GroupAnswers, GroupPicture, LARGEST_FIGURE};
 pub use authentication::{
   ApiKey, Authentication, Local, LocalUser, Oidc, OidcLogout, OidcRoleMapping, Proxy, RoleMapping,
 };
@@ -51,6 +55,7 @@ pub use transfers::{
   PRIVILEGED_GROUP, Permissions, Received, Retry, Transfers, TransfersUi, Upload, UserDefinedGroup,
   is_group_name,
 };
+pub use users::{CountryDatabase, DBIP_COUNTRY_LITE, Users};
 pub use web::{Certificate, Cors, Https, Live, Web, WebFiles};
 
 /// The whole configuration.
@@ -331,27 +336,6 @@ pub struct ScriptRun {
   pub arglist: Option<Vec<String>>,
 }
 
-/// Directory of known users.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
-#[serde(default)]
-pub struct Users {
-  /// Stores the profile pictures of other users.
-  #[cascade(env = "RESEEK_USERS_CACHE_PICTURES")]
-  pub cache_pictures: bool,
-  /// Largest profile picture stored.
-  #[cascade(env = "RESEEK_USERS_PICTURE_MAX_BYTES", kind = "size")]
-  pub picture_max_bytes: bytesize::ByteSize,
-}
-
-impl Default for Users {
-  fn default() -> Self {
-    Self {
-      cache_pictures: true,
-      picture_max_bytes: bytesize::ByteSize::mb(2),
-    }
-  }
-}
-
 /// Chat rooms and private messages.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
 #[serde(default)]
@@ -390,8 +374,8 @@ impl Default for Chat {
   }
 }
 
-/// What a peer is told for a file we do not share to them, and by default a user blocked from
-/// uploads.
+/// What a peer is told for a file we do not share to them, and a user blocked from uploads unless
+/// the blocked users' answers give another reason.
 pub const NOT_SHARED: &str = "File not shared.";
 
 /// User blocking.
@@ -402,9 +386,6 @@ pub struct Blocking {
   /// `messages`, `rooms`, `downloads` and `distributed`.
   #[cascade(env = "RESEEK_BLOCKING_DEFAULT_SCOPES")]
   pub default_scopes: Vec<String>,
-  /// What a user blocked from uploads is told when they try to download from this account.
-  #[cascade(env = "RESEEK_BLOCKING_REFUSAL_MESSAGE")]
-  pub refusal_message: String,
 }
 
 impl Default for Blocking {
@@ -414,7 +395,6 @@ impl Default for Blocking {
         .iter()
         .map(ToString::to_string)
         .collect(),
-      refusal_message: NOT_SHARED.to_string(),
     }
   }
 }

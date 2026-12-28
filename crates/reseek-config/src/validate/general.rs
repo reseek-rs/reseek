@@ -13,7 +13,7 @@ use super::fields::{
 use super::paths::{download_directory, not_empty, readable_file};
 use super::{Context, Report};
 use crate::enums::LogLevel;
-use crate::{Blacklist, Logging, Options, Retention, TransferRetention};
+use crate::{Blacklist, CountryDatabase, Logging, Options, Retention, TransferRetention};
 
 const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);
@@ -61,6 +61,7 @@ pub(super) fn check(options: &Options, context: &Context, report: &mut Report) {
   if let Some(loki) = &options.logger.loki {
     report.check("logger.loki", http_url("logger.loki", loki));
   }
+  check_country_database(&options.users.country_database, report);
   check_logging(&options.logging, report);
   let metrics = &options.metrics;
   report.check("metrics.url", url_path("metrics.url", &metrics.url));
@@ -114,12 +115,6 @@ pub(super) fn check(options: &Options, context: &Context, report: &mut Report) {
       report.add("blocking.default_scopes", message);
     }
   }
-  if options.blocking.refusal_message.trim().is_empty() {
-    report.add(
-      "blocking.refusal_message",
-      "The field blocking.refusal_message must not be empty.",
-    );
-  }
   for room in &options.rooms {
     if let Err(reason) = soulseek_proto::validate_room_name(room) {
       report.add(
@@ -157,6 +152,20 @@ fn check_blacklist(blacklist: &Blacklist, report: &mut Report) {
       "The field blacklist.enabled is true, but no blacklist.file has been specified.",
     ),
     None => {}
+  }
+}
+
+fn check_country_database(database: &CountryDatabase, report: &mut Report) {
+  let key = "users.country_database";
+  match database {
+    CountryDatabase::Off => {}
+    CountryDatabase::Url(url) => report.check(key, http_url(key, url)),
+    // the option also holds URLs, so the layers do not resolve a relative path in it
+    CountryDatabase::File(path) if !path.is_absolute() => report.add(
+      key,
+      format!("The field {key} must be off, an http or https URL, or an absolute path."),
+    ),
+    CountryDatabase::File(path) => report.check(key, readable_file(key, path)),
   }
 }
 
@@ -327,6 +336,37 @@ mod tests {
         "retention.messages.max_per_room",
       ]
     );
+  }
+
+  #[test]
+  fn a_country_database_is_an_http_url_or_a_file_that_is_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("country.mmdb");
+    std::fs::write(&file, "").unwrap();
+    let mut options = Options::default();
+    let mut found = |text: &str| {
+      options.users.country_database = text.into();
+      problems(&options)
+    };
+    for text in [
+      "off",
+      crate::DBIP_COUNTRY_LITE,
+      "http://lan/{{nope}}.mmdb",
+      file.to_str().unwrap(),
+    ] {
+      assert_eq!(found(text), [], "{text}");
+    }
+    for text in [
+      "",
+      "country.mmdb",
+      "ftp://lan/country.mmdb",
+      "http://",
+      "/nowhere.mmdb",
+    ] {
+      let found = found(text);
+      assert_eq!(found.len(), 1, "{text}: {found:?}");
+      assert_eq!(found[0].0, "users.country_database");
+    }
   }
 
   #[test]

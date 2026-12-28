@@ -288,8 +288,8 @@ fn blocked(edges: &Edges, username: &str, endpoint: Option<SocketAddr>, scope: B
 /// A peer asks us to queue an upload of `filename`: a name with a `.` or `..` part is refused,
 /// a request finding too many waiting to be decided is dropped, one from a new user is refused
 /// when the queue holds as many users as it takes, overall or from the peer's address, and a
-/// user blocked from uploads is told `blocking.refusal_message`; the upload engine decides the
-/// rest.
+/// user blocked from uploads is told the refusal reason of the blocked users' answers; the upload
+/// engine decides the rest.
 pub async fn enqueue_download(
   edges: &Edges,
   username: &str,
@@ -311,14 +311,14 @@ pub async fn enqueue_download(
   }
   if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
     uploads.request_refused();
-    let refusal = edges
-      .config
-      .current()
-      .values
-      .blocking
-      .refusal_message
-      .clone();
-    return Err(NotQueued::Refused(refusal));
+    let options = edges.config.current();
+    let answers = &options.values.transfers.groups.blacklisted.answers;
+    let reason = answers
+      .refusal_reason
+      .as_deref()
+      .filter(|reason| !reason.is_empty())
+      .unwrap_or(NOT_SHARED);
+    return Err(NotQueued::Refused(reason.into()));
   }
   let sees = edges.users.sees_from(username, endpoint.ip()).await;
   uploads

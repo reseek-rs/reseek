@@ -5,6 +5,7 @@ use std::time::Duration;
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
+use super::word_or_count;
 use crate::enums::SpectrogramScale;
 
 /// Audio analysis of downloaded files.
@@ -103,41 +104,8 @@ impl Serialize for Workers {
 
 impl<'de> Deserialize<'de> for Workers {
   fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-    struct Visitor;
-
-    impl serde::de::Visitor<'_> for Visitor {
-      type Value = Workers;
-
-      fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("`auto` or a whole number")
-      }
-
-      fn visit_u64<E: serde::de::Error>(self, value: u64) -> Result<Workers, E> {
-        u32::try_from(value)
-          .map(Workers::Count)
-          .map_err(|_| E::custom(format!("{value} is too large")))
-      }
-
-      fn visit_i64<E: serde::de::Error>(self, value: i64) -> Result<Workers, E> {
-        u64::try_from(value)
-          .map_err(|_| E::custom(format!("{value} is not `auto` or a whole number")))
-          .and_then(|value| self.visit_u64(value))
-      }
-
-      // the settings form sends what was typed, so a number can come as text
-      fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Workers, E> {
-        let value = value.trim();
-        if value.eq_ignore_ascii_case("auto") {
-          return Ok(Workers::Auto);
-        }
-        value
-          .parse()
-          .map(Workers::Count)
-          .map_err(|_| E::custom(format!("`{value}` is not `auto` or a whole number")))
-      }
-    }
-
-    deserializer.deserialize_any(Visitor)
+    let count = word_or_count::deserialize(deserializer, "auto")?;
+    Ok(count.map_or(Self::Auto, Self::Count))
   }
 }
 

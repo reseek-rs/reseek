@@ -369,10 +369,10 @@ export const groupPatch = (
   if ("error" in parsed) return parsed;
   const renamed = !!form.from && form.name !== form.from;
   if (form.own) {
-    const groups = mapOf<unknown>(values, USER_DEFINED);
+    const groups = mapOf<object>(values, USER_DEFINED);
     set[USER_DEFINED] = {
       ...Object.fromEntries(Object.entries(groups).filter(([n]) => n !== form.from)),
-      [form.name]: { color: form.color, upload: parsed.upload }
+      [form.name]: { ...groups[form.from], color: form.color, upload: parsed.upload }
     };
     const order = listOf(values, ORDER);
     if (renamed && order.includes(form.from))
