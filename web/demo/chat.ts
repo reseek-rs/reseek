@@ -53,6 +53,10 @@ const MESSAGES = new Map<string, PrivateMessage[]>(
   PEERS.map((username, n) => [username, privateMessages(username, n, n === 0 ? 160 : 6 + n * 5)])
 );
 
+/** When each message with `username` was sent */
+export const messageTimes = (username: string) =>
+  (MESSAGES.get(username) ?? []).map((m) => m.timestamp);
+
 const NOTICES: PrivateMessage[] = [
   "Your privileges have been extended by 30 days. Thank you for supporting Soulseek.",
   "The server will restart for maintenance in 10 minutes.",

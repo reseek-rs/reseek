@@ -2,6 +2,7 @@
 //! listing's filters and sorts, groups, the blocking conflicts, the expiry sweep, imports and
 //! forgetting a user.
 
+mod activity;
 mod country;
 mod watches;
 

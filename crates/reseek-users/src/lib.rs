@@ -14,6 +14,7 @@
 
 #![warn(missing_docs)]
 
+mod activity;
 mod blocking;
 mod blocking_service;
 mod blocklist;
@@ -83,7 +84,7 @@ use group_cache::GroupCache;
 use identity::Impersonations;
 use known::Known;
 use reseek_config::{Options, SoulseekInterests};
-use reseek_core::events::EventBus;
+use reseek_core::events::{EventBus, EventLog};
 use reseek_core::live::Live;
 use reseek_core::turns::Turns;
 use reseek_shares::Shares;
@@ -103,6 +104,8 @@ pub struct MessagingReads {
   pub conversation: MessagingRead<Option<ConversationSummary>>,
   /// the counts of our messages with a user, and when the latest was sent
   pub figures: MessagingRead<(MessageCounts, Option<DateTime<Utc>>)>,
+  /// when each of our messages with a user was sent, either way, newest first
+  pub times: MessagingRead<Vec<DateTime<Utc>>>,
 }
 
 /// The option every group is under.
@@ -119,6 +122,8 @@ pub struct Directory {
   transfers: Database,
   /// our conversations with users and what our private messages add up to
   messaging: MessagingReads,
+  /// the event log, for when a user was blocked and unblocked
+  event_log: Arc<EventLog>,
   /// the Soulseek client, once the network is built
   client: OnceLock<Client>,
   /// the statistics fetched again and the buddies watched in the background, so the stop waits
@@ -170,6 +175,8 @@ pub struct Parts {
   /// the reads of `messaging.db`, for our conversation with a user and what our private
   /// messages add up to
   pub messaging: MessagingReads,
+  /// the event log, for when a user was blocked and unblocked
+  pub event_log: Arc<EventLog>,
   /// the configuration, whose blocks, groups and blocklist the directory follows
   pub config: Watcher<Options>,
   /// the event stream, which each user's changes are pushed to
@@ -195,6 +202,7 @@ impl Directory {
     let Parts {
       transfers,
       messaging,
+      event_log,
       config,
       live,
       events,
@@ -228,6 +236,7 @@ impl Directory {
       db,
       transfers,
       messaging,
+      event_log,
       client: OnceLock::new(),
       tasks: TaskTracker::new(),
       config,

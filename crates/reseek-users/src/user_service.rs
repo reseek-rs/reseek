@@ -5,8 +5,8 @@ use api_types::profile::Interests;
 use api_types::transfers::Transfer;
 use api_types::users::{
   BrowseProgress, BrowseResponse, BuddyChange, CachedUser, Directory, GroupList,
-  StatisticsSnapshot, UserEndpoint, UserInfo, UserListQuery, UserProfile, UserStatus, UserSummary,
-  UserTransfersQuery,
+  StatisticsSnapshot, UserActivityPage, UserActivityQuery, UserEndpoint, UserInfo, UserListQuery,
+  UserProfile, UserStatus, UserSummary, UserTransfersQuery,
 };
 use async_trait::async_trait;
 use http::Response;
@@ -158,6 +158,16 @@ pub trait UserService: Send + Sync {
     username: &str,
     query: UserTransfersQuery,
   ) -> Result<Page<Transfer>, ServiceError> {
+    Err(ServiceError::not_implemented(DOMAIN))
+  }
+
+  /// A page of what happened with a user, newest first: their transfers, our private messages
+  /// with them by day, and their blocks and unblocks.
+  async fn activity(
+    &self,
+    username: &str,
+    query: UserActivityQuery,
+  ) -> Result<UserActivityPage, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 

@@ -565,6 +565,7 @@ mod tests {
           read
         })
       }),
+      times: real.times,
     };
     let harness = messaging_reading("", db.clone(), held_reads).await;
     let message = soulseek_client::PrivateMessage {

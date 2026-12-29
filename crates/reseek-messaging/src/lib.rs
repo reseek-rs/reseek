@@ -59,7 +59,7 @@ use rooms::Rooms;
 
 /// What the users directory reads of `messaging`, the `messaging.db` the engine is opened on.
 pub fn reads(messaging: &Database) -> MessagingReads {
-  let (conversations, figures) = (messaging.clone(), messaging.clone());
+  let (conversations, figures, times) = (messaging.clone(), messaging.clone(), messaging.clone());
   MessagingReads {
     conversation: Box::new(move |username| {
       let (db, name) = (conversations.clone(), username.to_string());
@@ -72,6 +72,13 @@ pub fn reads(messaging: &Database) -> MessagingReads {
       let (db, name) = (figures.clone(), username.to_string());
       Box::pin(async move {
         db.read(move |conn| conversations::store::figures(conn, &name))
+          .await
+      })
+    }),
+    times: Box::new(move |username| {
+      let (db, name) = (times.clone(), username.to_string());
+      Box::pin(async move {
+        db.read(move |conn| conversations::store::times(conn, &name))
           .await
       })
     }),

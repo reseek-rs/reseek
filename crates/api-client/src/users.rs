@@ -8,8 +8,9 @@ use api_types::users::blocking::{
 };
 use api_types::users::{
   BrowseProgress, BrowseResponse, BuddyChange, CachedUser, DeleteUserQuery, Directory,
-  DirectoryRequest, ProfileQuery, StatisticsSnapshot, UserEndpoint, UserGroups, UserInfo,
-  UserListQuery, UserNotes, UserProfile, UserStatus, UserSummary, UserTransfersQuery,
+  DirectoryRequest, ProfileQuery, StatisticsSnapshot, UserActivityPage, UserActivityQuery,
+  UserEndpoint, UserGroups, UserInfo, UserListQuery, UserNotes, UserProfile, UserStatus,
+  UserSummary, UserTransfersQuery,
 };
 use bytes::Bytes;
 
@@ -143,6 +144,15 @@ impl Client {
     query: &UserTransfersQuery,
   ) -> Result<Page<Transfer>> {
     json(self.get(about(username, "transfers").query(query)?)).await
+  }
+
+  /// `GET /users/{username}/activity`: a page of what happened with a user.
+  pub async fn activity_of(
+    &self,
+    username: &str,
+    query: &UserActivityQuery,
+  ) -> Result<UserActivityPage> {
+    json(self.get(about(username, "activity").query(query)?)).await
   }
 
   /// `DELETE /users/{username}`: forgets a user, and with `purge` cancels their unfinished

@@ -145,6 +145,14 @@ const EVENTS: Event[] = (() => {
     })) as Event[];
 })();
 
+/** The blocks and unblocks of `username`, newest first */
+export const blockEvents = (username: string) =>
+  EVENTS.flatMap((e) =>
+    (e.type === "UserBlocked" || e.type === "UserUnblocked") && e.data.username === username
+      ? [e]
+      : []
+  );
+
 /** The events a query picks, and how many it picks before the page is cut */
 const picked = (query: URLSearchParams) => {
   const types = query.get("type")?.split(",");

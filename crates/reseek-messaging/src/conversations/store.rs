@@ -435,6 +435,16 @@ pub fn figures(
     )
 }
 
+/// When each of our messages with `username` was sent, either way, newest first.
+pub fn times(conn: &Connection, username: &str) -> rusqlite::Result<Vec<DateTime<Utc>>> {
+  conn
+    .prepare_cached(
+      "SELECT timestamp FROM private_messages WHERE username = ?1 ORDER BY timestamp DESC",
+    )?
+    .query_map([username], |row| read_timestamp(&row.get::<_, String>(0)?))?
+    .collect()
+}
+
 /// The state of the conversation with `username`, when there is one.
 pub fn summary(conn: &Connection, username: &str) -> rusqlite::Result<Option<ConversationSummary>> {
   Ok(conversation(conn, username)?.map(|c| ConversationSummary {

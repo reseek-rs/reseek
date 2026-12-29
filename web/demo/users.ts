@@ -6,8 +6,9 @@
 import type { Schemas } from "../src/lib/api/client.ts";
 import { valueAt } from "../src/lib/config/values.ts";
 import { BLOCK_RULES, options } from "./application.ts";
-import { messageFigures } from "./chat.ts";
+import { messageFigures, messageTimes } from "./chat.ts";
 import { ago } from "./clock.ts";
+import { blockEvents } from "./logs.ts";
 import {
   address,
   ALBUMS,
@@ -455,21 +456,10 @@ const TRANSFER_SORTS: Record<
   progress: { by: (t) => t.percentComplete, order: "desc" }
 };
 
-/** The state categories a user's transfers are read in by the profile's activity */
-const CATEGORIES: Partial<
-  Record<Schemas["TransferStateCategory"], (t: Schemas["Transfer"]) => boolean>
-> = {
-  Queued: (t) => t.state === "Requested" || t.state.startsWith("Queued"),
-  InProgress: (t) => t.state === "Initializing" || t.state === "InProgress",
-  Completed: (t) => t.state.startsWith("Completed")
-};
-
 const theirTransfers = (username: string, query: URLSearchParams): Schemas["Page_Transfer"] => {
   const direction = query.get("direction");
-  const state = CATEGORIES[query.get("state") as Schemas["TransferStateCategory"]];
   const all = [...downloads(), ...uploads()].filter(
-    (t) =>
-      t.username === username && (!direction || t.direction === direction) && (!state || state(t))
+    (t) => t.username === username && (!direction || t.direction === direction)
   );
   const sort = TRANSFER_SORTS[(query.get("sort") ?? "requestedAt") as Schemas["TransferSort"]];
   const sign = (query.get("order") ?? sort.order) === "desc" ? -1 : 1;
@@ -478,6 +468,53 @@ const theirTransfers = (username: string, query: URLSearchParams): Schemas["Page
   return {
     total: all.length,
     items: all.slice(offset, offset + Number(query.get("limit") ?? 50))
+  };
+};
+
+type Activity = Schemas["UserActivity"];
+
+/**
+ * A page of what happened with `username`, newest first, as the daemon merges it. A page's
+ * `next` is the place its end has in the whole list
+ */
+const theirActivity = (username: string, query: URLSearchParams): Schemas["UserActivityPage"] => {
+  const dayIn = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: query.get("timeZone") ?? "UTC"
+  });
+  const days = Map.groupBy(messageTimes(username), (at) => dayIn.format(new Date(at)));
+  const all: Activity[] = [
+    ...[...downloads(), ...uploads()]
+      .filter((t) => t.username === username)
+      .map((t): Activity => ({
+        kind: "transfer",
+        at: t.endedAt ?? t.requestedAt,
+        id: t.id,
+        direction: t.direction,
+        filename: t.filename,
+        state: t.state,
+        exception: t.exception
+      })),
+    ...[...days].map(([day, times]): Activity => ({
+      kind: "messages",
+      at: times.toSorted().at(-1) ?? "",
+      day,
+      count: times.length
+    })),
+    ...blockEvents(username).map((e): Activity =>
+      e.type === "UserBlocked"
+        ? { kind: "blocked", at: e.timestamp, id: e.id, by: e.data.by, reason: e.data.reason }
+        : { kind: "unblocked", at: e.timestamp, id: e.id, by: e.data.by, reason: e.data.reason }
+    )
+  ].toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const start = Number(query.get("before") ?? 0) + Number(query.get("offset") ?? 0);
+  const end = start + Number(query.get("limit") ?? 50);
+  return {
+    items: all.slice(start, end),
+    total: all.length,
+    next: end < all.length ? String(end) : null
   };
 };
 
@@ -505,6 +542,9 @@ export const userRoutes: Route[] = [
   ),
   get("/api/v0/users/{username}/transfers", ({ path, query }) =>
     theirTransfers(path.username, query)
+  ),
+  get("/api/v0/users/{username}/activity", ({ path, query }) =>
+    theirActivity(path.username, query)
   ),
   bytes("get", "/api/v0/users/{username}/picture", ({ path }) => picture(path.username)),
   bytes("get", "/api/v0/users/blocked/export", ({ query }) =>

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use api_types::Page;
 use api_types::transfers::{SortOrder, Transfer, TransferDirection, TransferSort};
 use api_types::users::{TransferFigures, UserFigures, UserTransfersQuery};
+use reseek_core::keyset::Before;
 use reseek_shares::lock;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
@@ -168,6 +169,48 @@ pub async fn page(
       );
       let mut statement = conn.prepare(&sql)?;
       let rows = statement.query_map(params_from_iter(&paged), |row| readable(row, transfer))?;
+      Ok(Page {
+        items: rows
+          .filter_map(Result::transpose)
+          .collect::<rusqlite::Result<_>>()?,
+        total: total.unsigned_abs(),
+      })
+    })
+    .await
+}
+
+/// When a transfer's line of a user's activity is shown at: when it ended, or was asked for
+/// while it has not.
+const SHOWN_AT: &str = "COALESCE(EndedAt, RequestedAt)";
+
+/// The newest `limit` of `username`'s transfers by [`SHOWN_AT`], removed ones included, from
+/// `before` on when it is given: newest first, those of one time by id. The total is of all of
+/// them, whatever `before` is.
+pub async fn latest(
+  transfers: &Database,
+  username: &str,
+  before: Option<Before>,
+  limit: u64,
+) -> Result<Page<Transfer>, DbError> {
+  let mut values = vec![Value::Text(username.to_string())];
+  transfers
+    .read(move |conn| {
+      let total: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM Transfers WHERE Username = ?1",
+        params_from_iter(&values),
+        |row| row.get(0),
+      )?;
+      let from = before.map_or_else(String::new, |before| {
+        format!(" AND {}", before.condition(SHOWN_AT, "Id", &mut values))
+      });
+      values.push(Value::Integer(i64::try_from(limit).unwrap_or(i64::MAX)));
+      let sql = format!(
+        "SELECT {COLUMNS} FROM Transfers WHERE Username = ?1{from} \
+         ORDER BY {SHOWN_AT} DESC, Id ASC LIMIT ?{}",
+        values.len()
+      );
+      let mut statement = conn.prepare(&sql)?;
+      let rows = statement.query_map(params_from_iter(&values), |row| readable(row, transfer))?;
       Ok(Page {
         items: rows
           .filter_map(Result::transpose)

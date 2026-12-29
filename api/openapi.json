@@ -14829,6 +14829,116 @@
         }
       }
     },
+    "/api/v0/users/{username}/activity": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "A page of what happened with a user, newest first: their transfers, removed ones included,\nour private messages with them by day, and their blocks and unblocks. A page's `next` given\nas `before` reads on from its end.",
+        "operationId": "user_activity",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "description": "the user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "description": "the username, exactly",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "only what comes after the entry an earlier page ended on: that page's `next`; from the\nnewest when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "how many entries to skip, counted from `before`",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "how many entries the page holds at most",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "description": "the IANA time zone whose days the messages are counted by, UTC when left out",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "Europe/Berlin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserActivityPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v0/users/{username}/block": {
       "put": {
         "tags": [
@@ -28177,6 +28287,202 @@
             "type": "integer",
             "format": "int32",
             "description": "uploads to this user in progress",
+            "minimum": 0
+          }
+        }
+      },
+      "UserActivity": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UserActivityKind",
+            "description": "what happened"
+          },
+          {
+            "type": "object",
+            "required": [
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "when it happened"
+              }
+            }
+          }
+        ],
+        "description": "One line of what happened with a user."
+      },
+      "UserActivityKind": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "a transfer with the user, at the time it ended, or was asked for while it has not",
+            "required": [
+              "id",
+              "direction",
+              "filename",
+              "state",
+              "kind"
+            ],
+            "properties": {
+              "direction": {
+                "$ref": "#/components/schemas/TransferDirection",
+                "description": "which way it goes"
+              },
+              "exception": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "why it failed, null when it did not"
+              },
+              "filename": {
+                "type": "string",
+                "description": "the remote filename",
+                "example": "@@music\\Artist\\Album\\01 Track.flac"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "the transfer's id"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "transfer"
+                ]
+              },
+              "state": {
+                "$ref": "#/components/schemas/TransferStates",
+                "description": "its state"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "our private messages with the user on one day, at the time of the last of them",
+            "required": [
+              "day",
+              "count",
+              "kind"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "format": "int32",
+                "description": "how many messages went either way on it",
+                "minimum": 0
+              },
+              "day": {
+                "type": "string",
+                "format": "date",
+                "description": "the day, in the time zone asked for"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "messages"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "the user was blocked",
+            "required": [
+              "id",
+              "by",
+              "kind"
+            ],
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "the subject of the principal that blocked them",
+                "example": "local:admin"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "the id of the event that says so"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "blocked"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "why, in the words of who blocked them, null when none was given"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "the user's block was removed or expired",
+            "required": [
+              "id",
+              "reason",
+              "kind"
+            ],
+            "properties": {
+              "by": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "the subject of the principal that removed the block, null when it expired"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "the id of the event that says so"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unblocked"
+                ]
+              },
+              "reason": {
+                "$ref": "#/components/schemas/UnblockReason",
+                "description": "why the block ended"
+              }
+            }
+          }
+        ],
+        "description": "What a line of a user's activity is about."
+      },
+      "UserActivityPage": {
+        "type": "object",
+        "description": "A page of what happened with a user, the reply of `GET /users/{username}/activity`: transfers,\nprivate messages by day, blocks and unblocks, newest first.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserActivity"
+            },
+            "description": "the entries of the page"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "what to give as `before` for the entries after this page, null when it holds the last"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "how many entries there are on every page together",
             "minimum": 0
           }
         }

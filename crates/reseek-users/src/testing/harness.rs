@@ -12,7 +12,7 @@ use cascade::Watcher;
 use reseek_config::Options;
 use reseek_config::paths::Paths;
 use reseek_config::testing::{TempConfig, temp_config};
-use reseek_core::events::EventBus;
+use reseek_core::events::{EventBus, EventLog};
 use reseek_core::live::Live;
 use reseek_core::state::StateOwner;
 use reseek_shares::db::{Database, Location};
@@ -63,6 +63,7 @@ fn no_messaging() -> MessagingReads {
   MessagingReads {
     conversation: Box::new(|_| Box::pin(async { Ok(None) })),
     figures: Box::new(|_| Box::pin(async { Ok((MessageCounts::default(), None)) })),
+    times: Box::new(|_| Box::pin(async { Ok(Vec::new()) })),
   }
 }
 
@@ -115,6 +116,7 @@ async fn open(
   let parts = Parts {
     transfers: transfers.clone(),
     messaging,
+    event_log: EventLog::open(&Location::memory(), &events).await.unwrap(),
     config: config.clone(),
     live: live.clone(),
     events: events.clone(),

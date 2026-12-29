@@ -4,8 +4,8 @@
 use api_types::Page;
 use api_types::transfers::Transfer;
 use api_types::users::{
-  BuddyChange, DeleteUserQuery, ProfileQuery, UserGroups, UserListQuery, UserNotes, UserProfile,
-  UserSummary, UserTransfersQuery, UsernameQuery,
+  BuddyChange, DeleteUserQuery, ProfileQuery, UserActivityPage, UserActivityQuery, UserGroups,
+  UserListQuery, UserNotes, UserProfile, UserSummary, UserTransfersQuery, UsernameQuery,
 };
 use axum::body::Body;
 use axum::extract::State;
@@ -39,6 +39,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(set_buddy, remove_buddy))
     .routes(routes!(mute, unmute))
     .routes(routes!(transfers))
+    .routes(routes!(activity))
     .routes(routes!(remove))
 }
 
@@ -277,6 +278,34 @@ async fn transfers(
     .services
     .users
     .transfers(&username, query)
+    .await
+    .map(Json)
+    .map_err(ApiError::from)
+}
+
+/// A page of what happened with a user, newest first: their transfers, removed ones included,
+/// our private messages with them by day, and their blocks and unblocks. A page's `next` given
+/// as `before` reads on from its end.
+#[utoipa::path(
+  operation_id = "user_activity",
+  get, path = "/users/{username}/activity", tag = "users",
+  params(("username" = String, Path, description = "the user"), UsernameQuery, UserActivityQuery),
+  responses(
+    (status = 200, body = UserActivityPage), (status = 400, body = api_types::ErrorBody),
+    (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
+  )
+)]
+async fn activity(
+  State(app): State<AppState>,
+  _caller: Authorized<AnyRole>,
+  NamedUser(username): NamedUser,
+  Query(query): Query<UserActivityQuery>,
+) -> Result<Json<UserActivityPage>, ApiError> {
+  validate::page_limit(query.limit)?;
+  app
+    .services
+    .users
+    .activity(&username, query)
     .await
     .map(Json)
     .map_err(ApiError::from)

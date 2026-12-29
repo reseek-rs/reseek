@@ -8,6 +8,7 @@ pub mod body;
 pub mod crypto;
 pub mod error;
 pub mod events;
+pub mod keyset;
 pub mod live;
 pub mod outbound;
 pub mod state;

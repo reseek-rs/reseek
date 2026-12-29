@@ -1,14 +1,18 @@
 //! The known-users directory: what we store about every user we interacted with, the summary
 //! and profile built from it, and the calls that list and change it.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
 
 use super::{UserEndpoint, UserPresence};
+use crate::events::UnblockReason;
 use crate::messaging::conversations::ConversationSummary;
 use crate::state::UserStatistics;
-use crate::transfers::{SortOrder, TransferDirection, TransferSort, TransferStateCategory};
+use crate::transfers::{
+  SortOrder, TransferDirection, TransferSort, TransferStateCategory, TransferStates,
+};
 use crate::users::blocking::Block;
 
 /// What puts a user in a group.
@@ -480,6 +484,100 @@ pub struct UserTransfersQuery {
   #[serde(default = "crate::paging::default_limit")]
   #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
   pub limit: u32,
+}
+
+/// The query of `GET /users/{username}/activity`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
+pub struct UserActivityQuery {
+  /// only what comes after the entry an earlier page ended on: that page's `next`; from the
+  /// newest when left out
+  pub before: Option<String>,
+  /// how many entries to skip, counted from `before`
+  #[serde(default)]
+  pub offset: u64,
+  /// how many entries the page holds at most
+  #[serde(default = "crate::paging::default_limit")]
+  #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
+  pub limit: u32,
+  /// the IANA time zone whose days the messages are counted by, UTC when left out
+  #[param(example = "Europe/Berlin")]
+  pub time_zone: Option<String>,
+}
+
+/// What a line of a user's activity is about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum UserActivityKind {
+  /// a transfer with the user, at the time it ended, or was asked for while it has not
+  #[serde(rename_all = "camelCase")]
+  Transfer {
+    /// the transfer's id
+    id: Uuid,
+    /// which way it goes
+    direction: TransferDirection,
+    /// the remote filename
+    #[schema(example = "@@music\\Artist\\Album\\01 Track.flac")]
+    filename: String,
+    /// its state
+    state: TransferStates,
+    /// why it failed, null when it did not
+    exception: Option<String>,
+  },
+  /// our private messages with the user on one day, at the time of the last of them
+  #[serde(rename_all = "camelCase")]
+  Messages {
+    /// the day, in the time zone asked for
+    day: NaiveDate,
+    /// how many messages went either way on it
+    count: u32,
+  },
+  /// the user was blocked
+  #[serde(rename_all = "camelCase")]
+  Blocked {
+    /// the id of the event that says so
+    id: Uuid,
+    /// the subject of the principal that blocked them
+    #[schema(example = "local:admin")]
+    by: String,
+    /// why, in the words of who blocked them, null when none was given
+    reason: Option<String>,
+  },
+  /// the user's block was removed or expired
+  #[serde(rename_all = "camelCase")]
+  Unblocked {
+    /// the id of the event that says so
+    id: Uuid,
+    /// why the block ended
+    reason: UnblockReason,
+    /// the subject of the principal that removed the block, null when it expired
+    by: Option<String>,
+  },
+}
+
+/// One line of what happened with a user.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UserActivity {
+  /// when it happened
+  pub at: DateTime<Utc>,
+  /// what happened
+  #[serde(flatten)]
+  pub what: UserActivityKind,
+}
+
+/// A page of what happened with a user, the reply of `GET /users/{username}/activity`: transfers,
+/// private messages by day, blocks and unblocks, newest first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UserActivityPage {
+  /// the entries of the page
+  pub items: Vec<UserActivity>,
+  /// how many entries there are on every page together
+  pub total: u64,
+  /// what to give as `before` for the entries after this page, null when it holds the last
+  pub next: Option<String>,
 }
 
 /// The query of `DELETE /users/{username}`.

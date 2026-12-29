@@ -18,6 +18,7 @@ soulseek-client.workspace = true
 async-trait.workspace = true
 base64.workspace = true
 chrono.workspace = true
+chrono-tz.workspace = true
 # unpacks a country database downloaded with gzip, which the reader takes unpacked
 flate2.workspace = true
 http.workspace = true

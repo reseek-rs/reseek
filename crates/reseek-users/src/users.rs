@@ -15,8 +15,8 @@ use api_types::profile::Interests;
 use api_types::transfers::Transfer;
 use api_types::users::{
   BrowseProgress, BrowseResponse, BuddyChange, CachedUser, Directory as SharedDirectory, GroupList,
-  StatisticsSnapshot, UserEndpoint, UserInfo, UserListQuery, UserProfile, UserStatus, UserSummary,
-  UserTransfersQuery,
+  StatisticsSnapshot, UserActivityPage, UserActivityQuery, UserEndpoint, UserInfo, UserListQuery,
+  UserProfile, UserStatus, UserSummary, UserTransfersQuery,
 };
 use async_trait::async_trait;
 use base64::Engine;
@@ -449,6 +449,14 @@ impl UserService for Users {
     query: UserTransfersQuery,
   ) -> Result<Page<Transfer>, ServiceError> {
     self.directory.transfers(username, query).await
+  }
+
+  async fn activity(
+    &self,
+    username: &str,
+    query: UserActivityQuery,
+  ) -> Result<UserActivityPage, ServiceError> {
+    self.directory.activity(username, query).await
   }
 
   async fn remove(&self, username: &str, purge: bool) -> Result<(), ServiceError> {

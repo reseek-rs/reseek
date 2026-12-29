@@ -3176,6 +3176,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/users/{username}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A page of what happened with a user, newest first: their transfers, removed ones included,
+         *     our private messages with them by day, and their blocks and unblocks. A page's `next` given
+         *     as `before` reads on from its end.
+         */
+        get: operations["user_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v0/users/{username}/block": {
         parameters: {
             query?: never;
@@ -9165,6 +9186,90 @@ export interface components {
              * @description uploads to this user in progress
              */
             userActive: number;
+        };
+        /** @description One line of what happened with a user. */
+        UserActivity: components["schemas"]["UserActivityKind"] & {
+            /**
+             * Format: date-time
+             * @description when it happened
+             */
+            at: string;
+        };
+        /** @description What a line of a user's activity is about. */
+        UserActivityKind: {
+            /** @description which way it goes */
+            direction: components["schemas"]["TransferDirection"];
+            /** @description why it failed, null when it did not */
+            exception?: string | null;
+            /**
+             * @description the remote filename
+             * @example @@music\Artist\Album\01 Track.flac
+             */
+            filename: string;
+            /**
+             * Format: uuid
+             * @description the transfer's id
+             */
+            id: string;
+            /** @enum {string} */
+            kind: "transfer";
+            /** @description its state */
+            state: components["schemas"]["TransferStates"];
+        } | {
+            /**
+             * Format: int32
+             * @description how many messages went either way on it
+             */
+            count: number;
+            /**
+             * Format: date
+             * @description the day, in the time zone asked for
+             */
+            day: string;
+            /** @enum {string} */
+            kind: "messages";
+        } | {
+            /**
+             * @description the subject of the principal that blocked them
+             * @example local:admin
+             */
+            by: string;
+            /**
+             * Format: uuid
+             * @description the id of the event that says so
+             */
+            id: string;
+            /** @enum {string} */
+            kind: "blocked";
+            /** @description why, in the words of who blocked them, null when none was given */
+            reason?: string | null;
+        } | {
+            /** @description the subject of the principal that removed the block, null when it expired */
+            by?: string | null;
+            /**
+             * Format: uuid
+             * @description the id of the event that says so
+             */
+            id: string;
+            /** @enum {string} */
+            kind: "unblocked";
+            /** @description why the block ended */
+            reason: components["schemas"]["UnblockReason"];
+        };
+        /**
+         * @description A page of what happened with a user, the reply of `GET /users/{username}/activity`: transfers,
+         *     private messages by day, blocks and unblocks, newest first.
+         */
+        UserActivityPage: {
+            /** @description the entries of the page */
+            items: components["schemas"]["UserActivity"][];
+            /** @description what to give as `before` for the entries after this page, null when it holds the last */
+            next?: string | null;
+            /**
+             * Format: int64
+             * @description how many entries there are on every page together
+             */
+            total: number;
         };
         /** @description The data of `UserBlocked`. */
         UserBlocked: {
@@ -20982,6 +21087,69 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    user_activity: {
+        parameters: {
+            query?: {
+                /** @description the username, exactly */
+                username?: string;
+                /**
+                 * @description only what comes after the entry an earlier page ended on: that page's `next`; from the
+                 *     newest when left out
+                 */
+                before?: string;
+                /** @description how many entries to skip, counted from `before` */
+                offset?: number;
+                /** @description how many entries the page holds at most */
+                limit?: number;
+                /**
+                 * @description the IANA time zone whose days the messages are counted by, UTC when left out
+                 * @example Europe/Berlin
+                 */
+                timeZone?: string;
+            };
+            header?: never;
+            path: {
+                /** @description the user */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserActivityPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

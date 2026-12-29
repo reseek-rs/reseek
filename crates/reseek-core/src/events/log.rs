@@ -20,6 +20,7 @@ use tracing::{error, warn};
 use super::EventService;
 use super::{EventBus, samples};
 use crate::error::ServiceError;
+use crate::keyset::Before;
 use reseek_shares::db::{self, Database, DbError, Location, Schema};
 
 /// `events.db`: one table of every event raised.
@@ -65,6 +66,22 @@ impl EventLog {
   /// A page of the events matching `query`, with how many match it on every page together.
   async fn page(&self, query: EventsQuery) -> Result<Page<EventRecord>, DbError> {
     self.db.read(move |conn| page(conn, &query)).await
+  }
+
+  /// The newest `limit` events of `types` about `username`, from `before` on when it is given:
+  /// newest first, those of one time by id. The total is of all of them, whatever `before` is.
+  pub async fn about(
+    &self,
+    username: &str,
+    types: &[EventType],
+    before: Option<Before>,
+    limit: u64,
+  ) -> Result<Page<EventRecord>, DbError> {
+    let (username, types) = (username.to_string(), types.to_vec());
+    self
+      .db
+      .read(move |conn| about(conn, &username, &types, before.as_ref(), limit))
+      .await
   }
 
   /// Deletes the events older than `max_age` before `now` (none when it is zero) and the
@@ -206,8 +223,57 @@ fn page(conn: &Connection, query: &EventsQuery) -> rusqlite::Result<Page<EventRe
      LIMIT ? OFFSET ?",
     clause(&filters)
   );
-  let mut statement = conn.prepare(&sql)?;
-  let rows = statement.query_map(params_from_iter(&values), |row| {
+  let items = records(conn, &sql, &values)?;
+  Ok(Page {
+    items,
+    total: total.unsigned_abs(),
+  })
+}
+
+/// The page and the count of [`EventLog::about`], read in one go.
+fn about(
+  conn: &Connection,
+  username: &str,
+  types: &[EventType],
+  before: Option<&Before>,
+  limit: u64,
+) -> rusqlite::Result<Page<EventRecord>> {
+  let mut values = vec![Value::Text(username.to_string())];
+  values.extend(
+    types
+      .iter()
+      .map(|kind| Value::Text(kind.name().to_string())),
+  );
+  let marks = (2..=values.len())
+    .map(|place| format!("?{place}"))
+    .collect::<Vec<_>>()
+    .join(", ");
+  let filter = format!("Username = ?1 AND Type IN ({marks})");
+  let total: i64 = conn.query_row(
+    &format!("SELECT COUNT(*) FROM Events WHERE {filter}"),
+    params_from_iter(&values),
+    |row| row.get(0),
+  )?;
+  let from = before.map_or_else(String::new, |before| {
+    format!(" AND {}", before.condition("Timestamp", "Id", &mut values))
+  });
+  values.push(Value::Integer(i64::try_from(limit).unwrap_or(i64::MAX)));
+  let sql = format!(
+    "SELECT Id, Timestamp, Type, Data FROM Events WHERE {filter}{from} \
+     ORDER BY Timestamp DESC, Id ASC LIMIT ?{}",
+    values.len()
+  );
+  Ok(Page {
+    items: records(conn, &sql, &values)?,
+    total: total.unsigned_abs(),
+  })
+}
+
+/// The events the query `sql` gives with `values`, each row an id, a timestamp, a type and the
+/// data. A row that cannot be read back is left out and warned of.
+fn records(conn: &Connection, sql: &str, values: &[Value]) -> rusqlite::Result<Vec<EventRecord>> {
+  let mut statement = conn.prepare(sql)?;
+  let rows = statement.query_map(params_from_iter(values), |row| {
     Ok((
       row.get::<_, String>(0)?,
       row.get::<_, String>(1)?,
@@ -233,10 +299,7 @@ fn page(conn: &Connection, query: &EventsQuery) -> rusqlite::Result<Page<EventRe
       }
     }
   }
-  Ok(Page {
-    items,
-    total: total.unsigned_abs(),
-  })
+  Ok(items)
 }
 
 /// ` WHERE` and the filters joined by `AND`, or nothing without filters.

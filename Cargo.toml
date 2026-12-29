@@ -79,6 +79,8 @@ bytesize = { version = "2", features = ["serde"] }
 # command-line program
 choon = { version = "0.3", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+# the IANA time zones, for the days a user's messages are counted by
+chrono-tz = "0.10"
 iana-time-zone = "0.1"
 crab_nat = { version = "0.8", features = ["tracing"] }
 crc32fast = "1"
