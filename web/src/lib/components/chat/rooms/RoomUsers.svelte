@@ -110,6 +110,7 @@
     onopen: (l) => {
       if (l.kind === "user") void goto(userHref(l.user.username));
     },
+    typeahead: (l) => (l.kind === "user" ? l.user.username : ""),
     rendered: (index) => view.isDrawn(index),
     reveal: (index) => view.scrollTo(index)
   });

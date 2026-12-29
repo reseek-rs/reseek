@@ -152,7 +152,8 @@
     lines: () => shared,
     key,
     id: key,
-    onopen: (r) => (open = r)
+    onopen: (r) => (open = r),
+    typeahead: (r) => r.alias
   });
   const excludedList = new ListControl<Row>({ lines: () => excluded, key, id: key });
 

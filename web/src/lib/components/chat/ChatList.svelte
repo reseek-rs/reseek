@@ -142,6 +142,7 @@
       return true;
     },
     onkey: (e, l) => lineMenu.key(e, l),
+    typeahead: (l) => (l.kind === "row" ? chatName(l.target) : ""),
     openOnClick: true
   });
 

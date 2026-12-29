@@ -38,7 +38,10 @@ export type ListSpec<L> = {
   onopen?: (line: L) => void;
   /** a plain click on a row opens it too, for lists whose rows are what a pane shows */
   openOnClick?: boolean;
-  /** a key of the list's own for the focused row, such as Delete; true when it acted */
+  /**
+   * A key of the list's own for the focused row, such as Delete; true when it acted. A letter it
+   * acts on is not typed towards a name, unless one is being typed
+   */
   onkey?: (e: KeyboardEvent, line: L) => boolean;
   /**
    * The same for a key held with Ctrl, Cmd or Alt, for the focused line, which is the browser's
@@ -109,7 +112,8 @@ export const inList = (target: EventTarget | null) =>
  * header only Ctrl/Cmd+A and Space act, unless headers take focus. In a list with an inspector,
  * Space and `i` on a line it shows open or close it instead, and Shift+Space ticks. Letters typed
  * one after another go to the next line whose name starts with them, in a list that names its
- * lines; an `i` in the middle of those is one of them. Escape, whatever is held with it, closes
+ * lines. A letter that is also a key of the list's own, or the inspector's `i`, acts as that key
+ * when it starts a name and is a letter of the name in the middle of one. Escape, whatever is held with it, closes
  * what is open first (a menu, a dialog, a card) and otherwise clears the selection
  */
 export class ListControl<L> {
@@ -446,8 +450,12 @@ export class ListControl<L> {
     ) {
       // Space shows the line in the inspector, so Shift+Space ticks it
       this.toggle(id);
-    } else if (this.#findTyped(e)) {
-      // a letter went to the line named by what was typed
+    } else if (this.#spec.typeahead && isPressed(LIST.find, e)) {
+      // a letter that starts a name is the list's own key first, so R still retries a row in a
+      // list holding "rain.flac". One in the middle of a name is part of the name
+      const own =
+        !this.#typing() && line !== null && this.#stops(line) && this.#spec.onkey?.(e, line);
+      if (!own && !this.#findTyped(e)) return;
     } else if (line === null) return;
     else if (id === null && isPressed(LIST.select, e)) {
       const ids = this.#spec.group?.(line) ?? [];
@@ -467,7 +475,12 @@ export class ListControl<L> {
     if (!inspects || (line !== null && !inspects(line))) return false;
     if (!isPressed(DETAILS.details, e)) return false;
     // an `i` in the middle of a name being typed is part of the name
-    return !isPressed(LIST.find, e) || Date.now() - this.#typedAt > TYPE_AHEAD_MS;
+    return !isPressed(LIST.find, e) || !this.#typing();
+  }
+
+  /** Whether a name is being typed: a letter of it came within the last moment */
+  #typing() {
+    return Date.now() - this.#typedAt <= TYPE_AHEAD_MS;
   }
 
   /**
@@ -477,9 +490,8 @@ export class ListControl<L> {
   #findTyped(e: KeyboardEvent) {
     const name = this.#spec.typeahead;
     if (!name || !isPressed(LIST.find, e)) return false;
-    const now = Date.now();
-    this.#typed = now - this.#typedAt > TYPE_AHEAD_MS ? e.key : this.#typed + e.key;
-    this.#typedAt = now;
+    this.#typed = this.#typing() ? this.#typed + e.key : e.key;
+    this.#typedAt = Date.now();
     const at = typeAhead(this.lines.map(name), this.focusIndex, this.#typed);
     if (at === -1) return false;
     this.#moveTo(at);

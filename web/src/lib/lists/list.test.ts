@@ -83,6 +83,30 @@ describe("a list's selection and focus", () => {
     expect(focused()).toBe("blueberry");
   });
 
+  it("gives a letter to the list's own key before a name, and to a name being typed", () => {
+    const acted: string[] = [];
+    const onkey = (e: KeyboardEvent, l: Line) => e.key === "r" && acted.push(l.key) > 0;
+    start(
+      [
+        { key: "bread", group: "x" },
+        { key: "rain", group: "x" },
+        { key: "brie", group: "x" }
+      ],
+      { named: true, onkey }
+    );
+    press(grid(), "ArrowDown");
+    press(grid(), "r");
+    expect(acted).toEqual(["bread"]);
+    expect(focused()).toBe("bread");
+    press(grid(), "b");
+    expect(focused()).toBe("brie");
+    // the r of "br" is part of the name
+    press(grid(), "r");
+    press(grid(), "e");
+    expect(acted).toEqual(["bread"]);
+    expect(focused()).toBe("bread");
+  });
+
   it("shows the focused line's ring after a key, not after a press, and not once focus leaves", () => {
     start(grouped());
     press(grid(), "ArrowDown");

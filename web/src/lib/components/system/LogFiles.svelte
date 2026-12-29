@@ -65,7 +65,8 @@
     lines: () => rows,
     key: (f) => f.name,
     id: (f) => f.name,
-    onopen: open
+    onopen: open,
+    typeahead: (f) => f.name
   });
 </script>
 

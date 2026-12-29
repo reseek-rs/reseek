@@ -42,7 +42,8 @@
   const list = new ListControl<Schemas["DatabaseFile"]>({
     lines: () => rows,
     key: (d) => d.name,
-    id: (d) => d.name
+    id: (d) => d.name,
+    typeahead: (d) => d.name
   });
 
   const vacuum = (names: string[]) =>

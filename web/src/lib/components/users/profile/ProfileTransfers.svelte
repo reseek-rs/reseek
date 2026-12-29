@@ -36,6 +36,7 @@
   import Segmented from "#lib/components/ui/Segmented.svelte";
   import Skeleton from "#lib/components/ui/Skeleton.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
+  import { getFileName } from "#lib/format.js";
   import { ListAddress } from "#lib/lists/address.svelte.js";
   import { freezesWhileUsed } from "#lib/lists/interaction.svelte.js";
   import { ListControl } from "#lib/lists/list.svelte.js";
@@ -150,7 +151,8 @@
   const list = new ListControl<Transfer>({
     lines: () => shown,
     key: (t) => t.id,
-    id: (t) => t.id
+    id: (t) => t.id,
+    typeahead: (t) => getFileName(t.filename)
   });
   const noun = $derived(
     direction === "download"

@@ -29,7 +29,8 @@
     lines: () => members.shownWall,
     key: (l) => l.username,
     id: (l) => l.username,
-    onopen: (l) => void goto(userHref(l.username))
+    onopen: (l) => void goto(userHref(l.username)),
+    typeahead: (l) => l.username
   });
 
   // what is typed, starting over from ours whenever it changes

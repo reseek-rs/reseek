@@ -107,7 +107,8 @@
     lines: () => entries,
     key: (b) => b.username,
     // a block the configuration makes can't be lifted here, so it isn't selectable
-    id: (b) => (configBlocked(b) ? null : b.username)
+    id: (b) => (configBlocked(b) ? null : b.username),
+    typeahead: (b) => b.username
   });
   const chosen = $derived(entries.filter((b) => list.selected.has(b.username)));
   const write = $derived(session.can("ReadWrite"));

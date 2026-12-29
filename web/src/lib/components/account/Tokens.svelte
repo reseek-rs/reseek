@@ -108,7 +108,12 @@
         : ["name", "prefix", "role", "created", "expires", "used", "actions"]
   });
   const shown = $derived(grid.rows);
-  const list = new ListControl<Listed>({ lines: () => shown, key: keyOf, id: keyOf });
+  const list = new ListControl<Listed>({
+    lines: () => shown,
+    key: keyOf,
+    id: keyOf,
+    typeahead: (t) => t.name
+  });
 
   const expired = (t: ApiToken) => !!t.expiresAt && Date.parse(t.expiresAt) <= clock.now;
 </script>

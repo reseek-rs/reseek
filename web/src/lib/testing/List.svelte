@@ -11,7 +11,8 @@
     inspects,
     onfocus,
     headersFocus = false,
-    named = false
+    named = false,
+    onkey
   }: {
     source: { value: Line[] };
     onopen?: (line: Line) => void;
@@ -22,6 +23,8 @@
     headersFocus?: boolean;
     /** each line is named by its key, for type-ahead */
     named?: boolean;
+    /** a key of the list's own */
+    onkey?: (e: KeyboardEvent, line: Line) => boolean;
   } = $props();
 
   // svelte-ignore state_referenced_locally
@@ -39,6 +42,8 @@
     headersFocus,
     // svelte-ignore state_referenced_locally
     typeahead: named ? (l) => l.key : undefined,
+    // svelte-ignore state_referenced_locally
+    onkey,
     page: () => 2
   });
 </script>

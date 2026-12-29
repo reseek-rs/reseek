@@ -157,7 +157,8 @@
     lines: () => shown,
     key: (u) => u.username,
     id: (u) => u.username,
-    onopen: (u) => void goto(userHref(u.username))
+    onopen: (u) => void goto(userHref(u.username)),
+    typeahead: (u) => u.username
   });
 
   /** every user selected, those a filter now hides too, as the transfers grid counts them */

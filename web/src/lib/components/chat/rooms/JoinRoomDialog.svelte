@@ -102,6 +102,7 @@
     id: (r) => r.name,
     // Enter joins the room on the focused row, or opens it once joined
     onopen: (r) => (isJoined(r.name) ? enter(r.name) : void joinRow(r.name)),
+    typeahead: (r) => r.name,
     rendered: (index) => lines.isDrawn(index),
     reveal: (index) => lines.scrollTo(index)
   });

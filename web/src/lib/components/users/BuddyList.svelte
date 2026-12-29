@@ -150,6 +150,7 @@
     key: (u) => u.username,
     id: (u) => u.username,
     onopen: (u) => void goto(userHref(u.username)),
+    typeahead: (u) => u.username,
     rendered: (index) => lines.isDrawn(index),
     reveal: (index) => lines.scrollTo(index)
   });
