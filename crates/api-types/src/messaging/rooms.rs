@@ -51,8 +51,9 @@ pub struct RoomTicker {
 pub struct RoomMessage {
   /// the message's id in the stored history, increasing in the order messages arrived
   pub local_id: i64,
-  /// when it arrived; the server sends no time for room messages
-  pub timestamp: DateTime<Utc>,
+  /// when it arrived, which stands for when it was sent: the server sends no time for room
+  /// messages
+  pub sent_at: DateTime<Utc>,
   /// the author
   #[schema(example = "alice")]
   pub username: String,
@@ -145,9 +146,9 @@ pub struct RoomInfo {
 #[serde(rename_all = "camelCase")]
 pub struct HistoryGap {
   /// when reseek stopped receiving
-  pub from: DateTime<Utc>,
+  pub started_at: DateTime<Utc>,
   /// when it received again, null while it is still disconnected
-  pub to: Option<DateTime<Utc>>,
+  pub ended_at: Option<DateTime<Utc>>,
   /// why the history has no messages there
   pub reason: HistoryGapReason,
 }
@@ -294,7 +295,7 @@ pub struct ReadMarker {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct RoomNameQuery {
-  /// the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+  /// the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
   /// the path's, which can then be any placeholder
   pub room_name: Option<String>,
 }

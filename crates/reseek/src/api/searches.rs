@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use api_types::search::{
   AddWishlistItem, Search, SearchGetQuery, SearchListQuery, SearchRequest, SearchResponse,
-  SearchScopeType, SearchTimeout, WishlistItem,
+  SearchScopeType, WishlistItem,
 };
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -113,11 +113,8 @@ async fn start(
 }
 
 /// How long the search waits for another response, at least a second.
-fn timeout(timeout: &SearchTimeout) -> Result<Duration, ServiceError> {
-  let duration = match timeout {
-    SearchTimeout::Milliseconds(millis) => Duration::from_millis(*millis),
-    SearchTimeout::Text(text) => validate::duration("searchTimeout", text)?,
-  };
+fn timeout(text: &str) -> Result<Duration, ServiceError> {
+  let duration = validate::duration("searchTimeout", text)?;
   if duration < SHORTEST_TIMEOUT {
     return Err(ServiceError::bad_request(
       "The value of searchTimeout must be at least 1s",
@@ -255,29 +252,18 @@ mod tests {
   use super::*;
 
   #[test]
-  fn timeouts_are_milliseconds_or_durations_of_a_second_or_more() {
+  fn timeouts_are_durations_of_a_second_or_more() {
     let seconds = Duration::from_secs;
-    assert_eq!(
-      timeout(&SearchTimeout::Milliseconds(15_000)).unwrap(),
-      seconds(15)
-    );
-    assert_eq!(
-      timeout(&SearchTimeout::Text("15s".into())).unwrap(),
-      seconds(15)
-    );
-    assert_eq!(
-      timeout(&SearchTimeout::Text("1m 30s".into())).unwrap(),
-      seconds(90)
-    );
+    assert_eq!(timeout("15s").unwrap(), seconds(15));
+    assert_eq!(timeout("1m 30s").unwrap(), seconds(90));
+    assert!(timeout("500ms").is_err());
+    assert!(timeout("soon").is_err());
+    let read: SearchRequest = serde_json::from_str(r#"{"searchText":"x"}"#).unwrap();
+    assert_eq!(timeout(&read.search_timeout).unwrap(), seconds(15));
     assert!(
-      timeout(&SearchTimeout::Milliseconds(15)).is_err(),
-      "15 is milliseconds"
+      serde_json::from_str::<SearchRequest>(r#"{"searchText":"x","searchTimeout":15000}"#).is_err(),
+      "a bare number names no unit"
     );
-    assert!(timeout(&SearchTimeout::Text("500ms".into())).is_err());
-    assert!(timeout(&SearchTimeout::Text("soon".into())).is_err());
-    let read: SearchRequest =
-      serde_json::from_str(r#"{"searchText":"x","searchTimeout":"20s"}"#).unwrap();
-    assert_eq!(read.search_timeout, SearchTimeout::Text("20s".into()));
   }
 
   #[test]

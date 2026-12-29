@@ -8,7 +8,7 @@ import { KEPT, MessagePane, PAGE } from "./pane.svelte";
 
 const message = (localId: number) => ({
   localId,
-  timestamp: new Date(Date.UTC(2026, 9, 27, 18, 0, localId)).toISOString(),
+  sentAt: new Date(Date.UTC(2026, 9, 27, 18, 0, localId)).toISOString(),
   username: "alice",
   message: `line ${localId}`,
   roomName: "indie",
@@ -434,7 +434,7 @@ describe("a conversation's pane", () => {
   const said = (localId: number, isAcknowledged = true) => ({
     localId,
     id: localId,
-    timestamp: new Date(Date.UTC(2026, 9, 27, 18, 0, localId)).toISOString(),
+    sentAt: new Date(Date.UTC(2026, 9, 27, 18, 0, localId)).toISOString(),
     username: "alice",
     direction: "in",
     message: `line ${localId}`,
@@ -476,7 +476,7 @@ describe("a conversation's pane", () => {
     const reads = net.requests.length;
     // our acknowledgement of the older one was lost, so the server delivers it again
     net.frame("conversations.update", {
-      conversation: { username: "alice", unAcknowledgedMessageCount: 1 },
+      conversation: { username: "alice", unacknowledgedMessageCount: 1 },
       redelivered: said(1, false)
     } as never);
     await vi.waitFor(() => expect(pane.ordered.map((m) => m.unread)).toEqual([true, false]));

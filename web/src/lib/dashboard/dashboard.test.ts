@@ -10,8 +10,8 @@ const summary = (count: number, totalBytes: number) => ({
   totalBytes,
   distinctUsers: 1,
   averageSpeed: 100,
-  averageWait: 2,
-  averageDuration: 3
+  averageWaitSeconds: 2,
+  averageDurationSeconds: 3
 });
 
 describe("the dashboard's reports", () => {

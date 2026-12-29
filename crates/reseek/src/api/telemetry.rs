@@ -214,9 +214,11 @@ async fn histogram(
       .into(),
     );
   }
-  let width = match (query.buckets, query.interval) {
+  let width = match (query.buckets, query.interval_minutes) {
     (Some(_), Some(_)) => {
-      return Err(ServiceError::bad_request("Specify either interval or buckets, not both").into());
+      return Err(
+        ServiceError::bad_request("Specify either intervalMinutes or buckets, not both").into(),
+      );
     }
     (Some(buckets), None) => NonZeroU32::new(buckets)
       .filter(|b| b.get() <= BUCKETS_MAX)
@@ -226,7 +228,9 @@ async fn histogram(
       })?,
     (None, Some(minutes)) => NonZeroU32::new(minutes)
       .map(Width::Minutes)
-      .ok_or_else(|| ServiceError::bad_request("Interval must be at least 1"))?,
+      .ok_or_else(|| {
+        ServiceError::bad_request("The value of intervalMinutes must be at least 1")
+      })?,
     (None, None) => Width::Buckets(BUCKETS_DEFAULT),
   };
   Ok(Json(app.services.reports.histogram(query, width).await?))
@@ -363,10 +367,13 @@ mod tests {
         format!("{reports}/summary?since=2026-01-01T00:00:00Z&before={at}"),
         200,
       ),
-      (format!("{reports}/histogram?interval=0"), 400),
+      (format!("{reports}/histogram?intervalMinutes=0"), 400),
       (format!("{reports}/histogram?buckets=1001"), 400),
       (format!("{reports}/histogram?buckets=1000"), 200),
-      (format!("{reports}/histogram?buckets=5&interval=60"), 400),
+      (
+        format!("{reports}/histogram?buckets=5&intervalMinutes=60"),
+        400,
+      ),
       (
         format!("{reports}/histogram?before=2020-12-30T06:21:59Z&since=2020-01-01T00:00:00Z"),
         400,

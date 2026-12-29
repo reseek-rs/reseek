@@ -135,7 +135,7 @@ pub(super) fn assemble(
     .windows
     .iter()
     .map(|w| AnalysisWindow {
-      t: w.start,
+      start_seconds: w.start,
       cutoff_hz: w.cutoff_hz.map(|hz| hz.round() as u32),
       shelf_db: w.shelf_db.map(|db| (db * 10.0).round() / 10.0),
       rms_dbfs: (w.rms_dbfs * 10.0).round() / 10.0,

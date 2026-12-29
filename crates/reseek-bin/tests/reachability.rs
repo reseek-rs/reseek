@@ -54,7 +54,7 @@ async fn answered_over_our_connection(
   let request: SearchRequest = serde_json::from_value(serde_json::json!({
     "id": id,
     "searchText": "animals",
-    "searchTimeout": 60_000,
+    "searchTimeout": "60s",
     "responseLimit": 1,
     "filterResponses": false,
   }))

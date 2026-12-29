@@ -92,10 +92,10 @@ class Chat {
         // a frame older than what the row shows moves nothing; a hidden message is shown
         // collapsed, so the row goes on showing the one before it
         const later =
-          !room.lastMessageAt || Date.parse(room.lastMessageAt) <= Date.parse(message.timestamp);
+          !room.lastMessageAt || Date.parse(room.lastMessageAt) <= Date.parse(message.sentAt);
         const newest = !message.hidden && (room.lastMessage?.localId ?? 0) <= message.localId;
         this.rooms.assign(roomName, {
-          ...(later ? { lastMessageAt: message.timestamp } : {}),
+          ...(later ? { lastMessageAt: message.sentAt } : {}),
           ...(newest ? { lastMessage: message } : {})
         });
       }
@@ -116,7 +116,7 @@ class Chat {
   get total(): number {
     if (this.#counts) return this.#counts.total;
     let n = 0;
-    for (const c of this.conversations.rows) n += c.unAcknowledgedMessageCount;
+    for (const c of this.conversations.rows) n += c.unacknowledgedMessageCount;
     for (const r of this.rooms.rows) n += r.mentions;
     return n;
   }
@@ -130,7 +130,7 @@ class Chat {
   unreadOf(username: string): number {
     return (
       this.#counts?.conversations[username] ??
-      this.conversations.get(username)?.unAcknowledgedMessageCount ??
+      this.conversations.get(username)?.unacknowledgedMessageCount ??
       0
     );
   }
@@ -235,8 +235,8 @@ class Chat {
     if (!outcome.ok) return outcome;
     const row = this.conversations.get(username);
     if (row) {
-      row.unAcknowledgedMessageCount = 0;
-      row.hasUnAcknowledgedMessages = false;
+      row.unacknowledgedMessageCount = 0;
+      row.hasUnacknowledgedMessages = false;
     }
     if (this.unread && username in this.unread.conversations) {
       const { [username]: read, ...others } = this.unread.conversations;

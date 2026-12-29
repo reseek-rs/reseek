@@ -37,7 +37,7 @@ fn message(row: &Row) -> rusqlite::Result<RoomMessage> {
   Ok(RoomMessage {
     local_id: row.get(0)?,
     room_name: row.get(1)?,
-    timestamp: read_timestamp(&row.get::<_, String>(2)?)?,
+    sent_at: read_timestamp(&row.get::<_, String>(2)?)?,
     username: row.get(3)?,
     message: row.get(4)?,
     is_self: row.get(5)?,
@@ -64,7 +64,7 @@ pub fn insert(conn: &Connection, arrived: &Arrived) -> rusqlite::Result<RoomMess
   Ok(RoomMessage {
     local_id: conn.last_insert_rowid(),
     room_name: arrived.room.clone(),
-    timestamp: arrived.timestamp,
+    sent_at: arrived.timestamp,
     username: arrived.username.clone(),
     message: arrived.message.clone(),
     is_self: arrived.is_self,

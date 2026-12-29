@@ -24,7 +24,7 @@ const settled = async () => {
 
 const event = (id: string, minute: number) => ({
   id,
-  timestamp: `2026-10-26T10:${String(minute).padStart(2, "0")}:00Z`,
+  raisedAt: `2026-10-26T10:${String(minute).padStart(2, "0")}:00Z`,
   type: "noop",
   data: {}
 });
@@ -79,7 +79,7 @@ describe("the event log", () => {
         {
           ...event("a", 1),
           type: "relayAgentConnected",
-          data: { version: 0, agent: "nas", ipAddress: "10.0.0.2" }
+          data: { version: 0, agent: "nas", ip: "10.0.0.2" }
         }
       ])
     );

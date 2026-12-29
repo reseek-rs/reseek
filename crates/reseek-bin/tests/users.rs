@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use api_types::live::LiveFrame;
-use api_types::users::UserPresence;
+use api_types::users::{UploadPermission, UserPresence};
 use futures_util::StreamExt;
 use soulseek_client::handler::{BrowseReply, Handler, Peer};
 use soulseek_client::{Client, Config};
@@ -232,7 +232,7 @@ async fn a_user_is_browsed_with_progress_asked_about_and_watched() {
   assert_eq!(presence.presence, UserPresence::Online);
   let info = api.user_info(&peer.username).await.unwrap();
   assert_eq!(info.description, "hello from the peer");
-  assert_eq!(info.upload_permitted, Some(1));
+  assert_eq!(info.upload_permitted, Some(UploadPermission::Everyone));
   let statistics = api.user_statistics(&peer.username).await.unwrap();
   assert_eq!(statistics.statistics.file_count, 0);
 

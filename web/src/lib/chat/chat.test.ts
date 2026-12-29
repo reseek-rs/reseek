@@ -15,7 +15,7 @@ import { ChatSearch } from "./search/search.svelte";
 const notice = {
   localId: 3,
   id: 3,
-  timestamp: "2026-10-26T10:00:00Z",
+  sentAt: "2026-10-26T10:00:00Z",
   username: "server",
   direction: "in",
   message: "user bob has not enabled private room add",
@@ -27,7 +27,7 @@ const notice = {
 /** a message said in `indie`, stored as `localId`, the later the larger */
 const roomMessage = (localId: number, hidden: boolean) => ({
   localId,
-  timestamp: new Date(Date.UTC(2026, 9, 26, 10, 0, localId % 60)).toISOString(),
+  sentAt: new Date(Date.UTC(2026, 9, 26, 10, 0, localId % 60)).toISOString(),
   username: "alice",
   message: "hi",
   roomName: "indie",
@@ -71,8 +71,8 @@ describe("the chat store", () => {
           username,
           isActive: true,
           isServerNotice: false,
-          unAcknowledgedMessageCount: 0,
-          hasUnAcknowledgedMessages: false,
+          unacknowledgedMessageCount: 0,
+          hasUnacknowledgedMessages: false,
           notify: "all",
           draft: "",
           lastMessage: null,
@@ -177,7 +177,7 @@ describe("the chat store", () => {
       stored = notice;
       net.frame("application.serverMessage", {
         message: notice.message,
-        receivedAt: notice.timestamp
+        receivedAt: notice.sentAt
       });
       net.frame("metrics.update", {} as never);
       await vi.advanceTimersByTimeAsync(0);
@@ -201,8 +201,8 @@ describe("the chat store", () => {
     };
     chat.conversations.upsert({
       ...conversation("alice"),
-      unAcknowledgedMessageCount: 1,
-      hasUnAcknowledgedMessages: true
+      unacknowledgedMessageCount: 1,
+      hasUnacknowledgedMessages: true
     });
     chat.rooms.upsert(
       joinedRoom("indie", { unread: 3, mentions: 1, lastMessage: roomMessage(7, false) })

@@ -311,7 +311,7 @@ pub struct SoulseekClientDisconnected {
   #[schema(example = "disconnected by the user")]
   pub message: String,
   /// the error that ended it, null when it ended without one
-  pub exception: Option<EventError>,
+  pub error: Option<EventError>,
 }
 
 /// The data of `relayAgentConnected`.
@@ -323,7 +323,7 @@ pub struct RelayAgentConnected {
   /// the agent's instance name
   pub agent: String,
   /// the address it connected from
-  pub ip_address: String,
+  pub ip: String,
 }
 
 /// The data of `relayAgentDisconnected`.

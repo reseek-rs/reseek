@@ -276,7 +276,7 @@ async fn listings_and_deletions_stay_inside_their_roots() {
     .await;
   assert_eq!(listed.status, 200);
   let body = listed.json();
-  assert_eq!(body["fullName"], "");
+  assert_eq!(body["relativePath"], "");
   assert_eq!(body["directories"][0]["name"], "Album");
   assert_eq!(body["files"][0]["name"], "page.html");
   let delete = |path: &str| {

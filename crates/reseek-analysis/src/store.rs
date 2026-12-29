@@ -16,7 +16,12 @@ use reseek_shares::db::{self, Database, DbError, Schema};
 /// The analysis database's migrations.
 pub static SCHEMA: Schema = db::schema!(
   "analysis",
-  ["0001_initial", "0002_drop_uploads", "0003_value_names"]
+  [
+    "0001_initial",
+    "0002_drop_uploads",
+    "0003_value_names",
+    "0004_window_starts"
+  ]
 );
 
 /// The shape of the report JSON this version writes. Raise it with any change a stored report
@@ -378,7 +383,7 @@ pub(super) async fn evict(db: &Database, limit: u64) -> Result<Vec<String>, DbEr
 mod tests {
   use super::*;
   use api_types::analysis::{
-    AnalysisFlag, GuideKind, GuideLine, SpectrogramLayout, SpectrogramScale,
+    AnalysisFlag, AnalysisWindow, GuideKind, GuideLine, SpectrogramLayout, SpectrogramScale,
   };
 
   const PATH: &str = "/srv/downloads/a.flac";
@@ -482,6 +487,12 @@ mod tests {
         tile_seconds: 1,
         tiles: 1,
       }),
+      windows: Some(vec![AnalysisWindow {
+        start_seconds: 1.5,
+        cutoff_hz: Some(16000),
+        shelf_db: None,
+        rms_dbfs: -20.0,
+      }]),
       ..crate::report::unread(&file, "short".to_string(), Utc::now())
     };
     // the report in the spellings the database held before its third migration
@@ -489,6 +500,9 @@ mod tests {
     old["verdict"] = "likely_transcode".into();
     old["flags"] = serde_json::json!(["bit_padded", "dual_mono"]);
     old["spectrogram"]["guides"][1]["kind"] = "file_limit".into();
+    let window = old["windows"][0].as_object_mut().unwrap();
+    let start = window.remove("startSeconds").unwrap();
+    window.insert("t".into(), start);
     let at = db::timestamp(report.analyzed_at);
 
     let dir = tempfile::tempdir().unwrap();

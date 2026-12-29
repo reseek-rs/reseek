@@ -126,8 +126,8 @@ impl Reports {
                 count: row.get::<_, i64>(4)?.max(0).unsigned_abs(),
                 distinct_users: row.get::<_, i64>(5)?.max(0).unsigned_abs(),
                 average_speed: row.get(6)?,
-                average_wait: row.get(7)?,
-                average_duration: row.get(8)?,
+                average_wait_seconds: row.get(7)?,
+                average_duration_seconds: row.get(8)?,
               },
             ))
           })?

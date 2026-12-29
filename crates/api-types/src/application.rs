@@ -44,9 +44,9 @@ pub struct DatabaseFile {
   #[schema(example = "/var/lib/reseek/transfers.db")]
   pub path: String,
   /// the file's size in bytes
-  pub size_bytes: u64,
+  pub size: u64,
   /// the size of its write-ahead log in bytes, 0 when there is none
-  pub wal_size_bytes: u64,
+  pub wal_size: u64,
 }
 
 /// The body of `PUT /application/status`.

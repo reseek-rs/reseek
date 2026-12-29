@@ -310,7 +310,7 @@ export const state = (): Schemas["State"] => ({
     children: CHILDREN,
     canAcceptChildren: false
   },
-  health: { search: { incoming: { queueDepth: 3, latency: 41.7, dropRate: 0 } } },
+  health: { search: { incoming: { queueDepth: 3, latencyMs: 41.7, dropRate: 0 } } },
   jobs: { running: 2, paused: 1, lastFailedAt: ago(95) },
   listeners: ["https://0.0.0.0:5030", "http://[::]:5031"],
   pendingReconnect: false,
@@ -328,7 +328,7 @@ export const state = (): Schemas["State"] => ({
     agents: [
       {
         name: "attic-nas",
-        ipAddress: address(11),
+        ip: address(11),
         version: VERSION.current,
         device: "nas-01",
         connectedAt: ago(300),
@@ -337,7 +337,7 @@ export const state = (): Schemas["State"] => ({
       },
       {
         name: "studio-laptop",
-        ipAddress: address(29),
+        ip: address(29),
         version: "0.1.0",
         device: null,
         connectedAt: ago(2),
@@ -350,7 +350,7 @@ export const state = (): Schemas["State"] => ({
   rooms: ROOMS,
   server: {
     address: "server.soulseek.example:2271",
-    ipEndPoint: `${address(3)}:2271`,
+    endpoint: `${address(3)}:2271`,
     state: "loggedIn",
     listen: {
       port: 50300,
@@ -369,7 +369,7 @@ export const state = (): Schemas["State"] => ({
     scanning: false,
     scanPending: false,
     scanProgress: 1,
-    cancelled: false,
+    canceled: false,
     faulted: false,
     directories: 1_284,
     files: 18_406,
@@ -381,8 +381,8 @@ export const state = (): Schemas["State"] => ({
     status: "online",
     privileges: {
       isPrivileged: true,
-      privilegedUntil: ahead(60 * 24 * 41),
-      privilegesRemaining: 3_542_400
+      expiresAt: ahead(60 * 24 * 41),
+      remainingSeconds: 3_542_400
     },
     statistics: {
       uploadSpeed: 2_412_000,
@@ -403,8 +403,8 @@ export const applicationRoutes: Route[] = [
     ["state", "transfers", "messages", "events", "shares", "users", "jobs"].map((name, i) => ({
       name,
       path: `/var/lib/reseek/${name}.db`,
-      sizeBytes: 90_000 * (i + 1) ** 3,
-      walSizeBytes: i % 3 === 0 ? 0 : 32_000 * (i + 2)
+      size: 90_000 * (i + 1) ** 3,
+      walSize: i % 3 === 0 ? 0 : 32_000 * (i + 2)
     }))
   ),
   get("/api/v0/server", () => state().server),

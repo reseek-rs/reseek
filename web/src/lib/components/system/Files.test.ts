@@ -43,11 +43,11 @@ describe("the file explorer", () => {
     fakeNetwork(
       withoutAnalyses(() => ({
         name: "Album",
-        fullName: "",
-        directories: [{ name: "CD1", fullName: "CD1", modifiedAt: "2026-10-26T10:00:00Z" }],
+        relativePath: "",
+        directories: [{ name: "CD1", relativePath: "CD1", modifiedAt: "2026-10-26T10:00:00Z" }],
         files: [
-          { name: "a.flac", fullName: "a.flac", length: 3, modifiedAt: "2026-10-26T10:00:00Z" },
-          { name: "b.flac", fullName: "b.flac", length: 3, modifiedAt: "2026-10-26T10:00:00Z" }
+          { name: "a.flac", relativePath: "a.flac", size: 3, modifiedAt: "2026-10-26T10:00:00Z" },
+          { name: "b.flac", relativePath: "b.flac", size: 3, modifiedAt: "2026-10-26T10:00:00Z" }
         ]
       }))
     );
@@ -75,23 +75,25 @@ describe("the file explorer", () => {
     const listings: Record<string, unknown> = {
       "Album": {
         name: "Album",
-        fullName: "",
-        directories: [{ name: "CD1", fullName: "CD1", modifiedAt: "2026-10-26T10:00:00Z" }],
+        relativePath: "",
+        directories: [{ name: "CD1", relativePath: "CD1", modifiedAt: "2026-10-26T10:00:00Z" }],
         files: []
       },
       "Album/CD1": {
         name: "CD1",
-        fullName: "",
-        directories: [{ name: "Scans", fullName: "Scans", modifiedAt: "2026-10-26T10:00:00Z" }],
+        relativePath: "",
+        directories: [{ name: "Scans", relativePath: "Scans", modifiedAt: "2026-10-26T10:00:00Z" }],
         files: [
-          { name: "1.flac", fullName: "1.flac", length: 3, modifiedAt: "2026-10-26T10:00:00Z" }
+          { name: "1.flac", relativePath: "1.flac", size: 3, modifiedAt: "2026-10-26T10:00:00Z" }
         ]
       },
       "Album/CD1/Scans": {
         name: "Scans",
-        fullName: "",
+        relativePath: "",
         directories: [],
-        files: [{ name: "a.jpg", fullName: "a.jpg", length: 3, modifiedAt: "2026-10-26T10:00:00Z" }]
+        files: [
+          { name: "a.jpg", relativePath: "a.jpg", size: 3, modifiedAt: "2026-10-26T10:00:00Z" }
+        ]
       }
     };
     const net = fakeNetwork(
@@ -154,9 +156,9 @@ describe("the file explorer", () => {
       withoutAnalyses((url) => {
         const listing = (file: string) => ({
           name: "",
-          fullName: "",
+          relativePath: "",
           directories: [],
-          files: [{ name: file, fullName: file, length: 3, modifiedAt: "2026-10-26T10:00:00Z" }]
+          files: [{ name: file, relativePath: file, size: 3, modifiedAt: "2026-10-26T10:00:00Z" }]
         });
         if (url.pathname.includes("/files/incomplete/")) return listing("partial.flac");
         return new Promise((resolve) => (answerDownloads = () => resolve(listing("done.flac"))));
@@ -186,11 +188,11 @@ describe("the file explorer", () => {
     fakeNetwork(
       withoutAnalyses(() => ({
         name: "",
-        fullName: "",
+        relativePath: "",
         directories: [],
         files: ["a.flac", "b.flac"].map((name) => ({
           name,
-          fullName: name,
+          relativePath: name,
           length: 3,
           modifiedAt: "2026-10-26T10:00:00Z"
         }))
@@ -224,10 +226,10 @@ describe("the file explorer", () => {
     fakeNetwork(
       withoutAnalyses(() => ({
         name: "Album",
-        fullName: "",
+        relativePath: "",
         directories: [],
         files: [
-          { name: "a.flac", fullName: "a.flac", length: 3, modifiedAt: "2026-10-26T10:00:00Z" }
+          { name: "a.flac", relativePath: "a.flac", size: 3, modifiedAt: "2026-10-26T10:00:00Z" }
         ]
       }))
     );

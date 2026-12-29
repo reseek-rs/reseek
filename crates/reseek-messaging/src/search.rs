@@ -115,7 +115,7 @@ fn search(conn: &Connection, query: &MessageSearchQuery) -> rusqlite::Result<Pag
         kind: enum_at(row, 0)?,
         username: row.get(1)?,
         room: row.get(2)?,
-        timestamp: read_timestamp(&row.get::<_, String>(3)?)?,
+        sent_at: read_timestamp(&row.get::<_, String>(3)?)?,
         snippet: snippet_html(&row.get::<_, String>(6)?, &message),
         message,
         local_id: row.get(5)?,

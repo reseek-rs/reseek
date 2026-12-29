@@ -80,7 +80,7 @@ pub fn conversation(
           MessageDirection::In => &m.username,
           MessageDirection::Out => us,
         };
-        line(m.timestamp, author, &m.message)
+        line(m.sent_at, author, &m.message)
       })
       .collect::<String>()
       .into_bytes(),
@@ -98,7 +98,7 @@ pub fn room(
     ExportFormat::Json => json(&messages)?,
     ExportFormat::Text => messages
       .iter()
-      .map(|m| line(m.timestamp, &m.username, &m.message))
+      .map(|m| line(m.sent_at, &m.username, &m.message))
       .collect::<String>()
       .into_bytes(),
   };

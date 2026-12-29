@@ -181,10 +181,10 @@ const uploadsFrom = (groups: Schemas["UserGroup"][]): Schemas["UserUploads"] => 
   const queue = first((upload) => setsAny([upload?.slots, upload?.strategy]));
   const speed = first((upload) => setsAny(upload?.speed_limit));
   return {
-    queue,
+    queueGroup: queue,
     // 0 is every slot, and no limit on the speed
     slots: uploadOf(queue)?.slots || null,
-    speed,
+    speedLimitGroup: speed,
     speedLimit: uploadOf(speed)?.speed_limit || null,
     limits: []
   };
@@ -502,8 +502,8 @@ const theirActivity = (username: string, query: URLSearchParams): Schemas["UserA
     })),
     ...blockEvents(username).map((e): Activity =>
       e.type === "userBlocked"
-        ? { kind: "blocked", at: e.timestamp, id: e.id, by: e.data.by, reason: e.data.reason }
-        : { kind: "unblocked", at: e.timestamp, id: e.id, by: e.data.by, reason: e.data.reason }
+        ? { kind: "blocked", at: e.raisedAt, id: e.id, by: e.data.by, reason: e.data.reason }
+        : { kind: "unblocked", at: e.raisedAt, id: e.id, by: e.data.by, reason: e.data.reason }
     )
   ].toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const start = Number(query.get("cursor") ?? 0) + Number(query.get("offset") ?? 0);

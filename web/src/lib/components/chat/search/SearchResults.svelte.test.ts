@@ -17,7 +17,7 @@ const hit = (localId: number, username: string): MessageHit => ({
   kind: "private",
   room: null,
   username,
-  timestamp: "2026-10-26T10:00:00Z",
+  sentAt: "2026-10-26T10:00:00Z",
   message: "floyd",
   localId,
   snippet: "<mark>floyd</mark>"

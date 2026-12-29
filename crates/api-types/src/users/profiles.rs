@@ -60,13 +60,13 @@ pub struct UserUploads {
   /// the group whose queue the user waits in: the highest of their groups with slots or a queue
   /// order of its own, else default
   #[schema(example = "buddies")]
-  pub queue: String,
+  pub queue_group: String,
   /// the slots of that queue, null for every slot
   pub slots: Option<u32>,
   /// the group whose speed limit the user's uploads count against, which its members share: the
   /// highest of their groups that sets one, else default
   #[schema(example = "default")]
-  pub speed: String,
+  pub speed_limit_group: String,
   /// that speed limit in KiB/s, null for none
   pub speed_limit: Option<u32>,
   /// each per-user limit one of the user's groups sets, with the group; the others are the

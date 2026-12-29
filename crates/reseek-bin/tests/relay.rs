@@ -104,7 +104,7 @@ async fn an_agents_file_is_downloaded_through_its_controller() {
     state.shares.hosts.as_deref(),
     Some(&["local".to_string(), "nas".to_string()][..])
   );
-  assert_eq!(state.relay.agents[0].ip_address, "127.0.0.1");
+  assert_eq!(state.relay.agents[0].ip, "127.0.0.1");
   assert_eq!(state.relay.agents[0].version, env!("CARGO_PKG_VERSION"));
   agent.printed_line(READY).await;
   support::events(&api, "relayAgentConnected", 1).await;

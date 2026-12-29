@@ -391,8 +391,8 @@ impl Network {
         upload_count: stats.upload_count.into(),
       };
       user.privileges.is_privileged = seconds > 0;
-      user.privileges.privileges_remaining = seconds;
-      user.privileges.privileged_until =
+      user.privileges.remaining_seconds = seconds;
+      user.privileges.expires_at =
         (seconds > 0).then(|| Utc::now() + chrono::Duration::seconds(seconds.into()));
     });
     *fetched = Some(Instant::now());

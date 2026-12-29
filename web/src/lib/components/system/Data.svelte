@@ -155,9 +155,9 @@
               </span>
             {/snippet}
           </Tooltip>
-          <span role="gridcell" class="text-right tabular-nums">{formatBytes(d.sizeBytes)}</span>
+          <span role="gridcell" class="text-right tabular-nums">{formatBytes(d.size)}</span>
           <span role="gridcell" class="text-right text-xs text-fg-muted tabular-nums max-md:hidden">
-            {d.walSizeBytes ? `+${formatBytes(d.walSizeBytes)} log` : ""}
+            {d.walSize ? `+${formatBytes(d.walSize)} log` : ""}
           </span>
           <span role="gridcell" class="flex justify-end">
             {#if admin}

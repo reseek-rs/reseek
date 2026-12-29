@@ -13,6 +13,6 @@ export const agentNote = (
   if (!refused.length) return undefined;
   return {
     text: "Another device is connected as this agent",
-    detail: refused.map((d) => `Device ${d.device} from ${d.ipAddress} refused`).join(", ")
+    detail: refused.map((d) => `Device ${d.device} from ${d.ip} refused`).join(", ")
   };
 };

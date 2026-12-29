@@ -180,7 +180,7 @@ describe("a settings section", () => {
         refusedDevices: [
           {
             entry: "nas",
-            ipAddress: "192.168.1.9",
+            ip: "192.168.1.9",
             device: "5e6f7a8b",
             refusedAt: "2026-11-14T10:00:00Z"
           }

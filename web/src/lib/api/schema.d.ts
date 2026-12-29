@@ -3958,7 +3958,7 @@ export interface components {
              * Format: double
              * @description where the window starts, in seconds from the start of the file
              */
-            t: number;
+            startSeconds: number;
         };
         /**
          * @description When a changed value takes effect.
@@ -4531,8 +4531,8 @@ export interface components {
         Conversation: {
             /** @description the unsent text the UI saved for the conversation, empty when none */
             draft: string;
-            /** @description `unAcknowledgedMessageCount` is above zero */
-            hasUnAcknowledgedMessages: boolean;
+            /** @description `unacknowledgedMessageCount` is above zero */
+            hasUnacknowledgedMessages: boolean;
             /** @description false once the conversation was closed; the next message either way opens it again */
             isActive: boolean;
             /**
@@ -4550,7 +4550,7 @@ export interface components {
              * Format: int32
              * @description inbound messages not acknowledged
              */
-            unAcknowledgedMessageCount: number;
+            unacknowledgedMessageCount: number;
             /**
              * @description the peer
              * @example alice
@@ -4587,7 +4587,7 @@ export interface components {
              * Format: int32
              * @description inbound messages not acknowledged
              */
-            unAcknowledgedMessageCount: number;
+            unacknowledgedMessageCount: number;
         };
         /**
          * @description A conversation was opened, acknowledged or closed, the data of a `conversations.update`
@@ -4701,12 +4701,12 @@ export interface components {
              * Format: int64
              * @description the file's size in bytes
              */
-            sizeBytes: number;
+            size: number;
             /**
              * Format: int64
              * @description the size of its write-ahead log in bytes, 0 when there is none
              */
-            walSizeBytes: number;
+            walSize: number;
         };
         /** @description Live transfer figures for one direction. */
         DirectionMetrics: {
@@ -5230,7 +5230,7 @@ export interface components {
              * Format: date-time
              * @description when it happened, which for a finished transfer is when the transfer ended
              */
-            timestamp: string;
+            raisedAt: string;
         };
         /**
          * @description What kind of event something is, written and read as its name.
@@ -5338,6 +5338,14 @@ export interface components {
              * @description the code byte the peer sent, 1 in practice
              */
             code: number;
+            /**
+             * Format: int32
+             * @description the duration in whole seconds, null when the peer did not say
+             *
+             *     Reading also takes `length`, the name search responses kept in `search.db` hold in
+             *     compressed JSON, which no SQL migration can rewrite.
+             */
+            durationSeconds?: number | null;
             /** @description the extension as the peer sent it, often empty */
             extension: string;
             /**
@@ -5350,11 +5358,6 @@ export interface components {
             isLocked: boolean;
             /** @description whether the bit rate varies, null when the peer did not say */
             isVariableBitRate?: boolean | null;
-            /**
-             * Format: int32
-             * @description the duration in whole seconds, null when the peer did not say
-             */
-            length?: number | null;
             /**
              * Format: int32
              * @description Hz, null when the peer did not say
@@ -5490,10 +5493,13 @@ export interface components {
             revision: string;
         };
         /**
-         * @description the names of the set attribute flags joined by ", "
-         * @example Hidden, Directory
+         * @description the names of the set flags, in bit order
+         * @example [
+         *       "hidden",
+         *       "directory"
+         *     ]
          */
-        FilesystemAttributes: string;
+        FilesystemAttributes: ("readOnly" | "hidden" | "system" | "directory" | "archive" | "symlink")[];
         /**
          * @description A local directory in a listing. The listed directory carries its entries, sorted by name,
          *     directories first; a recursive listing holds every entry under it in the two flat lists.
@@ -5511,8 +5517,6 @@ export interface components {
             directories?: components["schemas"]["FilesystemDirectory"][] | null;
             /** @description the files in the listed directory, null for the directories listed in it */
             files?: components["schemas"]["FilesystemFile"][] | null;
-            /** @description the path relative to the listed directory, empty for the listed directory itself */
-            fullName: string;
             /**
              * Format: date-time
              * @description when its entries last changed
@@ -5520,6 +5524,8 @@ export interface components {
             modifiedAt: string;
             /** @description the directory's name */
             name: string;
+            /** @description the path relative to the listed directory, empty for the listed directory itself */
+            relativePath: string;
         };
         /** @description A local file in a listing. */
         FilesystemFile: {
@@ -5532,16 +5538,6 @@ export interface components {
              */
             createdAt: string;
             /**
-             * @description the path relative to the listed directory, with the system's separators
-             * @example Album/01 - Track.flac
-             */
-            fullName: string;
-            /**
-             * Format: int64
-             * @description the size in bytes
-             */
-            length: number;
-            /**
              * Format: date-time
              * @description when its contents last changed
              */
@@ -5551,6 +5547,16 @@ export interface components {
              * @example 01 - Track.flac
              */
             name: string;
+            /**
+             * @description the path relative to the listed directory, with the system's separators
+             * @example Album/01 - Track.flac
+             */
+            relativePath: string;
+            /**
+             * Format: int64
+             * @description the size in bytes
+             */
+            size: number;
         };
         /**
          * @description Whether a group is told that an upload slot is free.
@@ -5717,15 +5723,15 @@ export interface components {
              *     resumes only from a frame of the same run, so a store that saw another run reads again
              */
             epoch: string;
-            /** @description who the stream is for */
-            principal: components["schemas"]["PrincipalSummary"];
-            /** @description whether the frames missed since `Last-Event-ID` follow instead of fresh snapshots */
-            resumed: boolean;
             /**
              * Format: date-time
              * @description the server's clock when the stream opened
              */
-            serverTime: string;
+            openedAt: string;
+            /** @description who the stream is for */
+            principal: components["schemas"]["PrincipalSummary"];
+            /** @description whether the frames missed since `Last-Event-ID` follow instead of fresh snapshots */
+            resumed: boolean;
             /**
              * Format: int64
              * @description the stream's number, by which `PUT /live/{stream}/topics` changes its topics
@@ -5743,16 +5749,16 @@ export interface components {
         HistoryGap: {
             /**
              * Format: date-time
-             * @description when reseek stopped receiving
+             * @description when it received again, null while it is still disconnected
              */
-            from: string;
+            endedAt?: string | null;
             /** @description why the history has no messages there */
             reason: components["schemas"]["HistoryGapReason"];
             /**
              * Format: date-time
-             * @description when it received again, null while it is still disconnected
+             * @description when reseek stopped receiving
              */
-            to?: string | null;
+            startedAt: string;
         };
         /**
          * @description Why a room's history has a gap.
@@ -5785,7 +5791,7 @@ export interface components {
         /** @description How incoming search requests are being answered. */
         IncomingSearchHealth: {
             /**
-             * Format: double
+             * Format: int64
              * @description how many were dropped in the current window
              */
             dropRate: number;
@@ -5793,7 +5799,7 @@ export interface components {
              * Format: double
              * @description the moving average time to answer one, in milliseconds
              */
-            latency: number;
+            latencyMs: number;
             /**
              * Format: int32
              * @description how many are waiting to be answered
@@ -6534,15 +6540,15 @@ export interface components {
             context: string;
             /** @description how severe it is */
             level: components["schemas"]["LogLevel"];
-            /** @description the message followed by its fields, each as ` name=value` */
-            message: string;
-            /** @description what the module logged it for, such as a share host or a relay agent, when it says */
-            subContext?: string | null;
             /**
              * Format: date-time
              * @description when it was logged
              */
-            timestamp: string;
+            loggedAt: string;
+            /** @description the message followed by its fields, each as ` name=value` */
+            message: string;
+            /** @description what the module logged it for, such as a share host or a relay agent, when it says */
+            subContext?: string | null;
         };
         /** @description The data of `loginFailed`. */
         LoginFailed: {
@@ -6619,15 +6625,15 @@ export interface components {
             /** @description the room, null for a private message */
             room?: string | null;
             /**
+             * Format: date-time
+             * @description when the message was sent, as its private or room message gives it
+             */
+            sentAt: string;
+            /**
              * @description the matching part of the text, HTML-escaped, with the matches inside `<mark>` and
              *     `</mark>`; none are marked when the text holds U+0001 or U+0002
              */
             snippet: string;
-            /**
-             * Format: date-time
-             * @description when the message was sent or received
-             */
-            timestamp: string;
             /** @description the author of a room message, the peer of a private message */
             username: string;
         };
@@ -7014,7 +7020,7 @@ export interface components {
                  * Format: date-time
                  * @description when it happened, which for a finished transfer is when the transfer ended
                  */
-                timestamp: string;
+                raisedAt: string;
             })[];
             /**
              * Format: int64
@@ -7077,15 +7083,15 @@ export interface components {
                 /** @description the room, null for a private message */
                 room?: string | null;
                 /**
+                 * Format: date-time
+                 * @description when the message was sent, as its private or room message gives it
+                 */
+                sentAt: string;
+                /**
                  * @description the matching part of the text, HTML-escaped, with the matches inside `<mark>` and
                  *     `</mark>`; none are marked when the text holds U+0001 or U+0002
                  */
                 snippet: string;
-                /**
-                 * Format: date-time
-                 * @description when the message was sent or received
-                 */
-                timestamp: string;
                 /** @description the author of a room message, the peer of a private message */
                 username: string;
             }[];
@@ -7423,9 +7429,9 @@ export interface components {
             message: string;
             /**
              * Format: date-time
-             * @description inbound: when the server says it was sent, to the second; outbound: when we sent it
+             * @description inbound: when the server says it was sent, to the second. Outbound: when we sent it
              */
-            timestamp: string;
+            sentAt: string;
             /**
              * @description the peer, whichever way the message went
              * @example alice
@@ -7457,18 +7463,18 @@ export interface components {
         PrivateRoomChange: "added" | "removed" | "operator" | "noLongerOperator";
         /** @description Privileges on the Soulseek network. */
         Privileges: {
-            /** @description `privilegesRemaining` is above zero */
-            isPrivileged: boolean;
             /**
              * Format: date-time
              * @description when the privileges run out, null without any
              */
-            privilegedUntil?: string | null;
+            expiresAt?: string | null;
+            /** @description `remainingSeconds` is above zero */
+            isPrivileged: boolean;
             /**
              * Format: int32
              * @description seconds of privilege left
              */
-            privilegesRemaining: number;
+            remainingSeconds: number;
         };
         /** @description Days of our privileges to give a user, the body of `POST /users/{username}/privileges`. */
         PrivilegesGift: {
@@ -7736,7 +7742,7 @@ export interface components {
             /** @description the agent's instance name */
             agent: string;
             /** @description the address it connected from */
-            ipAddress: string;
+            ip: string;
             /**
              * Format: int32
              * @description the shape version of this event type, 0
@@ -7788,7 +7794,7 @@ export interface components {
             /** @description the start of the device id it logged in with, null when it sent none */
             device?: string | null;
             /** @description the address it connected from */
-            ipAddress: string;
+            ip: string;
             /** @description the agent's instance name */
             name: string;
             /** @description whether it finished its handshake and serves files */
@@ -7821,7 +7827,7 @@ export interface components {
             /** @description the key of the configured agent under `relay.agents` whose instance name it gave */
             entry: string;
             /** @description the address it connected from */
-            ipAddress: string;
+            ip: string;
             /**
              * Format: date-time
              * @description when it was last refused
@@ -7977,9 +7983,10 @@ export interface components {
             self: boolean;
             /**
              * Format: date-time
-             * @description when it arrived; the server sends no time for room messages
+             * @description when it arrived, which stands for when it was sent: the server sends no time for room
+             *     messages
              */
-            timestamp: string;
+            sentAt: string;
             /**
              * @description the author
              * @example alice
@@ -8244,10 +8251,12 @@ export interface components {
              */
             searchText: string;
             /**
-             * @description the search completes after this long without an accepted response, at least a second;
-             *     a number is milliseconds
+             * @description the search completes after this long without an accepted response: a duration of at
+             *     least a second, such as `"15s"` or `"1m 30s"`
+             * @default 15s
+             * @example 15s
              */
-            searchTimeout?: components["schemas"]["SearchTimeout"];
+            searchTimeout?: string;
         };
         /** @description One peer's answer to a search. */
         SearchResponse: {
@@ -8326,11 +8335,6 @@ export interface components {
          */
         SearchState: "requested" | "queued" | "inProgress" | "canceled" | "timedOut" | "responseLimitReached" | "fileLimitReached" | "errored";
         /**
-         * @description How long a search waits for another response: a number of milliseconds, or a duration such
-         *     as `"15s"` or `"1m 30s"`.
-         */
-        SearchTimeout: number | string;
-        /**
          * @description Files of ours to send to a user who did not ask for them, as `POST /transfers/uploads` takes
          *     them.
          */
@@ -8383,7 +8387,7 @@ export interface components {
              * @description the server's resolved `ip:port` while connected
              * @example 1.2.3.4:2271
              */
-            ipEndPoint?: string | null;
+            endpoint?: string | null;
             /** @description how other users reach our peer listener */
             listen: components["schemas"]["ListenState"];
             /** @description where the connection stands */
@@ -8561,7 +8565,7 @@ export interface components {
         /** @description The share scan and the share cache. */
         SharesState: {
             /** @description the last scan was canceled */
-            cancelled: boolean;
+            canceled: boolean;
             /**
              * Format: int32
              * @description shared directories over every host
@@ -8609,7 +8613,7 @@ export interface components {
         /** @description The data of `soulseekClientDisconnected`. */
         SoulseekClientDisconnected: {
             /** @description the error that ended it, null when it ended without one */
-            exception?: components["schemas"]["EventError"] | null;
+            error?: components["schemas"]["EventError"] | null;
             /**
              * @description why the connection ended, as the client reports it
              * @example disconnected by the user
@@ -9273,7 +9277,7 @@ export interface components {
              * Format: double
              * @description the mean time from started to ended, in seconds
              */
-            averageDuration: number;
+            averageDurationSeconds: number;
             /**
              * Format: double
              * @description in a histogram bucket, the bytes moved divided by the seconds spent moving them; in the
@@ -9284,7 +9288,7 @@ export interface components {
              * Format: double
              * @description the mean time from enqueued to started, in seconds
              */
-            averageWait: number;
+            averageWaitSeconds: number;
             /**
              * Format: int64
              * @description how many transfers
@@ -9368,6 +9372,8 @@ export interface components {
             /** @description uploads started in the trailing 7 days */
             weekly: components["schemas"]["UploadLimitWindow"];
         };
+        /** @description who may upload, or the number the peer sent when it is not known */
+        UploadPermission: ("noOne" | "everyone" | "buddies" | "permitted") | number;
         /**
          * @description Where a queued upload stands in the upload queue and what it waits for, worked out without
          *     changing the queue.
@@ -9628,12 +9634,8 @@ export interface components {
              * @description how many uploads the peer has queued; null when it sent -1
              */
             queueLength?: number | null;
-            /**
-             * Format: int32
-             * @description who may upload to the peer: 0 no one, 1 everyone, 2 users in their list, 3 users they
-             *     permitted; null when the peer did not say
-             */
-            uploadPermitted?: number | null;
+            /** @description who may upload to the peer, null when the peer did not say */
+            uploadPermitted?: components["schemas"]["UploadPermission"] | null;
             /**
              * Format: int32
              * @description the peer's upload slots; null when it sent -1, as some clients do for a count they don't
@@ -9756,12 +9758,12 @@ export interface components {
              * Format: int64
              * @description the ones that errored, timed out, were rejected or aborted
              */
-            errored: number;
+            failed: number;
             /**
              * Format: int64
              * @description the ones that succeeded
              */
-            successful: number;
+            succeeded: number;
             /**
              * Format: int64
              * @description every finished transfer
@@ -9807,23 +9809,23 @@ export interface components {
              *     order of its own, else default
              * @example buddies
              */
-            queue: string;
+            queueGroup: string;
             /**
              * Format: int32
              * @description the slots of that queue, null for every slot
              */
             slots?: number | null;
             /**
-             * @description the group whose speed limit the user's uploads count against, which its members share: the
-             *     highest of their groups that sets one, else default
-             * @example default
-             */
-            speed: string;
-            /**
              * Format: int32
              * @description that speed limit in KiB/s, null for none
              */
             speedLimit?: number | null;
+            /**
+             * @description the group whose speed limit the user's uploads count against, which its members share: the
+             *     highest of their groups that sets one, else default
+             * @example default
+             */
+            speedLimitGroup: string;
         };
         /** @description Whether a text would load as the configuration, checked together with every other layer. */
         Validation: {
@@ -9966,7 +9968,7 @@ export interface components {
              * Format: double
              * @description where the window starts, in seconds from the start of the file
              */
-            t: number;
+            startSeconds: number;
         };
         /**
          * @description A wishlist search found files it had not found before, as a `search.wishlistFound` frame
@@ -11221,7 +11223,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -11275,7 +11277,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -11336,7 +11338,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -11403,7 +11405,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -11466,7 +11468,7 @@ export interface operations {
         parameters: {
             query: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -11529,7 +11531,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -11600,7 +11602,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -11671,7 +11673,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -11748,7 +11750,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -15166,7 +15168,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -15843,7 +15845,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -15902,7 +15904,7 @@ export interface operations {
         parameters: {
             query: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -15965,7 +15967,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16140,7 +16142,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16192,7 +16194,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16251,7 +16253,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16330,12 +16332,12 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -16404,7 +16406,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16472,7 +16474,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16551,7 +16553,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16622,7 +16624,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16701,12 +16703,12 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -16775,7 +16777,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16846,7 +16848,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16898,7 +16900,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -16977,7 +16979,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -17029,7 +17031,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -17096,7 +17098,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 * @description the room's name exactly, for one a path segment cannot carry such as `..`. It wins over
                  *     the path's, which can then be any placeholder
                  */
                 roomName?: string;
@@ -18653,15 +18655,15 @@ export interface operations {
                 /** @description the end of the window, excluded, now when left out */
                 before?: string;
                 /**
-                 * @description how many buckets to divide the window into, from 1 to 1000; 100 when neither this nor
-                 *     `interval` is given
+                 * @description how many buckets to divide the window into, from 1 to 1000. 100 when neither this nor
+                 *     `intervalMinutes` is given
                  */
                 buckets?: number;
                 /**
-                 * @description the width of a bucket in minutes, at least 1; refused when it cuts the window into more
+                 * @description the width of a bucket in minutes, at least 1. Refused when it cuts the window into more
                  *     than 100,000 buckets
                  */
-                interval?: number;
+                intervalMinutes?: number;
                 /** @description only this direction, both when left out */
                 direction?: components["schemas"]["TransferDirection"];
                 /** @description only transfers with this user */
@@ -18823,7 +18825,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21115,7 +21117,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21180,7 +21182,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21246,7 +21248,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21318,7 +21320,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21386,7 +21388,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21446,7 +21448,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21498,7 +21500,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21569,7 +21571,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21620,7 +21622,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21692,7 +21694,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21744,7 +21746,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21807,7 +21809,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21867,7 +21869,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21927,7 +21929,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -21978,7 +21980,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -22029,7 +22031,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -22092,7 +22094,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -22149,7 +22151,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -22228,7 +22230,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -22282,7 +22284,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -22342,7 +22344,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -22402,7 +22404,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -22446,7 +22448,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -22513,7 +22515,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;
@@ -22564,7 +22566,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 * @description the username exactly, for one a path segment cannot carry such as `..`. It wins over the
                  *     path's, which can then be any placeholder
                  */
                 username?: string;

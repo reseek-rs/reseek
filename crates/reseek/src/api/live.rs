@@ -86,7 +86,7 @@ async fn stream(
     topics = listed.join(",")
   );
   let mut frames = vec![LiveFrame::Hello(Hello {
-    server_time: Utc::now(),
+    opened_at: Utc::now(),
     version: app.state.current().version.clone(),
     principal: PrincipalSummary {
       name: caller.principal.name.clone(),

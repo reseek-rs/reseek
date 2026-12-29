@@ -19,7 +19,7 @@ import MessageList from "./MessageList.svelte";
 const stored = (localId: number) => ({
   localId,
   id: localId,
-  timestamp: new Date(Date.UTC(2026, 9, 27, 0, 0, localId)).toISOString(),
+  sentAt: new Date(Date.UTC(2026, 9, 27, 0, 0, localId)).toISOString(),
   username: "alice",
   direction: "in" as const,
   message: `line ${localId}`,
@@ -80,9 +80,7 @@ describe("the message list", () => {
     const row = (id: number) => document.querySelector<HTMLElement>(`[data-message="${id}"]`)!;
     vi.useFakeTimers();
     try {
-      expect(await hovered(() => row(3).querySelector("time")!)).toBe(
-        exactTime(stored(3).timestamp)
-      );
+      expect(await hovered(() => row(3).querySelector("time")!)).toBe(exactTime(stored(3).sentAt));
     } finally {
       vi.useRealTimers();
     }

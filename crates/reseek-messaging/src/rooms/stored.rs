@@ -53,7 +53,7 @@ impl Messaging {
     let gaps = match (oldest, messages.first()) {
       (Some(oldest), Some(first)) => {
         let to = end.unwrap_or_else(Utc::now);
-        sessions::within(&self.history_gaps().await, oldest, first.timestamp, to)
+        sessions::within(&self.history_gaps().await, oldest, first.sent_at, to)
       }
       _ => Vec::new(),
     };
@@ -222,7 +222,7 @@ mod tests {
       "the gap reaches the newer page's first message"
     );
     assert_eq!(
-      older.gaps[0].to,
+      older.gaps[0].ended_at,
       Some("2026-10-26T11:30:00Z".parse().unwrap())
     );
   }
@@ -306,7 +306,7 @@ mod tests {
     let newest = page(messaging, None).await;
     assert_eq!(newest.gaps.len(), 1, "{:?}", newest.gaps);
     assert_eq!(
-      newest.gaps[0].from,
+      newest.gaps[0].started_at,
       "2026-10-26T13:00:00Z"
         .parse::<chrono::DateTime<chrono::Utc>>()
         .unwrap()
@@ -334,7 +334,7 @@ mod tests {
     let newest = page(messaging, None).await;
     assert_eq!(newest.gaps.len(), 1, "{:?}", newest.gaps);
     assert_eq!(
-      newest.gaps[0].to,
+      newest.gaps[0].ended_at,
       Some("2026-10-26T21:00:00Z".parse().unwrap())
     );
   }

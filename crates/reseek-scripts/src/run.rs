@@ -235,7 +235,7 @@ async fn data(
   })?;
   let envelope = serde_json::json!({
     "id": json["id"],
-    "timestamp": json["timestamp"],
+    "raisedAt": json["raisedAt"],
     "type": json["type"],
     "data": { "version": json["data"]["version"], "truncated": true },
   });
@@ -519,7 +519,7 @@ mod tests {
       }),
       record: Arc::new(EventRecord {
         id: Uuid::nil(),
-        timestamp: chrono::Utc::now(),
+        raised_at: chrono::Utc::now(),
         event: Event::Noop(api_types::events::NoFields { version: 0 }),
       }),
     };

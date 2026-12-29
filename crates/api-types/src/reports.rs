@@ -28,9 +28,9 @@ pub struct TransferSummary {
   /// other reports, the mean of each transfer's own average speed; in bytes per second
   pub average_speed: f64,
   /// the mean time from enqueued to started, in seconds
-  pub average_wait: f64,
+  pub average_wait_seconds: f64,
   /// the mean time from started to ended, in seconds
-  pub average_duration: f64,
+  pub average_duration_seconds: f64,
 }
 
 /// The per-outcome figures of both directions. Both keys are always present; an outcome
@@ -155,9 +155,9 @@ pub struct UserTransferStatistics {
   /// every finished transfer
   pub total: u64,
   /// the ones that succeeded
-  pub successful: u64,
+  pub succeeded: u64,
   /// the ones that errored, timed out, were rejected or aborted
-  pub errored: u64,
+  pub failed: u64,
   /// the ones canceled
   pub canceled: u64,
 }
@@ -226,16 +226,16 @@ pub struct HistogramQuery {
   /// the end of the window, excluded, now when left out
   #[serde(default, deserialize_with = "report_time")]
   pub before: Option<DateTime<Utc>>,
-  /// how many buckets to divide the window into, from 1 to 1000; 100 when neither this nor
-  /// `interval` is given
+  /// how many buckets to divide the window into, from 1 to 1000. 100 when neither this nor
+  /// `intervalMinutes` is given
   #[serde(default)]
   #[param(minimum = 1, maximum = 1000)]
   pub buckets: Option<u32>,
-  /// the width of a bucket in minutes, at least 1; refused when it cuts the window into more
+  /// the width of a bucket in minutes, at least 1. Refused when it cuts the window into more
   /// than 100,000 buckets
   #[serde(default)]
   #[param(minimum = 1)]
-  pub interval: Option<u32>,
+  pub interval_minutes: Option<u32>,
   /// only this direction, both when left out
   #[serde(default)]
   pub direction: Option<TransferDirection>,

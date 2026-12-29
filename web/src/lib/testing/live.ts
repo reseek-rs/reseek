@@ -21,7 +21,7 @@ export const connected = (
       stream: 1,
       resumed: false,
       epoch,
-      serverTime: "2026-10-26T10:00:00Z",
+      openedAt: "2026-10-26T10:00:00Z",
       topics: [],
       version: {
         current: "0.1.0",

@@ -96,7 +96,13 @@ describe("a user's groups", () => {
       buddyBadge({
         buddy: { notifyPresence: false },
         groups: [inGroup("pals", rules)],
-        uploads: { queue: "pals", slots: null, speed: "pals", speedLimit: null, limits: [] }
+        uploads: {
+          queueGroup: "pals",
+          slots: null,
+          speedLimitGroup: "pals",
+          speedLimit: null,
+          limits: []
+        }
       });
     expect(badge(["buddies"])).toBe(false);
     expect(badge(["manual"])).toBe(true);
@@ -136,7 +142,9 @@ describe("a group's upload settings", () => {
 
   it("name the slots of the queue a user waits in", () => {
     const queue = (slots: number | null) =>
-      uploadsText({ queue: "jazz", slots, speed: "default", limits: [] }).split(" · ")[0];
+      uploadsText({ queueGroup: "jazz", slots, speedLimitGroup: "default", limits: [] }).split(
+        " · "
+      )[0];
     expect([null, 1].map(queue)).toEqual(["Queue: jazz (every slot)", "Queue: jazz (1 slot)"]);
   });
 
@@ -338,7 +346,13 @@ it("a user's limits all lifted by one group are said once", () => {
     }))
   );
   const text = (held: typeof limits) =>
-    uploadsText({ queue: "vip", slots: null, speed: "vip", speedLimit: null, limits: held });
+    uploadsText({
+      queueGroup: "vip",
+      slots: null,
+      speedLimitGroup: "vip",
+      speedLimit: null,
+      limits: held
+    });
   expect(text(limits)).toContain("No per-user limits (vip)");
   expect(text(limits.slice(1))).toContain("No queued size limit (vip)");
 });

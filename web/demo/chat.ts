@@ -39,7 +39,7 @@ const privateMessages = (username: string, n: number, count: number): PrivateMes
     localId: n * 1000 + i + 1,
     id: n * 1000 + i + 1,
     username,
-    timestamp: ago((count - i) * (7 + n) + n * 40),
+    sentAt: ago((count - i) * (7 + n) + n * 40),
     direction: (i + n) % 3 === 0 ? "out" : "in",
     message: SAID[(i * 5 + n * 3) % SAID.length],
     isAcknowledged: i < count - (n % 4),
@@ -55,7 +55,7 @@ const MESSAGES = new Map<string, PrivateMessage[]>(
 
 /** When each message with `username` was sent */
 export const messageTimes = (username: string) =>
-  (MESSAGES.get(username) ?? []).map((m) => m.timestamp);
+  (MESSAGES.get(username) ?? []).map((m) => m.sentAt);
 
 const NOTICES: PrivateMessage[] = [
   "Your privileges have been extended by 30 days. Thank you for supporting Soulseek.",
@@ -65,7 +65,7 @@ const NOTICES: PrivateMessage[] = [
   localId: 9000 + i,
   id: 9000 + i,
   username: SERVER,
-  timestamp: ago(600 - i * 200),
+  sentAt: ago(600 - i * 200),
   direction: "in",
   message,
   isAcknowledged: true,
@@ -80,8 +80,8 @@ const conversation = (username: string, n: number): Schemas["Conversation"] => {
     username,
     isActive: true,
     isServerNotice: false,
-    unAcknowledgedMessageCount: unread,
-    hasUnAcknowledgedMessages: unread > 0,
+    unacknowledgedMessageCount: unread,
+    hasUnacknowledgedMessages: unread > 0,
     notify: n % 5 === 4 ? "none" : "all",
     draft: n === 2 ? "sure, I can send the rest tomorrow" : "",
     lastMessage: messages.at(-1) ?? null,
@@ -99,15 +99,15 @@ export const messageFigures = (username: string) => {
     out: messages.filter((m) => m.direction === "out").length,
     unread: messages.filter((m) => !m.isAcknowledged && m.direction === "in").length
   };
-  return { counts, lastAt: messages.at(-1)?.timestamp ?? null };
+  return { counts, lastAt: messages.at(-1)?.sentAt ?? null };
 };
 
 export const serverConversation = (): Schemas["Conversation"] => ({
   username: SERVER,
   isActive: true,
   isServerNotice: true,
-  unAcknowledgedMessageCount: 0,
-  hasUnAcknowledgedMessages: false,
+  unacknowledgedMessageCount: 0,
+  hasUnacknowledgedMessages: false,
   notify: "all",
   draft: "",
   lastMessage: NOTICES.at(-1) ?? null,
@@ -126,7 +126,7 @@ const roomMessages = (roomName: string, members: string[], count: number, seed: 
       roomName,
       username,
       message,
-      timestamp: ago((count - i) * 2.5),
+      sentAt: ago((count - i) * 2.5),
       self,
       isMention: !self && message.includes(ME),
       hidden: false
@@ -167,7 +167,7 @@ export const joinedRooms = (): Schemas["JoinedRoom"][] =>
     userCount: r.members.length + 1,
     notify: i === 1 ? "all" : "mentions",
     lastMessage: r.messages.at(-1) ?? null,
-    lastMessageAt: r.messages.at(-1)?.timestamp ?? null,
+    lastMessageAt: r.messages.at(-1)?.sentAt ?? null,
     lastReadId: r.messages.length - unreadOf(r, i).unread,
     refused: false,
     ...unreadOf(r, i)
@@ -239,7 +239,7 @@ const history = (r: RoomFixture, query: URLSearchParams): Schemas["RoomHistory"]
     ...page(r.messages, query),
     gaps:
       r.name === "post-rock"
-        ? [{ from: ago(60 * 30), to: ago(60 * 29), reason: "disconnected" }]
+        ? [{ startedAt: ago(60 * 30), endedAt: ago(60 * 29), reason: "disconnected" }]
         : []
   };
 };
@@ -255,8 +255,8 @@ export const pins = (): Schemas["ChatPins"] => ({
 export const unread = (): Schemas["ChatUnread"] => {
   const byUser = Object.fromEntries(
     conversations()
-      .filter((c) => c.unAcknowledgedMessageCount > 0)
-      .map((c) => [c.username, c.unAcknowledgedMessageCount])
+      .filter((c) => c.unacknowledgedMessageCount > 0)
+      .map((c) => [c.username, c.unacknowledgedMessageCount])
   );
   const rooms = Object.fromEntries(ROOMS.map((r, i) => [r.name, unreadOf(r, i)]));
   const mentions = Object.values(rooms).reduce((a, r) => a + r.mentions, 0);
@@ -310,7 +310,7 @@ const search = (query: URLSearchParams): Schemas["Page_MessageHit"] => {
       room: r.name,
       localId: m.localId,
       username: m.username,
-      timestamp: m.timestamp,
+      sentAt: m.sentAt,
       message: m.message,
       snippet: m.message
     }))
@@ -320,7 +320,7 @@ const search = (query: URLSearchParams): Schemas["Page_MessageHit"] => {
     room: null,
     localId: m.localId,
     username: m.username,
-    timestamp: m.timestamp,
+    sentAt: m.sentAt,
     message: m.message,
     snippet: m.message
   }));
@@ -338,13 +338,13 @@ const exportLine = (at: string, author: string, text: string) =>
 
 /** A conversation or a room's history as the file it saves as, JSON or text */
 const exported =
-  (lines: { timestamp: string; author: string; message: string }[], whole: unknown) =>
+  (lines: { sentAt: string; author: string; message: string }[], whole: unknown) =>
   (query: URLSearchParams): Bytes =>
     query.get("format") === "text"
       ? {
           type: "text/plain; charset=utf-8",
           body: new TextEncoder().encode(
-            lines.map((l) => exportLine(l.timestamp, l.author, l.message)).join("")
+            lines.map((l) => exportLine(l.sentAt, l.author, l.message)).join("")
           )
         }
       : { type: "application/json", body: new TextEncoder().encode(JSON.stringify(whole)) };
@@ -404,8 +404,8 @@ export const chatRoutes: Route[] = [
       name: r.name,
       joined: i < ROOMS.length,
       messageCount: r.messages.length,
-      firstAt: r.messages[0].timestamp,
-      lastAt: r.messages.at(-1)?.timestamp ?? r.messages[0].timestamp
+      firstAt: r.messages[0].sentAt,
+      lastAt: r.messages.at(-1)?.sentAt ?? r.messages[0].sentAt
     }))
   })),
   get("/api/v0/rooms/history/{roomName}/messages", ({ path, query }) =>

@@ -69,8 +69,8 @@ pub(super) fn list(
     &mut directories,
     &mut files,
   );
-  directories.sort_by(|a, b| a.full_name.cmp(&b.full_name));
-  files.sort_by(|a, b| a.full_name.cmp(&b.full_name));
+  directories.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
+  files.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
   top.files = Some(files);
   top.directories = Some(directories);
   Ok(top)
@@ -89,17 +89,14 @@ fn collect(
   for (name, entry) in entries {
     match entry {
       Entry::Directory(listed) => {
-        let enter = recursive
-          && !listed
-            .attributes
-            .contains(FilesystemAttributes::ReparsePoint);
-        let full_name = listed.full_name.clone();
+        let enter = recursive && !listed.attributes.contains(FilesystemAttributes::Symlink);
+        let relative_path = listed.relative_path.clone();
         directories.push(relative_to(listed, prefix));
         if enter {
           let path = dir.join(&name);
           match read(&path) {
             Ok(inner) => {
-              let inner_prefix = joined(prefix, &full_name);
+              let inner_prefix = joined(prefix, &relative_path);
               collect(&path, &inner_prefix, inner, recursive, directories, files);
             }
             Err(e) => {
@@ -123,12 +120,12 @@ fn joined(prefix: &str, name: &str) -> String {
 }
 
 fn relative_to(mut directory: FilesystemDirectory, prefix: &str) -> FilesystemDirectory {
-  directory.full_name = joined(prefix, &directory.full_name);
+  directory.relative_path = joined(prefix, &directory.relative_path);
   directory
 }
 
 fn file_relative_to(mut file: FilesystemFile, prefix: &str) -> FilesystemFile {
-  file.full_name = joined(prefix, &file.full_name);
+  file.relative_path = joined(prefix, &file.relative_path);
   file
 }
 
@@ -175,13 +172,13 @@ pub(super) fn read(dir: &Path) -> io::Result<Vec<(String, Entry)>> {
 /// A directory entry as a listing shows it.
 fn directory(
   name: &str,
-  full_name: String,
+  relative_path: String,
   link: bool,
   metadata: &Metadata,
 ) -> FilesystemDirectory {
   FilesystemDirectory {
     name: name.to_string(),
-    full_name,
+    relative_path,
     attributes: attributes(name, link, metadata),
     created_at: created(metadata),
     modified_at: time(metadata.modified().ok()),
@@ -193,7 +190,7 @@ fn directory(
 /// A file entry as a listing shows it; a link to nothing has no length.
 pub(super) fn file(
   name: &str,
-  full_name: String,
+  relative_path: String,
   link: bool,
   metadata: &Metadata,
 ) -> FilesystemFile {
@@ -204,15 +201,15 @@ pub(super) fn file(
   };
   FilesystemFile {
     name: name.to_string(),
-    full_name,
-    length,
+    relative_path,
+    size: length,
     attributes: attributes(name, link, metadata),
     created_at: created(metadata),
     modified_at: time(metadata.modified().ok()),
   }
 }
 
-/// What kind of entry it is, in the names Windows gives its file attributes.
+/// What kind of entry it is.
 #[cfg(not(windows))]
 pub(super) fn attributes(name: &str, link: bool, metadata: &Metadata) -> FilesystemAttributes {
   use std::os::unix::fs::PermissionsExt;
@@ -221,16 +218,13 @@ pub(super) fn attributes(name: &str, link: bool, metadata: &Metadata) -> Filesys
     attributes |= FilesystemAttributes::Directory;
   }
   if link {
-    attributes |= FilesystemAttributes::ReparsePoint;
+    attributes |= FilesystemAttributes::Symlink;
   }
   if entries::hidden(std::ffi::OsStr::new(name), Some(metadata)) {
     attributes |= FilesystemAttributes::Hidden;
   }
   if metadata.permissions().mode() & 0o200 == 0 {
     attributes |= FilesystemAttributes::ReadOnly;
-  }
-  if attributes.is_empty() {
-    attributes = FilesystemAttributes::Normal;
   }
   attributes
 }
@@ -241,7 +235,7 @@ pub(super) fn attributes(_name: &str, link: bool, metadata: &Metadata) -> Filesy
   use std::os::windows::fs::MetadataExt;
   let mut attributes = FilesystemAttributes::from_bits_truncate(metadata.file_attributes());
   if link {
-    attributes |= FilesystemAttributes::ReparsePoint;
+    attributes |= FilesystemAttributes::Symlink;
   }
   attributes
 }
@@ -301,7 +295,7 @@ mod tests {
     std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
 
     let top = list(&root, "", false).unwrap();
-    assert_eq!(top.full_name, "");
+    assert_eq!(top.relative_path, "");
     let names =
       |list: &[FilesystemDirectory]| list.iter().map(|d| d.name.clone()).collect::<Vec<_>>();
     let directories = top.directories.unwrap();
@@ -313,7 +307,7 @@ mod tests {
       let link = &directories[2];
       assert_eq!(
         link.attributes,
-        FilesystemAttributes::Directory | FilesystemAttributes::ReparsePoint
+        FilesystemAttributes::Directory | FilesystemAttributes::Symlink
       );
     }
 
@@ -322,7 +316,7 @@ mod tests {
       .files
       .unwrap()
       .into_iter()
-      .map(|f| f.full_name)
+      .map(|f| f.relative_path)
       .collect();
     let sep = std::path::MAIN_SEPARATOR;
     assert_eq!(
@@ -337,7 +331,7 @@ mod tests {
     );
     let inner = list(&root, "b album", false).unwrap();
     assert_eq!(inner.name, "b album");
-    assert_eq!(inner.files.unwrap()[0].length, 5);
+    assert_eq!(inner.files.unwrap()[0].size, 5);
     assert_eq!(list(&root, "nothing", false).unwrap_err().status(), 404);
     assert_eq!(list(&root, "z.txt", false).unwrap_err().status(), 404);
     #[cfg(unix)]

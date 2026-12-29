@@ -16,8 +16,8 @@ const summary = (count: number, totalBytes: number) => ({
   totalBytes,
   distinctUsers: 2,
   averageSpeed: 2048,
-  averageWait: 1,
-  averageDuration: 4
+  averageWaitSeconds: 1,
+  averageDurationSeconds: 4
 });
 
 /** An empty answer: a page for the reports that list, an empty list for any other read */

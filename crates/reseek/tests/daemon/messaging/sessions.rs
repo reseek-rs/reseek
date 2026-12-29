@@ -62,7 +62,7 @@ async fn a_login_pushes_its_gap_to_each_room_we_are_in_with_history_from_before_
     .collect();
   assert_eq!(gaps.len(), 1, "{gaps:?}");
   assert_eq!(gaps[0]["roomName"], "indie");
-  let from: DateTime<Utc> = serde_json::from_value(gaps[0]["gap"]["from"].clone()).unwrap();
+  let started: DateTime<Utc> = serde_json::from_value(gaps[0]["gap"]["startedAt"].clone()).unwrap();
   // the row keeps microseconds
-  assert_eq!(from, ended.trunc_subsecs(6));
+  assert_eq!(started, ended.trunc_subsecs(6));
 }

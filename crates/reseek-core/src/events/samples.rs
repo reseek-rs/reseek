@@ -66,7 +66,7 @@ pub fn sample(kind: EventType, d: &str, now: DateTime<Utc>) -> Option<Event> {
       message: PrivateMessage {
         local_id: 0,
         id: Some(42),
-        timestamp: now,
+        sent_at: now,
         username: text("username"),
         direction: MessageDirection::In,
         message: text("message"),
@@ -79,7 +79,7 @@ pub fn sample(kind: EventType, d: &str, now: DateTime<Utc>) -> Option<Event> {
       version: 0,
       message: RoomMessage {
         local_id: 0,
-        timestamp: now,
+        sent_at: now,
         username: text("username"),
         message: text("message"),
         room_name: text("room"),
@@ -93,7 +93,7 @@ pub fn sample(kind: EventType, d: &str, now: DateTime<Utc>) -> Option<Event> {
       Event::SoulseekClientDisconnected(SoulseekClientDisconnected {
         version: 0,
         message: text("message"),
-        exception: None,
+        error: None,
       })
     }
     EventType::Noop => Event::Noop(NoFields { version: 0 }),
@@ -159,7 +159,7 @@ pub fn sample(kind: EventType, d: &str, now: DateTime<Utc>) -> Option<Event> {
     EventType::RelayAgentConnected => Event::RelayAgentConnected(RelayAgentConnected {
       version: 0,
       agent: text("agent"),
-      ip_address: text("ipAddress"),
+      ip: text("ip"),
     }),
     EventType::RelayAgentDisconnected => Event::RelayAgentDisconnected(RelayAgentDisconnected {
       version: 0,

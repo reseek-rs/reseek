@@ -32,7 +32,9 @@ pub static SCHEMA: Schema = db::schema!(
     "0003_state_names",
     "0004_value_names",
     "0005_type_names",
-    "0006_transfer_names"
+    "0006_transfer_names",
+    "0007_message_times",
+    "0008_error_and_ip"
   ]
 );
 
@@ -155,7 +157,7 @@ impl EventService for EventLog {
 /// Writes one event.
 async fn write(db: &Database, record: &EventRecord) -> Result<(), DbError> {
   let id = record.id.to_string();
-  let timestamp = db::timestamp(record.timestamp);
+  let timestamp = db::timestamp(record.raised_at);
   let kind = record.event.event_type().name();
   let data = data_of(&record.event);
   let username = username_of(&data);
@@ -336,7 +338,7 @@ fn record(
     .map_err(|e| e.to_string())?;
   Ok(EventRecord {
     id: id.parse().map_err(|e: uuid::Error| e.to_string())?,
-    timestamp: db::read_timestamp(timestamp).map_err(|e| e.to_string())?,
+    raised_at: db::read_timestamp(timestamp).map_err(|e| e.to_string())?,
     event,
   })
 }
@@ -346,7 +348,7 @@ mod tests {
   use super::*;
   use api_types::analysis::{AnalysisFlag, AnalysisVerdict, GuideKind, GuideLine};
   use api_types::auth::Role;
-  use api_types::events::{NoFields, ScriptRunCompleted, UserBlocked};
+  use api_types::events::{EventError, NoFields, ScriptRunCompleted, UserBlocked};
   use api_types::jobs::{JobEnding, JobStarter, ScheduleName};
   use api_types::transfers::{TransferOutcome, TransferState};
   use api_types::users::blocking::BlockScope;
@@ -451,6 +453,9 @@ mod tests {
     let mut events: Vec<Event> = [
       EventType::DownloadFileComplete,
       EventType::PrivateMessageReceived,
+      EventType::RoomMessageReceived,
+      EventType::SoulseekClientDisconnected,
+      EventType::RelayAgentConnected,
       EventType::BuddyPresenceChanged,
       EventType::TokenCreated,
       EventType::JobFinished,
@@ -481,6 +486,12 @@ mod tests {
           complete.transfer.remaining_ms = Some(0);
         }
         Event::TokenCreated(token) => token.role = Role::ReadWrite,
+        Event::SoulseekClientDisconnected(disconnected) => {
+          disconnected.error = Some(EventError {
+            kind: "ConnectionReset".to_string(),
+            message: "reset".to_string(),
+          });
+        }
         Event::JobFinished(job) => {
           job.ending = JobEnding::FinishedWithFailures;
           job.starter = JobStarter::schedule(ScheduleName::ShareRescan.as_str());
@@ -506,6 +517,11 @@ mod tests {
     }
     // each event's data in the spellings the log held before its third migration, under its
     // type's old name, the variant's
+    fn rename(object: &mut serde_json::Value, new: &str, old: &str) {
+      let object = object.as_object_mut().expect("the field is in an object");
+      let value = object.remove(new).expect("the object has the field");
+      object.insert(old.into(), value);
+    }
     let old = |event: &Event| {
       let mut data = data_of(event);
       match event {
@@ -524,7 +540,13 @@ mod tests {
             transfer.insert(old.into(), value);
           }
         }
-        Event::PrivateMessageReceived(_) => data["message"]["direction"] = "In".into(),
+        Event::PrivateMessageReceived(_) => {
+          data["message"]["direction"] = "In".into();
+          rename(&mut data["message"], "sentAt", "timestamp");
+        }
+        Event::RoomMessageReceived(_) => rename(&mut data["message"], "sentAt", "timestamp"),
+        Event::SoulseekClientDisconnected(_) => rename(&mut data, "error", "exception"),
+        Event::RelayAgentConnected(_) => rename(&mut data, "ip", "ipAddress"),
         Event::BuddyPresenceChanged(_) => {
           data["presence"] = "Online".into();
           data["previous"] = "Offline".into();
@@ -620,7 +642,7 @@ mod tests {
     let ages: Vec<_> = left
       .items
       .iter()
-      .map(|r| (now - r.timestamp).num_days())
+      .map(|r| (now - r.raised_at).num_days())
       .collect();
     assert_eq!(ages, [0, 1], "the newest stay");
     assert_eq!(

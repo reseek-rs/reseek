@@ -145,9 +145,9 @@ impl Placement {
       })
       .collect();
     UserUploads {
-      queue: self.queue.clone(),
+      queue_group: self.queue.clone(),
       slots,
-      speed: self.speed.clone(),
+      speed_limit_group: self.speed.clone(),
       speed_limit: speed_limit.filter(|&limit| limit != 0),
       limits,
     }
@@ -591,11 +591,11 @@ mod tests {
     assert_eq!(privileged.highest(), "privileged");
     let uploads = privileged.uploads(&options);
     assert_eq!(
-      (uploads.queue.as_str(), uploads.slots),
+      (uploads.queue_group.as_str(), uploads.slots),
       ("privileged", None)
     );
     assert_eq!(
-      (uploads.speed.as_str(), uploads.speed_limit),
+      (uploads.speed_limit_group.as_str(), uploads.speed_limit),
       ("privileged", None)
     );
     assert_eq!(uploads.limits.len(), LIMIT_FIELDS.len());

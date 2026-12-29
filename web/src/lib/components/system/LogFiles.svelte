@@ -45,7 +45,7 @@
     columns: () => [
       { id: "name", label: "Name", width: "10rem", grow: true, value: (f) => f.name.toLowerCase() },
       { id: "date", label: "Modified", width: "10rem", value: (f) => Date.parse(f.modifiedAt) },
-      { id: "size", label: "Size", width: "6rem", end: true, value: (f) => f.length },
+      { id: "size", label: "Size", width: "6rem", end: true, value: (f) => f.size },
       { id: "actions", label: "Actions", width: "5rem", quiet: true, fixed: true }
     ],
     data: () => files.data ?? [],
@@ -105,7 +105,7 @@
             </Tooltip>
             {#if viewport.phone}
               <span class="truncate text-xs text-fg-muted tabular-nums">
-                <Time at={f.modifiedAt} as="dateTime" />, {formatBytes(f.length)}
+                <Time at={f.modifiedAt} as="dateTime" />, {formatBytes(f.size)}
               </span>
             {/if}
           </span>
@@ -115,11 +115,11 @@
             <Time at={f.modifiedAt} as="dateTime" />
           </span>
           <span role="gridcell" class="truncate px-2 text-right tabular-nums">
-            {formatBytes(f.length)}
+            {formatBytes(f.size)}
           </span>
         {/if}
         <span role="gridcell" class="flex justify-end px-1">
-          {#if f.length <= MAX_VIEW}
+          {#if f.size <= MAX_VIEW}
             <Tooltip text={`View ${f.name} in a new tab`}>
               {#snippet child({ props })}
                 <Button
@@ -144,7 +144,7 @@
                 size="icon-sm"
                 href={url(f)}
                 download={f.name}
-                data-open={f.length > MAX_VIEW ? f.name : undefined}
+                data-open={f.size > MAX_VIEW ? f.name : undefined}
                 aria-label={`Download ${f.name}`}>
                 <DownloadIcon />
               </Button>

@@ -391,7 +391,7 @@ async fn a_login_whose_agent_was_removed_while_it_was_checked_is_refused() {
     socket: controller.next_socket(),
     record: RelayAgentState {
       name: "nas".into(),
-      ip_address: home.to_string(),
+      ip: home.to_string(),
       connected_at: chrono::Utc::now(),
       ready: false,
       shares_updated_at: None,

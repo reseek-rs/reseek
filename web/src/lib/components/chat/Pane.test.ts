@@ -24,7 +24,7 @@ const privateMessage = (localId: number, fields: Partial<Schemas["PrivateMessage
   ({
     localId,
     id: localId,
-    timestamp: minute(localId),
+    sentAt: minute(localId),
     username: "alice",
     direction: "in",
     message: `hello ${localId}`,
@@ -37,7 +37,7 @@ const privateMessage = (localId: number, fields: Partial<Schemas["PrivateMessage
 const roomMessage = (localId: number, fields: Partial<Schemas["RoomMessage"]> = {}) =>
   ({
     localId,
-    timestamp: minute(localId),
+    sentAt: minute(localId),
     username: "bob",
     message: `room ${localId}`,
     roomName: "indie",
@@ -245,7 +245,13 @@ describe("a chat pane", () => {
     const newest = {
       messages: [roomMessage(10), roomMessage(11)],
       hasMore: true,
-      gaps: [{ from: "2026-10-26T10:10:30Z", to: "2026-10-26T10:10:50Z", reason: "disconnected" }]
+      gaps: [
+        {
+          startedAt: "2026-10-26T10:10:30Z",
+          endedAt: "2026-10-26T10:10:50Z",
+          reason: "disconnected"
+        }
+      ]
     };
     const net = indie((url) => (url.searchParams.get("beforeLocalId") ? older : newest));
     live.start();
@@ -272,7 +278,7 @@ describe("a chat pane", () => {
     net.frame("rooms.message", { roomName: "indie", message: roomMessage(12) });
     net.frame("rooms.gap", {
       roomName: "indie",
-      gap: { from: "2026-10-26T10:13:00Z", to: null, reason: "fellBehind" }
+      gap: { startedAt: "2026-10-26T10:13:00Z", endedAt: null, reason: "fellBehind" }
     });
     await flush();
     expect(ids()).toEqual(["1", "10", "11", "12"]);
@@ -324,7 +330,7 @@ describe("a chat pane", () => {
 
     net.frame("rooms.gap", {
       roomName: "jazz",
-      gap: { from: "2026-10-26T10:13:00Z", to: null, reason: "disconnected" }
+      gap: { startedAt: "2026-10-26T10:13:00Z", endedAt: null, reason: "disconnected" }
     });
     await flush();
     expect(document.querySelectorAll("[role=note]")).toHaveLength(0);

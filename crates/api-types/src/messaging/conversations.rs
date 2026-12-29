@@ -26,8 +26,8 @@ pub struct PrivateMessage {
   /// the id the server gave an inbound message, null for an outbound one, which the server
   /// gives no id
   pub id: Option<u32>,
-  /// inbound: when the server says it was sent, to the second; outbound: when we sent it
-  pub timestamp: DateTime<Utc>,
+  /// inbound: when the server says it was sent, to the second. Outbound: when we sent it
+  pub sent_at: DateTime<Utc>,
   /// the peer, whichever way the message went
   #[schema(example = "alice")]
   pub username: String,
@@ -58,9 +58,9 @@ pub struct Conversation {
   /// count as unread
   pub is_server_notice: bool,
   /// inbound messages not acknowledged
-  pub un_acknowledged_message_count: u32,
-  /// `unAcknowledgedMessageCount` is above zero
-  pub has_un_acknowledged_messages: bool,
+  pub unacknowledged_message_count: u32,
+  /// `unacknowledgedMessageCount` is above zero
+  pub has_unacknowledged_messages: bool,
   /// which messages notify
   pub notify: NotifyLevel,
   /// the unsent text the UI saved for the conversation, empty when none
@@ -78,7 +78,7 @@ pub struct ConversationSummary {
   /// the conversation is open
   pub is_active: bool,
   /// inbound messages not acknowledged
-  pub un_acknowledged_message_count: u32,
+  pub unacknowledged_message_count: u32,
 }
 
 /// The query of `GET /conversations`. Conversations are listed by username.

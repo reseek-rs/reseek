@@ -90,7 +90,7 @@ fn request(text: &str) -> SearchRequest {
   serde_json::from_value(serde_json::json!({
     "searchText": text,
     "responseLimit": 1,
-    "searchTimeout": 15_000,
+    "searchTimeout": "15s",
   }))
   .unwrap()
 }

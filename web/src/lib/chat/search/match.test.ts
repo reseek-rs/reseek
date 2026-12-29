@@ -21,7 +21,7 @@ const hit = (message: string, localId: number, where: string | null = null): Mes
   kind: where ? "room" : "private",
   room: where,
   username: "alice",
-  timestamp: "2026-10-26T10:00:00Z",
+  sentAt: "2026-10-26T10:00:00Z",
   message,
   localId,
   snippet: message

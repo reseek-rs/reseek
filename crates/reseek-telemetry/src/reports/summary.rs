@@ -121,8 +121,8 @@ fn statistics(summary: &BTreeMap<TransferOutcome, TransferSummary>) -> UserTrans
   let count = |outcome| summary.get(&outcome).map_or(0, |s| s.count);
   UserTransferStatistics {
     total: summary.values().map(|s| s.count).sum(),
-    successful: count(TransferOutcome::Succeeded),
-    errored: [
+    succeeded: count(TransferOutcome::Succeeded),
+    failed: [
       TransferOutcome::Errored,
       TransferOutcome::TimedOut,
       TransferOutcome::Rejected,

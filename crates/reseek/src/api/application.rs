@@ -421,7 +421,7 @@ mod tests {
       .iter()
       .find(|f| f["name"] == "auth")
       .unwrap();
-    assert!(auth["sizeBytes"].as_u64().unwrap() > 0);
+    assert!(auth["size"].as_u64().unwrap() > 0);
     assert!(auth["path"].as_str().unwrap().ends_with("auth.db"));
     let vacuum = |name: &str| {
       request(

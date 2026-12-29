@@ -98,7 +98,7 @@ impl EventBus {
   pub fn raise_at(&self, event: Event, timestamp: DateTime<Utc>) -> Arc<EventRecord> {
     let record = Arc::new(EventRecord {
       id: uuid::Uuid::new_v4(),
-      timestamp,
+      raised_at: timestamp,
       event,
     });
     debug!(id = %record.id, kind = record.event.event_type().name(), "event raised");
@@ -248,7 +248,7 @@ mod tests {
     );
     let at = "2025-03-01T12:00:00Z".parse().unwrap();
     let first = bus.raise_at(noop(), at);
-    assert_eq!(first.timestamp, at);
+    assert_eq!(first.raised_at, at);
     let second = bus.raise(noop());
     let mut got = Vec::new();
     for _ in 0..2 {

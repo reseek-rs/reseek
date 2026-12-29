@@ -13,6 +13,8 @@ pub use profiles::*;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use soulseek_client::soulseek_proto;
+use utoipa::openapi::RefOr;
+use utoipa::openapi::schema::{ObjectBuilder, OneOfBuilder, Schema, Type};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::search::File;
@@ -82,10 +84,63 @@ pub struct UserInfo {
   pub queue_length: Option<u32>,
   /// the peer has an upload slot free
   pub has_free_upload_slot: bool,
-  /// who may upload to the peer: 0 no one, 1 everyone, 2 users in their list, 3 users they
-  /// permitted; null when the peer did not say
-  pub upload_permitted: Option<u32>,
+  /// who may upload to the peer, null when the peer did not say
+  pub upload_permitted: Option<UploadPermission>,
 }
+
+/// Who a peer lets send it files unasked.
+///
+/// Written as its name, or as the bare number the peer sent for one this client does not know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UploadPermission {
+  /// no one
+  NoOne,
+  /// everyone
+  Everyone,
+  /// the users in its buddy list
+  Buddies,
+  /// some users it permits
+  Permitted,
+  /// a number this client does not know
+  #[serde(untagged)]
+  Unknown(u32),
+}
+
+impl From<u32> for UploadPermission {
+  fn from(code: u32) -> Self {
+    match code {
+      0 => Self::NoOne,
+      1 => Self::Everyone,
+      2 => Self::Buddies,
+      3 => Self::Permitted,
+      code => Self::Unknown(code),
+    }
+  }
+}
+
+// utoipa does not read `#[serde(untagged)]` on a single variant, so the schema is written here
+impl utoipa::PartialSchema for UploadPermission {
+  fn schema() -> RefOr<Schema> {
+    OneOfBuilder::new()
+      .description(Some(
+        "who may upload, or the number the peer sent when it is not known",
+      ))
+      .item(
+        ObjectBuilder::new()
+          .schema_type(Type::String)
+          .enum_values(Some(["noOne", "everyone", "buddies", "permitted"])),
+      )
+      .item(
+        ObjectBuilder::new()
+          .schema_type(Type::Integer)
+          .minimum(Some(0)),
+      )
+      .into()
+  }
+}
+
+impl ToSchema for UploadPermission {}
 
 /// The address a user's client listens on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -200,7 +255,7 @@ pub struct CachedUser {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct UsernameQuery {
-  /// the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+  /// the username exactly, for one a path segment cannot carry such as `..`. It wins over the
   /// path's, which can then be any placeholder
   pub username: Option<String>,
 }
@@ -212,4 +267,32 @@ pub struct PrivilegesGift {
   /// whole days, at least one and at most the days we have left
   #[schema(example = 7, minimum = 1)]
   pub days: u32,
+}
+
+#[cfg(test)]
+mod tests {
+  use super::UploadPermission;
+
+  #[test]
+  fn upload_permissions_are_names_or_numbers() {
+    let written: Vec<String> = [0, 1, 2, 3, 9]
+      .map(UploadPermission::from)
+      .iter()
+      .map(|permission| serde_json::to_string(permission).unwrap())
+      .collect();
+    assert_eq!(
+      written,
+      [
+        "\"noOne\"",
+        "\"everyone\"",
+        "\"buddies\"",
+        "\"permitted\"",
+        "9"
+      ]
+    );
+    assert_eq!(
+      serde_json::from_str::<UploadPermission>("9").unwrap(),
+      UploadPermission::Unknown(9)
+    );
+  }
 }

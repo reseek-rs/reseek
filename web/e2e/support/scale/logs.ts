@@ -34,7 +34,7 @@ export const busyLog = async (page: Page, stream: FakeStream) => {
       level: pick(random, LEVELS),
       message: `transfer ${made} with ${user} moved to the next state after ${between(random, 1, 900)} ms`,
       subContext: null,
-      timestamp: new Date(Date.UTC(2026, 9, 27, 18, 0, 0, made * RECORD_EVERY_MS)).toISOString()
+      loggedAt: new Date(Date.UTC(2026, 9, 27, 18, 0, 0, made * RECORD_EVERY_MS)).toISOString()
     };
   };
   const buffer = Array.from({ length: BUFFER }, record);

@@ -133,7 +133,7 @@ async fn a_configured_room_keeps_its_history_and_its_gaps_across_a_restart() {
   );
   assert_eq!(after.gaps.len(), 1, "{:?}", after.gaps);
   let gap = after.gaps[0];
-  assert!(gap.from >= mention.timestamp && gap.to.unwrap() <= after.messages[1].timestamp);
+  assert!(gap.started_at >= mention.sent_at && gap.ended_at.unwrap() <= after.messages[1].sent_at);
   assert_eq!(
     api.joined_rooms().await.unwrap()[0].unread,
     1,

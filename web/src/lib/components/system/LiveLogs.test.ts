@@ -10,7 +10,7 @@ import LiveLogs from "./LiveLogs.svelte";
 
 const record = (message: string, second: number) =>
   ({
-    timestamp: `2026-10-26T10:00:${String(second).padStart(2, "0")}Z`,
+    loggedAt: `2026-10-26T10:00:${String(second).padStart(2, "0")}Z`,
     context: "reseek_shares",
     subContext: null,
     level: "info",

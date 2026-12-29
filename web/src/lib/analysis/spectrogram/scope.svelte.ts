@@ -49,7 +49,7 @@ export class Scope {
     this.report = report;
     this.layout = layout;
     this.pictures = new Pictures(target, layout);
-    this.starts = report.windows?.map((w) => w.t) ?? [];
+    this.starts = report.windows?.map((w) => w.startSeconds) ?? [];
     this.view = whole(layout.durationSeconds);
   }
 

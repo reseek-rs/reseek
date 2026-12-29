@@ -39,7 +39,7 @@
   const listed = $derived<Field[]>([
     ...facts,
     { label: "Quality", value: formatAttributes(file) },
-    { label: "Length", value: formatSeconds(file.length) }
+    { label: "Length", value: formatSeconds(file.durationSeconds) }
   ]);
 </script>
 

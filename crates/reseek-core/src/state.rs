@@ -88,7 +88,7 @@ fn initial(loaded: &Loaded<Options>, paths: &Paths) -> State {
     pending_restart: !loaded.pending_restart.is_empty(),
     server: ServerState {
       address: None,
-      ip_end_point: None,
+      endpoint: None,
       state: ServerConnectionState::Disconnected,
       listen: ListenState {
         port: loaded.values.soulseek.listen_port,
@@ -116,9 +116,9 @@ fn initial(loaded: &Loaded<Options>, paths: &Paths) -> State {
     health: HealthState {
       search: SearchHealth {
         incoming: IncomingSearchHealth {
-          latency: 0.0,
+          latency_ms: 0.0,
           queue_depth: 0,
-          drop_rate: 0.0,
+          drop_rate: 0,
         },
       },
     },
@@ -127,8 +127,8 @@ fn initial(loaded: &Loaded<Options>, paths: &Paths) -> State {
       status: OwnStatus::Online,
       privileges: Privileges {
         is_privileged: false,
-        privileges_remaining: 0,
-        privileged_until: None,
+        remaining_seconds: 0,
+        expires_at: None,
       },
       statistics: UserStatistics {
         upload_speed: 0,
@@ -152,7 +152,7 @@ fn initial(loaded: &Loaded<Options>, paths: &Paths) -> State {
       scanning: false,
       ready: false,
       faulted: false,
-      cancelled: false,
+      canceled: false,
       scan_progress: 0.0,
       hosts: None,
       directories: 0,

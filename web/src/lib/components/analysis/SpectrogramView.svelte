@@ -89,7 +89,7 @@
       window.cutoffHz === null || window.cutoffHz === undefined
         ? "near silent"
         : `cutoff at ${formatHz(window.cutoffHz)}`;
-    return `${at}, in the window at ${formatTime(window.t)}: ${window.rmsDbfs.toFixed(1)} dBFS, ${level}`;
+    return `${at}, in the window at ${formatTime(window.startSeconds)}: ${window.rmsDbfs.toFixed(1)} dBFS, ${level}`;
   });
 
   const all = $derived(showsAll(scope.view, scope.duration));

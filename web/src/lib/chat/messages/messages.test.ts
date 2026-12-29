@@ -37,13 +37,13 @@ describe("the message list's lines", () => {
     const lines = layout(
       [message(1, "2026-10-26T10:00:00Z"), message(2, "2026-10-26T10:01:00Z")],
       [
-        { from: "2026-10-26T10:02:00Z", to: null, reason: "disconnected" },
-        { from: "2026-10-26T10:00:30Z", to: "2026-10-26T10:00:50Z", reason: "fellBehind" }
+        { startedAt: "2026-10-26T10:02:00Z", endedAt: null, reason: "disconnected" },
+        { startedAt: "2026-10-26T10:00:30Z", endedAt: "2026-10-26T10:00:50Z", reason: "fellBehind" }
       ],
       null
     );
     expect(kinds(lines)).toEqual(["day", "1*", "gap", "2*", "gap"]);
-    expect(lines[2]).toMatchObject({ kind: "gap", gap: { from: "2026-10-26T10:00:30Z" } });
+    expect(lines[2]).toMatchObject({ kind: "gap", gap: { startedAt: "2026-10-26T10:00:30Z" } });
   });
 
   it("puts a gap under the line of the day it starts on", () => {
@@ -52,9 +52,9 @@ describe("the message list's lines", () => {
     const lines = layout(
       [message(1, local(24, 20, 0)), message(2, local(26, 9, 0))],
       [
-        { from: local(25, 3, 0), to: local(25, 3, 5), reason: "disconnected" },
-        { from: local(25, 22, 0), to: local(26, 1, 0), reason: "disconnected" },
-        { from: local(26, 9, 30), to: null, reason: "disconnected" }
+        { startedAt: local(25, 3, 0), endedAt: local(25, 3, 5), reason: "disconnected" },
+        { startedAt: local(25, 22, 0), endedAt: local(26, 1, 0), reason: "disconnected" },
+        { startedAt: local(26, 9, 30), endedAt: null, reason: "disconnected" }
       ],
       null
     );

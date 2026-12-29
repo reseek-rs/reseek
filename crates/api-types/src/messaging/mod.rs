@@ -158,8 +158,8 @@ pub struct MessageHit {
   pub room: Option<String>,
   /// the author of a room message, the peer of a private message
   pub username: String,
-  /// when the message was sent or received
-  pub timestamp: DateTime<Utc>,
+  /// when the message was sent, as its private or room message gives it
+  pub sent_at: DateTime<Utc>,
   /// the text
   pub message: String,
   /// the message's id in its room's history or its conversation

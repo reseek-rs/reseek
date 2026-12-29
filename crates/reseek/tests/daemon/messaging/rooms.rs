@@ -324,7 +324,7 @@ async fn the_rooms_are_joined_again_after_client_events_were_lost() {
   let gap = tokio::time::timeout(PATIENCE, async {
     loop {
       let gaps = testing::history_gaps(messaging).await;
-      if let Some(gap) = gaps.last().filter(|gap| gap.to > Some(joined_at)) {
+      if let Some(gap) = gaps.last().filter(|gap| gap.ended_at > Some(joined_at)) {
         break *gap;
       }
       tokio::time::sleep(Duration::from_millis(10)).await;
@@ -418,7 +418,7 @@ async fn a_loss_during_a_read_adds_to_it_and_each_room_is_read_once_after_the_la
   let read_at = chrono::Utc::now();
   eventually("the read never ended", async || {
     let gaps = testing::history_gaps(messaging).await;
-    gaps.last().is_some_and(|gap| gap.to > Some(read_at))
+    gaps.last().is_some_and(|gap| gap.ended_at > Some(read_at))
   })
   .await;
   messaging.missed().await;

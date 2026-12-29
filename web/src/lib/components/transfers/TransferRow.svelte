@@ -385,7 +385,7 @@
         </Tooltip>
       {/if}
     {:else if column === "group"}
-      {user?.uploads.queue ?? ""}
+      {user?.uploads.queueGroup ?? ""}
     {:else if column === "actions"}
       <div class="ml-auto flex items-center row-action">
         <!-- a phone shows only the menu, which holds every one of these too -->

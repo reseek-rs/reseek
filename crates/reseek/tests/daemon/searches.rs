@@ -76,7 +76,7 @@ async fn a_search_keeps_the_token_the_client_sends_it_under_from_its_start() {
       .await
   };
   let start = |id: Uuid| {
-    let body = json!({ "id": id, "searchText": "pink floyd", "searchTimeout": 60_000 });
+    let body = json!({ "id": id, "searchText": "pink floyd", "searchTimeout": "60s" });
     request("POST", "/api/v0/searches", Some(body))
   };
   let stored = async |id: Uuid| {
@@ -122,7 +122,7 @@ async fn a_search_past_the_bound_waits_queued_until_a_slot_frees_or_the_session_
   server.login(&app).await;
   let start = async |text: &str| {
     let id = Uuid::new_v4();
-    let body = json!({ "id": id, "searchText": text, "searchTimeout": 60_000 });
+    let body = json!({ "id": id, "searchText": text, "searchTimeout": "60s" });
     let started = app
       .send(request("POST", "/api/v0/searches", Some(body)))
       .await;
@@ -178,7 +178,7 @@ async fn a_search_waiting_for_a_slot_is_cancelled_at_once_and_never_sent() {
   server.login(&app).await;
   let start = async |text: &str| {
     let id = Uuid::new_v4();
-    let body = json!({ "id": id, "searchText": text, "searchTimeout": 60_000 });
+    let body = json!({ "id": id, "searchText": text, "searchTimeout": "60s" });
     let started = app
       .send(request("POST", "/api/v0/searches", Some(body)))
       .await;

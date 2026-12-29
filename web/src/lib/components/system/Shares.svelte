@@ -231,7 +231,7 @@
 
 {#if scan?.faulted}
   <Notice kind="warning">The last scan failed. See Logs for details.</Notice>
-{:else if scan?.cancelled}
+{:else if scan?.canceled}
   <Notice kind="warning">The last scan was canceled. Shares may be incomplete.</Notice>
 {/if}
 <LoadError loader={shares} />

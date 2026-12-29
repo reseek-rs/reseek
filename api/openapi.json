@@ -1478,7 +1478,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -1553,7 +1553,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -1632,7 +1632,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -1711,7 +1711,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -1791,7 +1791,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -1884,7 +1884,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -2000,7 +2000,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -2100,7 +2100,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -2188,7 +2188,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -6464,7 +6464,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -7318,7 +7318,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -7388,7 +7388,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -7481,7 +7481,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -7723,7 +7723,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -7788,7 +7788,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -7858,7 +7858,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -7965,7 +7965,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -7974,7 +7974,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8053,7 +8053,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8169,7 +8169,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8267,7 +8267,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8356,7 +8356,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8463,7 +8463,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8472,7 +8472,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8551,7 +8551,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8640,7 +8640,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8708,7 +8708,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8806,7 +8806,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8876,7 +8876,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -8956,7 +8956,7 @@
           {
             "name": "roomName",
             "in": "query",
-            "description": "the room's name, exactly, for one a path segment cannot carry such as `..`; wins over\nthe path's, which can then be any placeholder",
+            "description": "the room's name exactly, for one a path segment cannot carry such as `..`. It wins over\nthe path's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -10918,7 +10918,7 @@
           {
             "name": "buckets",
             "in": "query",
-            "description": "how many buckets to divide the window into, from 1 to 1000; 100 when neither this nor\n`interval` is given",
+            "description": "how many buckets to divide the window into, from 1 to 1000. 100 when neither this nor\n`intervalMinutes` is given",
             "required": false,
             "schema": {
               "type": "integer",
@@ -10928,9 +10928,9 @@
             }
           },
           {
-            "name": "interval",
+            "name": "intervalMinutes",
             "in": "query",
-            "description": "the width of a bucket in minutes, at least 1; refused when it cuts the window into more\nthan 100,000 buckets",
+            "description": "the width of a bucket in minutes, at least 1. Refused when it cuts the window into more\nthan 100,000 buckets",
             "required": false,
             "schema": {
               "type": "integer",
@@ -11230,7 +11230,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -14189,7 +14189,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -14268,7 +14268,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -14378,7 +14378,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -14471,7 +14471,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -14551,7 +14551,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -14627,7 +14627,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -14694,7 +14694,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -14780,7 +14780,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -14841,7 +14841,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -14939,7 +14939,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15006,7 +15006,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15086,7 +15086,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15162,7 +15162,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15238,7 +15238,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15297,7 +15297,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15358,7 +15358,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15438,7 +15438,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15514,7 +15514,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15612,7 +15612,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15688,7 +15688,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15764,7 +15764,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15840,7 +15840,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -15898,7 +15898,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -16025,7 +16025,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -16084,7 +16084,7 @@
           {
             "name": "username",
             "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
+            "description": "the username exactly, for one a path segment cannot carry such as `..`. It wins over the\npath's, which can then be any placeholder",
             "required": false,
             "schema": {
               "type": "string"
@@ -16861,7 +16861,7 @@
         "type": "object",
         "description": "The measures of one analyzed window.",
         "required": [
-          "t",
+          "startSeconds",
           "rmsDbfs"
         ],
         "properties": {
@@ -16887,7 +16887,7 @@
             "format": "double",
             "description": "the energy drop across 500 Hz above the cutoff, in dB; null without a cutoff"
           },
-          "t": {
+          "startSeconds": {
             "type": "number",
             "format": "double",
             "description": "where the window starts, in seconds from the start of the file"
@@ -18014,8 +18014,8 @@
           "username",
           "isActive",
           "isServerNotice",
-          "unAcknowledgedMessageCount",
-          "hasUnAcknowledgedMessages",
+          "unacknowledgedMessageCount",
+          "hasUnacknowledgedMessages",
           "notify",
           "draft"
         ],
@@ -18024,9 +18024,9 @@
             "type": "string",
             "description": "the unsent text the UI saved for the conversation, empty when none"
           },
-          "hasUnAcknowledgedMessages": {
+          "hasUnacknowledgedMessages": {
             "type": "boolean",
-            "description": "`unAcknowledgedMessageCount` is above zero"
+            "description": "`unacknowledgedMessageCount` is above zero"
           },
           "isActive": {
             "type": "boolean",
@@ -18061,7 +18061,7 @@
             "$ref": "#/components/schemas/NotifyLevel",
             "description": "which messages notify"
           },
-          "unAcknowledgedMessageCount": {
+          "unacknowledgedMessageCount": {
             "type": "integer",
             "format": "int32",
             "description": "inbound messages not acknowledged",
@@ -18131,14 +18131,14 @@
         "description": "The state of our conversation with a user, as a user profile shows it.",
         "required": [
           "isActive",
-          "unAcknowledgedMessageCount"
+          "unacknowledgedMessageCount"
         ],
         "properties": {
           "isActive": {
             "type": "boolean",
             "description": "the conversation is open"
           },
-          "unAcknowledgedMessageCount": {
+          "unacknowledgedMessageCount": {
             "type": "integer",
             "format": "int32",
             "description": "inbound messages not acknowledged",
@@ -18327,8 +18327,8 @@
         "required": [
           "name",
           "path",
-          "sizeBytes",
-          "walSizeBytes"
+          "size",
+          "walSize"
         ],
         "properties": {
           "name": {
@@ -18341,13 +18341,13 @@
             "description": "the absolute path of the file",
             "example": "/var/lib/reseek/transfers.db"
           },
-          "sizeBytes": {
+          "size": {
             "type": "integer",
             "format": "int64",
             "description": "the file's size in bytes",
             "minimum": 0
           },
-          "walSizeBytes": {
+          "walSize": {
             "type": "integer",
             "format": "int64",
             "description": "the size of its write-ahead log in bytes, 0 when there is none",
@@ -19549,7 +19549,7 @@
             "type": "object",
             "required": [
               "id",
-              "timestamp"
+              "raisedAt"
             ],
             "properties": {
               "id": {
@@ -19557,7 +19557,7 @@
                 "format": "uuid",
                 "description": "unique per event; consumers drop repeats by it"
               },
-              "timestamp": {
+              "raisedAt": {
                 "type": "string",
                 "format": "date-time",
                 "description": "when it happened, which for a finished transfer is when the transfer ended"
@@ -19796,6 +19796,15 @@
             "description": "the code byte the peer sent, 1 in practice",
             "minimum": 0
           },
+          "durationSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "the duration in whole seconds, null when the peer did not say\n\nReading also takes `length`, the name search responses kept in `search.db` hold in\ncompressed JSON, which no SQL migration can rewrite.",
+            "minimum": 0
+          },
           "extension": {
             "type": "string",
             "description": "the extension as the peer sent it, often empty"
@@ -19815,15 +19824,6 @@
               "null"
             ],
             "description": "whether the bit rate varies, null when the peer did not say"
-          },
-          "length": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "the duration in whole seconds, null when the peer did not say",
-            "minimum": 0
           },
           "sampleRate": {
             "type": [
@@ -20139,10 +20139,24 @@
         "description": "What a write to a configuration file did."
       },
       "FilesystemAttributes": {
-        "type": "string",
-        "description": "the names of the set attribute flags joined by \", \"",
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "readOnly",
+            "hidden",
+            "system",
+            "directory",
+            "archive",
+            "symlink"
+          ]
+        },
+        "description": "the names of the set flags, in bit order",
         "examples": [
-          "Hidden, Directory"
+          [
+            "hidden",
+            "directory"
+          ]
         ]
       },
       "FilesystemDirectory": {
@@ -20150,7 +20164,7 @@
         "description": "A local directory in a listing. The listed directory carries its entries, sorted by name,\ndirectories first; a recursive listing holds every entry under it in the two flat lists.",
         "required": [
           "name",
-          "fullName",
+          "relativePath",
           "attributes",
           "createdAt",
           "modifiedAt"
@@ -20185,10 +20199,6 @@
             },
             "description": "the files in the listed directory, null for the directories listed in it"
           },
-          "fullName": {
-            "type": "string",
-            "description": "the path relative to the listed directory, empty for the listed directory itself"
-          },
           "modifiedAt": {
             "type": "string",
             "format": "date-time",
@@ -20197,6 +20207,10 @@
           "name": {
             "type": "string",
             "description": "the directory's name"
+          },
+          "relativePath": {
+            "type": "string",
+            "description": "the path relative to the listed directory, empty for the listed directory itself"
           }
         }
       },
@@ -20205,8 +20219,8 @@
         "description": "A local file in a listing.",
         "required": [
           "name",
-          "fullName",
-          "length",
+          "relativePath",
+          "size",
           "attributes",
           "createdAt",
           "modifiedAt"
@@ -20221,17 +20235,6 @@
             "format": "date-time",
             "description": "when it was created, or when its metadata last changed where the system keeps no\ncreation time"
           },
-          "fullName": {
-            "type": "string",
-            "description": "the path relative to the listed directory, with the system's separators",
-            "example": "Album/01 - Track.flac"
-          },
-          "length": {
-            "type": "integer",
-            "format": "int64",
-            "description": "the size in bytes",
-            "minimum": 0
-          },
           "modifiedAt": {
             "type": "string",
             "format": "date-time",
@@ -20241,6 +20244,17 @@
             "type": "string",
             "description": "the file's name",
             "example": "01 - Track.flac"
+          },
+          "relativePath": {
+            "type": "string",
+            "description": "the path relative to the listed directory, with the system's separators",
+            "example": "Album/01 - Track.flac"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "the size in bytes",
+            "minimum": 0
           }
         }
       },
@@ -20578,7 +20592,7 @@
         "type": "object",
         "description": "The first frame of every stream.",
         "required": [
-          "serverTime",
+          "openedAt",
           "version",
           "principal",
           "stream",
@@ -20591,6 +20605,11 @@
             "type": "string",
             "description": "this run of the daemon, new each time it starts. Every frame's id carries it, and a stream\nresumes only from a frame of the same run, so a store that saw another run reads again"
           },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "the server's clock when the stream opened"
+          },
           "principal": {
             "$ref": "#/components/schemas/PrincipalSummary",
             "description": "who the stream is for"
@@ -20598,11 +20617,6 @@
           "resumed": {
             "type": "boolean",
             "description": "whether the frames missed since `Last-Event-ID` follow instead of fresh snapshots"
-          },
-          "serverTime": {
-            "type": "string",
-            "format": "date-time",
-            "description": "the server's clock when the stream opened"
           },
           "stream": {
             "type": "integer",
@@ -20627,26 +20641,26 @@
         "type": "object",
         "description": "An interval with no room history: reseek was disconnected from Soulseek, whether or not the\ndaemon was running, or it fell behind and lost what the server sent.",
         "required": [
-          "from",
+          "startedAt",
           "reason"
         ],
         "properties": {
-          "from": {
-            "type": "string",
-            "format": "date-time",
-            "description": "when reseek stopped receiving"
-          },
-          "reason": {
-            "$ref": "#/components/schemas/HistoryGapReason",
-            "description": "why the history has no messages there"
-          },
-          "to": {
+          "endedAt": {
             "type": [
               "string",
               "null"
             ],
             "format": "date-time",
             "description": "when it received again, null while it is still disconnected"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/HistoryGapReason",
+            "description": "why the history has no messages there"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "when reseek stopped receiving"
           }
         }
       },
@@ -20696,17 +20710,18 @@
         "type": "object",
         "description": "How incoming search requests are being answered.",
         "required": [
-          "latency",
+          "latencyMs",
           "queueDepth",
           "dropRate"
         ],
         "properties": {
           "dropRate": {
-            "type": "number",
-            "format": "double",
-            "description": "how many were dropped in the current window"
+            "type": "integer",
+            "format": "int64",
+            "description": "how many were dropped in the current window",
+            "minimum": 0
           },
-          "latency": {
+          "latencyMs": {
             "type": "number",
             "format": "double",
             "description": "the moving average time to answer one, in milliseconds"
@@ -22640,7 +22655,7 @@
         "type": "object",
         "description": "One log line.",
         "required": [
-          "timestamp",
+          "loggedAt",
           "context",
           "level",
           "message"
@@ -22655,6 +22670,11 @@
             "$ref": "#/components/schemas/LogLevel",
             "description": "how severe it is"
           },
+          "loggedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "when it was logged"
+          },
           "message": {
             "type": "string",
             "description": "the message followed by its fields, each as ` name=value`"
@@ -22665,11 +22685,6 @@
               "null"
             ],
             "description": "what the module logged it for, such as a share host or a relay agent, when it says"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time",
-            "description": "when it was logged"
           }
         }
       },
@@ -22780,7 +22795,7 @@
         "required": [
           "kind",
           "username",
-          "timestamp",
+          "sentAt",
           "message",
           "localId",
           "snippet"
@@ -22806,14 +22821,14 @@
             ],
             "description": "the room, null for a private message"
           },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "when the message was sent, as its private or room message gives it"
+          },
           "snippet": {
             "type": "string",
             "description": "the matching part of the text, HTML-escaped, with the matches inside `<mark>` and\n`</mark>`; none are marked when the text holds U+0001 or U+0002"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time",
-            "description": "when the message was sent or received"
           },
           "username": {
             "type": "string",
@@ -23689,7 +23704,7 @@
                   "type": "object",
                   "required": [
                     "id",
-                    "timestamp"
+                    "raisedAt"
                   ],
                   "properties": {
                     "id": {
@@ -23697,7 +23712,7 @@
                       "format": "uuid",
                       "description": "unique per event; consumers drop repeats by it"
                     },
-                    "timestamp": {
+                    "raisedAt": {
                       "type": "string",
                       "format": "date-time",
                       "description": "when it happened, which for a finished transfer is when the transfer ended"
@@ -23824,7 +23839,7 @@
               "required": [
                 "kind",
                 "username",
-                "timestamp",
+                "sentAt",
                 "message",
                 "localId",
                 "snippet"
@@ -23850,14 +23865,14 @@
                   ],
                   "description": "the room, null for a private message"
                 },
+                "sentAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "when the message was sent, as its private or room message gives it"
+                },
                 "snippet": {
                   "type": "string",
                   "description": "the matching part of the text, HTML-escaped, with the matches inside `<mark>` and\n`</mark>`; none are marked when the text holds U+0001 or U+0002"
-                },
-                "timestamp": {
-                  "type": "string",
-                  "format": "date-time",
-                  "description": "when the message was sent or received"
                 },
                 "username": {
                   "type": "string",
@@ -24441,7 +24456,7 @@
         "description": "One private message.",
         "required": [
           "localId",
-          "timestamp",
+          "sentAt",
           "username",
           "direction",
           "message",
@@ -24480,10 +24495,10 @@
             "type": "string",
             "description": "the text, verbatim"
           },
-          "timestamp": {
+          "sentAt": {
             "type": "string",
             "format": "date-time",
-            "description": "inbound: when the server says it was sent, to the second; outbound: when we sent it"
+            "description": "inbound: when the server says it was sent, to the second. Outbound: when we sent it"
           },
           "username": {
             "type": "string",
@@ -24531,14 +24546,10 @@
         "description": "Privileges on the Soulseek network.",
         "required": [
           "isPrivileged",
-          "privilegesRemaining"
+          "remainingSeconds"
         ],
         "properties": {
-          "isPrivileged": {
-            "type": "boolean",
-            "description": "`privilegesRemaining` is above zero"
-          },
-          "privilegedUntil": {
+          "expiresAt": {
             "type": [
               "string",
               "null"
@@ -24546,7 +24557,11 @@
             "format": "date-time",
             "description": "when the privileges run out, null without any"
           },
-          "privilegesRemaining": {
+          "isPrivileged": {
+            "type": "boolean",
+            "description": "`remainingSeconds` is above zero"
+          },
+          "remainingSeconds": {
             "type": "integer",
             "format": "int32",
             "description": "seconds of privilege left",
@@ -24992,14 +25007,14 @@
         "required": [
           "version",
           "agent",
-          "ipAddress"
+          "ip"
         ],
         "properties": {
           "agent": {
             "type": "string",
             "description": "the agent's instance name"
           },
-          "ipAddress": {
+          "ip": {
             "type": "string",
             "description": "the address it connected from"
           },
@@ -25076,7 +25091,7 @@
         "description": "An agent connected to this controller, listed once it has logged in.",
         "required": [
           "name",
-          "ipAddress",
+          "ip",
           "connectedAt",
           "ready",
           "version"
@@ -25094,7 +25109,7 @@
             ],
             "description": "the start of the device id it logged in with, null when it sent none"
           },
-          "ipAddress": {
+          "ip": {
             "type": "string",
             "description": "the address it connected from"
           },
@@ -25145,7 +25160,7 @@
         "description": "A device refused because another device is connected under the instance name it gave.",
         "required": [
           "entry",
-          "ipAddress",
+          "ip",
           "device",
           "refusedAt"
         ],
@@ -25158,7 +25173,7 @@
             "type": "string",
             "description": "the key of the configured agent under `relay.agents` whose instance name it gave"
           },
-          "ipAddress": {
+          "ip": {
             "type": "string",
             "description": "the address it connected from"
           },
@@ -25454,7 +25469,7 @@
         "description": "One room message.",
         "required": [
           "localId",
-          "timestamp",
+          "sentAt",
           "username",
           "message",
           "roomName",
@@ -25488,10 +25503,10 @@
             "type": "boolean",
             "description": "the author is us"
           },
-          "timestamp": {
+          "sentAt": {
             "type": "string",
             "format": "date-time",
-            "description": "when it arrived; the server sends no time for room messages"
+            "description": "when it arrived, which stands for when it was sent: the server sends no time for room\nmessages"
           },
           "username": {
             "type": "string",
@@ -25958,8 +25973,10 @@
             "example": "pink floyd animals -live"
           },
           "searchTimeout": {
-            "$ref": "#/components/schemas/SearchTimeout",
-            "description": "the search completes after this long without an accepted response, at least a second;\na number is milliseconds"
+            "type": "string",
+            "description": "the search completes after this long without an accepted response: a duration of at\nleast a second, such as `\"15s\"` or `\"1m 30s\"`",
+            "default": "15s",
+            "example": "15s"
           }
         }
       },
@@ -26107,21 +26124,6 @@
           "errored"
         ]
       },
-      "SearchTimeout": {
-        "oneOf": [
-          {
-            "type": "integer",
-            "format": "int64",
-            "description": "milliseconds",
-            "minimum": 0
-          },
-          {
-            "type": "string",
-            "description": "a duration in words"
-          }
-        ],
-        "description": "How long a search waits for another response: a number of milliseconds, or a duration such\nas `\"15s\"` or `\"1m 30s\"`."
-      },
       "SendFilesRequest": {
         "type": "object",
         "description": "Files of ours to send to a user who did not ask for them, as `POST /transfers/uploads` takes\nthem.",
@@ -26225,7 +26227,7 @@
             ],
             "description": "the configured server host while not disconnected"
           },
-          "ipEndPoint": {
+          "endpoint": {
             "type": [
               "string",
               "null"
@@ -26581,13 +26583,13 @@
           "scanning",
           "ready",
           "faulted",
-          "cancelled",
+          "canceled",
           "scanProgress",
           "directories",
           "files"
         ],
         "properties": {
-          "cancelled": {
+          "canceled": {
             "type": "boolean",
             "description": "the last scan was canceled"
           },
@@ -26673,7 +26675,7 @@
           "message"
         ],
         "properties": {
-          "exception": {
+          "error": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/EventError"
@@ -27855,11 +27857,11 @@
           "count",
           "distinctUsers",
           "averageSpeed",
-          "averageWait",
-          "averageDuration"
+          "averageWaitSeconds",
+          "averageDurationSeconds"
         ],
         "properties": {
-          "averageDuration": {
+          "averageDurationSeconds": {
             "type": "number",
             "format": "double",
             "description": "the mean time from started to ended, in seconds"
@@ -27869,7 +27871,7 @@
             "format": "double",
             "description": "in a histogram bucket, the bytes moved divided by the seconds spent moving them; in the\nother reports, the mean of each transfer's own average speed; in bytes per second"
           },
-          "averageWait": {
+          "averageWaitSeconds": {
             "type": "number",
             "format": "double",
             "description": "the mean time from enqueued to started, in seconds"
@@ -28029,6 +28031,24 @@
             "description": "uploads started in the trailing 7 days"
           }
         }
+      },
+      "UploadPermission": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "noOne",
+              "everyone",
+              "buddies",
+              "permitted"
+            ]
+          },
+          {
+            "type": "integer",
+            "minimum": 0
+          }
+        ],
+        "description": "who may upload, or the number the peer sent when it is not known"
       },
       "UploadQueueStatus": {
         "type": "object",
@@ -28556,13 +28576,15 @@
             "minimum": 0
           },
           "uploadPermitted": {
-            "type": [
-              "integer",
-              "null"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UploadPermission"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "format": "int32",
-            "description": "who may upload to the peer: 0 no one, 1 everyone, 2 users in their list, 3 users they\npermitted; null when the peer did not say",
-            "minimum": 0
+            "description": "who may upload to the peer, null when the peer did not say"
           },
           "uploadSlots": {
             "type": [
@@ -28825,8 +28847,8 @@
         "description": "Outcome counts of one direction of a user report.",
         "required": [
           "total",
-          "successful",
-          "errored",
+          "succeeded",
+          "failed",
           "canceled"
         ],
         "properties": {
@@ -28836,13 +28858,13 @@
             "description": "the ones canceled",
             "minimum": 0
           },
-          "errored": {
+          "failed": {
             "type": "integer",
             "format": "int64",
             "description": "the ones that errored, timed out, were rejected or aborted",
             "minimum": 0
           },
-          "successful": {
+          "succeeded": {
             "type": "integer",
             "format": "int64",
             "description": "the ones that succeeded",
@@ -28913,8 +28935,8 @@
         "type": "object",
         "description": "What a user's uploads get from their groups. Each setting comes from the highest group in\nthe configured order they are in that sets it, else from `default`.",
         "required": [
-          "queue",
-          "speed",
+          "queueGroup",
+          "speedLimitGroup",
           "limits"
         ],
         "properties": {
@@ -28925,7 +28947,7 @@
             },
             "description": "each per-user limit one of the user's groups sets, with the group; the others are the\nglobal limits"
           },
-          "queue": {
+          "queueGroup": {
             "type": "string",
             "description": "the group whose queue the user waits in: the highest of their groups with slots or a queue\norder of its own, else default",
             "example": "buddies"
@@ -28939,11 +28961,6 @@
             "description": "the slots of that queue, null for every slot",
             "minimum": 0
           },
-          "speed": {
-            "type": "string",
-            "description": "the group whose speed limit the user's uploads count against, which its members share: the\nhighest of their groups that sets one, else default",
-            "example": "default"
-          },
           "speedLimit": {
             "type": [
               "integer",
@@ -28952,6 +28969,11 @@
             "format": "int32",
             "description": "that speed limit in KiB/s, null for none",
             "minimum": 0
+          },
+          "speedLimitGroup": {
+            "type": "string",
+            "description": "the group whose speed limit the user's uploads count against, which its members share: the\nhighest of their groups that sets one, else default",
+            "example": "default"
           }
         }
       },
@@ -29242,7 +29264,7 @@
         "description": "The spectrum of one analyzed window, as `GET .../analysis/windows/{index}` answers it.",
         "required": [
           "index",
-          "t",
+          "startSeconds",
           "hz",
           "db"
         ],
@@ -29269,7 +29291,7 @@
             "description": "the window's position in the report's windows",
             "minimum": 0
           },
-          "t": {
+          "startSeconds": {
             "type": "number",
             "format": "double",
             "description": "where the window starts, in seconds from the start of the file"

@@ -37,7 +37,7 @@ const LINES: [Level, string, string, string?][] = [
 const BUFFER: Schemas["LogRecord"][] = Array.from({ length: 240 }, (_, i) => {
   const [level, context, message, subContext] = LINES[(i * 7) % LINES.length];
   return {
-    timestamp: ago((240 - i) * 0.7),
+    loggedAt: ago((240 - i) * 0.7),
     level,
     context,
     message,
@@ -50,9 +50,9 @@ const LOG_FILES: Schemas["FilesystemFile"][] = Array.from({ length: 9 }, (_, i) 
   const day = new Date(Date.parse(ago(i * 60 * 24))).toISOString().slice(0, 10);
   return {
     name: i === 0 ? "reseek.log" : `reseek.${day}.log`,
-    fullName: i === 0 ? "reseek.log" : `reseek.${day}.log`,
-    length: 180_000 + ((i * 977_531) % 4_000_000),
-    attributes: "Normal",
+    relativePath: i === 0 ? "reseek.log" : `reseek.${day}.log`,
+    size: 180_000 + ((i * 977_531) % 4_000_000),
+    attributes: [],
     createdAt: ago(i * 60 * 24 + 60 * 24),
     modifiedAt: ago(i * 60 * 24)
   };
@@ -65,8 +65,8 @@ const EVENTS: Event[] = (() => {
   const done = downloads().filter((t) => t.state === "succeeded");
   const failed = downloads().filter((t) => t.state === "errored" || t.state === "timedOut");
   const sent = uploads().filter((t) => t.state === "succeeded");
-  const events: Omit<Event, "id" | "timestamp">[] = [
-    ...done.map((transfer): Omit<Event, "id" | "timestamp"> => ({
+  const events: Omit<Event, "id" | "raisedAt">[] = [
+    ...done.map((transfer): Omit<Event, "id" | "raisedAt"> => ({
       type: "downloadFileComplete",
       data: {
         version: 1,
@@ -75,7 +75,7 @@ const EVENTS: Event[] = (() => {
         localFilename: transfer.localPath ?? ""
       }
     })),
-    ...failed.map((transfer): Omit<Event, "id" | "timestamp"> => ({
+    ...failed.map((transfer): Omit<Event, "id" | "raisedAt"> => ({
       type: "downloadFileFailed",
       data: {
         version: 1,
@@ -86,7 +86,7 @@ const EVENTS: Event[] = (() => {
         stage: "download"
       }
     })),
-    ...sent.map((transfer): Omit<Event, "id" | "timestamp"> => ({
+    ...sent.map((transfer): Omit<Event, "id" | "raisedAt"> => ({
       type: "uploadFileComplete",
       data: {
         version: 1,
@@ -95,7 +95,7 @@ const EVENTS: Event[] = (() => {
         localFilename: `/srv/music/library/${transfer.filename.split(/[\\/]/).slice(-3).join("/")}`
       }
     })),
-    ...ALBUMS.slice(0, 6).map((album, i): Omit<Event, "id" | "timestamp"> => ({
+    ...ALBUMS.slice(0, 6).map((album, i): Omit<Event, "id" | "raisedAt"> => ({
       type: "downloadDirectoryComplete",
       data: {
         version: 1,
@@ -110,7 +110,7 @@ const EVENTS: Event[] = (() => {
     },
     {
       type: "relayAgentConnected",
-      data: { version: 1, agent: "attic-nas", ipAddress: address(11) }
+      data: { version: 1, agent: "attic-nas", ip: address(11) }
     },
     {
       type: "buddyPresenceChanged",
@@ -129,7 +129,7 @@ const EVENTS: Event[] = (() => {
     },
     {
       type: "soulseekClientDisconnected",
-      data: { version: 1, message: "the server closed the connection", exception: null }
+      data: { version: 1, message: "the server closed the connection", error: null }
     }
   ];
   // spread over the hours in a mixed order, as events of every kind come in together
@@ -139,7 +139,7 @@ const EVENTS: Event[] = (() => {
     .map(({ event }, i) => ({
       ...event,
       id: `7a6b5c4d-3e2f-4a1b-8c9d-${String(i).padStart(12, "0")}`,
-      timestamp: ago(i * 9 + 1)
+      raisedAt: ago(i * 9 + 1)
     })) as Event[];
 })();
 
@@ -169,7 +169,7 @@ export const logRoutes: Route[] = [
     type: "text/plain; charset=utf-8",
     body: Buffer.from(
       logBuffer()
-        .map((r) => `${r.timestamp} ${r.level.toUpperCase()} ${r.context}: ${r.message}`)
+        .map((r) => `${r.loggedAt} ${r.level.toUpperCase()} ${r.context}: ${r.message}`)
         .join("\n")
     )
   })),

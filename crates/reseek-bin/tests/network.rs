@@ -37,7 +37,7 @@ async fn the_daemon_logs_in_with_its_shares_counted_and_connects_when_asked() {
   let state = until(&client, "logged in", logged_in).await;
   assert_eq!(state.user.username.as_deref(), Some(name.as_str()));
   assert_eq!(state.server.state, ServerConnectionState::LoggedIn);
-  assert!(state.server.address.is_some() && state.server.ip_end_point.is_some());
+  assert!(state.server.address.is_some() && state.server.endpoint.is_some());
   assert!(
     !state.connection_watchdog.is_enabled,
     "stopped once connected"

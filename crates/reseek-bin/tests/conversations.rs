@@ -90,7 +90,7 @@ async fn a_message_from_while_we_were_away_is_stored_once_until_it_is_read() {
     .await
     .unwrap();
   assert_eq!(listed.len(), 1);
-  assert_eq!(listed[0].un_acknowledged_message_count, 2);
+  assert_eq!(listed[0].unacknowledged_message_count, 2);
   let summary = api.user_summary(&peer.username).await.unwrap();
   assert_eq!(summary.unread_messages, 2);
   assert_eq!(summary.figures.messages.inbound, 2);
@@ -115,12 +115,12 @@ async fn a_message_from_while_we_were_away_is_stored_once_until_it_is_read() {
     .conversations(&ConversationListQuery::default())
     .await
     .unwrap();
-  assert_eq!(listed[0].un_acknowledged_message_count, 1);
+  assert_eq!(listed[0].unacknowledged_message_count, 1);
   api.close_conversation(&peer.username, true).await.unwrap();
   let closed = api.conversation(&peer.username, true).await.unwrap();
   assert!(!closed.is_active);
   assert_eq!(closed.messages.unwrap(), []);
-  assert_eq!(closed.un_acknowledged_message_count, 0);
+  assert_eq!(closed.unacknowledged_message_count, 0);
   assert!(
     api
       .conversations(&ConversationListQuery::default())
@@ -155,5 +155,5 @@ async fn a_message_from_while_we_were_away_is_stored_once_until_it_is_read() {
   let disconnects = events(&api, "soulseekClientDisconnected", 3).await;
   assert_eq!(disconnects.len(), 3);
   assert_eq!(disconnects[0]["message"], "away");
-  assert_eq!(disconnects[0]["exception"]["type"], "IntentionalDisconnect");
+  assert_eq!(disconnects[0]["error"]["type"], "IntentionalDisconnect");
 }

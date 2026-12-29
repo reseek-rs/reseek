@@ -136,7 +136,7 @@ const report = (
       peakDbfs: -0.3 - (n % 3)
     },
     windows: Array.from({ length: Math.floor(DURATION) }, (_, t) => ({
-      t,
+      startSeconds: t,
       cutoffHz: reading.cutoffHz,
       shelfDb: reading.verdict === "likelyTranscode" ? 61.8 : 12.4,
       rmsDbfs: -20 + 6 * Math.sin(t / 5)
@@ -213,7 +213,7 @@ const windowSpectrum = (r: Report, index: number): Schemas["WindowSpectrum"] => 
   const hz = Array.from({ length: 128 }, (_, i) => Math.round(((i + 0.5) * 22_050) / 128));
   return {
     index,
-    t: index,
+    startSeconds: index,
     hz,
     db: hz.map((f, i) => (f < cutoff(r) ? -30 - i * 0.25 + 4 * Math.sin(index + i / 6) : -120))
   };

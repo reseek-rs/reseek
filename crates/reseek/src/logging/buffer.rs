@@ -79,7 +79,7 @@ impl<S: Subscriber> Layer<S> for BufferLayer {
     event.record(&mut fields);
     let metadata = event.metadata();
     self.0.push(LogRecord {
-      timestamp: Utc::now(),
+      logged_at: Utc::now(),
       context: metadata.target().to_string(),
       sub_context: fields.sub,
       level: level(*metadata.level()),

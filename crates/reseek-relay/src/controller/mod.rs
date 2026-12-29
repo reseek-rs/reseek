@@ -338,7 +338,7 @@ impl Controller {
   /// id is taken as the same device.
   fn register(&self, registration: Registration) -> Result<(), LoginFailure> {
     let name = registration.record.name.clone();
-    let ip_address = registration.record.ip_address.clone();
+    let ip = registration.record.ip.clone();
     let earlier = {
       let mut registry = lock(&self.registry);
       // read under the lock, so a configuration change after this finds the registration when
@@ -358,7 +358,7 @@ impl Controller {
         let refused = Refused {
           record: RelayRefusedDevice {
             entry: entry.clone(),
-            ip_address,
+            ip,
             device: short(device),
             refused_at: chrono::Utc::now(),
           },
@@ -410,7 +410,7 @@ impl Controller {
       .raise(Event::RelayAgentConnected(RelayAgentConnected {
         version: 0,
         agent: name,
-        ip_address,
+        ip,
       }));
     Ok(())
   }

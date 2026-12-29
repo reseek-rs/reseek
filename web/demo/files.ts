@@ -48,9 +48,9 @@ const name = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 const listedFile = (s: Stored, under: string): Entry => ({
   name: name(s.path),
-  fullName: s.path.slice(under ? under.length + 1 : 0),
-  length: s.length,
-  attributes: "Normal",
+  relativePath: s.path.slice(under ? under.length + 1 : 0),
+  size: s.length,
+  attributes: [],
   createdAt: s.modifiedAt,
   modifiedAt: s.modifiedAt
 });
@@ -68,8 +68,8 @@ const listedFolder = (
   rest: Partial<Folder> = {}
 ): Folder => ({
   name: name(path) || path,
-  fullName: path.slice(under ? under.length + 1 : 0),
-  attributes: "Directory",
+  relativePath: path.slice(under ? under.length + 1 : 0),
+  attributes: ["directory"],
   createdAt: ago(60 * 24 * 3),
   modifiedAt: newest(root, path),
   directories: null,
@@ -91,7 +91,7 @@ const listing = (root: string, at: string, recursive: boolean): Folder => {
   const files = inside.filter((s) => recursive || !rest(s).includes("/"));
   return listedFolder(root, at, at, {
     name: name(at) || root,
-    fullName: "",
+    relativePath: "",
     directories: [...folders].sort().map((f) => listedFolder(root, f, at)),
     files: files.map((s) => listedFile(s, at))
   });

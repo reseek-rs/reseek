@@ -199,7 +199,7 @@ pub struct AnalysisMeasures {
 #[serde(rename_all = "camelCase")]
 pub struct AnalysisWindow {
   /// where the window starts, in seconds from the start of the file
-  pub t: f64,
+  pub start_seconds: f64,
   /// the highest band within 60 dB of the window's peak, in Hz; null for a near-silent window
   pub cutoff_hz: Option<u32>,
   /// the energy drop across 500 Hz above the cutoff, in dB; null without a cutoff
@@ -528,7 +528,7 @@ pub struct WindowSpectrum {
   /// the window's position in the report's windows
   pub index: u32,
   /// where the window starts, in seconds from the start of the file
-  pub t: f64,
+  pub start_seconds: f64,
   /// the frequency of each point, in Hz, lowest first: the middle of each frequency bin
   pub hz: Vec<f64>,
   /// the level at each point, in dB relative to a full-scale sine, at least -160

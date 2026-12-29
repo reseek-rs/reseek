@@ -99,7 +99,7 @@
     const fresh = numbered(records, known).filter((l) => !seqs.has(l.seq));
     if (!fresh.length) return;
     lines = [...fresh.toReversed(), ...lines]
-      .toSorted((a, b) => Date.parse(b.record.timestamp) - Date.parse(a.record.timestamp))
+      .toSorted((a, b) => Date.parse(b.record.loggedAt) - Date.parse(a.record.loggedAt))
       .slice(0, cap());
   };
   const reload = async () => {
@@ -177,10 +177,10 @@
     let longest = "";
     for (const { record } of shown) {
       // the records of one minute are of one day, so their times are as long as each other
-      const minute = record.timestamp.slice(0, 16);
+      const minute = record.loggedAt.slice(0, 16);
       if (minutes.has(minute)) continue;
       minutes.add(minute);
-      const time = logTime(record.timestamp, now);
+      const time = logTime(record.loggedAt, now);
       if (time.length > longest.length) longest = time;
     }
     return longest;
@@ -191,7 +191,7 @@
     picked
       .map(
         (l) =>
-          `${l.record.timestamp} ${levelLabel(l.record.level)} ${l.record.context}: ${l.record.message}`
+          `${l.record.loggedAt} ${levelLabel(l.record.level)} ${l.record.context}: ${l.record.message}`
       )
       .join("\n");
   const copyChosen = () => void copyText(asText(chosen));
@@ -369,7 +369,7 @@
             onpointerenter={woken.onenter(key)}
             class={["col-span-3 grid grid-cols-subgrid list-row px-2 row-pad", level.row]}>
             <span role="gridcell" class="whitespace-nowrap text-fg-muted">
-              <Time at={l.record.timestamp} as="log" />
+              <Time at={l.record.loggedAt} as="log" />
             </span>
             <span role="gridcell">{level.short}</span>
             <span role="gridcell" class="flex min-w-0 flex-col items-start">

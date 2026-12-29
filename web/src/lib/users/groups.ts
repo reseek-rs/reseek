@@ -403,14 +403,14 @@ const limitsText = (limits: Schemas["GroupLimit"][]): string[] => {
  */
 export const uploadsText = (uploads: Schemas["UserUploads"]): string =>
   [
-    `Queue: ${groupLabel(uploads.queue)} (${slotsText(uploads.slots)})`,
-    `Speed: ${uploads.speedLimit ? `${uploads.speedLimit} KiB/s` : "no limit"} (${groupLabel(uploads.speed)})`,
+    `Queue: ${groupLabel(uploads.queueGroup)} (${slotsText(uploads.slots)})`,
+    `Speed: ${uploads.speedLimit ? `${uploads.speedLimit} KiB/s` : "no limit"} (${groupLabel(uploads.speedLimitGroup)})`,
     ...limitsText(uploads.limits)
   ].join(" · ");
 
 /** The group whose queue a user waits in, with its color, null for everyone's */
 export const queueOf = (user: { groups: UserGroup[]; uploads: Schemas["UserUploads"] }) =>
-  user.groups.find((g) => g.name === user.uploads.queue) ?? null;
+  user.groups.find((g) => g.name === user.uploads.queueGroup) ?? null;
 
 /** Whether a buddy needs a badge of its own: one in a queue for buddies is said by the queue's badge */
 export const buddyBadge = (user: {

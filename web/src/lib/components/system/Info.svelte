@@ -228,7 +228,7 @@
         <dt>Server</dt>
         <dd class="font-mono">
           {s.server.address ?? "?"}
-          {s.server.ipEndPoint ? `(${s.server.ipEndPoint})` : ""}
+          {s.server.endpoint ? `(${s.server.endpoint})` : ""}
         </dd>
         <dt>Account</dt>
         <dd>
@@ -238,10 +238,10 @@
         <dd>
           {#if !s.user.privileges.isPrivileged}
             None
-          {:else if s.user.privileges.privilegedUntil}
-            Until <Time at={s.user.privileges.privilegedUntil} as="full" />
+          {:else if s.user.privileges.expiresAt}
+            Until <Time at={s.user.privileges.expiresAt} as="full" />
           {:else}
-            Until {formatDuration(s.user.privileges.privilegesRemaining)}
+            Until {formatDuration(s.user.privileges.remainingSeconds)}
           {/if}
         </dd>
         <dt>Auto-reconnect</dt>
@@ -269,7 +269,7 @@
         <dt>Incoming searches</dt>
         <dd>
           {formatCount(s.health.search.incoming.queueDepth)} queued,
-          {formatCount(Math.round(s.health.search.incoming.latency))} ms response time,
+          {formatCount(Math.round(s.health.search.incoming.latencyMs))} ms response time,
           {formatCount(s.health.search.incoming.dropRate)} dropped this minute
         </dd>
       </InfoList>
@@ -298,7 +298,7 @@
               <div class="flex items-start justify-between gap-inline">
                 <div class="flex min-w-0 flex-col">
                   <Tooltip
-                    text={`${agent.ipAddress}, version ${agent.version}${agent.device ? `, device ${agent.device}` : ""}`}>
+                    text={`${agent.ip}, version ${agent.version}${agent.device ? `, device ${agent.device}` : ""}`}>
                     {#snippet child({ props })}
                       <span {...props} class="w-fit">
                         {agent.name}
@@ -306,7 +306,7 @@
                     {/snippet}
                   </Tooltip>
                   <span class="text-fg-muted">
-                    {agent.ipAddress}, connected <Time at={agent.connectedAt} />,
+                    {agent.ip}, connected <Time at={agent.connectedAt} />,
                     {#if !agent.ready}
                       sending shares
                     {:else if agent.sharesUpdatedAt}

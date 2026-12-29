@@ -25,7 +25,7 @@ pub enum LogLevel {
 #[serde(rename_all = "camelCase")]
 pub struct LogRecord {
   /// when it was logged
-  pub timestamp: DateTime<Utc>,
+  pub logged_at: DateTime<Utc>,
   /// the module that logged it, such as `reseek::http`
   #[schema(example = "reseek::http")]
   pub context: String,

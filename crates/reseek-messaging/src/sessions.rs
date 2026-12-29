@@ -77,7 +77,11 @@ pub fn gaps(sessions: &[Session]) -> Vec<HistoryGap> {
     } else {
       HistoryGapReason::Disconnected
     };
-    gaps.push(HistoryGap { from, to, reason });
+    gaps.push(HistoryGap {
+      started_at: from,
+      ended_at: to,
+      reason,
+    });
   }
   gaps
 }
@@ -92,7 +96,7 @@ pub fn within(
 ) -> Vec<HistoryGap> {
   gaps
     .iter()
-    .filter(|gap| gap.from >= oldest && gap.from >= from && gap.from < to)
+    .filter(|gap| gap.started_at >= oldest && gap.started_at >= from && gap.started_at < to)
     .copied()
     .collect()
 }
@@ -272,7 +276,7 @@ impl Messaging {
     match closed {
       Ok(closed) => {
         for gap in closed {
-          debug!(room = gap.room_name, from = %gap.gap.from, "room history gap pushed");
+          debug!(room = gap.room_name, from = %gap.gap.started_at, "room history gap pushed");
           self.live.publish(LiveFrame::RoomsGap(gap));
         }
       }
@@ -313,13 +317,13 @@ mod tests {
       found,
       [
         HistoryGap {
-          from: at("2026-10-26T09:00:00Z"),
-          to: Some(at("2026-10-26T09:05:00Z")),
+          started_at: at("2026-10-26T09:00:00Z"),
+          ended_at: Some(at("2026-10-26T09:05:00Z")),
           reason: HistoryGapReason::Disconnected,
         },
         HistoryGap {
-          from: at("2026-10-26T11:00:00Z"),
-          to: None,
+          started_at: at("2026-10-26T11:00:00Z"),
+          ended_at: None,
           reason: HistoryGapReason::Disconnected,
         },
       ],
@@ -330,8 +334,8 @@ mod tests {
     assert_eq!(
       gaps(&lost)[1],
       HistoryGap {
-        from: at("2026-10-26T10:00:00Z"),
-        to: Some(at("2026-10-26T10:00:00.500Z")),
+        started_at: at("2026-10-26T10:00:00Z"),
+        ended_at: Some(at("2026-10-26T10:00:00.500Z")),
         reason: HistoryGapReason::FellBehind,
       },
       "where events were lost, half a second is a gap, and says so"
@@ -357,8 +361,8 @@ mod tests {
   #[test]
   fn ranges_that_meet_at_a_gap_list_it_once() {
     let gap = HistoryGap {
-      from: at("2026-10-26T11:00:00Z"),
-      to: Some(at("2026-10-26T12:00:00Z")),
+      started_at: at("2026-10-26T11:00:00Z"),
+      ended_at: Some(at("2026-10-26T12:00:00Z")),
       reason: HistoryGapReason::Disconnected,
     };
     let oldest = at("2026-10-26T08:00:00Z");
@@ -425,7 +429,7 @@ mod tests {
     messaging.events_missed(from).await;
     let gaps = messaging.history_gaps().await;
     assert_eq!(gaps.len(), 1, "{gaps:?}");
-    assert_eq!(timestamp(gaps[0].from), timestamp(from));
-    assert!(gaps[0].to.is_some_and(|to| to - from < SHORTEST));
+    assert_eq!(timestamp(gaps[0].started_at), timestamp(from));
+    assert!(gaps[0].ended_at.is_some_and(|to| to - from < SHORTEST));
   }
 }

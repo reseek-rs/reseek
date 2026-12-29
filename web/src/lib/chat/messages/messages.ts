@@ -45,7 +45,7 @@ const GROUP_MS = 5 * 60_000;
 /** A private message as the list shows it; the author of an inbound one is the peer */
 export const fromPrivate = (m: Schemas["PrivateMessage"], self: string): Message => ({
   localId: m.localId,
-  timestamp: m.timestamp,
+  timestamp: m.sentAt,
   author: m.direction === "out" ? self : m.username,
   self: m.direction === "out",
   text: m.message,
@@ -59,7 +59,7 @@ export const fromPrivate = (m: Schemas["PrivateMessage"], self: string): Message
 /** A room message as the list shows it */
 export const fromRoom = (m: Schemas["RoomMessage"]): Message => ({
   localId: m.localId,
-  timestamp: m.timestamp,
+  timestamp: m.sentAt,
   author: m.username,
   self: m.self,
   text: m.message,
@@ -85,7 +85,12 @@ export const oneLine = (text: string) => text.replace(/[\r\n]+/g, " ").trimEnd()
 export const layout = (messages: Message[], gaps: Gap[], unreadFrom: number | null): Line[] => {
   const lines: Line[] = [];
   const pending: (Line & { kind: "gap"; at: number })[] = gaps
-    .map((gap) => ({ kind: "gap" as const, key: `gap:${gap.from}`, gap, at: Date.parse(gap.from) }))
+    .map((gap) => ({
+      kind: "gap" as const,
+      key: `gap:${gap.startedAt}`,
+      gap,
+      at: Date.parse(gap.startedAt)
+    }))
     .toSorted((a, b) => a.at - b.at);
   let lastDay: string | null = null;
   let previous: Message | null = null;
@@ -93,9 +98,9 @@ export const layout = (messages: Message[], gaps: Gap[], unreadFrom: number | nu
     while (pending.length && pending[0].at < before) {
       const { at: _at, ...line } = pending.shift()!;
       // a gap that starts on a day no message has opened yet is put under that day's line
-      if (day(line.gap.from) !== lastDay) {
-        lines.push({ kind: "day", key: `day:${line.key}`, date: line.gap.from });
-        lastDay = day(line.gap.from);
+      if (day(line.gap.startedAt) !== lastDay) {
+        lines.push({ kind: "day", key: `day:${line.key}`, date: line.gap.startedAt });
+        lastDay = day(line.gap.startedAt);
       }
       lines.push(line);
       previous = null;

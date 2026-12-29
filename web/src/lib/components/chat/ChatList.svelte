@@ -302,13 +302,13 @@
             ? {
                 author: last.direction === "out" ? (app.state?.user.username ?? "") : t.name,
                 text: last.message,
-                at: last.timestamp
+                at: last.sentAt
               }
             : room?.lastMessage
               ? {
                   author: room.lastMessage.username,
                   text: room.lastMessage.message,
-                  at: room.lastMessage.timestamp
+                  at: room.lastMessage.sentAt
                 }
               : undefined
         )}

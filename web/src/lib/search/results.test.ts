@@ -31,7 +31,7 @@ const following = {
   stream: 1,
   resumed: true,
   epoch: "first",
-  serverTime: "2026-10-26T10:00:00Z",
+  openedAt: "2026-10-26T10:00:00Z",
   topics: ["search", `search:${ID}`],
   version: {
     current: "0.1.0",

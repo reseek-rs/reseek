@@ -510,8 +510,8 @@ async fn a_queued_analysis_can_be_canceled_and_a_window_read() {
     .await;
   assert_eq!(status, 200, "{window}");
   let (_, report) = app.call("GET", &route("a.mp3"), None).await;
-  assert!(window["t"].is_number(), "{window}");
-  assert_eq!(window["t"], report["windows"][3]["t"]);
+  assert!(window["startSeconds"].is_number(), "{window}");
+  assert_eq!(window["startSeconds"], report["windows"][3]["startSeconds"]);
   assert_eq!(window["hz"].as_array().unwrap().len(), 512);
   assert_eq!(window["db"].as_array().unwrap().len(), 512);
   // linear bins, lowest first, to the top of the band

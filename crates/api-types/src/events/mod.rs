@@ -136,7 +136,7 @@ pub struct EventRecord {
   /// unique per event; consumers drop repeats by it
   pub id: Uuid,
   /// when it happened, which for a finished transfer is when the transfer ended
-  pub timestamp: DateTime<Utc>,
+  pub raised_at: DateTime<Utc>,
   /// its type and data
   #[serde(flatten)]
   pub event: Event,

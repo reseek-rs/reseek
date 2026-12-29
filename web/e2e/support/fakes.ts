@@ -13,7 +13,7 @@ const at = (minute: number, second = 0) =>
 
 /**
  * The first frame of the live stream numbered `stream` over `topics`, for the built-in
- * administrator, from a daemon running `version` whose clock reads `serverTime`
+ * administrator, from a daemon running `version` whose clock reads `openedAt`
  */
 export const helloFrame = (
   topics: string[],
@@ -27,7 +27,7 @@ export const helloFrame = (
     latestUrl: null,
     install: "standalone"
   },
-  serverTime = at(30),
+  openedAt = at(30),
   stream = 1
 ) =>
   frameText(1, "hello", {
@@ -35,7 +35,7 @@ export const helloFrame = (
     stream,
     resumed: false,
     epoch: EPOCH,
-    serverTime,
+    openedAt,
     topics,
     version
   } satisfies Schemas["Hello"]);
@@ -83,14 +83,14 @@ const MEMBERS = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "hei
 /** A message `username` said in `roomName`; the built-in account's own, or a mention of it */
 export const roomMessage = (
   localId: number,
-  timestamp: string,
+  sentAt: string,
   username: string,
   message: string,
   roomName = "indie"
 ) =>
   ({
     localId,
-    timestamp,
+    sentAt,
     username,
     message,
     roomName,
@@ -120,8 +120,8 @@ export const conversation = (username: string, rest: Partial<Schemas["Conversati
     username,
     isActive: true,
     isServerNotice: false,
-    unAcknowledgedMessageCount: 0,
-    hasUnAcknowledgedMessages: false,
+    unacknowledgedMessageCount: 0,
+    hasUnacknowledgedMessages: false,
     notify: "all",
     draft: "",
     lastMessage: null,
@@ -132,7 +132,7 @@ export const conversation = (username: string, rest: Partial<Schemas["Conversati
 /** A private message with `username`, read unless `rest` says otherwise */
 const privateMessage = (
   localId: number,
-  timestamp: string,
+  sentAt: string,
   username: string,
   direction: Schemas["MessageDirection"],
   message: string,
@@ -141,7 +141,7 @@ const privateMessage = (
   ({
     localId,
     id: localId,
-    timestamp,
+    sentAt,
     username,
     direction,
     message,
@@ -258,7 +258,7 @@ export const file = (filename: string, size = 4_000_000) =>
     attributeCount: 0,
     attributes: [],
     bitRate: 320,
-    length: 200
+    durationSeconds: 200
   }) satisfies Schemas["File"];
 
 /** `username`'s response to a search, with a free slot and `files` all `size` long */
@@ -316,8 +316,8 @@ export const summary = (count: number) =>
     totalBytes: count * 40_000_000,
     distinctUsers: 3,
     averageSpeed: 900_000,
-    averageWait: 4,
-    averageDuration: 30
+    averageWaitSeconds: 4,
+    averageDurationSeconds: 30
   }) satisfies Schemas["TransferSummary"];
 
 /** A folder of a browse, with `files` in it */
@@ -377,20 +377,20 @@ export const fakeBrowse = (page: Page) =>
 /** When the files in a Files listing were made and changed */
 const LISTED_AT = "2026-10-27T18:00:00Z";
 
-/** A file in a Files listing, `fullName` as the listing writes it */
-export const listedFile = (fullName: string, length = 30_000_000) =>
+/** A file in a Files listing, `relativePath` as the listing writes it */
+export const listedFile = (relativePath: string, size = 30_000_000) =>
   ({
-    attributes: "Normal",
+    attributes: [],
     createdAt: LISTED_AT,
     modifiedAt: LISTED_AT,
-    fullName,
-    name: fullName.slice(fullName.lastIndexOf("/") + 1),
-    length
+    relativePath,
+    name: relativePath.slice(relativePath.lastIndexOf("/") + 1),
+    size
   }) satisfies Schemas["FilesystemFile"];
 
 /** A folder in a Files listing, its entries unread unless `rest` holds them */
 export const listedFolder = (
-  fullName: string,
+  relativePath: string,
   name: string,
   rest: Pick<Schemas["FilesystemDirectory"], "directories" | "files"> = {
     directories: null,
@@ -398,10 +398,10 @@ export const listedFolder = (
   }
 ) =>
   ({
-    attributes: "Directory",
+    attributes: ["directory"],
     createdAt: LISTED_AT,
     modifiedAt: LISTED_AT,
-    fullName,
+    relativePath,
     name,
     ...rest
   }) satisfies Schemas["FilesystemDirectory"];
@@ -423,7 +423,13 @@ export const user = (username: string, rest: Partial<Schemas["UserSummary"]> = {
     groups: [
       { name: "jazz", rules: ["manual"], defined: true, uploadSettings: false, color: "teal" }
     ],
-    uploads: { queue: "default", slots: 10, speed: "default", speedLimit: null, limits: [] },
+    uploads: {
+      queueGroup: "default",
+      slots: 10,
+      speedLimitGroup: "default",
+      speedLimit: null,
+      limits: []
+    },
     block: null,
     notes: null,
     description: null,
@@ -577,7 +583,7 @@ const report = (
       peakDbfs: -0.4
     },
     windows: Array.from({ length: Math.floor(duration) }, (_, t) => ({
-      t,
+      startSeconds: t,
       cutoffHz: 16774,
       shelfDb: 61.8,
       rmsDbfs: -20

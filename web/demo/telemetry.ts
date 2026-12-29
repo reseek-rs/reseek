@@ -31,8 +31,8 @@ const outcome = (count: number, bytesEach: number, speed: number): Summary => ({
   totalBytes: Math.round(count * bytesEach),
   distinctUsers: Math.max(1, Math.round(Math.sqrt(count) * 1.7)),
   averageSpeed: speed,
-  averageWait: 14 + (count % 40),
-  averageDuration: Math.round(bytesEach / speed)
+  averageWaitSeconds: 14 + (count % 40),
+  averageDurationSeconds: Math.round(bytesEach / speed)
 });
 
 /** What finished of `direction` between `from` and `to`, by outcome */
@@ -179,8 +179,8 @@ const userReport = (username: string): Schemas["UserReport"] => {
         : {},
       statistics: {
         total: theirs.length,
-        successful: done.length,
-        errored: errored.length,
+        succeeded: done.length,
+        failed: errored.length,
         canceled: cancelled.length
       },
       failures: failureCounts(direction).slice(0, errored.length ? 2 : 0)

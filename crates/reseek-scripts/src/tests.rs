@@ -35,7 +35,7 @@ fn job(n: u32) -> Job {
     script: Box::default(),
     record: Arc::new(EventRecord {
       id: uuid::Uuid::from_u128(n.into()),
-      timestamp: chrono::Utc::now(),
+      raised_at: chrono::Utc::now(),
       event: Event::Noop(api_types::events::NoFields { version: 0 }),
     }),
   }

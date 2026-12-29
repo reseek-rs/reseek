@@ -8,11 +8,11 @@
   let { gap }: { gap: Gap } = $props();
 
   // both ends on one day are written as times of day
-  const way = $derived(gap.to && sameDay(gap.from, gap.to) ? "time" : "dateTime");
+  const way = $derived(gap.endedAt && sameDay(gap.startedAt, gap.endedAt) ? "time" : "dateTime");
 </script>
 
 <p role="note" class="px-3 py-2 text-center text-xs text-fg-muted">
-  Chat history unavailable from <Time at={gap.from} as={way} />
-  {#if gap.to}to <Time at={gap.to} as={way} />{/if}
+  Chat history unavailable from <Time at={gap.startedAt} as={way} />
+  {#if gap.endedAt}to <Time at={gap.endedAt} as={way} />{/if}
   ({gapReason(gap.reason)})
 </p>

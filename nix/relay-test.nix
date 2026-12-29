@@ -387,8 +387,8 @@ in
           )
           listed = state["relay"]["agents"][0]
           address = agent.succeed("ip -4 -o addr show eth1 | awk '{print $4}' | cut -d/ -f1").strip()
-          assert listed["ipAddress"] == address, (
-              f"the controller lists the agent from {listed['ipAddress']}, not {address}"
+          assert listed["ip"] == address, (
+              f"the controller lists the agent from {listed['ip']}, not {address}"
           )
           agent.succeed("journalctl -u reseek-agent | grep -F 'Login succeeded.'")
           # the certificate is checked: an agent whose store lacks the test CA is refused

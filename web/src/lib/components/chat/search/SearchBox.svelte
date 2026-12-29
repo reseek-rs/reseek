@@ -158,10 +158,10 @@
                   <Username name={chat.name} plain />
                 {/if}
               </span>
-              <Tooltip text={exactTime(hit.timestamp)} dense>
+              <Tooltip text={exactTime(hit.sentAt)} dense>
                 {#snippet child({ props })}
-                  <time {...props} class="ml-auto shrink-0" datetime={hit.timestamp}>
-                    {ago(hit.timestamp, clock.now)}
+                  <time {...props} class="ml-auto shrink-0" datetime={hit.sentAt}>
+                    {ago(hit.sentAt, clock.now)}
                   </time>
                 {/snippet}
               </Tooltip>

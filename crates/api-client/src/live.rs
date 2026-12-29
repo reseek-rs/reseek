@@ -226,7 +226,7 @@ mod tests {
 
   fn hello() -> String {
     let frame = LiveFrame::Hello(Hello {
-      server_time: "2026-10-25T12:00:00Z".parse().unwrap(),
+      opened_at: "2026-10-25T12:00:00Z".parse().unwrap(),
       version: api_types::state::VersionInfo {
         full: "0.1.0 (0.1.0)".into(),
         current: "0.1.0".into(),

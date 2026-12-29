@@ -236,7 +236,7 @@ impl Phase {
       scanning,
       ready: served.is_some(),
       faulted: ended == Some(Ended::Failed),
-      cancelled: ended == Some(Ended::Canceled),
+      canceled: ended == Some(Ended::Canceled),
       scan_progress,
       hosts: listed.then(|| {
         std::iter::once(crate::LOCAL_HOST.to_string())
@@ -364,7 +364,7 @@ mod tests {
     assert!(failed.holds_slot(), "the slot is held until the hook heard");
     let idle = failed.after(&Edge::Release).unwrap();
     let shown = idle.to_api(true, Vec::new(), SharedCounts::default());
-    assert!(shown.ready && shown.faulted && !shown.cancelled && !shown.scanning);
+    assert!(shown.ready && shown.faulted && !shown.canceled && !shown.scanning);
     assert_eq!((shown.directories, shown.files), (2, 5));
     assert_eq!(shown.scan_progress, 0.0);
 
@@ -403,7 +403,7 @@ mod tests {
     .after(&Edge::Release)
     .unwrap();
     let shown = canceled.to_api(false, Vec::new(), SharedCounts::default());
-    assert!(shown.ready && shown.cancelled);
+    assert!(shown.ready && shown.canceled);
     assert_eq!((shown.directories, shown.files), (2, 7));
   }
 }

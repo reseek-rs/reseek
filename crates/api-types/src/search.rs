@@ -173,19 +173,8 @@ pub struct Search {
   pub responses: Option<Vec<SearchResponse>>,
 }
 
-fn default_search_timeout() -> SearchTimeout {
-  SearchTimeout::Milliseconds(15_000)
-}
-
-/// How long a search waits for another response: a number of milliseconds, or a duration such
-/// as `"15s"` or `"1m 30s"`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(untagged)]
-pub enum SearchTimeout {
-  /// milliseconds
-  Milliseconds(u64),
-  /// a duration in words
-  Text(String),
+fn default_search_timeout() -> String {
+  "15s".to_string()
 }
 
 fn default_response_limit() -> u32 {
@@ -215,11 +204,11 @@ pub struct SearchRequest {
   /// what to search for: whitespace-separated terms, a term starting with `-` excludes
   #[schema(example = "pink floyd animals -live")]
   pub search_text: String,
-  /// the search completes after this long without an accepted response, at least a second;
-  /// a number is milliseconds
+  /// the search completes after this long without an accepted response: a duration of at
+  /// least a second, such as `"15s"` or `"1m 30s"`
   #[serde(default = "default_search_timeout")]
-  #[schema(example = "15s")]
-  pub search_timeout: SearchTimeout,
+  #[schema(default = default_search_timeout, example = "15s")]
+  pub search_timeout: String,
   /// the search completes once this many responses were accepted
   #[serde(default = "default_response_limit")]
   #[schema(default = 250)]
@@ -295,7 +284,11 @@ pub struct File {
   /// kbit/s, null when the peer did not say
   pub bit_rate: Option<u32>,
   /// the duration in whole seconds, null when the peer did not say
-  pub length: Option<u32>,
+  ///
+  /// Reading also takes `length`, the name search responses kept in `search.db` hold in
+  /// compressed JSON, which no SQL migration can rewrite.
+  #[serde(alias = "length")]
+  pub duration_seconds: Option<u32>,
   /// whether the bit rate varies, null when the peer did not say
   pub is_variable_bit_rate: Option<bool>,
   /// Hz, null when the peer did not say
@@ -327,7 +320,7 @@ impl From<soulseek_proto::peer::File> for File {
     Self {
       code: file.code,
       bit_rate,
-      length,
+      duration_seconds: length,
       is_variable_bit_rate,
       sample_rate,
       bit_depth,
@@ -560,6 +553,30 @@ mod tests {
       FileAttributeType::VariableBitRate,
       "a kept search response reads back"
     );
+  }
+
+  #[test]
+  fn a_kept_file_reads_its_duration_back_from_length() {
+    let file = File {
+      code: 1,
+      filename: "a.flac".to_string(),
+      size: 10,
+      extension: "flac".to_string(),
+      bit_rate: None,
+      duration_seconds: Some(245),
+      is_variable_bit_rate: None,
+      sample_rate: None,
+      bit_depth: None,
+      is_locked: false,
+      suspect: None,
+      attribute_count: 0,
+      attributes: Vec::new(),
+    };
+    let mut kept = serde_json::to_value(&file).unwrap();
+    let object = kept.as_object_mut().unwrap();
+    let seconds = object.remove("durationSeconds").unwrap();
+    object.insert("length".to_string(), seconds);
+    assert_eq!(serde_json::from_value::<File>(kept).unwrap(), file);
   }
 
   #[test]

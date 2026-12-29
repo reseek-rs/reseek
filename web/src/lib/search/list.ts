@@ -118,7 +118,7 @@ export const RESULT_COLUMNS: (GridColumn<ResultRow> & {
     label: "Length",
     width: columnWidth(WIDEST.length),
     end: true,
-    value: (r) => r.file.length ?? -1
+    value: (r) => r.file.durationSeconds ?? -1
   },
   {
     id: "folder",

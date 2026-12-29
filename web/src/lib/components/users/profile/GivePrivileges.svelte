@@ -16,9 +16,7 @@
   let { username, open = $bindable() }: Props = $props();
 
   const DAY = 86_400;
-  const daysLeft = $derived(
-    Math.floor((app.state?.user.privileges.privilegesRemaining ?? 0) / DAY)
-  );
+  const daysLeft = $derived(Math.floor((app.state?.user.privileges.remainingSeconds ?? 0) / DAY));
 
   let typed = $state("1");
   let error = $state("");

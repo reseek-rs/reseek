@@ -509,7 +509,7 @@ fn privileges_granted(app: &AppState, username: String) {
 fn server_state(app: &AppState, state: ClientState) {
   let client = app.network.client();
   let username = state.is_logged_in().then(|| client.username()).flatten();
-  let (address, ip_end_point) = if state.is_connected() {
+  let (address, endpoint) = if state.is_connected() {
     (
       client.server_host(),
       client.server_address().map(|e| e.to_string()),
@@ -520,7 +520,7 @@ fn server_state(app: &AppState, state: ClientState) {
   app.state.update(|current| {
     let server = &mut current.server;
     server.address = address;
-    server.ip_end_point = ip_end_point;
+    server.endpoint = endpoint;
     server.state = connection_state(state);
     current.user.username = username;
   });
@@ -703,7 +703,7 @@ fn raise_disconnected(
   error: Option<&ClientError>,
   intent: Option<Intent>,
 ) {
-  let exception = match (error, intent) {
+  let ended_by = match (error, intent) {
     (Some(error), _) => Some(EventError {
       kind: error_kind(error).to_string(),
       message: error.to_string(),
@@ -718,7 +718,7 @@ fn raise_disconnected(
     SoulseekClientDisconnected {
       version: 0,
       message: message.to_string(),
-      exception,
+      error: ended_by,
     },
   ));
 }
@@ -1132,9 +1132,9 @@ mod tests {
       }
     };
     assert!(
-      later.exception.is_none(),
+      later.error.is_none(),
       "taken for the disconnect asked for: {:?}",
-      later.exception
+      later.error
     );
   }
 
@@ -1222,7 +1222,7 @@ mod tests {
     let current = app.state.state.current();
     assert_eq!(current.server.state, ServerConnectionState::Disconnected);
     assert_eq!(current.server.address, None);
-    assert_eq!(current.server.ip_end_point, None);
+    assert_eq!(current.server.endpoint, None);
     assert_eq!(current.user.username, None);
   }
 

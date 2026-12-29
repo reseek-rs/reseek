@@ -111,11 +111,9 @@ export const eventSummary = (e: Schemas["Event"]): EventSummary => {
       return say(`${d.script} for ${d.eventType} ${outcome}`);
     }
     case "soulseekClientDisconnected":
-      return say(
-        e.data.exception ? `${e.data.message}: ${e.data.exception.message}` : e.data.message
-      );
+      return say(e.data.error ? `${e.data.message}: ${e.data.error.message}` : e.data.message);
     case "relayAgentConnected":
-      return say(`${e.data.agent} from ${e.data.ipAddress}`);
+      return say(`${e.data.agent} from ${e.data.ip}`);
     case "relayAgentDisconnected":
       return say(`${e.data.agent}: ${e.data.reason}`);
     case "relayAgentSharesUpdated":

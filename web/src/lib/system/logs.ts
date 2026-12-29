@@ -32,7 +32,7 @@ let next = 0;
 /** A record arriving now, as a new line */
 export const logLine = (record: LogRecord): Line => ({ seq: ++next, record });
 
-const identity = (r: LogRecord) => `${r.timestamp}|${r.context}|${r.level}|${r.message}`;
+const identity = (r: LogRecord) => `${r.loggedAt}|${r.context}|${r.level}|${r.message}`;
 
 /**
  * Whether `record` is shown in `lines` already: a stream that resumed to follow the log replays
@@ -41,7 +41,7 @@ const identity = (r: LogRecord) => `${r.timestamp}|${r.context}|${r.level}|${r.m
 export const isShown = (record: LogRecord, lines: Line[]) =>
   lines.some(
     ({ record: r }) =>
-      r.timestamp === record.timestamp &&
+      r.loggedAt === record.loggedAt &&
       r.message === record.message &&
       r.context === record.context &&
       r.level === record.level

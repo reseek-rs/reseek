@@ -358,7 +358,7 @@ impl AnalysisService for Analysis {
       .ok_or_else(missing)?;
     Ok(WindowSpectrum {
       index,
-      t: window.t,
+      start_seconds: window.start_seconds,
       hz: (0..picture::BINS)
         .map(|bin| picture::bin_hz(bin, max_hz))
         .collect(),

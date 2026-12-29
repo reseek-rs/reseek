@@ -14,7 +14,7 @@ const at = (id: number) => new Date(Date.UTC(2026, 9, 27, 12, 0, id)).toISOStrin
 /** Message `id` of the long room "jazz", the same on every page */
 const jazz = (id: number) => ({
   localId: id,
-  timestamp: at(id),
+  sentAt: at(id),
   username: id % 2 ? "bob" : "carol",
   message: id === 150 ? "floyd came up here" : `line ${id}`,
   roomName: "jazz",
@@ -28,7 +28,7 @@ const HITS = [
     kind: "room",
     room: "jazz",
     username: "carol",
-    timestamp: at(150),
+    sentAt: at(150),
     message: "floyd came up here",
     localId: 150,
     snippet: "<mark>floyd</mark> came up here"
@@ -37,7 +37,7 @@ const HITS = [
     kind: "private",
     room: null,
     username: "alice",
-    timestamp: at(1),
+    sentAt: at(1),
     message: "have you heard floyd?",
     localId: 2,
     snippet: "have you heard <mark>floyd</mark>?"
@@ -81,7 +81,13 @@ const fakeSearch = async (page: Page, stream: FakeStream) => {
             username: "floyd_fan",
             presence: "online",
             groups: [],
-            uploads: { queue: "default", slots: 10, speed: "default", speedLimit: null, limits: [] }
+            uploads: {
+              queueGroup: "default",
+              slots: 10,
+              speedLimitGroup: "default",
+              speedLimit: null,
+              limits: []
+            }
           }
         ]
       : [];
@@ -100,7 +106,7 @@ const fakeSearch = async (page: Page, stream: FakeStream) => {
         kind: "room",
         room: "jazz",
         username: "bob",
-        timestamp: at(n + 1),
+        sentAt: at(n + 1),
         message: `line ${n + 1}`,
         localId: n + 1,
         snippet: `<mark>line</mark> ${n + 1}`

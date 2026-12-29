@@ -166,7 +166,7 @@
               </Tooltip>
             </span>
             <span role="gridcell" class="truncate px-2">
-              <Time at={e.timestamp} as="dateTime" />
+              <Time at={e.raisedAt} as="dateTime" />
             </span>
             <Tooltip text={e.type} clipped>
               {#snippet child({ props })}
@@ -180,7 +180,7 @@
                 <span class="flex min-w-0 gap-2">
                   <span class="truncate">{e.type}</span>
                   <span class="ml-auto shrink-0 text-fg-muted">
-                    <Time at={e.timestamp} as="dateTime" />
+                    <Time at={e.raisedAt} as="dateTime" />
                   </span>
                 </span>
               {/if}
@@ -230,9 +230,7 @@
 <Dialog
   bind:open={() => shown !== null, (o) => !o && (shown = null)}
   title={payload.current?.type ?? ""}
-  description={
-    payload.current ? `${payload.current.id} at ${payload.current.timestamp}` : undefined
-  }
+  description={payload.current ? `${payload.current.id} at ${payload.current.raisedAt}` : undefined}
   class="w-[min(40rem,calc(100vw-2rem))]">
   <Code
     class="max-h-[60svh] text-xs"

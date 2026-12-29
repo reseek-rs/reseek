@@ -29,7 +29,7 @@ pub struct RelayAgentState {
   /// the agent's instance name
   pub name: String,
   /// the address it connected from
-  pub ip_address: String,
+  pub ip: String,
   /// when it connected
   pub connected_at: DateTime<Utc>,
   /// whether it finished its handshake and serves files
@@ -49,7 +49,7 @@ pub struct RelayRefusedDevice {
   /// the key of the configured agent under `relay.agents` whose instance name it gave
   pub entry: String,
   /// the address it connected from
-  pub ip_address: String,
+  pub ip: String,
   /// the start of its device id
   pub device: String,
   /// when it was last refused

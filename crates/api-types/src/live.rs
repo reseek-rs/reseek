@@ -209,7 +209,7 @@ pub struct LiveFollowed {
 #[serde(rename_all = "camelCase")]
 pub struct Hello {
   /// the server's clock when the stream opened
-  pub server_time: DateTime<Utc>,
+  pub opened_at: DateTime<Utc>,
   /// the running version
   pub version: VersionInfo,
   /// who the stream is for

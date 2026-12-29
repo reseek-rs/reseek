@@ -22,7 +22,7 @@ export const diagnostics = (
     `listen: port ${listen.port}, port mapping ${listen.portMapping.state}${listen.portMapping.method ? ` (${listen.portMapping.method})` : ""}, reachable ${listen.reachable}`,
     `shares: ${s.shares.files} files in ${s.shares.directories} folders${s.shares.scanning ? ", scanning" : ""}${s.shares.scanPending ? ", rescan pending" : ""}${s.shares.faulted ? ", last scan failed" : ""}`,
     `distributed: ${d.hasParent ? "parent" : "no parent"}, level ${d.branchLevel}, ${d.children.length}/${d.childLimit} children`,
-    `searches from others: ${s.health.search.incoming.queueDepth} waiting, ${Math.round(s.health.search.incoming.latency)} ms`,
+    `searches from others: ${s.health.search.incoming.queueDepth} waiting, ${Math.round(s.health.search.incoming.latencyMs)} ms`,
     `relay: ${s.relay.enabled ? `controller, ${s.relay.agents.length} agents` : "off"}`,
     `pending: ${[s.pendingRestart && "restart", s.pendingReconnect && "reconnect"].filter(Boolean).join(", ") || "nothing"}`
   ];
@@ -32,7 +32,7 @@ export const diagnostics = (
   if (problems.length) {
     lines.push("", "recent warnings and errors:");
     for (const r of problems) {
-      lines.push(`${r.timestamp} ${levelLabel(r.level)} ${r.context}: ${r.message.split("\n")[0]}`);
+      lines.push(`${r.loggedAt} ${levelLabel(r.level)} ${r.context}: ${r.message.split("\n")[0]}`);
     }
   }
   return lines.join("\n");

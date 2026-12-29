@@ -163,7 +163,7 @@ export class MessagePane {
     $effect(() =>
       live.on("rooms.gap", ({ roomName, gap }) => {
         if (roomName !== name) return;
-        this.gaps = [...this.gaps.filter((g) => g.from !== gap.from), gap];
+        this.gaps = [...this.gaps.filter((g) => g.startedAt !== gap.startedAt), gap];
       })
     );
   }
@@ -250,7 +250,7 @@ export class MessagePane {
     if (stored.length <= KEPT) return;
     const oldest = Date.parse(stored[stored.length - KEPT].timestamp);
     for (const m of stored.slice(0, -KEPT)) this.messages.remove(String(m.localId));
-    this.gaps = this.gaps.filter((g) => Date.parse(g.from) >= oldest);
+    this.gaps = this.gaps.filter((g) => Date.parse(g.startedAt) >= oldest);
     this.hasMore = true;
   };
 
@@ -529,11 +529,11 @@ export class MessagePane {
   }
 
   #gapsFrom(gaps: Gap[]) {
-    const known = new Set(this.gaps.map((g) => `${g.from}|${g.to}`));
-    const fresh = gaps.filter((g) => !known.has(`${g.from}|${g.to}`));
+    const known = new Set(this.gaps.map((g) => `${g.startedAt}|${g.endedAt}`));
+    const fresh = gaps.filter((g) => !known.has(`${g.startedAt}|${g.endedAt}`));
     if (fresh.length) {
-      const replaced = new Set(fresh.map((g) => g.from));
-      this.gaps = [...this.gaps.filter((g) => !replaced.has(g.from) || g.to), ...fresh];
+      const replaced = new Set(fresh.map((g) => g.startedAt));
+      this.gaps = [...this.gaps.filter((g) => !replaced.has(g.startedAt) || g.endedAt), ...fresh];
     }
   }
 

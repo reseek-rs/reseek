@@ -69,7 +69,7 @@ describe("the chat list", () => {
     chat.latestNotice = {
       localId: 1,
       id: 1,
-      timestamp: "2026-10-26T10:00:00Z",
+      sentAt: "2026-10-26T10:00:00Z",
       username: "server",
       direction: "in",
       message: "Room name invalid",
@@ -136,7 +136,7 @@ describe("the chat list", () => {
     chat.conversations.get("bob")!.lastMessage = {
       localId: 9,
       id: 9,
-      timestamp: "2026-10-26T12:00:00Z",
+      sentAt: "2026-10-26T12:00:00Z",
       username: "bob",
       direction: "in",
       message: "hey",
@@ -163,7 +163,7 @@ describe("the chat list", () => {
       chat.conversations.get(username)!.lastMessage = {
         localId,
         id: localId,
-        timestamp: `2026-10-26T12:0${localId}:00Z`,
+        sentAt: `2026-10-26T12:0${localId}:00Z`,
         username,
         direction: "in",
         message: "hey",
@@ -198,7 +198,7 @@ describe("the chat list", () => {
 
   it("holds each pinned chat once above the sections, in the user's order, while joined", () => {
     start();
-    chat.conversations.assign("bob", { unAcknowledgedMessageCount: 3 });
+    chat.conversations.assign("bob", { unacknowledgedMessageCount: 3 });
     pins.list = [
       { kind: "user", name: "bob" },
       { kind: "room", name: "indie" }
@@ -326,7 +326,7 @@ describe("the chat list", () => {
     chat.conversations.get("bob")!.lastMessage = {
       localId: 9,
       id: 9,
-      timestamp: "2026-10-26T12:00:00Z",
+      sentAt: "2026-10-26T12:00:00Z",
       username: "bob",
       direction: "in",
       message: "hey",

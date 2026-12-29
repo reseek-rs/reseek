@@ -4,17 +4,17 @@ import { entries } from "./explorer";
 
 const listing = {
   name: "",
-  fullName: "",
-  attributes: "Directory",
+  relativePath: "",
+  attributes: ["directory"],
   createdAt: "2026-10-26T10:00:00Z",
   modifiedAt: "2026-10-26T10:00:00Z",
   directories: [
-    { name: "b10", fullName: "b10", modifiedAt: "2026-10-26T09:00:00Z" },
-    { name: "b9", fullName: "b9", modifiedAt: "2026-10-26T11:00:00Z" }
+    { name: "b10", relativePath: "b10", modifiedAt: "2026-10-26T09:00:00Z" },
+    { name: "b9", relativePath: "b9", modifiedAt: "2026-10-26T11:00:00Z" }
   ],
   files: [
-    { name: "z.flac", fullName: "z.flac", length: 5, modifiedAt: "2026-10-26T08:00:00Z" },
-    { name: "A.flac", fullName: "A.flac", length: 7, modifiedAt: "2026-10-26T12:00:00Z" }
+    { name: "z.flac", relativePath: "z.flac", size: 5, modifiedAt: "2026-10-26T08:00:00Z" },
+    { name: "A.flac", relativePath: "A.flac", size: 7, modifiedAt: "2026-10-26T12:00:00Z" }
   ]
 } as never;
 

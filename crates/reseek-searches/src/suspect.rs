@@ -23,7 +23,9 @@ const LOSSLESS: &[&str] = &["flac", "ape", "wv", "alac"];
 /// The hint for `file` of the format `format`, the extension of its name, or `None` when it
 /// fits or there is too little to tell.
 pub fn hint(file: &File, format: &str) -> Option<SuspectHint> {
-  let length = file.length.filter(|&seconds| seconds >= SHORTEST_SECONDS)?;
+  let length = file
+    .duration_seconds
+    .filter(|&seconds| seconds >= SHORTEST_SECONDS)?;
   if file.size == 0 {
     return None;
   }
@@ -65,7 +67,7 @@ mod tests {
       size,
       extension: String::new(),
       bit_rate: None,
-      length,
+      duration_seconds: length,
       is_variable_bit_rate: None,
       sample_rate: None,
       bit_depth: None,

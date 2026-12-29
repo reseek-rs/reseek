@@ -47,7 +47,7 @@ const STREAM = 7;
 
 const hello = (seq: number, resumed = false) =>
   frameText(seq, "hello", {
-    serverTime: "2026-10-26T12:00:00Z",
+    openedAt: "2026-10-26T12:00:00Z",
     version: {},
     principal: { name: "admin", role: "administrator" },
     stream: STREAM,
@@ -254,7 +254,7 @@ describe("Live", () => {
     await vi.advanceTimersByTimeAsync(2_000);
     server.opened[1].send(
       frameText(1, "hello", {
-        serverTime: "2026-10-26T12:00:00Z",
+        openedAt: "2026-10-26T12:00:00Z",
         version: {},
         principal: { name: "admin", role: "readOnly" },
         topics: [],

@@ -244,7 +244,7 @@
     );
     if (!listing.ok) return void toast(`Could not read ${e.name}: ${listing.error}`, "error");
     const candidates = (listing.data.files ?? []).map((f) => {
-      const file = f.fullName.replaceAll("\\", "/");
+      const file = f.relativePath.replaceAll("\\", "/");
       const target: Target = { kind: "file", root, path: joinPath([e.path, file]) };
       return { target, name: file, finished: true };
     });

@@ -127,7 +127,7 @@
   <span
     role="gridcell"
     class="pr-3 text-right font-mono text-xs whitespace-nowrap text-fg-muted tabular-nums">
-    {formatSeconds(file.length)}
+    {formatSeconds(file.durationSeconds)}
   </span>
 {/if}
 {#if shows("menu")}

@@ -143,6 +143,7 @@ async fn an_event_too_large_for_the_environment_is_handed_over_in_a_file() {
   let envelope: serde_json::Value = serde_json::from_str(lines.next().unwrap()).unwrap();
   assert_eq!(envelope["id"], id.to_string());
   assert_eq!(envelope["type"], "downloadFileFailed");
+  assert!(envelope["raisedAt"].is_string(), "{envelope}");
   assert_eq!(
     (
       envelope["data"]["version"].clone(),

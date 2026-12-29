@@ -3,7 +3,7 @@
 
 use api_types::search::{
   File, FileAttribute, FileAttributeType, Search, SearchOutcome, SearchRequest, SearchResponse,
-  SearchScope, SearchState, SearchTimeout,
+  SearchScope, SearchState,
 };
 use chrono::{DateTime, Duration, Utc};
 use rand::RngExt;
@@ -57,7 +57,7 @@ fn file(peer: &Peer, album: &Album, track: &Track, locked: bool) -> File {
     // most clients leave it empty and let the name say it
     extension: String::new(),
     bit_rate: audio.then(|| album.format.bit_rate()),
-    length: track.seconds,
+    duration_seconds: track.seconds,
     is_variable_bit_rate: (audio && album.format.resolution().is_none())
       .then(|| album.format.is_variable()),
     sample_rate: album.format.resolution().filter(|_| audio).map(|r| r.0),
@@ -124,10 +124,9 @@ pub async fn seed(
   // a search asked for with its text alone, which holds the default limits
   let defaults: SearchRequest = serde_json::from_value(serde_json::json!({ "searchText": "x" }))
     .expect("a search request needs only its text");
-  let SearchTimeout::Milliseconds(timeout) = defaults.search_timeout else {
-    panic!("the default search timeout is a number of milliseconds");
-  };
-  let timeout = Duration::milliseconds(i64::try_from(timeout).unwrap_or(i64::MAX));
+  let timeout = humantime::parse_duration(&defaults.search_timeout)
+    .expect("the default search timeout is a duration");
+  let timeout = Duration::from_std(timeout).expect("the default search timeout is short");
   let mut searches = Vec::with_capacity(SEARCHES);
   for number in 0..SEARCHES {
     let token: u32 = rng.random();

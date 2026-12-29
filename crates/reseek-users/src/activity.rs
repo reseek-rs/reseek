@@ -108,7 +108,7 @@ fn block_entry(record: EventRecord) -> Option<UserActivity> {
     _ => return None,
   };
   Some(UserActivity {
-    at: record.timestamp,
+    at: record.raised_at,
     what,
   })
 }

@@ -16,7 +16,7 @@ const file = (filename: string, size: number): Schemas["File"] => ({
   extension: "",
   bitRate: null,
   bitDepth: null,
-  length: null,
+  durationSeconds: null,
   sampleRate: null,
   isVariableBitRate: null
 });

@@ -1150,7 +1150,7 @@ async fn a_canceled_scan_leaves_the_engine_idle_at_full_progress() {
   cancel.cancel();
   assert!(!shares.run_scan(false, ScanOrigin::Asked, cancel).await);
   let shown = engine.state();
-  assert!(shown.cancelled && shown.scan_pending && !shown.scanning);
+  assert!(shown.canceled && shown.scan_pending && !shown.scanning);
   assert_eq!(shown.scan_progress, 1.0);
   assert!(shown.ready, "the index is still served");
   drop(files);

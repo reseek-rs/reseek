@@ -15,8 +15,8 @@ use api_types::profile::Interests;
 use api_types::transfers::Transfer;
 use api_types::users::{
   BrowseProgress, BrowseResponse, BuddyChange, CachedUser, Directory as SharedDirectory, GroupList,
-  StatisticsSnapshot, UserActivityPage, UserActivityQuery, UserEndpoint, UserInfo, UserListQuery,
-  UserProfile, UserStatus, UserSummary, UserTransfersQuery,
+  StatisticsSnapshot, UploadPermission, UserActivityPage, UserActivityQuery, UserEndpoint,
+  UserInfo, UserListQuery, UserProfile, UserStatus, UserSummary, UserTransfersQuery,
 };
 use async_trait::async_trait;
 use base64::Engine;
@@ -85,7 +85,7 @@ fn info(info: &soulseek_proto::peer::UserInfo) -> UserInfo {
     upload_slots: soulseek_proto::queue_count(info.upload_slots),
     queue_length: soulseek_proto::queue_count(info.queue_length),
     has_free_upload_slot: info.has_free_upload_slot,
-    upload_permitted: info.upload_permitted,
+    upload_permitted: info.upload_permitted.map(UploadPermission::from),
   }
 }
 

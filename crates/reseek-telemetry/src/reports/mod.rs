@@ -77,8 +77,8 @@ fn summary_at(row: &rusqlite::Row, at: usize) -> rusqlite::Result<TransferSummar
     count: row.get::<_, i64>(at + 1)?.max(0).unsigned_abs(),
     distinct_users: row.get::<_, i64>(at + 2)?.max(0).unsigned_abs(),
     average_speed: row.get(at + 3)?,
-    average_wait: row.get(at + 4)?,
-    average_duration: row.get(at + 5)?,
+    average_wait_seconds: row.get(at + 4)?,
+    average_duration_seconds: row.get(at + 5)?,
   })
 }
 

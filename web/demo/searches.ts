@@ -51,7 +51,7 @@ export const file = (
     code: 1,
     extension: extension(album.format),
     isLocked: locked,
-    length: track.seconds,
+    durationSeconds: track.seconds,
     bitRate,
     isVariableBitRate: album.format === "MP3 V0" || album.format === "OGG",
     sampleRate: lossless ? (hiRes ? 96_000 : 44_100) : null,

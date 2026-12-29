@@ -163,7 +163,7 @@ pub struct ServerState {
   pub address: Option<String>,
   /// the server's resolved `ip:port` while connected
   #[schema(example = "1.2.3.4:2271")]
-  pub ip_end_point: Option<String>,
+  pub endpoint: Option<String>,
   /// where the connection stands
   pub state: ServerConnectionState,
   /// how other users reach our peer listener
@@ -275,11 +275,11 @@ pub struct SearchHealth {
 #[serde(rename_all = "camelCase")]
 pub struct IncomingSearchHealth {
   /// the moving average time to answer one, in milliseconds
-  pub latency: f64,
+  pub latency_ms: f64,
   /// how many are waiting to be answered
   pub queue_depth: u32,
   /// how many were dropped in the current window
-  pub drop_rate: f64,
+  pub drop_rate: u64,
 }
 
 /// Our own Soulseek account.
@@ -310,12 +310,12 @@ pub enum OwnStatus {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Privileges {
-  /// `privilegesRemaining` is above zero
+  /// `remainingSeconds` is above zero
   pub is_privileged: bool,
   /// seconds of privilege left
-  pub privileges_remaining: u32,
+  pub remaining_seconds: u32,
   /// when the privileges run out, null without any
-  pub privileged_until: Option<DateTime<Utc>>,
+  pub expires_at: Option<DateTime<Utc>>,
 }
 
 /// A user's statistics as the Soulseek server keeps them.
@@ -367,7 +367,7 @@ pub struct SharesState {
   /// the last scan failed
   pub faulted: bool,
   /// the last scan was canceled
-  pub cancelled: bool,
+  pub canceled: bool,
   /// how far the running scan is, from 0 to 1
   pub scan_progress: f64,
   /// the share hosts, `local` and any relay agents; null until the shares were first loaded

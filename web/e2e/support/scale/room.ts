@@ -58,7 +58,7 @@ export const busyRoom = async (page: Page, stream: FakeStream) => {
   const joined = () => [
     joinedRoom(BUSY_ROOM, {
       userCount: MEMBERS,
-      lastMessageAt: messages.at(-1)?.timestamp ?? null,
+      lastMessageAt: messages.at(-1)?.sentAt ?? null,
       lastMessage: messages.at(-1) ?? null,
       lastReadId: messages.length
     })

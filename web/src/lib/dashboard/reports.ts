@@ -155,7 +155,7 @@ export const chartData = (histogram: Record<string, Schemas["DirectionSummaries"
         downloadErrorRate: downloadCount ? (downloadErrors / downloadCount) * 100 : 0,
         uploadSpeed: u.succeeded?.averageSpeed ?? 0,
         downloadSpeed: d.succeeded?.averageSpeed ?? 0,
-        uploadWait: u.succeeded?.averageWait ?? 0,
+        uploadWait: u.succeeded?.averageWaitSeconds ?? 0,
         shareRatio: downloadBytes ? uploadBytes / downloadBytes : 0
       };
     })

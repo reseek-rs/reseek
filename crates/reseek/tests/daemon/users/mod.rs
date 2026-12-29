@@ -136,13 +136,13 @@ async fn groups_are_set_per_user_and_moved_or_let_go_together() {
   assert_eq!(set(&["vip"]).await, 204);
   assert_eq!(
     groups_of().await.1,
-    json!({ "queue": "vip", "slots": 2, "speed": "default", "speedLimit": null, "limits": [] })
+    json!({ "queueGroup": "vip", "slots": 2, "speedLimitGroup": "default", "speedLimit": null, "limits": [] })
   );
   assert_eq!(set(&["vip", "friends", "vip"]).await, 204);
   let (names, upload) = groups_of().await;
   assert_eq!(names, ["friends", "vip"]);
   assert_eq!(
-    upload["queue"], "vip",
+    upload["queueGroup"], "vip",
     "friends sets nothing, so the slots are still vip's"
   );
   let (_, listed) = app.call("GET", "/api/v0/groups", None).await;
@@ -182,7 +182,7 @@ async fn groups_are_set_per_user_and_moved_or_let_go_together() {
     ["friends", "vip"],
     "kept, so the page can say it is gone"
   );
-  assert_eq!(upload["queue"], "default");
+  assert_eq!(upload["queueGroup"], "default");
   assert_eq!(
     set(&["vip"]).await,
     204,

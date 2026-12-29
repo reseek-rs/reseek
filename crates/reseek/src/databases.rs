@@ -70,8 +70,8 @@ impl Databases {
       files.push(DatabaseFile {
         name,
         path: path.display().to_string(),
-        size_bytes: size(path).await,
-        wal_size_bytes: size(Path::new(&wal)).await,
+        size: size(path).await,
+        wal_size: size(Path::new(&wal)).await,
       });
     }
     files

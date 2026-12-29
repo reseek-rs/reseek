@@ -106,7 +106,7 @@ fn message_from(row: &Row, at: usize) -> rusqlite::Result<PrivateMessage> {
   Ok(PrivateMessage {
     local_id,
     id: row.get(at + 1)?,
-    timestamp: read_timestamp(&row.get::<_, String>(at + 2)?)?,
+    sent_at: read_timestamp(&row.get::<_, String>(at + 2)?)?,
     username: row.get(at + 3)?,
     direction: direction(row, at + 4, local_id)?,
     message: row.get(at + 5)?,
@@ -272,8 +272,8 @@ fn conversation_of(row: &Row) -> rusqlite::Result<Conversation> {
     is_server_notice: username == SERVER,
     username,
     is_active: row.get(1)?,
-    un_acknowledged_message_count: unacknowledged,
-    has_un_acknowledged_messages: unacknowledged > 0,
+    unacknowledged_message_count: unacknowledged,
+    has_unacknowledged_messages: unacknowledged > 0,
     notify: notify_level(&row.get::<_, String>(2)?)?,
     draft: row.get(3)?,
     last_message: match row.get::<_, Option<i64>>(5)? {
@@ -457,7 +457,7 @@ pub fn times(conn: &Connection, username: &str) -> rusqlite::Result<Vec<DateTime
 pub fn summary(conn: &Connection, username: &str) -> rusqlite::Result<Option<ConversationSummary>> {
   Ok(conversation(conn, username)?.map(|c| ConversationSummary {
     is_active: c.is_active,
-    un_acknowledged_message_count: c.un_acknowledged_message_count,
+    unacknowledged_message_count: c.unacknowledged_message_count,
   }))
 }
 
@@ -536,10 +536,10 @@ mod tests {
     assert_eq!(everything.len(), 2, "listed when asked for");
     assert_eq!(unread_now, BTreeMap::from([("alice".to_string(), 1)]));
     assert!(notices.is_server_notice);
-    assert_eq!(notices.un_acknowledged_message_count, 0);
+    assert_eq!(notices.unacknowledged_message_count, 0);
     assert_eq!((figures.inbound, figures.unread), (1, 0));
     assert_eq!(listed.len(), 1, "left out unless asked for");
-    assert_eq!(listed[0].un_acknowledged_message_count, 1);
+    assert_eq!(listed[0].unacknowledged_message_count, 1);
     assert_eq!(open, ["alice"]);
   }
 
@@ -610,7 +610,7 @@ mod tests {
       last.local_id
     );
     assert!(listed[1].last_message.is_none(), "bob has none");
-    assert_eq!(listed[0].un_acknowledged_message_count, 1);
+    assert_eq!(listed[0].unacknowledged_message_count, 1);
   }
 
   #[tokio::test]

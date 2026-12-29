@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { logLine, logTime, numbered } from "./logs";
 
-const record = (message: string, timestamp = "2026-10-26T10:00:00Z") =>
-  ({ timestamp, context: "reseek::x", subContext: null, level: "info", message }) as const;
+const record = (message: string, loggedAt = "2026-10-26T10:00:00Z") =>
+  ({ loggedAt, context: "reseek::x", subContext: null, level: "info", message }) as const;
 
 describe("live log lines", () => {
   it("keeps the lines of records read again, alike ones in order, and numbers new ones", () => {

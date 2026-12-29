@@ -48,7 +48,7 @@ export const entries = (
     name: f.name,
     path: joinPath([...parts, f.name]),
     modifiedAt: f.modifiedAt,
-    size: f.length
+    size: f.size
   }));
   const up: Entry[] = parts.length
     ? [

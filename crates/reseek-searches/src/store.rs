@@ -605,7 +605,7 @@ mod tests {
       size: 1,
       extension: "flac".into(),
       bit_rate: None,
-      length: None,
+      duration_seconds: None,
       is_variable_bit_rate: None,
       sample_rate: None,
       bit_depth: None,

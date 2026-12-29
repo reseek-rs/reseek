@@ -53,7 +53,7 @@ const arrival = (fields: Partial<Arrival>): Arrival => ({
 const message = {
   localId: 1,
   id: 1,
-  timestamp: "2026-10-26T10:00:00Z",
+  sentAt: "2026-10-26T10:00:00Z",
   username: "alice",
   direction: "in",
   message: "hi",

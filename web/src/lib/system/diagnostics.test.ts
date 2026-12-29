@@ -9,7 +9,7 @@ const state = {
   server: {
     state: "loggedIn",
     address: "server.slsknet.org",
-    ipEndPoint: "203.0.113.9:2242",
+    endpoint: "203.0.113.9:2242",
     listen: {
       port: 2234,
       portMapping: {
@@ -34,7 +34,7 @@ const state = {
 } as unknown as Schemas["State"];
 
 const record = (n: number, level: Schemas["LogLevel"]): Schemas["LogRecord"] => ({
-  timestamp: `2026-10-27T18:00:${String(n % 60).padStart(2, "0")}Z`,
+  loggedAt: `2026-10-27T18:00:${String(n % 60).padStart(2, "0")}Z`,
   context: "reseek_network",
   subContext: null,
   level,

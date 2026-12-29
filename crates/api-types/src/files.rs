@@ -4,7 +4,9 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::openapi::RefOr;
-use utoipa::openapi::schema::{KnownFormat, ObjectBuilder, Schema, SchemaFormat, Type};
+use utoipa::openapi::schema::{
+  ArrayBuilder, KnownFormat, ObjectBuilder, Schema, SchemaFormat, Type,
+};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
@@ -36,8 +38,8 @@ impl std::str::FromStr for FileRoot {
 }
 
 bitflags::bitflags! {
-  /// What kind of entry a file or directory is, written as the names of the set flags joined
-  /// by `", "` such as `"Directory"` or `"Hidden, Directory"`. A plain file is `"Normal"`.
+  /// What kind of entry a file or directory is, written as the names of the set flags in bit
+  /// order, such as `["hidden", "directory"]`. A plain file has none.
   #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
   pub struct FilesystemAttributes: u32 {
     /// the owner may not write it
@@ -50,61 +52,55 @@ bitflags::bitflags! {
     const Directory = 16;
     /// the system marks it for archiving
     const Archive = 32;
-    /// a file with no other flag
-    const Normal = 128;
     /// a symbolic link, listed and never followed
-    const ReparsePoint = 1024;
+    const Symlink = 1024;
   }
 }
 
-/// The names of the set flags joined by `", "` in the order they are declared, which is
-/// ascending bit order; `"None"` for the empty set.
-impl std::fmt::Display for FilesystemAttributes {
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    if self.is_empty() {
-      return f.write_str("None");
-    }
-    let names: Vec<&str> = self.iter_names().map(|(name, _)| name).collect();
-    f.write_str(&names.join(", "))
-  }
-}
-
-impl FilesystemAttributes {
-  /// The attributes the written form `text` names; names are matched exactly.
-  fn from_names(text: &str) -> Result<Self, String> {
-    if text == "None" {
-      return Ok(Self::empty());
-    }
-    text.split(',').try_fold(Self::empty(), |set, name| {
-      let name = name.trim();
-      Self::from_name(name)
-        .map(|flag| set.union(flag))
-        .ok_or_else(|| format!("`{name}` is not a flag name"))
-    })
-  }
-}
+/// Each flag with the name it is written as, in bit order.
+const FLAG_NAMES: [(FilesystemAttributes, &str); 6] = [
+  (FilesystemAttributes::ReadOnly, "readOnly"),
+  (FilesystemAttributes::Hidden, "hidden"),
+  (FilesystemAttributes::System, "system"),
+  (FilesystemAttributes::Directory, "directory"),
+  (FilesystemAttributes::Archive, "archive"),
+  (FilesystemAttributes::Symlink, "symlink"),
+];
 
 impl Serialize for FilesystemAttributes {
   fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.collect_str(self)
+    serializer.collect_seq(
+      FLAG_NAMES
+        .iter()
+        .filter(|(flag, _)| self.contains(*flag))
+        .map(|(_, name)| name),
+    )
   }
 }
 
 impl<'de> Deserialize<'de> for FilesystemAttributes {
   fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-    let text = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
-    Self::from_names(&text).map_err(serde::de::Error::custom)
+    let names = <Vec<std::borrow::Cow<'de, str>>>::deserialize(deserializer)?;
+    names.iter().try_fold(Self::empty(), |set, name| {
+      FLAG_NAMES
+        .iter()
+        .find(|(_, written)| written == name)
+        .map(|(flag, _)| set.union(*flag))
+        .ok_or_else(|| serde::de::Error::custom(format!("`{name}` is not a flag name")))
+    })
   }
 }
 
 impl utoipa::PartialSchema for FilesystemAttributes {
   fn schema() -> RefOr<Schema> {
-    ObjectBuilder::new()
-      .schema_type(Type::String)
-      .description(Some(
-        "the names of the set attribute flags joined by \", \"",
-      ))
-      .examples(["Hidden, Directory"])
+    ArrayBuilder::new()
+      .items(
+        ObjectBuilder::new()
+          .schema_type(Type::String)
+          .enum_values(Some(FLAG_NAMES.map(|(_, name)| name))),
+      )
+      .description(Some("the names of the set flags, in bit order"))
+      .examples([["hidden", "directory"]])
       .into()
   }
 }
@@ -120,9 +116,9 @@ pub struct FilesystemFile {
   pub name: String,
   /// the path relative to the listed directory, with the system's separators
   #[schema(example = "Album/01 - Track.flac")]
-  pub full_name: String,
+  pub relative_path: String,
   /// the size in bytes
-  pub length: u64,
+  pub size: u64,
   /// what kind of entry it is
   pub attributes: FilesystemAttributes,
   /// when it was created, or when its metadata last changed where the system keeps no
@@ -140,7 +136,7 @@ pub struct FilesystemDirectory {
   /// the directory's name
   pub name: String,
   /// the path relative to the listed directory, empty for the listed directory itself
-  pub full_name: String,
+  pub relative_path: String,
   /// what kind of entry it is
   pub attributes: FilesystemAttributes,
   /// when it was created, or when its metadata last changed where the system keeps no
@@ -250,13 +246,14 @@ mod tests {
 
   #[test]
   fn attributes_are_written_by_name_in_bit_order() {
-    for (value, text) in [
-      (Fs::Directory | Fs::ReadOnly, "ReadOnly, Directory"),
-      (Fs::ReparsePoint | Fs::Directory, "Directory, ReparsePoint"),
+    for (value, json) in [
+      (Fs::Directory | Fs::ReadOnly, r#"["readOnly","directory"]"#),
+      (Fs::Symlink | Fs::Directory, r#"["directory","symlink"]"#),
+      (Fs::empty(), "[]"),
     ] {
-      let json = format!("\"{text}\"");
       assert_eq!(serde_json::to_string(&value).unwrap(), json);
-      assert_eq!(serde_json::from_str::<Fs>(&json).unwrap(), value, "{text}");
+      assert_eq!(serde_json::from_str::<Fs>(json).unwrap(), value, "{json}");
     }
+    assert!(serde_json::from_str::<Fs>(r#"["Directory"]"#).is_err());
   }
 }

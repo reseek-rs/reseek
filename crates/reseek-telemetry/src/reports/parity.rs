@@ -197,8 +197,8 @@ fn summarized(rows: &[&Record]) -> TransferSummary {
       .collect::<BTreeSet<_>>()
       .len() as u64,
     average_speed: mean(&speeds),
-    average_wait: mean(&waits),
-    average_duration: mean(&durations),
+    average_wait_seconds: mean(&waits),
+    average_duration_seconds: mean(&durations),
   }
 }
 
@@ -231,11 +231,14 @@ fn same(found: &TransferSummary, expected: &TransferSummary, what: &str) {
     "{what}: {found:?} {expected:?}"
   );
   assert!(
-    close(found.average_wait, expected.average_wait),
+    close(found.average_wait_seconds, expected.average_wait_seconds),
     "{what}: {found:?} {expected:?}"
   );
   assert!(
-    close(found.average_duration, expected.average_duration),
+    close(
+      found.average_duration_seconds,
+      expected.average_duration_seconds
+    ),
     "{what}: {found:?} {expected:?}"
   );
 }
@@ -576,9 +579,9 @@ async fn the_failures_list_and_count_only_failed_transfers() {
   };
   use TransferOutcome::*;
   assert_eq!(user.download.statistics.total, theirs.len() as u64);
-  assert_eq!(user.download.statistics.successful, count(&[Succeeded]));
+  assert_eq!(user.download.statistics.succeeded, count(&[Succeeded]));
   assert_eq!(
-    user.download.statistics.errored,
+    user.download.statistics.failed,
     count(&[TimedOut, Errored, Rejected, Aborted])
   );
   assert_eq!(user.download.statistics.canceled, count(&[Canceled]));

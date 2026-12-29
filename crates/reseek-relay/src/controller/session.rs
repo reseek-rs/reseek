@@ -386,7 +386,7 @@ impl Session {
     let registered = checked.and_then(|(key, secret)| {
       let record = RelayAgentState {
         name: name.clone(),
-        ip_address: self.address.to_string(),
+        ip: self.address.to_string(),
         connected_at: Utc::now(),
         ready: false,
         shares_updated_at: None,

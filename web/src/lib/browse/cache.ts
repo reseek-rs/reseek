@@ -20,11 +20,18 @@ export type BrowseInfo = {
 const DATABASE = "reseek-browse";
 const STORE = "browse";
 const KEY = "current";
+// raised whenever the listing's shape changes
+const VERSION = 2;
 
 const open = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    const request = indexedDB.open(DATABASE, VERSION);
+    // a listing kept by an older version has another shape, so it is dropped and browsed anew
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (db.objectStoreNames.contains(STORE)) db.deleteObjectStore(STORE);
+      db.createObjectStore(STORE);
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });

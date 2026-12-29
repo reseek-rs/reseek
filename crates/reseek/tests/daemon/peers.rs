@@ -598,7 +598,7 @@ async fn our_own_search_is_taken_only_while_a_search_of_ours_asks_us() {
   // a search of users started through the API is known while it runs
   let body = json!({
     "searchText": "pink floyd",
-    "searchTimeout": 60_000,
+    "searchTimeout": "60s",
     "scope": { "type": "user", "subjects": [US] }
   });
   let started = app
