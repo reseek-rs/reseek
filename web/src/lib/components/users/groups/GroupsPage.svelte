@@ -451,7 +451,7 @@
 <ProfilePreview groups={ranked} />
 
 {#if view.data && admin}
-  <Section section={COUNTRIES} view={view.data} onchanged={view.load} />
+  <Section section={COUNTRIES} view={view.data} views={view} onchanged={view.load} />
 {/if}
 
 {#if editing && view.data}

@@ -154,7 +154,7 @@ export const refusedUnder = async (
 
 /**
  * How a page outside Settings changes `keys` together: locked when any of them is, applied until
- * removed when any of them can't be saved to its file, else saved
+ * restart when any of them can't be saved to its file, else saved
  */
 export const editabilityOf = (view: ConfigView, keys: string[]): Editability => {
   const each = keys.map((key) => editability(view, key, "page"));
@@ -168,8 +168,8 @@ export const editabilityOf = (view: ConfigView, keys: string[]): Editability => 
  * Writes a change made on a page outside Settings, from the options `views` holds, as
  * `editabilityOf` says: to each key's file as `saveToFiles` does, so what must already hold should
  * a later write fail goes first, or as runtime overrides that last until restart. Ends once
- * `views` holds the options the write left, so the page's next change is made from them; one
- * refused because the options changed since says what changed
+ * `views` holds the options the write left, failed or not, so the page's next change is made
+ * from them. One refused because the options changed since says what changed
  */
 export const writeFromPage = async (
   views: Views,
@@ -179,7 +179,8 @@ export const writeFromPage = async (
   if (!view) return { ok: false, error: SETTINGS_LOADING, status: 0 };
   const outcome = await written(view, set);
   if (!outcome.ok && changedUnder(outcome)) return refusedUnder(views, view, outcome);
-  if (outcome.ok) await views.load();
+  // a write that failed after one of its files was written changed the options too
+  await views.load();
   return outcome;
 };
 

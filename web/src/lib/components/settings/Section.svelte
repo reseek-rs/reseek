@@ -25,8 +25,10 @@
     changedBetween,
     changedText,
     changedUnder,
+    inTurn,
     patchOverrides,
-    saveToFiles
+    saveToFiles,
+    type Views
   } from "#lib/config/write.js";
   import { CopyButton } from "#lib/feedback/clipboard.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
@@ -48,13 +50,18 @@
      * changed since it was read
      */
     onchanged: () => Promise<void>;
+    /**
+     * the options of a page that writes them itself too, so the card's writes and the page's
+     * wait their turn together
+     */
+    views?: Views;
     /** what the settings search holds: only the options it finds show */
     query?: string;
     /** how many of the section's options differ from what runs, for the page's bar */
     changes?: number;
   };
 
-  let { section, view, onchanged, query = "", changes = $bindable(0) }: Props = $props();
+  let { section, view, onchanged, views, query = "", changes = $bindable(0) }: Props = $props();
 
   const fields = $derived(section.fields.filter((f) => f.key in view.fields));
   /** the options the search finds; every one without a search */
@@ -223,8 +230,7 @@
    */
   const write = <T>(action: () => Promise<Outcome<T>>): Promise<Outcome<T>> => {
     writing += 1;
-    const run = last
-      .then(action)
+    const run = (views ? inTurn(views, () => last.then(action)) : last.then(action))
       .then((outcome) => {
         if (!outcome.ok) toast(outcome.error, "error");
         return outcome;
