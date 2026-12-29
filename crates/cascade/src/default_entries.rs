@@ -133,7 +133,7 @@ mod tests {
 
   use super::*;
   use crate::testing::{values, write};
-  use crate::{Cascade, Error, FileEditor, Lasts, Layers, Overrides, Schema, Watcher};
+  use crate::{Cascade, Error, FileEditor, Layers, Schema, Watcher};
 
   /// A configuration whose map comes with entries.
   #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
@@ -194,9 +194,7 @@ mod tests {
   }
 
   fn layers(dir: &Path) -> Layers<Shipped> {
-    Layers::new()
-      .files(dir, ["config.toml", "config.d/*.toml"])
-      .overrides(Overrides::load(dir.join("overrides.toml")).unwrap())
+    Layers::new().files(dir, ["config.toml", "config.d/*.toml"])
   }
 
   fn queues(dir: &Path) -> BTreeMap<String, Queue> {
@@ -341,17 +339,12 @@ mod tests {
     map.as_object_mut().unwrap().remove("rest");
     map["first"]["slots"] = Value::Null;
     watcher
-      .set_overrides(
-        values(&[("queues", map)]),
-        vec![],
-        "admin",
-        Lasts::UntilRemoved,
-        None,
-      )
+      .set_overrides(values(&[("queues", map)]), vec![], "admin", None)
       .await
       .unwrap();
     write(dir.path(), "config.toml", "[queues.mine]\nslots = 2\n");
-    let loaded = queues(dir.path());
+    watcher.reload().await.unwrap();
+    let loaded = &watcher.current().values.queues;
     assert_eq!(loaded.keys().collect::<Vec<_>>(), ["first", "mine"]);
     assert_eq!(loaded["first"].slots, None);
   }

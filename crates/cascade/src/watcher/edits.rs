@@ -7,18 +7,18 @@ use chrono::Utc;
 use serde_json::Value;
 use tracing::{debug, info};
 
-use super::{Change, FileEdit, Read, Shared, State, Written};
+use super::{Change, FileEdit, Shared, State, Written};
 use crate::describe::Apply;
 use crate::edit::FileEditor;
 use crate::files::{read_optional_text, revision_of};
-use crate::overrides::{Lasts, Override};
+use crate::overrides::{Override, pruned};
 use crate::schema::Schema;
 use crate::source::Source;
 use crate::write::writability;
 use crate::{Error, Key, Root, paths, tree};
 
 impl<T: Root> State<T> {
-  /// Sets and removes runtime overrides, saving them before they take effect. For a secret,
+  /// Sets and removes runtime overrides. For a secret,
   /// `*****` (what a secret is shown as) leaves its override as it is.
   pub(super) fn change_overrides(
     &mut self,
@@ -26,16 +26,16 @@ impl<T: Root> State<T> {
     set: BTreeMap<Key, Value>,
     unset: &[Key],
     set_by: &str,
-    lasts: Lasts,
   ) -> Result<Option<Arc<Change<T>>>, Error> {
     let declared = self.declared();
     let now = Utc::now();
     let schema = self.layers.schema_arc().clone();
-    let (mut items, dropped) =
-      self
-        .layers
-        .overrides
-        .pruned(&schema, &declared.tree, &declared.sources, now);
+    let (mut items, dropped) = pruned(
+      &self.layers.overrides,
+      &schema,
+      &declared.tree,
+      &declared.sources,
+    );
     for key in unset {
       items.remove(key);
     }
@@ -74,11 +74,6 @@ impl<T: Root> State<T> {
         declared: declared_value,
         set_by: set_by.to_string(),
         set_at: now,
-        expires_at: match lasts {
-          Lasts::Until(at) => Some(at),
-          Lasts::UntilRemoved | Lasts::UntilRestart => None,
-        },
-        until_restart: lasts == Lasts::UntilRestart,
       };
       items.insert(key, item);
     }
@@ -86,17 +81,14 @@ impl<T: Root> State<T> {
       .layers
       .finish(&declared, &items)
       .map_err(|failure| failure.error)?;
-    self.layers.overrides.replace(items)?;
+    self.layers.overrides = items;
     for (key, reason) in dropped {
       info!(key, reason, "runtime override dropped");
     }
     for key in loaded.overrides.keys() {
       debug!(key, set_by, "runtime override in effect");
     }
-    let change = self.publish(shared, loaded);
-    // after the publish, so the task reads the new overrides when it wakes
-    shared.overrides_changed.notify_one();
-    Ok(change)
+    Ok(self.publish(shared, loaded))
   }
 
   /// Changes the file `name` if it is still at `revision`, after the checks
@@ -165,7 +157,7 @@ impl<T: Root> State<T> {
     info!(file = name, path = %path.display(), "configuration file written");
     match self.load(shared) {
       Ok(change) => Ok(Written { revision, change }),
-      Err(failure) => Err(self.report(shared, failure, Read::Files)),
+      Err(failure) => Err(self.report(shared, failure)),
     }
   }
 }
@@ -186,7 +178,6 @@ fn changed_in_file(schema: &Schema, old: &str, new: &str) -> Vec<Key> {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::overrides::Overrides;
   use crate::schema::REDACTED;
   use crate::testing::{Located, next_change, values, watched, watched_layers};
   use crate::{Watch, Watcher};
@@ -195,20 +186,18 @@ mod tests {
   use tokio_util::sync::CancellationToken;
 
   #[tokio::test]
-  async fn overrides_apply_expire_and_refuse() {
+  async fn overrides_apply_and_refuse() {
     let dir = tempfile::tempdir().unwrap();
     let watcher = watched(dir.path());
     let mut changes = watcher.changes();
     let cancel = CancellationToken::new();
     watcher.start(Watch::Off, cancel.clone()).await;
 
-    let soon = Utc::now() + chrono::Duration::milliseconds(300);
     let change = watcher
       .set_overrides(
         values(&[("server.port", json!(5000))]),
         vec![],
         "admin",
-        Lasts::Until(soon),
         None,
       )
       .await
@@ -223,29 +212,10 @@ mod tests {
     assert_eq!(current.pending_reconnect, ["server.port"]);
     assert!(next_change(&mut changes).await.changed == ["server.port"]);
 
-    let expired = next_change(&mut changes).await;
-    assert_eq!(
-      expired.current.values.server.port, 2242,
-      "back when it expires"
-    );
-    assert_eq!(expired.current.sources["server.port"], Source::Default);
-    assert!(
-      Overrides::load(dir.path().join("overrides.toml"))
-        .unwrap()
-        .items()
-        .is_empty()
-    );
-
     let refused = |e: Result<_, Error>| e.unwrap_err();
     let e = refused(
       watcher
-        .set_overrides(
-          values(&[("debug", json!(true))]),
-          vec![],
-          "a",
-          Lasts::UntilRemoved,
-          None,
-        )
+        .set_overrides(values(&[("debug", json!(true))]), vec![], "a", None)
         .await,
     );
     assert!(matches!(e, Error::NeedsRestart(k) if k == "debug"));
@@ -255,7 +225,6 @@ mod tests {
           values(&[("server.username", json!("x"))]),
           vec![],
           "a",
-          Lasts::UntilRemoved,
           None,
         )
         .await,
@@ -263,25 +232,13 @@ mod tests {
     assert!(matches!(e, Error::SetBy { by, .. } if by == "APP_USERNAME"));
     let e = refused(
       watcher
-        .set_overrides(
-          values(&[("nope", json!(1))]),
-          vec![],
-          "a",
-          Lasts::UntilRemoved,
-          None,
-        )
+        .set_overrides(values(&[("nope", json!(1))]), vec![], "a", None)
         .await,
     );
     assert!(matches!(e, Error::UnknownKey(_)));
     let e = refused(
       watcher
-        .set_overrides(
-          values(&[("server.port", json!("x"))]),
-          vec![],
-          "a",
-          Lasts::UntilRemoved,
-          None,
-        )
+        .set_overrides(values(&[("server.port", json!("x"))]), vec![], "a", None)
         .await,
     );
     assert!(
@@ -290,33 +247,26 @@ mod tests {
     );
     let e = refused(
       watcher
-        .set_overrides(
-          values(&[("server.port", json!(80))]),
-          vec![],
-          "a",
-          Lasts::UntilRemoved,
-          None,
-        )
+        .set_overrides(values(&[("server.port", json!(80))]), vec![], "a", None)
         .await,
     );
     assert!(matches!(e, Error::Invalid(_)));
-    assert!(
-      watcher.current().overrides.is_empty(),
+    let current = watcher.current();
+    assert_eq!(
+      current.overrides.keys().collect::<Vec<_>>(),
+      ["server.port"],
       "nothing refused is in effect"
     );
+    assert_eq!(current.values.server.port, 5000);
+    watcher.remove_override("server.port", None).await.unwrap();
+    assert_eq!(watcher.current().values.server.port, 2242);
     assert!(matches!(
       watcher.remove_override("server.port", None).await,
       Err(Error::NoOverride(_))
     ));
 
     watcher
-      .set_overrides(
-        values(&[("server.address", json!("o"))]),
-        vec![],
-        "a",
-        Lasts::UntilRemoved,
-        None,
-      )
+      .set_overrides(values(&[("server.address", json!("o"))]), vec![], "a", None)
       .await
       .unwrap();
     let change = watcher
@@ -331,7 +281,6 @@ mod tests {
         values(&[("server.password", json!("pw"))]),
         vec![],
         "a",
-        Lasts::UntilRemoved,
         None,
       )
       .await
@@ -341,7 +290,6 @@ mod tests {
         values(&[("server.password", json!(REDACTED))]),
         vec![],
         "a",
-        Lasts::UntilRemoved,
         None,
       )
       .await
@@ -375,13 +323,7 @@ mod tests {
     keys["b"] = json!({ "key": "b1", "role": "reader" });
     keys.as_object_mut().unwrap().remove("gone");
     watcher
-      .set_overrides(
-        values(&[("api_keys", keys)]),
-        vec![],
-        "admin",
-        Lasts::UntilRemoved,
-        None,
-      )
+      .set_overrides(values(&[("api_keys", keys)]), vec![], "admin", None)
       .await
       .unwrap();
     let names = |watcher: &Watcher<crate::testing::Example>| {
@@ -419,13 +361,6 @@ mod tests {
       ["a:a2:admin", "b:b1:reader", "gone:g2:keeper"],
       "a key the file moves under the runtime layer's change takes the file's value, and an \
        entry deleted at run time comes back when the file changes it"
-    );
-
-    let restarted = watched(dir.path());
-    assert_eq!(
-      names(&restarted),
-      names(&watcher),
-      "the runtime entries are kept across a restart"
     );
 
     watcher.remove_override("api_keys", None).await.unwrap();
@@ -467,13 +402,7 @@ mod tests {
     );
 
     watcher
-      .set_overrides(
-        values(&[("api_keys", shown)]),
-        vec![],
-        "a",
-        Lasts::UntilRemoved,
-        None,
-      )
+      .set_overrides(values(&[("api_keys", shown)]), vec![], "a", None)
       .await
       .unwrap();
     assert_eq!(watcher.current().values.api_keys["robot"].key, "real");
@@ -482,22 +411,11 @@ mod tests {
   #[tokio::test]
   async fn a_path_set_at_run_time_must_be_absolute() {
     let dir = tempfile::tempdir().unwrap();
-    let stored = dir.path().join("overrides.toml");
-    let layers = || {
-      crate::Layers::<Located>::new()
-        .files(dir.path(), ["config.toml"])
-        .overrides(Overrides::load(&stored).unwrap())
-    };
-    let watcher = Watcher::new(layers()).unwrap();
+    let layers = crate::Layers::<Located>::new().files(dir.path(), ["config.toml"]);
+    let watcher = Watcher::new(layers).unwrap();
     let set = async |key: &str, value: Value| {
       watcher
-        .set_overrides(
-          values(&[(key, value)]),
-          vec![],
-          "admin",
-          Lasts::UntilRemoved,
-          None,
-        )
+        .set_overrides(values(&[(key, value)]), vec![], "admin", None)
         .await
     };
     let e = set("data", json!("dl")).await.unwrap_err();
@@ -533,16 +451,6 @@ mod tests {
       json!(resolved.to_str()),
       "kept as it applies"
     );
-
-    // a relative one in the store, written by hand or by an older version, is dropped
-    fs::write(
-      &stored,
-      "[data]\nvalue = \"dl\"\nset_by = \"a\"\nset_at = \"2026-01-01T00:00:00Z\"\n",
-    )
-    .unwrap();
-    let restarted = Watcher::new(layers()).unwrap();
-    assert_eq!(restarted.current().values.data, None);
-    assert!(restarted.current().overrides.is_empty());
   }
 
   #[tokio::test]
@@ -663,7 +571,7 @@ mod tests {
     let read = watcher.current().revision.clone();
     let port = |port: u16| values(&[("server.port", json!(port))]);
     watcher
-      .set_overrides(port(5000), vec![], "a", Lasts::UntilRemoved, Some(&read))
+      .set_overrides(port(5000), vec![], "a", Some(&read))
       .await
       .unwrap();
     let now = watcher.current().revision.clone();
@@ -671,7 +579,7 @@ mod tests {
 
     // a second admin read the values before the first one's change
     let outdated = watcher
-      .set_overrides(port(6000), vec![], "b", Lasts::UntilRemoved, Some(&read))
+      .set_overrides(port(6000), vec![], "b", Some(&read))
       .await;
     assert!(matches!(&outdated, Err(Error::Outdated(current)) if *current == now));
     let written = watcher
@@ -1007,7 +915,6 @@ mod tests {
         values(&[("server.port", json!(3000))]),
         vec![],
         "admin",
-        Lasts::UntilRemoved,
         None,
       )
       .await

@@ -57,14 +57,6 @@ pub enum Error {
   /// the application's validation refused the configuration
   #[error("invalid configuration: {}", join(.0))]
   Invalid(Vec<Invalid>),
-  /// the stored runtime overrides could not be read
-  #[error("{}: {message}", path.display())]
-  Overrides {
-    /// the overrides file
-    path: PathBuf,
-    /// what is wrong with it
-    message: String,
-  },
   /// the file changed since the revision an edit was based on
   #[error("config file changed on disk")]
   Stale,

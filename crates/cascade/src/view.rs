@@ -121,10 +121,6 @@ pub struct OverrideView {
   /// shown as `*****` for a secret
   #[cfg_attr(feature = "utoipa", schema(value_type = Object))]
   pub value: Value,
-  /// when it ends on its own, `None` for never
-  pub expires_at: Option<DateTime<Utc>>,
-  /// it ends with the process
-  pub until_restart: bool,
   /// who set it
   pub set_by: String,
   /// when it was set
@@ -198,8 +194,6 @@ impl ConfigView {
       .map(|(key, o)| {
         let view = OverrideView {
           value: schema.redact_value(key, &o.value),
-          expires_at: o.expires_at,
-          until_restart: o.until_restart,
           set_by: o.set_by.clone(),
           set_at: o.set_at,
         };
@@ -224,7 +218,6 @@ impl ConfigView {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::Lasts;
   use crate::testing::{example_layers, pairs, values, watched, write};
   use serde_json::json;
 
@@ -243,7 +236,6 @@ mod tests {
         values(&[("server.address", json!("runtime"))]),
         vec![],
         "admin",
-        Lasts::UntilRemoved,
         None,
       )
       .await
@@ -316,10 +308,6 @@ mod tests {
       json!("runtime")
     );
     assert_eq!(view["overrides"]["server.address"]["setBy"], json!("admin"));
-    assert_eq!(
-      view["overrides"]["server.address"]["expiresAt"],
-      json!(null)
-    );
     assert_eq!(view["files"][0]["name"], json!("config.toml"));
     assert_eq!(view["files"][0]["writable"], json!(true));
     assert_eq!(view["files"][0]["readOnlyReason"], json!(null));
@@ -355,8 +343,6 @@ mod tests {
         declared: json!(null),
         set_by: "admin".into(),
         set_at: chrono::Utc::now(),
-        expires_at: None,
-        until_restart: false,
       },
     );
     loaded.not_applied.insert(

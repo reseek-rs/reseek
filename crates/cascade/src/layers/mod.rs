@@ -15,17 +15,16 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
 use serde_json::Value;
 use tracing::{info, warn};
 
 use crate::describe::Kind;
 use crate::files::{self, Entry, LoadedFile};
 use crate::loaded::Loaded;
-use crate::overrides::{Override, Overrides, without_refused};
+use crate::overrides::{Override, pruned, without_refused};
 use crate::schema::Schema;
 use crate::source::Source;
-use crate::{Error, Invalid, Key, Root, paths, tree};
+use crate::{Error, Invalid, Key, Root, tree};
 
 /// What a message about a secret's value says instead of quoting it.
 pub(crate) const SECRET_VALUE: &str = "the value does not fit the key (not shown, it is secret)";
@@ -73,7 +72,7 @@ pub struct Layers<T> {
   env: BTreeMap<OsString, OsString>,
   entries: Vec<Entry>,
   cli: Vec<(String, String)>,
-  pub(crate) overrides: Overrides,
+  pub(crate) overrides: BTreeMap<Key, Override>,
   validator: Option<Validator<T>>,
   managed_by: Option<String>,
   /// the layers below the runtime one as last loaded, so overrides can be applied again
@@ -123,7 +122,7 @@ impl<T: Root> Layers<T> {
       env: BTreeMap::new(),
       entries: Vec::new(),
       cli: Vec::new(),
-      overrides: Overrides::default(),
+      overrides: BTreeMap::new(),
       validator: None,
       managed_by: None,
       last: None,
@@ -174,12 +173,6 @@ impl<T: Root> Layers<T> {
     self
   }
 
-  /// The runtime overrides. Without a store they are kept in memory and end with the process.
-  pub fn overrides(mut self, store: Overrides) -> Self {
-    self.overrides = store;
-    self
-  }
-
   /// The application's checks, run on every load: a configuration they refuse does not load.
   /// A problem in an entry of a user-keyed map is reported under the entry's key, `map.name`,
   /// so that a runtime override of the map gives up only that entry when the files change.
@@ -203,10 +196,9 @@ impl<T: Root> Layers<T> {
     &self.schema
   }
 
-  /// Loads every layer. Overrides that expired or whose declared value moved are dropped and the
-  /// store is saved without them.
+  /// Loads every layer. Overrides whose declared value moved are dropped.
   pub fn load(&mut self) -> Result<Loaded<T>, Error> {
-    self.load_at(Utc::now()).map_err(|failure| failure.error)
+    self.load_layers().map_err(|failure| failure.error)
   }
 
   /// What the configuration would load with if the file `name` held `text`: its warnings, and
@@ -230,10 +222,12 @@ impl<T: Root> Layers<T> {
   /// Why the configuration would not load from `declared` with the overrides that still apply
   /// over it, `None` when it would.
   pub(crate) fn refusal(&self, declared: &Declared) -> Option<Error> {
-    let (kept, _) =
-      self
-        .overrides
-        .pruned(&self.schema, &declared.tree, &declared.sources, Utc::now());
+    let (kept, _) = pruned(
+      &self.overrides,
+      &self.schema,
+      &declared.tree,
+      &declared.sources,
+    );
     self.finish(declared, &kept).err().map(|f| f.error)
   }
 
@@ -273,54 +267,49 @@ impl<T: Root> Layers<T> {
       .collect()
   }
 
-  pub(crate) fn load_at(&mut self, now: DateTime<Utc>) -> Result<Loaded<T>, Failure> {
+  pub(crate) fn load_layers(&mut self) -> Result<Loaded<T>, Failure> {
     let declared = self.declare(None)?;
     for warning in &declared.warnings {
       warn!(%warning, "configuration warning");
     }
-    let loaded = self.apply(&declared, now)?;
+    let loaded = self.apply(&declared)?;
     self.last = Some(declared);
     Ok(loaded)
   }
 
   /// Puts the runtime layer on `declared`: drops the overrides that no longer apply and sets
   /// each user-keyed map's override over the files as they are now, then drops those the
-  /// configuration cannot load with, saving each change.
-  pub(crate) fn apply(
-    &mut self,
-    declared: &Declared,
-    now: DateTime<Utc>,
-  ) -> Result<Loaded<T>, Failure> {
-    let (kept, dropped) =
-      self
-        .overrides
-        .pruned(&self.schema, &declared.tree, &declared.sources, now);
+  /// configuration cannot load with.
+  pub(crate) fn apply(&mut self, declared: &Declared) -> Result<Loaded<T>, Failure> {
+    let (kept, dropped) = pruned(
+      &self.overrides,
+      &self.schema,
+      &declared.tree,
+      &declared.sources,
+    );
     for (key, reason) in &dropped {
       info!(key, reason, "runtime override dropped");
     }
-    if kept != *self.overrides.items() {
-      self.overrides.keep_only(kept);
-    }
+    self.overrides = kept;
     loop {
-      let failure = match self.finish(declared, self.overrides.items()) {
+      let failure = match self.finish(declared, &self.overrides) {
         Ok(loaded) => return Ok(loaded),
         Err(failure) => failure,
       };
-      // an override saved by an older version can stop fitting its key, and an entry of a map
-      // set at run time can stop passing the checks once the files change; an entry that does
-      // not fit its type is given up alone
+      // an override can stop passing the checks once the files change. an entry of a map that
+      // does not fit its type is given up alone
       let keys = match &failure.entry {
         Some(entry) => BTreeSet::from([entry.as_str()]),
         None => error_keys(&failure.error),
       };
-      let (kept, dropped) = without_refused(&self.schema, self.overrides.items(), &keys);
+      let (kept, dropped) = without_refused(&self.schema, &self.overrides, &keys);
       if dropped.is_empty() {
         return Err(failure);
       }
       for key in dropped {
         warn!(key, error = %failure.error, "runtime override dropped, the configuration does not load with it");
       }
-      self.overrides.keep_only(kept);
+      self.overrides = kept;
     }
   }
 
@@ -333,23 +322,10 @@ impl<T: Root> Layers<T> {
     let mut tree = declared.tree.clone();
     let mut sources = declared.sources.clone();
     for (key, o) in overrides {
-      let field = self
-        .schema
-        .field(key)
-        .expect("an override in effect is of a key the schema has");
-      // an override is stored resolved, but the store may be written by hand
-      let mut value = o.value.clone();
-      paths::resolve_runtime(field, &mut value).map_err(|message| Error::Value {
-        key: key.clone(),
-        by: "a runtime override".into(),
-        message,
-      })?;
-      tree::set(&mut tree, key, value);
+      tree::set(&mut tree, key, o.value.clone());
       sources.insert(
         key.clone(),
         Source::Runtime {
-          expires_at: o.expires_at,
-          until_restart: o.until_restart,
           set_by: o.set_by.clone(),
           set_at: o.set_at,
         },
@@ -429,6 +405,7 @@ pub(crate) fn error_keys(error: &Error) -> BTreeSet<&str> {
 mod tests {
   use super::*;
   use crate::testing::{Example, example_layers, write};
+  use chrono::Utc;
   use serde_json::json;
 
   #[test]
@@ -447,35 +424,28 @@ mod tests {
     assert_eq!(loaded.files[0].revision, None);
   }
 
+  fn set_by_admin(value: Value, declared: Value) -> Override {
+    Override {
+      value,
+      declared,
+      set_by: "admin".into(),
+      set_at: Utc::now(),
+    }
+  }
+
   #[test]
   fn a_runtime_override_beats_the_files() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "config.toml", "[server]\nport = 2\n");
-    let mut overrides = Overrides::load(dir.path().join("overrides.toml")).unwrap();
-    let at = Utc::now();
-    overrides
-      .replace(BTreeMap::from([(
-        "server.port".to_string(),
-        Override {
-          value: json!(9),
-          declared: json!(2),
-          set_by: "admin".into(),
-          set_at: at,
-          expires_at: None,
-          until_restart: false,
-        },
-      )]))
-      .unwrap();
-    let loaded = example_layers(dir.path())
-      .overrides(overrides)
-      .load()
-      .unwrap();
+    let mut layers = example_layers(dir.path());
+    let port = set_by_admin(json!(9), json!(2));
+    let at = port.set_at;
+    layers.overrides.insert("server.port".into(), port);
+    let loaded = layers.load().unwrap();
     assert_eq!(loaded.values.server.port, 9);
     assert_eq!(
       loaded.sources["server.port"],
       Source::Runtime {
-        expires_at: None,
-        until_restart: false,
         set_by: "admin".into(),
         set_at: at
       }
@@ -487,105 +457,45 @@ mod tests {
   fn an_override_ends_when_the_files_move_the_value_under_it() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "config.toml", "[server]\nport = 5\n");
-    let path = dir.path().join("overrides.toml");
-    let mut overrides = Overrides::load(&path).unwrap();
-    overrides
-      .replace(BTreeMap::from([(
-        "server.port".to_string(),
-        Override {
-          value: json!(9),
-          declared: json!(2),
-          set_by: "admin".into(),
-          set_at: Utc::now(),
-          expires_at: None,
-          until_restart: false,
-        },
-      )]))
-      .unwrap();
-    let loaded = example_layers(dir.path())
-      .overrides(overrides)
-      .load()
-      .unwrap();
+    let mut layers = example_layers(dir.path());
+    layers
+      .overrides
+      .insert("server.port".into(), set_by_admin(json!(9), json!(2)));
+    let loaded = layers.load().unwrap();
     assert_eq!(loaded.values.server.port, 5);
     assert!(loaded.overrides.is_empty());
-    assert!(
-      Overrides::load(&path).unwrap().items().is_empty(),
-      "the drop is saved"
-    );
-  }
-
-  #[test]
-  fn an_override_the_configuration_no_longer_takes_is_dropped() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("overrides.toml");
-    let mut overrides = Overrides::load(&path).unwrap();
-    overrides
-      .replace(BTreeMap::from([(
-        "server.port".to_string(),
-        Override {
-          value: json!("not a port"),
-          declared: json!(2242),
-          set_by: "an older version".into(),
-          set_at: Utc::now(),
-          expires_at: None,
-          until_restart: false,
-        },
-      )]))
-      .unwrap();
-    let loaded = example_layers(dir.path())
-      .overrides(overrides)
-      .load()
-      .unwrap();
-    assert_eq!(loaded.values.server.port, 2242);
-    assert!(Overrides::load(&path).unwrap().items().is_empty());
+    assert!(layers.overrides.is_empty());
   }
 
   #[test]
   fn only_the_entries_of_a_map_override_the_configuration_refuses_are_dropped() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("overrides.toml");
-    let mut overrides = Overrides::load(&path).unwrap();
-    overrides
-      .replace(BTreeMap::from([(
-        "api_keys".to_string(),
-        Override {
-          value: json!({
-            "a": { "key": "a1", "role": "writer" },
-            "b": { "key": "b1", "role": "reader" },
-            // as an older store or a hand edit may hold it
-            "d": { "key": "d1", "role": 5 },
-          }),
-          declared: json!({ "a": { "key": "a1", "role": "reader" } }),
-          set_by: "admin".into(),
-          set_at: Utc::now(),
-          expires_at: None,
-          until_restart: false,
-        },
-      )]))
-      .unwrap();
-    let layers = || {
-      example_layers(dir.path())
-        .overrides(Overrides::load(&path).unwrap())
-        .validate(|o: &Example| {
-          let invalid: Vec<Invalid> = o
-            .api_keys
-            .iter()
-            .filter(|(_, k)| k.role == o.instance_name)
-            .map(|(name, _)| Invalid::new(format!("api_keys.{name}"), "named as the instance"))
-            .collect();
-          if invalid.is_empty() {
-            Ok(())
-          } else {
-            Err(invalid)
-          }
-        })
-    };
+    let mut layers = example_layers(dir.path()).validate(|o: &Example| {
+      let invalid: Vec<Invalid> = o
+        .api_keys
+        .iter()
+        .filter(|(_, k)| k.role == o.instance_name)
+        .map(|(name, _)| Invalid::new(format!("api_keys.{name}"), "named as the instance"))
+        .collect();
+      if invalid.is_empty() {
+        Ok(())
+      } else {
+        Err(invalid)
+      }
+    });
+    layers.overrides.insert(
+      "api_keys".into(),
+      set_by_admin(
+        json!({
+          "a": { "key": "a1", "role": "writer" },
+          "b": { "key": "b1", "role": "reader" },
+          // stands in for an entry a merge with the files leaves unfit
+          "d": { "key": "d1", "role": 5 },
+        }),
+        json!({ "a": { "key": "a1", "role": "reader" } }),
+      ),
+    );
     let file = "[api_keys.a]\nkey = \"a1\"\nrole = \"reader\"\n";
-    let stored = || {
-      Overrides::load(&path).unwrap().items()["api_keys"]
-        .value
-        .clone()
-    };
 
     // the files' own entry is refused, which the override does not change
     write(
@@ -593,8 +503,8 @@ mod tests {
       "config.toml",
       &format!("instance_name = \"keeper\"\n{file}[api_keys.c]\nkey = \"c1\"\nrole = \"keeper\"\n"),
     );
-    assert!(matches!(layers().load(), Err(Error::Invalid(_))));
-    let kept = stored();
+    assert!(matches!(layers.load(), Err(Error::Invalid(_))));
+    let kept = &layers.overrides["api_keys"].value;
     assert_eq!(
       (&kept["a"]["role"], &kept["b"]["role"]),
       (&json!("writer"), &json!("reader")),
@@ -607,7 +517,7 @@ mod tests {
       "config.toml",
       &format!("instance_name = \"writer\"\n{file}"),
     );
-    let loaded = layers().load().unwrap();
+    let loaded = layers.load().unwrap();
     let roles: Vec<(&str, &str)> = loaded
       .values
       .api_keys
@@ -616,7 +526,7 @@ mod tests {
       .collect();
     assert_eq!(roles, [("a", "reader"), ("b", "reader")]);
     assert_eq!(
-      stored(),
+      layers.overrides["api_keys"].value,
       json!({ "a": { "key": "a1", "role": "reader" }, "b": { "key": "b1", "role": "reader" } }),
       "the entry the configuration refuses goes back to the files', the others stay"
     );

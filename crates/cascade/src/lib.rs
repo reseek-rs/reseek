@@ -11,8 +11,8 @@
 //!
 //! A [`Watcher`] reloads when the files change or when asked, keeps the last good values when
 //! a reload fails, and reports what changed grouped by when it takes effect ([`Apply`]). It
-//! also sets and removes runtime [`Overrides`], and writes the files with [`FileEditor`] so
-//! their comments are kept. [`ConfigView`] is all of it in one serializable document.
+//! also sets and removes runtime overrides ([`Override`]), which end with the process, and
+//! writes the files with [`FileEditor`] so their comments are kept. [`ConfigView`] is all of it in one serializable document.
 //!
 //! ```
 //! use std::collections::BTreeMap;
@@ -130,7 +130,7 @@ pub use error::{Error, Invalid};
 pub use files::LoadedFile;
 pub use layers::{Checked, Layers};
 pub use loaded::{Loaded, NotApplied};
-pub use overrides::{Lasts, Override, Overrides};
+pub use overrides::Override;
 pub use paths::absolute;
 pub use schema::{Field, REDACTED, Schema};
 pub use source::Source;

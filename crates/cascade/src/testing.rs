@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::broadcast;
 
-use crate::{Cascade, Change, Invalid, Key, Layers, Overrides, Schema, Shape, Watcher};
+use crate::{Cascade, Change, Invalid, Key, Layers, Schema, Shape, Watcher};
 
 /// The root of the example.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
@@ -229,13 +229,12 @@ pub(crate) fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     .collect()
 }
 
-/// Layers over `config.toml` and `config.d/*.toml` in `dir`, with `APP_USERNAME` set, overrides
-/// kept in `dir`, and a check that refuses ports below 1024.
+/// Layers over `config.toml` and `config.d/*.toml` in `dir`, with `APP_USERNAME` set, and a
+/// check that refuses ports below 1024.
 pub(crate) fn watched_layers(dir: &Path) -> Layers<Example> {
   Layers::new()
     .files(dir, ["config.toml", "config.d/*.toml"])
     .env([("APP_USERNAME".to_string(), "from-env".to_string())])
-    .overrides(Overrides::load(dir.join("overrides.toml")).unwrap())
     .validate(|o: &Example| {
       if o.server.port < 1024 {
         Err(vec![Invalid::new("server.port", "must be 1024 or more")])

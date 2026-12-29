@@ -28,10 +28,6 @@ pub enum Source {
   /// an override set at run time
   #[serde(rename_all = "camelCase")]
   Runtime {
-    /// when the override ends on its own, `None` for never
-    expires_at: Option<DateTime<Utc>>,
-    /// the override ends with the process
-    until_restart: bool,
     /// who set it
     set_by: String,
     /// when it was set

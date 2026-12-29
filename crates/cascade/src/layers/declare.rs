@@ -307,7 +307,6 @@ fn drop_unknown(
 mod tests {
   use super::*;
   use crate::testing::{Example, Located, Mode, example_layers, pairs, write};
-  use chrono::Utc;
   use std::fs;
   use std::path::PathBuf;
 
@@ -625,7 +624,7 @@ mod tests {
   #[test]
   fn bad_values_name_the_key_and_what_set_it() {
     let dir = tempfile::tempdir().unwrap();
-    let error = |mut layers: Layers<Example>| layers.load_at(Utc::now()).err().unwrap().error;
+    let error = |mut layers: Layers<Example>| layers.load_layers().err().unwrap().error;
 
     let e = error(example_layers(dir.path()).env(pairs(&[("APP_SERVER_PORT", "fifty")])));
     assert!(

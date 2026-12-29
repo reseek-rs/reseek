@@ -1,5 +1,5 @@
-//! Keeps a configuration current: reloads it when its files change or when asked, applies and
-//! expires runtime overrides, writes the files, and reports each change grouped by when it
+//! Keeps a configuration current: reloads it when its files change or when asked, applies
+//! runtime overrides, writes the files, and reports each change grouped by when it
 //! takes effect.
 
 mod edits;
@@ -19,11 +19,10 @@ use tracing::{Instrument, debug, info, info_span, warn};
 use crate::files::{Entry, LoadedFile};
 use crate::layers::{Checked, Failure, Layers};
 use crate::loaded::{Loaded, NotApplied};
-use crate::overrides::Lasts;
 use crate::schema::{keep_secrets, keeps_hidden};
 use crate::{Apply, Error, Key, Root, lock, tree};
 use events::{FileEvents, SETTLE, Settle, Writing, quiet};
-use reload::{Read, pending};
+use reload::pending;
 
 /// How long to wait before reading the files again after a reload failed, since an editor that
 /// truncates and then writes leaves a broken file for a moment.
@@ -97,8 +96,6 @@ struct Shared<T> {
   state: Mutex<State<T>>,
   current: watch::Sender<Arc<Loaded<T>>>,
   changes: broadcast::Sender<Arc<Change<T>>>,
-  /// the runtime overrides changed, so the next expiry may have moved
-  overrides_changed: Notify,
 }
 
 struct State<T> {
@@ -239,13 +236,12 @@ impl<T: Root> Watcher<T> {
         state: Mutex::new(state),
         current: watch::Sender::new(Arc::new(loaded)),
         changes: broadcast::Sender::new(CHANGES),
-        overrides_changed: Notify::new(),
       }),
     })
   }
 
-  /// Starts the task that reloads on file changes (as `watch` says) and ends runtime
-  /// overrides when they expire. It stops when `cancel` is canceled. Call it once. A changed
+  /// Starts the task that reloads on file changes (as `watch` says). It stops when `cancel` is
+  /// canceled. Call it once. A changed
   /// file is read once it stands, so one a slow writer is still writing is not loaded half
   /// written. When the files are watched, they are read again before this returns if they
   /// changed since they were loaded, so an edit made before the watch began is not missed.
@@ -350,8 +346,8 @@ impl<T: Root> Watcher<T> {
       .await
   }
 
-  /// Sets runtime overrides for the keys of `set`, lasting as `lasts` says, and removes those
-  /// for `unset`, saving them before they take effect. Refused when the values in effect
+  /// Sets runtime overrides for the keys of `set` and removes those for `unset`. They last
+  /// until the process ends. Refused when the values in effect
   /// changed since `read`, the revision the change was made against, when one is given; for a
   /// key that only takes effect on restart; or for one whose value comes from an env var or
   /// flag.
@@ -360,7 +356,6 @@ impl<T: Root> Watcher<T> {
     set: BTreeMap<Key, Value>,
     unset: Vec<Key>,
     set_by: &str,
-    lasts: Lasts,
     read: Option<&str>,
   ) -> Result<Option<Arc<Change<T>>>, Error> {
     let set_by = set_by.to_string();
@@ -369,7 +364,7 @@ impl<T: Root> Watcher<T> {
       .blocking(move |state, shared| {
         unchanged_since(shared, read.as_deref())?;
         let set = with_entry_secrets(shared, set)?;
-        state.change_overrides(shared, set, &unset, &set_by, lasts)
+        state.change_overrides(shared, set, &unset, &set_by)
       })
       .await?
   }
@@ -386,10 +381,10 @@ impl<T: Root> Watcher<T> {
     self
       .blocking(move |state, shared| {
         unchanged_since(shared, read.as_deref())?;
-        if !state.layers.overrides.items().contains_key(&key) {
+        if !state.layers.overrides.contains_key(&key) {
           return Err(Error::NoOverride(key));
         }
-        state.change_overrides(shared, BTreeMap::new(), &[key], "", Lasts::UntilRemoved)
+        state.change_overrides(shared, BTreeMap::new(), &[key], "")
       })
       .await?
   }
@@ -433,19 +428,6 @@ impl<T: Root> Watcher<T> {
     cancel: CancellationToken,
   ) {
     loop {
-      let next_expiry = self
-        .current()
-        .overrides
-        .values()
-        .filter_map(|o| o.expires_at)
-        .min();
-      let expiry = async {
-        match next_expiry {
-          // an expiry already past is a negative wait, which ends at once
-          Some(at) => tokio::time::sleep((at - Utc::now()).to_std().unwrap_or_default()).await,
-          None => std::future::pending().await,
-        }
-      };
       tokio::select! {
         () = cancel.cancelled() => break,
         () = events.notified() => {
@@ -455,12 +437,6 @@ impl<T: Root> Watcher<T> {
             break;
           }
         }
-        () = expiry => {
-          let reapplied = self.blocking(|state, shared| state.reapply(shared)).await;
-          // a failure is logged and kept in the current state where it happens
-          drop(reapplied);
-        }
-        () = self.shared.overrides_changed.notified() => {}
       }
     }
     debug!("configuration watcher stopped");
@@ -579,9 +555,9 @@ impl<T: Root> Watcher<T> {
     }
     self
       .blocking(move |state, shared| match state.attempt(shared, true) {
-        Attempt::Unchanged => Err(state.report(shared, failure, Read::Files)),
+        Attempt::Unchanged => Err(state.report(shared, failure)),
         Attempt::Done(change) => Ok(change),
-        Attempt::Failed(again) => Err(state.report(shared, again, Read::Files)),
+        Attempt::Failed(again) => Err(state.report(shared, again)),
       })
       .await?
   }
