@@ -1,7 +1,7 @@
 //! The engine on its own, not connected: a cancel or a resume that loses its race, a folder
 //! download's filters, the gauges, the resume of what a stop interrupted, the places a peer
-//! sends on its own, a job left by a file enqueued again in another, and a reorder of the local
-//! queue written.
+//! sends on its own, a job left by a file enqueued again in another, a reorder of the local
+//! queue written, and the wait for a turn after a try that left its state behind.
 
 use std::time::Duration;
 
@@ -384,4 +384,35 @@ async fn a_reorder_of_the_local_queue_is_written_to_the_database() {
     [ids[2], ids[0], ids[1]],
     "a restart reads the new order"
   );
+}
+
+/// A try stopped because its user went offline ends with its record in the state it reached.
+/// When the user is back before the task looks, nothing writes the wait for them, so the wait
+/// for the next turn does: the download reads as waiting here, and the states of its next try
+/// follow from there.
+#[tokio::test]
+async fn a_download_waiting_for_its_turn_after_a_stopped_try_reads_as_waiting_here() {
+  let harness = downloads("").await;
+  let mut record = Record::download("alice", "@@a\\1.flac", 10);
+  record.state = State::QueuedRemotely {
+    place_in_queue: Some(3),
+  };
+  harness.insert(&record).await;
+  let position = harness.read(record.id).await.queue_position.unwrap();
+  let never = tokio_util::sync::CancellationToken::new();
+  let turn = harness
+    .downloads
+    .next_turn(&mut record, position, &never)
+    .await;
+  assert!(turn.is_some(), "a slot is free");
+  let stored = harness.read(record.id).await;
+  assert_eq!(stored.state, State::WAITING);
+  let id = record.id;
+  let history = harness
+    .transfers
+    .read(move |conn| store::history(conn, id))
+    .await
+    .unwrap();
+  let last = history.last().map(|change| change.state);
+  assert_eq!(last, Some(TransferStates::QueuedLocally));
 }
