@@ -1,4 +1,5 @@
 import {
+  defaultRangeExtractor,
   elementScroll,
   observeElementOffset,
   observeElementRect,
@@ -48,6 +49,27 @@ export type WindowSpec<L> = Pick<Options, "estimateSize"> &
     place?: string;
   };
 
+/** How many lines past the view a text selection keeps drawn, each way */
+export const SELECTION_MOST = 500;
+
+/**
+ * The indexes to draw while a text selection has ends on the lines at `ends`: those of `drawn`,
+ * and every line from the selection's ends to the view, so the lines a drag selected stay in the
+ * page as the list scrolls, in one run for a list that lays its lines out one after another. A
+ * selection reaching further than `SELECTION_MOST` lines past the view keeps that many
+ */
+export const withSelection = (
+  drawn: number[],
+  view: { startIndex: number; endIndex: number },
+  ends: number[]
+): number[] => {
+  if (!ends.length) return drawn;
+  const from = Math.max(Math.min(view.startIndex, ...ends), view.startIndex - SELECTION_MOST);
+  const to = Math.min(Math.max(view.endIndex, ...ends), view.endIndex + SELECTION_MOST);
+  const kept = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  return [...new Set([...drawn, ...kept])].toSorted((a, b) => a - b);
+};
+
 /** A line in the window: the list's line with where it is drawn */
 export type Drawn<L> = { line: L; key: string; index: number; start: number; size: number };
 
@@ -58,6 +80,10 @@ export type Drawn<L> = { line: L; key: string; index: number; start: number; siz
  * `{@attach window.measure}` and `data-index`, and are measured as they are drawn; other lists
  * give every line its size in `estimateSize`. The window follows the box's scroll and size by
  * itself and only changes the drawn lines when the range of lines in view changes.
+ *
+ * While a text selection has an end in a line that carries `data-index`, the lines from its ends
+ * to the view stay drawn (`withSelection`), so a selection dragged past the view keeps its lines
+ * and copies them.
  *
  * A drawn line is found by its key, so while the lines change ahead of the window, each drawn
  * line is still its own and a line that left is not drawn
@@ -75,6 +101,8 @@ export class ListWindow<L> {
   #updates = $state(0);
   /** the return to where the box was left, while one is under way */
   #back: Return | null = null;
+  /** the keys of the lines a text selection in the box has its ends in */
+  #selected = $state.raw<string[]>([]);
 
   #lines: () => L[];
   #key: (line: L) => string;
@@ -134,6 +162,8 @@ export class ListWindow<L> {
       const { sizes: next, onchange: changed, anchor, place: name, ...options } = spec();
       const all = lines();
       const element = this.#element;
+      const ends = this.#selected;
+      const extract = options.rangeExtractor ?? defaultRangeExtractor;
       untrack(() => {
         const held =
           anchor && shown.length && all.length && key(all[0]) !== key(shown[0])
@@ -144,6 +174,12 @@ export class ListWindow<L> {
           ...options,
           count: all.length,
           getItemKey: (index) => key(all[index]),
+          rangeExtractor: (range) =>
+            withSelection(
+              extract(range),
+              range,
+              ends.flatMap((end) => this.#at.get(end) ?? [])
+            ),
           getScrollElement: () => element
         });
         onchange = changed;
@@ -241,14 +277,36 @@ export class ListWindow<L> {
     return null;
   }
 
+  /** The key of the line in `box` that `node` is in, null when it is in none */
+  #keyAt(box: HTMLElement, node: Node | null): string | null {
+    const element = node instanceof Element ? node : node?.parentElement;
+    const row = element?.closest<HTMLElement>("[data-index]");
+    if (!row || !box.contains(row)) return null;
+    const line = this.#lines()[Number(row.dataset.index)];
+    return line === undefined ? null : this.#key(line);
+  }
+
   /** For `{@attach}` on the scroll box */
   attach = (node: HTMLElement) => {
     this.#element = node;
     // a scroll the return did not make ends it
     const scrolled = () => this.#back?.holds(node);
+    const selection = () => {
+      const picked = document.getSelection();
+      const ends =
+        picked && !picked.isCollapsed
+          ? [picked.anchorNode, picked.focusNode].flatMap((end) => this.#keyAt(node, end) ?? [])
+          : [];
+      const same =
+        ends.length === this.#selected.length && ends.every((k, i) => k === this.#selected[i]);
+      if (!same) this.#selected = ends;
+    };
     node.addEventListener("scroll", scrolled, { passive: true });
+    document.addEventListener("selectionchange", selection);
     return () => {
       node.removeEventListener("scroll", scrolled);
+      document.removeEventListener("selectionchange", selection);
+      this.#selected = [];
       if (this.#element === node) this.#element = null;
     };
   };
