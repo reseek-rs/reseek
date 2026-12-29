@@ -9,14 +9,14 @@
   import ConfirmDialog from "#lib/components/ui/ConfirmDialog.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
-  import { lasting, managerOfFiles } from "#lib/config/editability.js";
+  import { managerOfFiles } from "#lib/config/editability.js";
   import type { ConfigView } from "#lib/config/fields.js";
   import { valueAt } from "#lib/config/values.js";
   import { changedUnder, refusedUnder, removeOverride } from "#lib/config/write.js";
   import { Busy } from "#lib/feedback/busy.svelte.js";
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
-  import { RESTART } from "#lib/wording.js";
+  import { RESTART, UNTIL_RESTART } from "#lib/wording.js";
 
   import ErrorText from "./ErrorText.svelte";
 
@@ -135,14 +135,14 @@
 {#if overrides.length}
   <Card
     title="Runtime overrides"
-    description="Set from this page or the API, on top of the configuration files">
+    description={`Set from this page or the API, on top of the configuration files ${UNTIL_RESTART}`}>
     <ul data-edge class="-mx-5 divide-y border-y">
       {#each overrides as [key, override] (key)}
         <li class="flex flex-wrap items-center gap-inline px-5 py-2 text-sm">
           <code class="min-w-0 font-medium wrap-anywhere">{key}</code>
           <code class="min-w-0 wrap-anywhere text-fg-muted">{JSON.stringify(override.value)}</code>
           <span class="min-w-0 text-xs wrap-anywhere text-fg-muted">
-            by {setBy(override.setBy)}, {lasting(override)}
+            by {setBy(override.setBy)}
           </span>
           <Tooltip text={`Remove override of ${key}`}>
             {#snippet child({ props })}

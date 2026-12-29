@@ -270,17 +270,15 @@ const saved = ({ set, unset = [] }: Schemas["FilePatch"]): Schemas["FileWritten"
   return { ...outcome, revision: settings.files[0].revision ?? "" };
 };
 
-/** Sets runtime overrides, or ends them. The demo keeps one until it stops, whatever its expiry */
-const overridden = ({ set, unset = [], expiresIn }: Schemas["OptionsPatch"]) => {
+/** Sets runtime overrides, or ends them */
+const overridden = ({ set, unset = [] }: Schemas["OptionsPatch"]) => {
   const values = given(set);
   return changed([...values.map(([key]) => key), ...unset], () => {
     for (const [key, value] of values) {
       overrides[key] = {
         value: value as Record<string, unknown>,
         setAt: new Date().toISOString(),
-        setBy: ME,
-        expiresAt: null,
-        untilRestart: expiresIn === "restart"
+        setBy: ME
       };
     }
     for (const key of unset) delete overrides[key];

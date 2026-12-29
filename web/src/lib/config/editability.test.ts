@@ -60,22 +60,22 @@ describe("editability", () => {
     expect(clearing(v, key)).toBeNull();
   });
 
-  it("says on a page that keeps a change until removed what it overrides", () => {
+  it("says on a page that applies a change at runtime what it overrides", () => {
     const v = copy();
     v.files[0].writable = false;
     v.files[0].readOnlyReason = "permission denied";
     expect(editability(v, "soulseek.description", "page")).toEqual({
       mode: "runtime",
       notice:
-        "config.toml is read-only (permission denied), so a change here overrides it until removed"
+        "config.toml is read-only (permission denied), so a change here overrides it until restart"
     });
     v.managedBy = "Nix";
     expect(editability(v, "soulseek.description", "page").notice).toBe(
-      "A change here is kept until removed"
+      "A change here lasts until restart"
     );
     v.fields["soulseek.description"].source = { layer: "file", file: "config.toml" };
     expect(editability(v, "soulseek.description", "page").notice).toBe(
-      "Overrides the Nix configuration until removed"
+      "Overrides the Nix configuration until restart"
     );
     expect(editability(v, "web.port", "page")).toEqual(editability(v, "web.port"));
   });
@@ -90,20 +90,14 @@ describe("editability", () => {
     });
   });
 
-  it("says whether a value applied at runtime lasts until restart or until removed", () => {
+  it("says a value applied at runtime lasts until restart", () => {
     const v = copy();
     v.files[0].writable = false;
-    const applied = (untilRestart: boolean) => {
-      v.fields["soulseek.description"].source = {
-        layer: "runtime",
-        setBy: "admin",
-        setAt: "2026-10-29T10:00:00Z",
-        expiresAt: null,
-        untilRestart
-      };
-      return editability(v, "soulseek.description").notice;
+    v.fields["soulseek.description"].source = {
+      layer: "runtime",
+      setBy: "admin",
+      setAt: "2026-10-29T10:00:00Z"
     };
-    expect(applied(true)).toBe("Applied here until restart");
-    expect(applied(false)).toBe("Applied here until removed");
+    expect(editability(v, "soulseek.description").notice).toBe("Applied here until restart");
   });
 });

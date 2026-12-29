@@ -312,7 +312,6 @@ describe("a settings section", () => {
       expect(net.requests[1].body).toEqual({
         set: {},
         unset: ["web.port"],
-        expiresIn: null,
         revision: "saved"
       });
     });
@@ -371,13 +370,8 @@ describe("a settings section", () => {
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     flushSync();
-    const trigger = [...target.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("Apply at runtime")
-    )!;
-    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-    await flush();
-    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
-      .find((i) => i.textContent?.trim() === "Until removed")!
+    [...target.querySelectorAll("button")]
+      .find((b) => b.textContent?.includes("Apply until restart"))!
       .click();
     await flush();
     expect(fetcher).not.toHaveBeenCalled();
@@ -637,13 +631,8 @@ describe("a settings section", () => {
     };
     type("analysis.timeout", "5m");
     type("analysis.max_full_minutes", "20");
-    const trigger = [...target.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("Apply at runtime")
-    )!;
-    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-    await flush();
-    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
-      .find((i) => i.textContent?.trim() === "Until removed")!
+    [...target.querySelectorAll("button")]
+      .find((b) => b.textContent?.includes("Apply until restart"))!
       .click();
     await flush();
     expect(asked.map((a) => a.path)).toEqual(["/api/v0/options"]);
@@ -868,11 +857,11 @@ describe("a settings section", () => {
     };
     type("soulseek.description", "Hello");
     expect(button("Save").disabled).toBe(true);
-    expect(button("Apply at runtime").disabled).toBe(false);
+    expect(button("Apply until restart").disabled).toBe(false);
     type("soulseek.description", "A reseek user.");
     type("soulseek.username", "someone");
     expect(button("Save").disabled).toBe(false);
-    expect(button("Apply at runtime").disabled).toBe(true);
+    expect(button("Apply until restart").disabled).toBe(true);
     // the page's Save all with nothing of this section's to save sends nothing and says nothing
     type("soulseek.username", "");
     type("soulseek.description", "Hello");

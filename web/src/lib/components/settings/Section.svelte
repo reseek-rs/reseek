@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
@@ -8,7 +7,6 @@
   import Button from "#lib/components/ui/Button.svelte";
   import Card from "#lib/components/ui/Card.svelte";
   import CopyIcon from "#lib/components/ui/CopyIcon.svelte";
-  import * as Menu from "#lib/components/ui/menu/menu.js";
   import Textarea from "#lib/components/ui/Textarea.svelte";
   import { clearing, editability } from "#lib/config/editability.js";
   import {
@@ -268,29 +266,14 @@
       return { ok: true as const, data: null };
     });
 
-  /**
-   * How long a runtime change lasts: an expiry for `expiresIn`, "restart" for until reseek stops,
-   * null for until removed. Until restart comes first, so a change ends by default with the process
-   */
-  const EXPIRIES = [
-    {
-      label: UNTIL_RESTART[0].toUpperCase() + UNTIL_RESTART.slice(1),
-      value: "restart",
-      words: UNTIL_RESTART
-    },
-    { label: "For an hour", value: "1h", words: "for an hour" },
-    { label: "For a day", value: "1d", words: "for a day" },
-    { label: "Until removed", value: null, words: "until removed" }
-  ];
-  const apply = (expiry: (typeof EXPIRIES)[number]) =>
+  const apply = () =>
     write(async () => {
       const writes = collect("runtime");
       if (!writes?.length) return { ok: true as const, data: null };
       const outcome = await patchOverrides(
         view.revision,
         Object.fromEntries(writes.filter((w) => !w.unset).map((w) => [w.field.key, w.set])),
-        writes.filter((w) => w.unset).map((w) => w.field.key),
-        expiry.value
+        writes.filter((w) => w.unset).map((w) => w.field.key)
       );
       if (!outcome.ok && changedUnder(outcome)) {
         const before = view;
@@ -308,7 +291,7 @@
         return outcome;
       }
       toast(
-        `${section.title}: ${plural(writes.length, "setting", "settings")} applied ${expiry.words}`
+        `${section.title}: ${plural(writes.length, "setting", "settings")} applied ${UNTIL_RESTART}`
       );
       await settle(writes);
       return { ok: true as const, data: null };
@@ -471,20 +454,9 @@
           <Button variant="ghost" onclick={reset}>Reset</Button>
         {/if}
         {#if runtimeable}
-          <Menu.Root>
-            <Menu.Trigger disabled={!toApply.length || writing > 0}>
-              {#snippet child({ props })}
-                <Button icon="end" {...props} variant="outline">
-                  Apply at runtime <ChevronDownIcon />
-                </Button>
-              {/snippet}
-            </Menu.Trigger>
-            <Menu.Content align="end">
-              {#each EXPIRIES as expiry (expiry.label)}
-                <Menu.Item onSelect={() => apply(expiry)}>{expiry.label}</Menu.Item>
-              {/each}
-            </Menu.Content>
-          </Menu.Root>
+          <Button variant="outline" disabled={!toApply.length || writing > 0} onclick={apply}>
+            Apply {UNTIL_RESTART}
+          </Button>
         {/if}
         {#if saveable}
           <Button disabled={!toSave.length || writing > 0} onclick={save}>Save</Button>

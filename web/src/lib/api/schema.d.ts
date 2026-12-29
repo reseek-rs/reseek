@@ -1253,10 +1253,9 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Sets and removes runtime overrides. They last across restarts until they expire, are
-         *     removed, or the files change the value under them; for a map of named entries only the keys
-         *     of entries the files change too give way. With `expiresIn` `restart` they are kept in memory
-         *     only and end when the daemon stops. A change sent with a `revision` the options
+         * Sets and removes runtime overrides. They last until the daemon stops, they are removed, or
+         *     the files change the value under them; for a map of named entries only the keys of entries
+         *     the files change too give way. A change sent with a `revision` the options
          *     have changed since is refused with 409, the current revision as its detail.
          */
         patch: operations["patch_options"];
@@ -6700,11 +6699,6 @@ export interface components {
             /** @enum {string} */
             layer: "cli";
         } | {
-            /**
-             * Format: date-time
-             * @description when the override ends on its own, null for never
-             */
-            expiresAt?: string | null;
             /** @enum {string} */
             layer: "runtime";
             /**
@@ -6714,8 +6708,6 @@ export interface components {
             setAt: string;
             /** @description who set it */
             setBy: string;
-            /** @description the override ends when the daemon stops */
-            untilRestart: boolean;
         };
         /**
          * @description What a change to the configuration did, by when each changed key takes effect, and the
@@ -6742,17 +6734,11 @@ export interface components {
             values: Record<string, unknown>;
         };
         /**
-         * @description Sets and removes runtime overrides, which apply on top of every other layer until they
-         *     expire or the files change the value under them; for a map of named entries, until the files
-         *     change the same key of an entry.
+         * @description Sets and removes runtime overrides, which apply on top of every other layer until the
+         *     daemon stops or the files change the value under them; for a map of named entries, until the
+         *     files change the same key of an entry.
          */
         OptionsPatch: {
-            /**
-             * @description how long the overrides set last, such as `"2h"`; `"restart"` for until the daemon stops,
-             *     never written to disk; null for until removed
-             * @example 2h
-             */
-            expiresIn?: string | null;
             /**
              * @description the revision of the options the change was made against, from the view; null makes no
              *     check
@@ -6770,18 +6756,11 @@ export interface components {
         OverrideView: {
             /**
              * Format: date-time
-             * @description when it ends on its own, null for never
-             */
-            expiresAt?: string | null;
-            /**
-             * Format: date-time
              * @description when it was set
              */
             setAt: string;
             /** @description who set it */
             setBy: string;
-            /** @description it is kept in memory only and ends when the daemon stops */
-            untilRestart: boolean;
             /** @description its value, `*****` for a secret */
             value: Record<string, unknown>;
         };

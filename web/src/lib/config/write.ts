@@ -35,20 +35,9 @@ export const patchFile = (
 export const replaceFile = (file: string, text: string, revision: string | null) =>
   call(() => api.PUT("/api/v0/options/file", { body: { text, revision, file } }));
 
-/**
- * Sets and removes runtime overrides lasting `expiresIn`, made against `revision` of the options
- */
-export const patchOverrides = (
-  revision: string,
-  set: Record<string, unknown>,
-  unset: string[],
-  expiresIn: string | null
-) =>
-  call(() =>
-    api.PATCH("/api/v0/options", {
-      body: { expiresIn, set, unset, revision }
-    })
-  );
+/** Sets and removes runtime overrides, made against `revision` of the options */
+export const patchOverrides = (revision: string, set: Record<string, unknown>, unset: string[]) =>
+  call(() => api.PATCH("/api/v0/options", { body: { set, unset, revision } }));
 
 /** What a save to the files did, as far as it got */
 type Saved = {
@@ -93,7 +82,7 @@ export const saveToFiles = async (
   }
   // a save drops an override only when it changes the file's value, not when it writes the same
   if (overridden.length) {
-    const outcome = await patchOverrides(revision, {}, overridden, null);
+    const outcome = await patchOverrides(revision, {}, overridden);
     if (!outcome.ok) return { outcome, saved, refused: overridden, restart };
     saved.push(...overridden);
   }
@@ -178,7 +167,7 @@ export const editabilityOf = (view: ConfigView, keys: string[]): Editability => 
 /**
  * Writes a change made on a page outside Settings, from the options `views` holds, as
  * `editabilityOf` says: to each key's file as `saveToFiles` does, so what must already hold should
- * a later write fail goes first, or as runtime overrides that last until removed. Ends once
+ * a later write fail goes first, or as runtime overrides that last until restart. Ends once
  * `views` holds the options the write left, so the page's next change is made from them; one
  * refused because the options changed since says what changed
  */
@@ -227,7 +216,7 @@ const written = async (view: ConfigView, set: Record<string, unknown>): Promise<
   if (edit.mode === "locked")
     return { ok: false, error: edit.notice ?? "Remote configuration is off", status: 0 };
   if (edit.mode === "runtime") {
-    const outcome = await patchOverrides(view.revision, set, [], null);
+    const outcome = await patchOverrides(view.revision, set, []);
     return outcome.ok ? { ok: true, data: null } : outcome;
   }
   return (await saveToFiles(view, set, [])).outcome;

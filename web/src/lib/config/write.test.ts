@@ -92,7 +92,6 @@ describe("a write from a page", () => {
     expect(network.requests[1].body).toEqual({
       set: {},
       unset: [key],
-      expiresIn: null,
       revision: "saved"
     });
   });

@@ -1,4 +1,3 @@
-import { dateTime } from "#lib/format.js";
 import { UNTIL_RESTART } from "#lib/wording.js";
 
 import type { ConfigView } from "./fields";
@@ -17,10 +16,6 @@ export type Editability = { mode: "save" | "runtime" | "locked"; notice: string 
 export const fileOf = (view: ConfigView, key: string): string =>
   view.fields[key]?.file ?? view.files[0]?.name ?? "config.toml";
 
-/** How long a runtime override lasts, in words: until restart, until a time, or until removed */
-export const lasting = (o: { untilRestart: boolean; expiresAt?: string | null }): string =>
-  o.untilRestart ? UNTIL_RESTART : o.expiresAt ? `until ${dateTime(o.expiresAt)}` : "until removed";
-
 /** What manages the file a save of `key` writes, null when nothing does */
 export const managerOf = (view: ConfigView, key: string): string | null => {
   const file = view.files.find((f) => f.name === fileOf(view, key));
@@ -32,8 +27,8 @@ export const managerOfFiles = (view: ConfigView): string | null =>
   view.managedBy ?? (view.files.some((f) => f.path.startsWith("/nix/store/")) ? NIX : null);
 
 /**
- * Where a change is made: the settings page, which asks how long a value applied at runtime
- * lasts and offers Copy as Nix, or a page that keeps it until removed and offers neither
+ * Where a change is made: the settings page, which offers Copy as Nix beside a value applied at
+ * runtime, or a page that has no such way out and so says what its change overrides
  */
 export type ChangedFrom = "settings" | "page";
 
@@ -61,11 +56,11 @@ export const editability = (
   const inFile = source.layer === "file";
   if (runtime && from === "page") {
     const kept = inFile
-      ? `Overrides the ${manager} configuration until removed`
-      : "A change here is kept until removed";
+      ? `Overrides the ${manager} configuration ${UNTIL_RESTART}`
+      : `A change here lasts ${UNTIL_RESTART}`;
     return {
       mode: "runtime",
-      notice: manager ? kept : `${readOnly}, so a change here overrides it until removed`
+      notice: manager ? kept : `${readOnly}, so a change here overrides it ${UNTIL_RESTART}`
     };
   }
   if (!runtime) {
@@ -73,8 +68,8 @@ export const editability = (
     return { mode: "locked", notice: manager ? where : readOnly };
   }
   if (source.layer === "runtime")
-    return { mode: "runtime", notice: `Applied here ${lasting(source)}` };
-  // the settings page says once that managed values change here only until restart or removal
+    return { mode: "runtime", notice: `Applied here ${UNTIL_RESTART}` };
+  // the settings page says once that managed values change here only until restart
   return { mode: "runtime", notice: manager ? null : `${readOnly}, so changes here are temporary` };
 };
 
