@@ -26,13 +26,13 @@ impl Client {
     json(self.get(Route::new("shares").segment(id).then("contents"))).await
   }
 
-  /// `PUT /shares`: starts a scan of this host's shares.
+  /// `POST /shares/scan`: starts a scan of this host's shares.
   pub async fn scan_shares(&self, force: bool) -> Result<()> {
-    done(self.put(Route::new("shares").query(&ShareScanQuery { force })?)).await
+    done(self.post(Route::new("shares/scan").query(&ShareScanQuery { force })?)).await
   }
 
-  /// `DELETE /shares`: stops the running scan.
+  /// `POST /shares/scan/cancel`: stops the running scan.
   pub async fn cancel_share_scan(&self) -> Result<()> {
-    done(self.delete(Route::new("shares"))).await
+    done(self.post(Route::new("shares/scan/cancel"))).await
   }
 }

@@ -7,6 +7,14 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::auth::{Principal, Role, Via};
 
+/// Whether the caller needs to sign in at all, the answer of `GET /session/enabled`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionEnabled {
+  /// false on a trusted network and when authentication is off
+  pub enabled: bool,
+}
+
 /// The ways to sign in that the login page offers, as `GET /session/providers` returns them to
 /// anyone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -103,7 +111,7 @@ impl std::fmt::Debug for LoginRequest {
   }
 }
 
-/// What a logout did, as `POST /session/logout` returns it.
+/// What a logout did, as `DELETE /session` returns it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LogoutResponse {

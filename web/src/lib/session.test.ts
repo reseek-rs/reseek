@@ -110,6 +110,7 @@ describe("session", () => {
     serve({
       "GET /api/v0/session": () => json({ error: "authentication required" }, 401),
       "POST /api/v0/session": () => json({ error: "invalid credentials" }, 401),
+      "DELETE /api/v0/session": () => json({ error: "authentication required" }, 401),
       "GET /api/v0/application": () => json({ error: "authentication required" }, 401)
     });
     await api.GET("/api/v0/session");
@@ -117,8 +118,11 @@ describe("session", () => {
     const login = await session.login("admin", "wrong");
     expect(login).toMatchObject({ ok: false, error: "Invalid username or password" });
     expect(gone).not.toHaveBeenCalled();
-    await api.GET("/api/v0/application");
+    // signing out of a session that ended already
+    await api.DELETE("/api/v0/session");
     expect(gone).toHaveBeenCalledOnce();
+    await api.GET("/api/v0/application");
+    expect(gone).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the last session's provider past its end, until a sign-out", async () => {
@@ -128,7 +132,7 @@ describe("session", () => {
         signedIn
           ? json({ ...principal("2026-10-27T12:00:00Z"), provider: "authentik" })
           : json({ error: "authentication required" }, 401),
-      "POST /api/v0/session/logout": () => json({ redirect: null })
+      "DELETE /api/v0/session": () => json({ redirect: null })
     });
     await session.check();
     signedIn = false;

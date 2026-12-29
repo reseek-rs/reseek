@@ -198,7 +198,7 @@ async fn create(
 /// Renames a token or changes its expiry; the owner's or, for an administrator, anyone's.
 /// Needs a login session, so a token cannot put off its own expiry.
 #[utoipa::path(
-  put, path = "/tokens/{id}", tag = "tokens", request_body = UpdateToken,
+  patch, path = "/tokens/{id}", tag = "tokens", request_body = UpdateToken,
   params(("id" = Uuid, Path, description = "the token's id")),
   responses(
     (status = 200, body = Token), (status = 400, body = api_types::ErrorBody),
@@ -367,7 +367,7 @@ mod tests {
     assert_eq!(listed().await[0]["source"], "api");
     let renamed = app
       .send(request(
-        "PUT",
+        "PATCH",
         &format!("/api/v0/tokens/{id}"),
         Some(json!({ "name": "nightly" })),
       ))
@@ -375,7 +375,7 @@ mod tests {
     assert_eq!(renamed.json()["name"], "nightly");
     let beyond = app
       .send(request(
-        "PUT",
+        "PATCH",
         &format!("/api/v0/tokens/{id}"),
         Some(json!({ "expiresAt": "+10000-01-01T00:00:00Z" })),
       ))
@@ -433,7 +433,7 @@ mod tests {
         OUTSIDE,
         bearer(
           request(
-            "PUT",
+            "PATCH",
             &format!("/api/v0/tokens/{id}"),
             Some(json!({ "expiresAt": "2099-01-01T00:00:00Z" })),
           ),

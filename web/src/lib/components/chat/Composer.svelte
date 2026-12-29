@@ -199,7 +199,10 @@
     }
     if (name === "msg") {
       const outcome = await call(() =>
-        api.POST("/api/v0/conversations/{username}", { params: byUser(who), body: rest })
+        api.POST("/api/v0/conversations/{username}/messages", {
+          params: byUser(who),
+          body: { message: rest }
+        })
       );
       if (!outcome.ok) return fail(outcome.error);
       toast(`Sent to ${who}`, "info", {

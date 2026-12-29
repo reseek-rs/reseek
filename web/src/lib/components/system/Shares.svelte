@@ -208,7 +208,7 @@
         icon="start"
         variant="danger"
         disabled={busy.running}
-        onclick={() => void busy.run(() => call(() => api.DELETE("/api/v0/shares")))}>
+        onclick={() => void busy.run(() => call(() => api.POST("/api/v0/shares/scan/cancel")))}>
         <XIcon />Cancel scan
       </Button>
     {:else}
@@ -218,7 +218,9 @@
         class={scan.scanPending ? "text-warning-text" : undefined}
         disabled={busy.running}
         onclick={() =>
-          void busy.run(() => call(() => api.PUT("/api/v0/shares", { params: { query: {} } })))
+          void busy.run(() =>
+            call(() => api.POST("/api/v0/shares/scan", { params: { query: {} } }))
+          )
         }>
         {#if busy.running}<Spinner class="size-4" />{:else}<RefreshCwIcon />{/if}Rescan now
       </Button>

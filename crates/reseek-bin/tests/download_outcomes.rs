@@ -296,9 +296,13 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     })
   );
   side.send(&place(3)).await;
-  assert_eq!(api_asks.await.unwrap().unwrap(), Some(3));
+  assert_eq!(api_asks.await.unwrap().unwrap().position, Some(3));
   assert_eq!(
-    api.place_in_queue(sending.name(), id).await.unwrap(),
+    api
+      .place_in_queue(sending.name(), id)
+      .await
+      .unwrap()
+      .position,
     Some(3),
     "asked again at once, the last answer is given"
   );
@@ -341,7 +345,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     })
   );
   side.send(&place(u32::MAX)).await;
-  assert_eq!(api_asks.await.unwrap().unwrap(), None);
+  assert_eq!(api_asks.await.unwrap().unwrap().position, None);
 }
 
 #[tokio::test]

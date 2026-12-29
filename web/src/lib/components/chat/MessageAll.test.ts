@@ -36,7 +36,7 @@ describe("messaging several users", () => {
     release();
     await flush();
     const sent = net.requests.filter((r) => r.method === "POST");
-    expect(sent.map((r) => r.url.pathname.split("/").at(-1))).toEqual(["alice"]);
+    expect(sent.map((r) => r.url.pathname)).toEqual(["/api/v0/conversations/alice/messages"]);
     // the message and the dialog stay, to send it again
     expect(document.querySelector("textarea")!.value).toBe("thanks");
     unmount(component);

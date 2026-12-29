@@ -142,6 +142,15 @@ pub struct EventRecord {
   pub event: Event,
 }
 
+/// What a sample event is made up with, the body of `POST /events/{type}`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SampleEvent {
+  /// the text every text of the sample starts with, which may be empty
+  #[schema(example = "x")]
+  pub prefix: String,
+}
+
 /// The query of `GET /events`, which lists the event log newest first, or oldest first from
 /// `since`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]

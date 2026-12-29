@@ -491,7 +491,7 @@ describe("a conversation's pane", () => {
     const net = fakeNetwork(async (url, method) => {
       if (url.pathname.endsWith("/conversations")) return [];
       if (url.pathname.endsWith("/messages")) return { messages: [said(1, false)], hasMore: false };
-      if (url.pathname.endsWith("/conversations/alice") && method === "PUT") {
+      if (url.pathname.endsWith("/conversations/alice/acknowledge") && method === "POST") {
         acknowledged += 1;
         if (acknowledged === 1) await held;
         return { status: 204 };

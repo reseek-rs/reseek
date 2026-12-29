@@ -115,9 +115,9 @@ async fn a_message_the_server_took_is_stored_though_its_request_is_dropped() {
   let to_alice = |request: &ServerRequest| {
     matches!(request, ServerRequest::PrivateMessage(m) if m.username == "alice").then_some(())
   };
-  let body = Some(serde_json::json!("hello"));
+  let body = Some(serde_json::json!({ "message": "hello" }));
   tokio::select! {
-    (status, _) = app.call("POST", "/api/v0/conversations/alice", body) => {
+    (status, _) = app.call("POST", "/api/v0/conversations/alice/messages", body) => {
       panic!("answered {status} while the writer was held");
     }
     () = server.received(to_alice) => {}
@@ -139,8 +139,10 @@ async fn the_peer_of_a_conversation_watched_for_uploads_stays_watched_after_them
   let (client, users) = (app.state.network.client(), &app.state.users);
   users.watch_for_uploads(client, "alice").await;
   // a message sent opens the conversation, whose peer is watched
-  let body = Some(serde_json::json!("hello"));
-  let (status, _) = app.call("POST", "/api/v0/conversations/alice", body).await;
+  let body = Some(serde_json::json!({ "message": "hello" }));
+  let (status, _) = app
+    .call("POST", "/api/v0/conversations/alice/messages", body)
+    .await;
   assert_eq!(status, 201);
   users.uploads_ended(client, "alice").await;
   assert!(users.is_watched("alice"));

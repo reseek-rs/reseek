@@ -112,15 +112,9 @@ export interface paths {
          *     what waits for a restart or a reconnect.
          */
         get: operations["get_state"];
-        /**
-         * Stops the daemon in order and exits so it starts again: with code 75 for a supervisor such
-         *     as systemd to restart it, or by starting itself again when it runs unsupervised. Needs
-         *     someone at the UI, not an API key.
-         */
-        put: operations["restart"];
+        put?: never;
         post?: never;
-        /** Stops the daemon in order and exits. Needs someone at the UI, not an API key. */
-        delete: operations["shut_down"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -218,6 +212,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v0/application/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stops the daemon in order and exits so it starts again: with code 75 for a supervisor such
+         *     as systemd to restart it, or by starting itself again when it runs unsupervised. Needs
+         *     someone at the UI, not an API key.
+         */
+        post: operations["restart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/application/shutdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stops the daemon in order and exits. Needs someone at the UI, not an API key. */
+        post: operations["shut_down"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v0/application/status": {
         parameters: {
             query?: never;
@@ -245,7 +277,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The running version, such as `"0.1.0"`. */
+        /** The running version. */
         get: operations["get_version"];
         put?: never;
         post?: never;
@@ -410,21 +442,33 @@ export interface paths {
          *     false.
          */
         get: operations["conversation"];
-        /**
-         * Acknowledges every unacknowledged message from a user, so the server stops sending them
-         *     again.
-         */
-        put: operations["acknowledge_all"];
-        /**
-         * Sends a private message, the body a JSON string. The server keeps it for a user who is
-         *     offline. Line breaks become spaces, as the server drops a message holding one.
-         */
-        post: operations["send"];
+        put?: never;
+        post?: never;
         /**
          * Acknowledges a conversation and hides it until the next message; `purge` also deletes its
          *     messages.
          */
         delete: operations["close"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/conversations/{username}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledges every unacknowledged message from a user, so the server stops sending them
+         *     again.
+         */
+        post: operations["acknowledge_all"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -477,7 +521,28 @@ export interface paths {
          */
         get: operations["conversation_messages"];
         put?: never;
-        post?: never;
+        /**
+         * Sends a private message. The server keeps it for a user who is offline. Line breaks become
+         *     spaces, as the server drops a message holding one.
+         */
+        post: operations["send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/conversations/{username}/messages/{id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledges one message from a user by the server's id for it. */
+        post: operations["acknowledge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -494,23 +559,6 @@ export interface paths {
         get?: never;
         /** When a conversation notifies: every message, mentions only, or never. */
         put: operations["set_conversation_notify"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v0/conversations/{username}/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Acknowledges one message from a user by the server's id for it. */
-        put: operations["acknowledge"];
         post?: never;
         delete?: never;
         options?: never;
@@ -545,9 +593,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Raises a sample event of a type, its data made up with every text starting with the body,
-         *     a JSON string that may be empty. It is logged and runs every script that takes it, exactly
-         *     as a real one does.
+         * Raises a sample event of a type, its data made up with every text starting with the body's
+         *     prefix, or with nothing without a body. It is logged and runs every script that takes it,
+         *     exactly as a real one does.
          */
         post: operations["raise"];
         delete?: never;
@@ -1718,7 +1766,7 @@ export interface paths {
         put?: never;
         /**
          * Joins a room, creating it, as a private room with `private`, when it does not exist.
-         *     Answered 304 when we are in it already.
+         *     Answered 200 with the room when we are in it already.
          */
         post: operations["join"];
         delete?: never;
@@ -1754,7 +1802,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Adds a member to a private room we own or operate, the body the username as a JSON string. */
+        /** Adds a member to a private room we own or operate. */
         post: operations["add_member"];
         delete?: never;
         options?: never;
@@ -1792,7 +1840,7 @@ export interface paths {
          */
         get: operations["room_messages"];
         put?: never;
-        /** Says something in a room, the body a JSON string. It shows once the server sends it back. */
+        /** Says something in a room. It shows once the server sends it back. */
         post: operations["say"];
         delete?: never;
         options?: never;
@@ -1826,10 +1874,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Makes a member of a private room we own an operator, the body the username as a JSON
-         *     string.
-         */
+        /** Makes a member of a private room we own an operator. */
         post: operations["add_operator"];
         delete?: never;
         options?: never;
@@ -1871,23 +1916,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/rooms/joined/{roomName}/ticker": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Sets our ticker in a room, the body a JSON string; an empty one clears it. */
-        post: operations["set_ticker"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v0/rooms/joined/{roomName}/tickers": {
         parameters: {
             query?: never;
@@ -1897,7 +1925,8 @@ export interface paths {
         };
         /** The tickers in a room we are in. */
         get: operations["tickers"];
-        put?: never;
+        /** Sets our ticker in a room; an empty one clears it. */
+        put: operations["set_ticker"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2027,11 +2056,27 @@ export interface paths {
         };
         /** One search; `includeResponses` adds its responses. */
         get: operations["get"];
-        /** Stops a running search. Answered 304 when it had completed already. */
-        put: operations["cancel_search"];
+        put?: never;
         post?: never;
         /** Deletes a search, stopping it first when it runs. */
         delete: operations["delete_search"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/searches/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stops a running search. 409 for a search that has ended. */
+        post: operations["cancel_search"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2063,17 +2108,49 @@ export interface paths {
         };
         /** The connection to the Soulseek server. */
         get: operations["get_server"];
-        /**
-         * Connects to the Soulseek server and keeps reconnecting. Answered 205 when the client was
-         *     already trying, which makes it try again at once.
-         */
-        put: operations["connect"];
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/server/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         /**
-         * Disconnects from the Soulseek server and stops reconnecting. The body, a JSON string, says
-         *     why.
+         * Connects to the Soulseek server and keeps reconnecting. When the client was trying already,
+         *     it starts over at once.
          */
-        delete: operations["disconnect"];
+        post: operations["connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/server/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disconnects from the Soulseek server and stops reconnecting, saying why when the body gives
+         *     a reason.
+         */
+        post: operations["disconnect"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2094,7 +2171,12 @@ export interface paths {
          *     the browser signed in with before is ended, as its cookie is replaced.
          */
         post: operations["session_login"];
-        delete?: never;
+        /**
+         * Ends the caller's browser session and clears its cookie, also a session whose user has no role
+         *     right now. For a session from an OpenID Connect provider that has a logout page, that page is
+         *     returned for the browser to go to.
+         */
+        delete: operations["session_logout"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2134,27 +2216,6 @@ export interface paths {
          *     session with the link.
          */
         post: operations["link_token"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v0/session/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ends the caller's browser session and clears its cookie, also a session whose user has no role
-         *     right now. For a session from an OpenID Connect provider that has a logout page, that page is
-         *     returned for the browser to go to.
-         */
-        post: operations["logout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2222,14 +2283,9 @@ export interface paths {
         };
         /** The shares of every host by host name, this one as `local`. */
         get: operations["list_shares"];
-        /**
-         * Starts a scan of this host's shares; `force` reads every file again. The scan's progress is
-         *     in the application state.
-         */
-        put: operations["scan"];
+        put?: never;
         post?: never;
-        /** Stops the running scan. */
-        delete: operations["cancel_scan"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2267,6 +2323,43 @@ export interface paths {
         get: operations["folders"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/shares/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts a scan of this host's shares; `force` reads every file again. The scan's progress is
+         *     in the application state.
+         */
+        post: operations["scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/shares/scan/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stops the running scan. */
+        post: operations["cancel_scan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2539,11 +2632,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Renames a token or changes its expiry; the owner's or, for an administrator, anyone's.
-         *     Needs a login session, so a token cannot put off its own expiry.
-         */
-        put: operations["update"];
+        put?: never;
         post?: never;
         /**
          * Revokes a token, closing the event streams it opened; the owner's or, for an administrator,
@@ -2552,7 +2641,11 @@ export interface paths {
         delete: operations["revoke_token"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Renames a token or changes its expiry; the owner's or, for an administrator, anyone's.
+         *     Needs a login session, so a token cannot put off its own expiry.
+         */
+        patch: operations["update"];
         trace?: never;
     };
     "/api/v0/transfers/downloads": {
@@ -3920,6 +4013,14 @@ export interface components {
              */
             t: number;
         };
+        /** @description The running version, the answer of `GET /application/version`. */
+        ApplicationVersion: {
+            /**
+             * @description the semantic version
+             * @example 0.1.0
+             */
+            version: string;
+        };
         /**
          * @description When a changed value takes effect.
          * @enum {string}
@@ -4457,6 +4558,14 @@ export interface components {
              */
             lastReloadError?: string | null;
         };
+        /** @description What asking to connect did, the answer of `POST /server/connect`. */
+        Connecting: {
+            /**
+             * @description the client was trying already and started over at once instead of waiting out its
+             *     back-off
+             */
+            restarted: boolean;
+        };
         /** @description The loop that reconnects to the Soulseek server. */
         ConnectionWatchdogState: {
             /** @description a connection attempt is waiting or running */
@@ -4763,12 +4872,14 @@ export interface components {
             /** @description the transfers, in the order they were asked for */
             files: components["schemas"]["Transfer"][];
         };
-        /**
-         * @description Why the client disconnects from the Soulseek server, the body of `DELETE /server`, written
-         *     as a bare JSON string.
-         * @example client disconnected from web UI
-         */
-        DisconnectReason: string;
+        /** @description Why the client disconnects from the Soulseek server, the body of `POST /server/disconnect`. */
+        DisconnectReason: {
+            /**
+             * @description the reason, written to the log
+             * @example client disconnected from web UI
+             */
+            reason: string;
+        };
         /** @description Our place in the distributed search network. */
         DistributedNetworkState: {
             /**
@@ -5346,6 +5457,14 @@ export interface components {
          * @description the bytes of the file
          */
         FileContent: string;
+        /** @description Where a configuration file is, the answer of `GET /options/file/location`. */
+        FileLocation: {
+            /**
+             * @description the file's absolute path
+             * @example /etc/reseek/config.toml
+             */
+            path: string;
+        };
         /** @description Changes some keys of a configuration file, keeping its comments. */
         FilePatch: {
             /** @description the file to change, the first configuration file when null */
@@ -6516,7 +6635,7 @@ export interface components {
              */
             username: string;
         };
-        /** @description What a logout did, as `POST /session/logout` returns it. */
+        /** @description What a logout did, as `DELETE /session` returns it. */
         LogoutResponse: {
             /**
              * @description the identity provider's logout page for the browser to go to, null when the session was
@@ -6584,12 +6703,16 @@ export interface components {
          */
         MessageSearchKind: "all" | "private" | "rooms";
         /**
-         * @description The text of a message to send, the body of `POST /conversations/{username}` and
-         *     `POST /rooms/joined/{roomName}/messages`, written as a bare JSON string. It must not be
-         *     empty.
-         * @example hello
+         * @description A message to send, the body of `POST /conversations/{username}/messages` and
+         *     `POST /rooms/joined/{roomName}/messages`.
          */
-        MessageText: string;
+        MessageText: {
+            /**
+             * @description the text, which must not be empty
+             * @example hello
+             */
+            message: string;
+        };
         /** @description One sample of a metric family. */
         MetricSample: {
             /** @description the sample's labels, null when it has none */
@@ -7592,6 +7715,18 @@ export interface components {
              */
             username: string;
         };
+        /**
+         * @description A queued download's place in the peer's queue, the answer of
+         *     `GET /transfers/downloads/{username}/{id}/position`.
+         */
+        QueuePosition: {
+            /**
+             * Format: int32
+             * @description the place, from 1; null when the peer answers -1, as some clients do for a place they
+             *     don't know
+             */
+            position?: number | null;
+        };
         /** @description Transfers waiting in a queue. */
         QueuedMetrics: {
             /**
@@ -7876,11 +8011,15 @@ export interface components {
         };
         /**
          * @description A user to add to a private room as a member or operator, the body of
-         *     `POST /rooms/joined/{roomName}/members` and `POST /rooms/joined/{roomName}/operators`,
-         *     written as a bare JSON string.
-         * @example alice
+         *     `POST /rooms/joined/{roomName}/members` and `POST /rooms/joined/{roomName}/operators`.
          */
-        RoomMemberName: string;
+        RoomMemberName: {
+            /**
+             * @description the user
+             * @example alice
+             */
+            username: string;
+        };
         /** @description One room message. */
         RoomMessage: {
             /** @description the author is blocked for rooms, so the message is shown collapsed */
@@ -7996,6 +8135,14 @@ export interface components {
             status: components["schemas"]["UserPresence"];
             /** @description the member */
             username: string;
+        };
+        /** @description What a sample event is made up with, the body of `POST /events/{type}`. */
+        SampleEvent: {
+            /**
+             * @description the text every text of the sample starts with, which may be empty
+             * @example x
+             */
+            prefix: string;
         };
         /**
          * @description The recurring work the schedules card shows, by the name the API, the jobs it starts and
@@ -8354,6 +8501,11 @@ export interface components {
             version: number;
             /** @description how they signed in */
             via: components["schemas"]["Via"];
+        };
+        /** @description Whether the caller needs to sign in at all, the answer of `GET /session/enabled`. */
+        SessionEnabled: {
+            /** @description false on a trusted network and when authentication is off */
+            enabled: boolean;
         };
         /**
          * @description Why a session ended.
@@ -8827,12 +8979,14 @@ export interface components {
          * @enum {string}
          */
         TemplateVariable: "user" | "group" | "country" | "sent" | "files_sent" | "people_sent_to" | "sent_to_user" | "files_sent_to_user" | "shared_files" | "shared_folders" | "slots" | "free_slot" | "queue_length" | "time";
-        /**
-         * @description Our ticker in a room, the body of `POST /rooms/joined/{roomName}/ticker`, written as a
-         *     bare JSON string; an empty string clears it.
-         * @example listening to Animals
-         */
-        TickerText: string;
+        /** @description Our ticker in a room, the body of `PUT /rooms/joined/{roomName}/tickers`. */
+        TickerText: {
+            /**
+             * @description the ticker's text; an empty one clears it
+             * @example listening to Animals
+             */
+            ticker: string;
+        };
         /** @description An API token, without its secret. */
         Token: {
             /**
@@ -9210,7 +9364,7 @@ export interface components {
          * @enum {string}
          */
         UnblockReason: "manual" | "expired";
-        /** @description The body of `PUT /tokens/{id}`. A field left null keeps its value. */
+        /** @description The body of `PATCH /tokens/{id}`. A field left null keeps its value. */
         UpdateToken: {
             /**
              * Format: date-time
@@ -10246,74 +10400,6 @@ export interface operations {
             };
         };
     };
-    restart: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description restarting */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    shut_down: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description stopping */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     get_databases: {
         parameters: {
             query?: never;
@@ -10534,6 +10620,74 @@ export interface operations {
             };
         };
     };
+    restart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description restarting */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    shut_down: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description stopping */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_status: {
         parameters: {
             query?: never;
@@ -10594,7 +10748,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
+                    "application/json": components["schemas"]["ApplicationVersion"];
                 };
             };
             401: {
@@ -11053,144 +11207,6 @@ export interface operations {
             };
         };
     };
-    acknowledge_all: {
-        parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
-            header?: never;
-            path: {
-                /** @description the other user */
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description acknowledged */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    send: {
-        parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
-            header?: never;
-            path: {
-                /** @description the other user */
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MessageText"];
-            };
-        };
-        responses: {
-            /** @description sent */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     close: {
         parameters: {
             query?: {
@@ -11235,6 +11251,73 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acknowledge_all: {
+        parameters: {
+            query?: {
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
+                username?: string;
+            };
+            header?: never;
+            path: {
+                /** @description the other user */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description acknowledged */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11449,6 +11532,154 @@ export interface operations {
             };
         };
     };
+    send: {
+        parameters: {
+            query?: {
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
+                username?: string;
+            };
+            header?: never;
+            path: {
+                /** @description the other user */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageText"];
+            };
+        };
+        responses: {
+            /** @description sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acknowledge: {
+        parameters: {
+            query?: {
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
+                username?: string;
+            };
+            header?: never;
+            path: {
+                /** @description the other user */
+                username: string;
+                /** @description the server's id of the message */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description acknowledged */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_conversation_notify: {
         parameters: {
             query?: {
@@ -11495,83 +11726,6 @@ export interface operations {
                 };
             };
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    acknowledge: {
-        parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
-            header?: never;
-            path: {
-                /** @description the other user */
-                username: string;
-                /** @description the server's id of the message */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description acknowledged */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11660,7 +11814,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": string | null;
+                "application/json": components["schemas"]["SampleEvent"];
             };
         };
         responses: {
@@ -14451,7 +14605,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
+                    "text/plain": string;
                 };
             };
             401: {
@@ -14643,7 +14797,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
+                    "application/json": components["schemas"]["FileLocation"];
                 };
             };
             403: {
@@ -15832,7 +15986,8 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            /** @description in the room already */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15840,12 +15995,13 @@ export interface operations {
                     "application/json": components["schemas"]["Room"];
                 };
             };
-            /** @description in the room already */
-            304: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Room"];
+                };
             };
             400: {
                 headers: {
@@ -16595,6 +16751,58 @@ export interface operations {
             };
         };
     };
+    tickers: {
+        parameters: {
+            query?: {
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
+                roomName?: string;
+            };
+            header?: never;
+            path: {
+                /** @description the room */
+                roomName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomTicker"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     set_ticker: {
         parameters: {
             query?: {
@@ -16618,7 +16826,7 @@ export interface operations {
         };
         responses: {
             /** @description set */
-            201: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16657,58 +16865,6 @@ export interface operations {
                 };
             };
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    tickers: {
-        parameters: {
-            query?: {
-                /**
-                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
-                 *     the path's, which can then be any placeholder
-                 */
-                roomName?: string;
-            };
-            header?: never;
-            path: {
-                /** @description the room */
-                roomName: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RoomTicker"][];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17197,7 +17353,7 @@ export interface operations {
             };
         };
     };
-    cancel_search: {
+    delete_search: {
         parameters: {
             query?: never;
             header?: never;
@@ -17209,15 +17365,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description stopping */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description the search had completed already */
-            304: {
+            /** @description deleted */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17265,7 +17414,7 @@ export interface operations {
             };
         };
     };
-    delete_search: {
+    cancel_search: {
         parameters: {
             query?: never;
             header?: never;
@@ -17277,7 +17426,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description deleted */
+            /** @description stopping */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -17309,6 +17458,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17416,19 +17573,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description connecting */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description was trying already; trying again now */
-            205: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["Connecting"];
                 };
-                content?: never;
             };
             401: {
                 headers: {
@@ -17457,7 +17608,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["DisconnectReason"] | null;
+                "application/json": components["schemas"]["DisconnectReason"];
             };
         };
         responses: {
@@ -17592,6 +17743,41 @@ export interface operations {
             };
         };
     };
+    session_logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     enabled: {
         parameters: {
             query?: never;
@@ -17606,7 +17792,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": boolean;
+                    "application/json": components["schemas"]["SessionEnabled"];
                 };
             };
         };
@@ -17665,41 +17851,6 @@ export interface operations {
                 };
             };
             503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    logout: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LogoutResponse"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17861,6 +18012,103 @@ export interface operations {
             };
         };
     };
+    contents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Directory"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    folders: {
+        parameters: {
+            query?: {
+                /** @description the absolute path of the folder; without it the top of the machine, `/` or the drives */
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareFolders"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     scan: {
         parameters: {
             query?: {
@@ -17949,103 +18197,6 @@ export interface operations {
             };
             /** @description no scan is running */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    contents: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Directory"][];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    folders: {
-        parameters: {
-            query?: {
-                /** @description the absolute path of the folder; without it the top of the machine, `/` or the drives */
-                path?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShareFolders"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18734,6 +18885,43 @@ export interface operations {
             };
         };
     };
+    revoke_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the token's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     update: {
         parameters: {
             query?: never;
@@ -18775,43 +18963,6 @@ export interface operations {
                 };
             };
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    revoke_token: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description the token's id */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description revoked */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20133,7 +20284,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": number | null;
+                    "application/json": components["schemas"]["QueuePosition"];
                 };
             };
             400: {
@@ -21726,7 +21877,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["BuddyChange"] | null;
+                "application/json": components["schemas"]["BuddyChange"];
             };
         };
         responses: {

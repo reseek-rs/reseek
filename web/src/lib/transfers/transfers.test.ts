@@ -28,13 +28,13 @@ describe("the transfers store", () => {
     expect(downloads.queueErrors.get(t.id)).toBe("the peer is offline");
     expect(downloads.list.get(t.id)?.placeInQueue).toBe(3);
 
-    answer = null;
+    answer = { position: null };
     await queuePosition(t);
     expect(downloads.queueErrors.has(t.id)).toBe(false);
     expect(downloads.list.get(t.id)?.placeInQueue).toBeNull();
     expect(toasts.map((toast) => toast.text)).toContain("Queue position unknown");
 
-    answer = 4;
+    answer = { position: 4 };
     await queuePosition(t);
     expect(downloads.list.get(t.id)?.placeInQueue).toBe(4);
     downloads.clear();

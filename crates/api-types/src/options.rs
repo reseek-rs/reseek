@@ -351,6 +351,15 @@ pub struct RevisionQuery {
   pub revision: Option<String>,
 }
 
+/// Where a configuration file is, the answer of `GET /options/file/location`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FileLocation {
+  /// the file's absolute path
+  #[schema(example = "/etc/reseek/config.toml")]
+  pub path: String,
+}
+
 /// Which configuration file a call is about.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]

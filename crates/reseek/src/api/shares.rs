@@ -18,7 +18,9 @@ use crate::http::auth::{Administrator, AnyRole, Authorized, ReadWrite};
 /// The shares routes.
 pub fn routes() -> OpenApiRouter<AppState> {
   OpenApiRouter::new()
-    .routes(routes!(list, scan, cancel_scan))
+    .routes(routes!(list))
+    .routes(routes!(scan))
+    .routes(routes!(cancel_scan))
     .routes(routes!(contents))
     .routes(routes!(folders))
     .routes(routes!(share))
@@ -116,7 +118,7 @@ async fn share_contents(
 /// Starts a scan of this host's shares; `force` reads every file again. The scan's progress is
 /// in the application state.
 #[utoipa::path(
-  put, path = "/shares", tag = "shares", params(ShareScanQuery),
+  post, path = "/shares/scan", tag = "shares", params(ShareScanQuery),
   responses(
     (status = 204, description = "the scan started"), (status = 401, body = api_types::ErrorBody),
     (status = 403, body = api_types::ErrorBody),
@@ -135,7 +137,7 @@ async fn scan(
 
 /// Stops the running scan.
 #[utoipa::path(
-  delete, path = "/shares", tag = "shares",
+  post, path = "/shares/scan/cancel", tag = "shares",
   responses(
     (status = 204, description = "the scan is stopping"),
     (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),
@@ -296,11 +298,13 @@ mod tests {
       .send(request("GET", "/api/v0/shares/ABC/contents", None))
       .await;
     assert_eq!(unknown.status, 404);
-    let none = app.send(request("DELETE", "/api/v0/shares", None)).await;
+    let none = app
+      .send(request("POST", "/api/v0/shares/scan/cancel", None))
+      .await;
     assert_eq!(none.status, 409);
     assert_eq!(none.json()["error"], "No share scan is in progress");
     let forced = app
-      .send(request("PUT", "/api/v0/shares?force=true", None))
+      .send(request("POST", "/api/v0/shares/scan?force=true", None))
       .await;
     assert_eq!(forced.status, 204);
   }

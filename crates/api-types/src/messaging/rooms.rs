@@ -260,18 +260,24 @@ pub struct JoinRoom {
   pub private: bool,
 }
 
-/// Our ticker in a room, the body of `POST /rooms/joined/{roomName}/ticker`, written as a
-/// bare JSON string; an empty string clears it.
+/// Our ticker in a room, the body of `PUT /rooms/joined/{roomName}/tickers`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[schema(example = "listening to Animals")]
-pub struct TickerText(pub String);
+#[serde(rename_all = "camelCase")]
+pub struct TickerText {
+  /// the ticker's text; an empty one clears it
+  #[schema(example = "listening to Animals")]
+  pub ticker: String,
+}
 
 /// A user to add to a private room as a member or operator, the body of
-/// `POST /rooms/joined/{roomName}/members` and `POST /rooms/joined/{roomName}/operators`,
-/// written as a bare JSON string.
+/// `POST /rooms/joined/{roomName}/members` and `POST /rooms/joined/{roomName}/operators`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[schema(example = "alice")]
-pub struct RoomMemberName(pub String);
+#[serde(rename_all = "camelCase")]
+pub struct RoomMemberName {
+  /// the user
+  #[schema(example = "alice")]
+  pub username: String,
+}
 
 /// Moves a room's read marker, the body of `PUT /rooms/joined/{roomName}/read`. The marker
 /// never moves back.

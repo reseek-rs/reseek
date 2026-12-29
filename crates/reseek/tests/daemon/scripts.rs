@@ -27,7 +27,7 @@ async fn raise(app: &TestApp, kind: &str, d: &str) -> uuid::Uuid {
     .send(request(
       "POST",
       &format!("/api/v0/events/{kind}"),
-      Some(serde_json::json!(d)),
+      Some(serde_json::json!({ "prefix": d })),
     ))
     .await;
   assert_eq!(answer.status, 201, "{:?}", answer.body);

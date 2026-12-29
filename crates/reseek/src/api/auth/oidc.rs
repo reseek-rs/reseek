@@ -630,7 +630,7 @@ mod tests {
         OUTSIDE,
         with(
           with(
-            request("POST", "/api/v0/session/logout", None),
+            request("DELETE", "/api/v0/session", None),
             "cookie",
             &cookie,
           ),

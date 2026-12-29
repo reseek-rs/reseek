@@ -23,6 +23,15 @@ fn conversation(username: &str) -> Route {
   Route::new("conversations").user(username)
 }
 
+/// What joining a room did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Joined {
+  /// the room was joined, or created, now
+  New(Room),
+  /// we were in the room already
+  Already(Room),
+}
+
 /// The route of one joined room.
 fn joined(room: &str) -> Route {
   Route::new("rooms/joined").room(room)
@@ -50,20 +59,32 @@ impl Client {
     json(self.get(conversation(username).then("messages").query(query)?)).await
   }
 
-  /// `POST /conversations/{username}`: sends a private message.
+  /// `POST /conversations/{username}/messages`: sends a private message.
   pub async fn send_private(&self, username: &str, message: &str) -> Result<()> {
-    let body = MessageText(message.to_string());
-    done(self.post(conversation(username)).json(&body)).await
+    let body = MessageText {
+      message: message.to_string(),
+    };
+    done(
+      self
+        .post(conversation(username).then("messages"))
+        .json(&body),
+    )
+    .await
   }
 
-  /// `PUT /conversations/{username}`: acknowledges every message from a user.
+  /// `POST /conversations/{username}/acknowledge`: acknowledges every message from a user.
   pub async fn acknowledge_all(&self, username: &str) -> Result<()> {
-    done(self.put(conversation(username))).await
+    done(self.post(conversation(username).then("acknowledge"))).await
   }
 
-  /// `PUT /conversations/{username}/{id}`: acknowledges one message from a user.
+  /// `POST /conversations/{username}/messages/{id}/acknowledge`: acknowledges one message from
+  /// a user.
   pub async fn acknowledge(&self, username: &str, id: u32) -> Result<()> {
-    done(self.put(conversation(username).segment(&id.to_string()))).await
+    let route = conversation(username)
+      .then("messages")
+      .segment(&id.to_string())
+      .then("acknowledge");
+    done(self.post(route)).await
   }
 
   /// `DELETE /conversations/{username}`: closes a conversation, and with `purge` deletes its
@@ -100,17 +121,20 @@ impl Client {
     json(self.get(Route::new("rooms/joined"))).await
   }
 
-  /// `POST /rooms/joined`: joins a room; `None` when we were in it already.
-  pub async fn join_room(&self, name: &str, private: bool) -> Result<Option<Room>> {
+  /// `POST /rooms/joined`: joins a room, and gives it with whether we were in it already.
+  pub async fn join_room(&self, name: &str, private: bool) -> Result<Joined> {
     let body = JoinRoom {
       name: name.to_string(),
       private,
     };
     let response = send(self.post(Route::new("rooms/joined")).json(&body)).await?;
-    if response.status() == StatusCode::NOT_MODIFIED {
-      return Ok(None);
-    }
-    Ok(Some(serde_json::from_slice(&response.bytes().await?)?))
+    let new = response.status() == StatusCode::CREATED;
+    let room = serde_json::from_slice(&response.bytes().await?)?;
+    Ok(if new {
+      Joined::New(room)
+    } else {
+      Joined::Already(room)
+    })
   }
 
   /// `GET /rooms/joined/{roomName}`: a room we are in.
@@ -135,14 +159,18 @@ impl Client {
 
   /// `POST /rooms/joined/{roomName}/messages`: says something in a room.
   pub async fn say(&self, room: &str, message: &str) -> Result<()> {
-    let body = MessageText(message.to_string());
+    let body = MessageText {
+      message: message.to_string(),
+    };
     done(self.post(joined(room).then("messages")).json(&body)).await
   }
 
-  /// `POST /rooms/joined/{roomName}/ticker`: sets our ticker in a room; empty clears it.
+  /// `PUT /rooms/joined/{roomName}/tickers`: sets our ticker in a room; empty clears it.
   pub async fn set_ticker(&self, room: &str, ticker: &str) -> Result<()> {
-    let body = TickerText(ticker.to_string());
-    done(self.post(joined(room).then("ticker")).json(&body)).await
+    let body = TickerText {
+      ticker: ticker.to_string(),
+    };
+    done(self.put(joined(room).then("tickers")).json(&body)).await
   }
 
   /// `GET /rooms/joined/{roomName}/tickers`: the tickers in a room.
@@ -163,7 +191,9 @@ impl Client {
 
   /// `POST /rooms/joined/{roomName}/members`: adds a member to a private room.
   pub async fn add_room_member(&self, room: &str, username: &str) -> Result<()> {
-    let body = RoomMemberName(username.to_string());
+    let body = RoomMemberName {
+      username: username.to_string(),
+    };
     done(self.post(joined(room).then("members")).json(&body)).await
   }
 
@@ -175,7 +205,9 @@ impl Client {
 
   /// `POST /rooms/joined/{roomName}/operators`: makes a member an operator.
   pub async fn add_room_operator(&self, room: &str, username: &str) -> Result<()> {
-    let body = RoomMemberName(username.to_string());
+    let body = RoomMemberName {
+      username: username.to_string(),
+    };
     done(self.post(joined(room).then("operators")).json(&body)).await
   }
 

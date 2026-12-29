@@ -21,8 +21,14 @@ export const api = createClient<paths>({
   fetch: (request) => globalThis.fetch(request)
 });
 
-/** The routes that answer 401 as part of logging in, which never end the session */
-const SESSION_ROUTES = ["/api/v0/session"];
+/**
+ * The calls that answer 401 as part of logging in, which never end the session: reading who the
+ * caller is and signing in. A 401 to signing out says the session is gone like any other
+ */
+const SESSION_CALLS = [
+  { method: "GET", path: "/api/v0/session" },
+  { method: "POST", path: "/api/v0/session" }
+];
 
 /** The error of a 403 for a session whose user has no role right now; the session goes on */
 export const WITHHELD = "access_withheld";
@@ -63,7 +69,7 @@ api.use({
   async onResponse({ request, response }) {
     if (response.status !== 401 && response.status !== 403) return;
     const path = new URL(request.url).pathname;
-    if (SESSION_ROUTES.some((route) => path.endsWith(route))) return;
+    if (SESSION_CALLS.some((c) => c.method === request.method && path.endsWith(c.path))) return;
     if (response.status === 401) return sessionGone();
     // a 403 says why in its body, which the caller reads too, so a copy is read here
     const body: unknown = await response

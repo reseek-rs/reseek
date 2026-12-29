@@ -72,7 +72,7 @@ async fn the_daemon_logs_in_with_its_shares_counted_and_connects_when_asked() {
     "a disconnect asked for is not undone"
   );
 
-  assert_eq!(client.connect().await.unwrap().as_u16(), 200);
+  assert!(!client.connect().await.unwrap().restarted);
   until(&client, "logged in again", logged_in).await;
 }
 
@@ -97,7 +97,7 @@ async fn the_watchdog_reconnects_once_the_server_is_back() {
   assert!(!waiting.connection_watchdog.is_login_unanswered);
 
   // trying already, so it starts over at once rather than at the end of its back-off
-  assert_eq!(client.connect().await.unwrap().as_u16(), 205);
+  assert!(client.connect().await.unwrap().restarted);
   server.start_again();
   // the login shows before the watchdog's loop, which logged in, has ended
   let state = until(&client, "logged in again, the watchdog done", |s| {

@@ -46,6 +46,7 @@ use serde::de::DeserializeOwned;
 
 pub use files::LocalFile;
 pub use live::{Live, LiveEvent, LiveStream};
+pub use messaging::Joined;
 pub use relay_socket::{RelayReceived, RelaySocket};
 
 /// What a call that failed failed with.
@@ -290,8 +291,8 @@ impl Route {
   }
 }
 
-/// Sends `request` and returns the answer when it is a success or a redirection: a 304 answers
-/// a call that had nothing to do, a 302 sends a browser on.
+/// Sends `request` and returns the answer when it is a success or a redirection, such as the
+/// 302 that sends a browser on.
 async fn send(request: RequestBuilder) -> Result<Response> {
   let response = request.send().await?;
   let status = response.status();
@@ -319,11 +320,6 @@ async fn refused(response: Response) -> Error {
 async fn json<T: DeserializeOwned>(request: RequestBuilder) -> Result<T> {
   let bytes = send(request).await?.bytes().await?;
   Ok(serde_json::from_slice(&bytes)?)
-}
-
-/// The answer's status, its body ignored.
-async fn status(request: RequestBuilder) -> Result<StatusCode> {
-  Ok(send(request).await?.status())
 }
 
 /// The call succeeded.

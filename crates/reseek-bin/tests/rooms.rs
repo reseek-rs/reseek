@@ -13,12 +13,18 @@ mod support;
 use soulseek_client::soulseek_proto;
 use std::time::{Duration, Instant};
 
-use api_client::Client;
+use api_client::{Client, Joined};
 use api_types::messaging::rooms::{RoomHistory, RoomMessagesQuery};
 use api_types::messaging::{ChatKind, ChatPin};
 use soulseek_proto::RoomType;
 use support::soulfind::{self, User};
 use support::{PATIENCE, daemon, events, logged_in, quiet, signed_in, until};
+
+/// Joins `room`, which the daemon was not in.
+async fn joined_anew(api: &Client, room: &str) {
+  let joined = api.join_room(room, false).await.unwrap();
+  assert!(matches!(joined, Joined::New(_)), "{room} joined already");
+}
 
 fn newest() -> RoomMessagesQuery {
   RoomMessagesQuery {
@@ -152,17 +158,22 @@ async fn a_room_is_joined_once_left_and_joined_again_but_not_while_logged_out() 
   until(&api, "logged in", logged_in).await;
   let room = soulfind::username("lobby");
 
-  let joined = api.join_room(&room, false).await.unwrap().expect("joined");
+  let Joined::New(joined) = api.join_room(&room, false).await.unwrap() else {
+    panic!("not joined anew");
+  };
   assert_eq!(joined.name, room);
   assert!(joined.users.iter().any(|u| u.username == name && u.is_self));
   assert!(
-    api.join_room(&room, false).await.unwrap().is_none(),
+    matches!(api.join_room(&room, false).await.unwrap(), Joined::Already(r) if r.name == room),
     "in it already"
   );
   until(&api, "listed", |s| s.rooms.contains(&room)).await;
   api.leave_room(&room).await.unwrap();
   until(&api, "left", |s| !s.rooms.contains(&room)).await;
-  assert!(api.join_room(&room, false).await.unwrap().is_some());
+  assert!(matches!(
+    api.join_room(&room, false).await.unwrap(),
+    Joined::New(_)
+  ));
 
   api.disconnect("away").await.unwrap();
   until(&api, "logged out", |s| !s.server.state.is_connected()).await;
@@ -191,7 +202,7 @@ async fn the_rooms_we_were_in_are_joined_again_after_a_restart_until_left() {
   let api = signed_in(&running).await;
   until(&api, "logged in", logged_in).await;
   for room in [&kept, &left, &taken] {
-    api.join_room(room, false).await.unwrap().expect("joined");
+    joined_anew(&api, room).await;
   }
   api.say(&taken, "before the restart").await.unwrap();
   history_when(&api, &taken, "said", |history| {
@@ -237,7 +248,7 @@ async fn the_rooms_we_were_in_are_joined_again_after_a_restart_until_left() {
       .any(|m| m.message == "before the restart")
   })
   .await;
-  api.join_room(&last, false).await.unwrap().expect("joined");
+  joined_anew(&api, &last).await;
   api.shut_down().await.unwrap();
   let mut stopped = running;
   stopped.process.child.wait().unwrap();
@@ -274,7 +285,7 @@ async fn a_room_taken_out_of_the_configuration_is_not_joined_after_a_restart() {
   })
   .await;
   for room in [&both, &joined] {
-    api.join_room(room, false).await.unwrap().expect("joined");
+    joined_anew(&api, room).await;
   }
   api.shut_down().await.unwrap();
   let mut stopped = running;

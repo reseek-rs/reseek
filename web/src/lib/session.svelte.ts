@@ -100,7 +100,7 @@ class Session {
     // forgotten before asking: a sign-out that fails leaves the session, and its next check
     // remembers it again
     last.provider = null;
-    const outcome = await call(() => api.POST("/api/v0/session/logout"));
+    const outcome = await call(() => api.DELETE("/api/v0/session"));
     if (!outcome.ok) return outcome;
     this.clear();
     return { ok: true, data: outcome.data?.redirect ?? null };

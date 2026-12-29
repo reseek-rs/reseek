@@ -3,8 +3,8 @@
 use api_types::Page;
 use api_types::transfers::{
   BulkRequest, BulkResult, CancelQuery, EnqueueDownloadJobRequest, EnqueueDownloadJobResponse,
-  IncludeRemovedQuery, Transfer, TransferDirection, TransferListQuery, TransferQuery,
-  UploadQueueStatus, UploadsQuery, UserResponse,
+  IncludeRemovedQuery, QueuePosition, Transfer, TransferDirection, TransferListQuery,
+  TransferQuery, UploadQueueStatus, UploadsQuery, UserResponse,
 };
 use uuid::Uuid;
 
@@ -95,8 +95,8 @@ impl Client {
   }
 
   /// `GET /transfers/downloads/{username}/{id}/position`: a queued download's place in the
-  /// peer's queue, None when the peer doesn't know it.
-  pub async fn place_in_queue(&self, username: &str, id: Uuid) -> Result<Option<u32>> {
+  /// peer's queue.
+  pub async fn place_in_queue(&self, username: &str, id: Uuid) -> Result<QueuePosition> {
     let route = transfer(TransferDirection::Download, username, id).then("position");
     json(self.get(route)).await
   }

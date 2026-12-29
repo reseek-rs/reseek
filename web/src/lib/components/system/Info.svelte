@@ -73,22 +73,24 @@
       run: () =>
         void busy.run(async () => {
           const off = await call(() =>
-            api.DELETE("/api/v0/server", { body: "reconnecting from the web UI" })
+            api.POST("/api/v0/server/disconnect", {
+              body: { reason: "reconnecting from the web UI" }
+            })
           );
-          return off.ok ? call(() => api.PUT("/api/v0/server")) : off;
+          return off.ok ? call(() => api.POST("/api/v0/server/connect")) : off;
         })
     });
   const restart = () =>
     confirmation.ask({
       ...RESTART,
-      run: () => void busy.run(() => call(() => api.PUT("/api/v0/application")))
+      run: () => void busy.run(() => call(() => api.POST("/api/v0/application/restart")))
     });
   const shutDown = () =>
     confirmation.ask({
       title: "Shut down reseek?",
       body: "It will have to be started again by hand",
       confirm: "Shut down",
-      run: () => void busy.run(() => call(() => api.DELETE("/api/v0/application")))
+      run: () => void busy.run(() => call(() => api.POST("/api/v0/application/shutdown")))
     });
 
   const dump = $derived(s ? JSON.stringify(s, null, 2) : "");

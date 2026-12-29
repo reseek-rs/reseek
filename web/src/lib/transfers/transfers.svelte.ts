@@ -210,14 +210,15 @@ export class Transfers {
         params: { path: { ...byUser(t.username).path, id: t.id }, query: byUser(t.username).query }
       })
     );
-    if (outcome.ok) {
-      this.list.assignRow(t.id, { placeInQueue: outcome.data }, turn);
-      this.queueErrors.delete(t.id);
-    } else {
+    if (!outcome.ok) {
       this.list.dropRow();
       this.queueErrors.set(t.id, outcome.error);
+      return outcome;
     }
-    return outcome;
+    const position = outcome.data.position ?? null;
+    this.list.assignRow(t.id, { placeInQueue: position }, turn);
+    this.queueErrors.delete(t.id);
+    return { ok: true, data: position };
   };
 
   /** One transfer with the states it went through */

@@ -34,8 +34,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(room, leave))
     .routes(routes!(users))
     .routes(routes!(messages, say))
-    .routes(routes!(set_ticker))
-    .routes(routes!(tickers))
+    .routes(routes!(tickers, set_ticker))
     .routes(routes!(add_member))
     .routes(routes!(remove_member))
     .routes(routes!(add_operator))
@@ -63,11 +62,11 @@ async fn joined(
 }
 
 /// Joins a room, creating it, as a private room with `private`, when it does not exist.
-/// Answered 304 when we are in it already.
+/// Answered 200 with the room when we are in it already.
 #[utoipa::path(
   post, path = "/rooms/joined", tag = "rooms", request_body = JoinRoom,
   responses(
-    (status = 201, body = Room), (status = 304, description = "in the room already"),
+    (status = 201, body = Room), (status = 200, body = Room, description = "in the room already"),
     (status = 400, body = api_types::ErrorBody), (status = 401, body = api_types::ErrorBody),
     (status = 403, body = api_types::ErrorBody), (status = 409, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
@@ -85,7 +84,7 @@ async fn join(
       info!(by = caller.principal.subject, room = name, "room joined");
       Ok((StatusCode::CREATED, Json(room)).into_response())
     }
-    Joined::Already => Ok(StatusCode::NOT_MODIFIED.into_response()),
+    Joined::Already => Ok(Json(app.services.messaging.room(&name).await?).into_response()),
   }
 }
 
@@ -171,7 +170,7 @@ async fn messages(
     .map_err(ApiError::from)
 }
 
-/// Says something in a room, the body a JSON string. It shows once the server sends it back.
+/// Says something in a room. It shows once the server sends it back.
 #[utoipa::path(
   post, path = "/rooms/joined/{roomName}/messages", tag = "rooms", request_body = MessageText,
   params(("roomName" = String, Path, description = "the room"), RoomNameQuery),
@@ -186,19 +185,19 @@ async fn say(
   State(app): State<AppState>,
   _caller: Authorized<ReadWrite>,
   NamedRoom(room): NamedRoom,
-  Json(MessageText(text)): Json<MessageText>,
+  Json(MessageText { message: text }): Json<MessageText>,
 ) -> Result<StatusCode, ApiError> {
   message(&app, &text)?;
   app.services.messaging.send_room(&room, text).await?;
   Ok(StatusCode::CREATED)
 }
 
-/// Sets our ticker in a room, the body a JSON string; an empty one clears it.
+/// Sets our ticker in a room; an empty one clears it.
 #[utoipa::path(
-  post, path = "/rooms/joined/{roomName}/ticker", tag = "rooms", request_body = TickerText,
+  put, path = "/rooms/joined/{roomName}/tickers", tag = "rooms", request_body = TickerText,
   params(("roomName" = String, Path, description = "the room"), RoomNameQuery),
   responses(
-    (status = 201, description = "set"), (status = 400, body = api_types::ErrorBody),
+    (status = 204, description = "set"), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),
     (status = 404, body = api_types::ErrorBody), (status = 409, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
@@ -208,10 +207,10 @@ async fn set_ticker(
   State(app): State<AppState>,
   _caller: Authorized<ReadWrite>,
   NamedRoom(room): NamedRoom,
-  Json(TickerText(ticker)): Json<TickerText>,
+  Json(TickerText { ticker }): Json<TickerText>,
 ) -> Result<StatusCode, ApiError> {
   app.services.messaging.set_ticker(&room, ticker).await?;
-  Ok(StatusCode::CREATED)
+  Ok(StatusCode::NO_CONTENT)
 }
 
 /// The tickers in a room we are in.
@@ -231,7 +230,7 @@ async fn tickers(
   Ok(Json(app.services.messaging.tickers(&room).await?))
 }
 
-/// Adds a member to a private room we own or operate, the body the username as a JSON string.
+/// Adds a member to a private room we own or operate.
 #[utoipa::path(
   post, path = "/rooms/joined/{roomName}/members", tag = "rooms", request_body = RoomMemberName,
   params(("roomName" = String, Path, description = "the room"), RoomNameQuery),
@@ -246,7 +245,7 @@ async fn add_member(
   State(app): State<AppState>,
   caller: Authorized<ReadWrite>,
   NamedRoom(room): NamedRoom,
-  Json(RoomMemberName(username)): Json<RoomMemberName>,
+  Json(RoomMemberName { username }): Json<RoomMemberName>,
 ) -> Result<StatusCode, ApiError> {
   if username.is_empty() {
     return Err(ServiceError::bad_request("The username is empty").into());
@@ -291,8 +290,7 @@ async fn remove_member(
   Ok(StatusCode::NO_CONTENT)
 }
 
-/// Makes a member of a private room we own an operator, the body the username as a JSON
-/// string.
+/// Makes a member of a private room we own an operator.
 #[utoipa::path(
   post, path = "/rooms/joined/{roomName}/operators", tag = "rooms", request_body = RoomMemberName,
   params(("roomName" = String, Path, description = "the room"), RoomNameQuery),
@@ -307,7 +305,7 @@ async fn add_operator(
   State(app): State<AppState>,
   caller: Authorized<ReadWrite>,
   NamedRoom(room): NamedRoom,
-  Json(RoomMemberName(username)): Json<RoomMemberName>,
+  Json(RoomMemberName { username }): Json<RoomMemberName>,
 ) -> Result<StatusCode, ApiError> {
   if username.is_empty() {
     return Err(ServiceError::bad_request("The username is empty").into());

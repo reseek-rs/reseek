@@ -40,7 +40,10 @@
     for (const username of to) {
       if (canceled) break;
       const outcome = await call(() =>
-        api.POST("/api/v0/conversations/{username}", { params: byUser(username), body: message })
+        api.POST("/api/v0/conversations/{username}/messages", {
+          params: byUser(username),
+          body: { message }
+        })
       );
       if (outcome.ok) sent += 1;
       else failed.push(`${username}: ${outcome.error}`);

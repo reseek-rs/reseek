@@ -128,12 +128,12 @@ describe("a chat pane", () => {
   it("adds a conversation's new message without rebuilding the rows or losing a selection", async () => {
     const unread = [privateMessage(1), privateMessage(2, { isAcknowledged: false })];
     const net = connected((url, method) => {
-      if (url.pathname.endsWith("/conversations/alice/messages")) {
-        return { messages: unread, hasMore: false };
+      if (url.pathname.endsWith("/conversations/alice/messages") && method === "GET") {
+        const after = Number(url.searchParams.get("afterLocalId") ?? 0);
+        return { messages: unread.filter((m) => m.localId > after), hasMore: false };
       }
       if (url.pathname.endsWith("/conversations/alice") && method === "GET") return { status: 404 };
-      if (method === "PUT") return { status: 200 };
-      if (method === "POST") return { status: 201 };
+      if (method === "POST") return { status: 204 };
       return undefined;
     }, "administrator");
     net.frame("chat.unread", {
@@ -150,8 +150,9 @@ describe("a chat pane", () => {
     expect(ids()).toEqual(["1", "2"]);
     // the pane at the bottom of a visible tab reads it: the conversation is acknowledged, and
     // the count drops at once
-    expect(net.requests.filter((r) => r.method === "PUT").map((r) => r.url.pathname)).toEqual([
-      "/api/v0/conversations/alice"
+    const acknowledged = net.requests.filter((r) => r.url.pathname.endsWith("/acknowledge"));
+    expect(acknowledged.map((r) => r.url.pathname)).toEqual([
+      "/api/v0/conversations/alice/acknowledge"
     ]);
     expect(chat.total).toBe(0);
     net.frame("chat.unread", { conversations: {}, rooms: {}, total: 0, totalMentions: 0 });
@@ -182,7 +183,10 @@ describe("a chat pane", () => {
     flushSync();
     expect(document.body.textContent).toContain("Sending");
     await flush();
-    expect(net.requests.find((r) => r.method === "POST")?.body).toBe("hi back");
+    const sent = net.requests.find(
+      (r) => r.method === "POST" && r.url.pathname.endsWith("/messages")
+    );
+    expect(sent?.body).toEqual({ message: "hi back" });
     net.frame("conversations.message", {
       username: "alice",
       message: privateMessage(4, { direction: "out", id: null, message: "hi back" })
@@ -204,7 +208,7 @@ describe("a chat pane", () => {
         privateMessage(from + n, { isAcknowledged: false })
       );
     const net = connected((url, method) => {
-      if (method === "PUT") return { status: 200 };
+      if (method === "POST") return { status: 204 };
       if (url.pathname.endsWith("/conversations/alice")) return { status: 404 };
       if (!url.pathname.endsWith("/conversations/alice/messages")) return undefined;
       const limit = Number(url.searchParams.get("limit"));
@@ -224,14 +228,16 @@ describe("a chat pane", () => {
     await step();
     expect(net.requests.some((r) => r.url.searchParams.get("afterLocalId") === "3")).toBe(true);
     await step();
-    const acknowledged = () => net.requests.filter((r) => r.method === "PUT");
+    const acknowledged = () => net.requests.filter((r) => r.method === "POST");
     expect(acknowledged()).toEqual([]);
 
     [...document.querySelectorAll("button")]
       .find((b) => b.textContent?.includes("Jump to latest"))!
       .click();
     await step();
-    expect(acknowledged().map((r) => r.url.pathname)).toEqual(["/api/v0/conversations/alice"]);
+    expect(acknowledged().map((r) => r.url.pathname)).toEqual([
+      "/api/v0/conversations/alice/acknowledge"
+    ]);
   });
 
   it("pages a room's history up, with its gaps as rows, and takes new messages in place", async () => {
@@ -530,7 +536,7 @@ describe("a chat pane", () => {
         return { messages: [privateMessage(1)], hasMore: false };
       }
       if (url.pathname.endsWith("/users/alice")) return { username: "alice", known: false };
-      if (method === "PUT") return { status: 200 };
+      if (method === "POST") return { status: 204 };
       return undefined;
     }, "administrator");
     component = mount(Pane, {

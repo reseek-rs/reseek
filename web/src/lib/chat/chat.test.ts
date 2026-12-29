@@ -191,7 +191,7 @@ describe("the chat store", () => {
   });
 
   it("counts what is read while the stream is down from the rows it keeps", async () => {
-    fakeNetwork((url, method) => (method === "PUT" ? { status: 204 } : undefined));
+    fakeNetwork((url, method) => (method === "GET" ? undefined : { status: 204 }));
     // counts a stream sent before it went down
     chat.unread = {
       conversations: { alice: 1 },

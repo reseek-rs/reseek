@@ -250,7 +250,7 @@ fn a_restart_exits_75_for_the_supervisor() {
   let dir = tempfile::tempdir().unwrap();
   let trusted = [("RESEEK_TRUSTED_NETWORKS", "127.0.0.0/8")];
   let mut daemon = Daemon::start(dir.path(), &["--supervised"], &trusted);
-  let answer = send(daemon.port, "PUT", "/api/v0/application").unwrap();
+  let answer = send(daemon.port, "POST", "/api/v0/application/restart").unwrap();
   assert!(answer.starts_with("HTTP/1.1 204"), "{answer}");
   let status = daemon.process.child.wait().unwrap();
   let log = daemon.process.output();

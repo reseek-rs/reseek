@@ -11,8 +11,9 @@ use std::collections::BTreeMap;
 
 use super::extract::Json;
 use api_types::options::{
-  ConfigFile, ConfigView, FilePatch, FileQuery, FileReplace, FileValidate, FileWritten,
-  OptionError, OptionsChanged, OptionsDocument, OptionsPatch, RevisionQuery, Validation,
+  ConfigFile, ConfigView, FileLocation, FilePatch, FileQuery, FileReplace, FileValidate,
+  FileWritten, OptionError, OptionsChanged, OptionsDocument, OptionsPatch, RevisionQuery,
+  Validation,
 };
 use axum::Extension;
 use axum::extract::{Path, Query, State};
@@ -90,7 +91,7 @@ async fn get_view(
 #[utoipa::path(
   get, path = "/options/debug", tag = "options",
   responses(
-    (status = 200, body = String, content_type = "application/json"),
+    (status = 200, body = String, content_type = "text/plain"),
     (status = 401, body = api_types::ErrorBody),
     (status = 403, body = api_types::ErrorBody)
   )
@@ -98,7 +99,7 @@ async fn get_view(
 async fn get_debug(
   State(app): State<AppState>,
   admin: Authorized<Administrator>,
-) -> Result<Json<String>, ApiError> {
+) -> Result<String, ApiError> {
   let current = app.config.current();
   // debug applies on restart, so the view opens with the mode the daemon runs in
   if !app.startup.values.debug {
@@ -114,7 +115,7 @@ async fn get_debug(
     "blocked configuration debug view; remote configuration is disabled",
   )?;
   require_interactive(&admin.principal)?;
-  Ok(Json(view::debug_view(&current)))
+  Ok(view::debug_view(&current))
 }
 
 /// Sets and removes runtime overrides. They last until the daemon stops, they are removed, or
@@ -256,7 +257,7 @@ async fn get_file(
 #[utoipa::path(
   get, path = "/options/file/location", tag = "options", params(FileQuery),
   responses(
-    (status = 200, body = String, content_type = "application/json"),
+    (status = 200, body = FileLocation),
     (status = 403, body = api_types::ErrorBody),
     (status = 404, body = api_types::ErrorBody)
   )
@@ -265,19 +266,19 @@ async fn get_file_location(
   State(app): State<AppState>,
   admin: Authorized<Administrator>,
   Query(query): Query<FileQuery>,
-) -> Result<Json<String>, ApiError> {
+) -> Result<Json<FileLocation>, ApiError> {
   let current = app.config.current();
   remote(
     &current,
     "blocked configuration file read; remote configuration is disabled",
   )?;
   require_interactive(&admin.principal)?;
-  Ok(Json(
-    file(&current, query.file.as_deref())?
+  Ok(Json(FileLocation {
+    path: file(&current, query.file.as_deref())?
       .path
       .display()
       .to_string(),
-  ))
+  }))
 }
 
 /// Changes some keys of a configuration file, keeping its comments, then reloads. Refused with
@@ -939,8 +940,13 @@ mod tests {
       .send(request("GET", "/api/v0/options/debug", None))
       .await;
     assert_eq!(answer.status, 200, "{:?}", answer.body);
-    let text = answer.json();
-    let text = text.as_str().unwrap();
+    assert!(
+      answer.headers["content-type"]
+        .to_str()
+        .unwrap()
+        .starts_with("text/plain")
+    );
+    let text = std::str::from_utf8(&answer.body).unwrap();
     assert!(
       text.contains("web.port=6000 (environment RESEEK_HTTP_PORT)\n"),
       "{text}"

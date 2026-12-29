@@ -63,7 +63,12 @@ pub async fn answer(app: &TestApp, operation: &Operation) -> Answer {
 /// The operations in the order they are probed: stopping and restarting the daemon last.
 pub fn in_order() -> Vec<Operation> {
   let mut operations = operations();
-  operations.sort_by_key(|op| op.route == "/api/v0/application" && op.method != Method::GET);
+  operations.sort_by_key(|op| {
+    matches!(
+      op.route.as_str(),
+      "/api/v0/application/restart" | "/api/v0/application/shutdown"
+    )
+  });
   operations
 }
 
@@ -169,7 +174,7 @@ fn body(method: &Method, route: &str) -> Option<Payload> {
     ("POST", "/api/v0/groups/{name}/members/move") => json(json!({ "to": "friends" })),
     ("PUT", "/api/v0/users/{username}/block") => json(json!({})),
     ("POST", "/api/v0/users/blocked/import") => Some(Payload::Text("alice\n")),
-    ("POST", "/api/v0/conversations/{username}") => json(json!("hello")),
+    ("POST", "/api/v0/conversations/{username}/messages") => json(json!({ "message": "hello" })),
     ("PUT", r) if r.ends_with("/notify") => json(json!({ "notify": "all" })),
     ("PUT", "/api/v0/conversations/{username}/draft") => json(json!({ "draft": "hel" })),
     ("PUT", "/api/v0/chat/pins") => json(json!([{ "kind": "room", "name": "indie" }])),
@@ -177,9 +182,11 @@ fn body(method: &Method, route: &str) -> Option<Payload> {
     ("PUT", "/api/v0/transfers/speed-limits") => json(json!({ "alternative": true })),
     ("PUT", "/api/v0/application/password") => json(json!({ "password": "new-password" })),
     ("POST", "/api/v0/rooms/joined") => json(json!({ "name": "indie" })),
-    ("POST", "/api/v0/rooms/joined/{roomName}/messages") => json(json!("hello")),
-    ("POST", "/api/v0/rooms/joined/{roomName}/ticker") => json(json!("listening")),
-    ("POST", r) if r.ends_with("/members") || r.ends_with("/operators") => json(json!("bob")),
+    ("POST", "/api/v0/rooms/joined/{roomName}/messages") => json(json!({ "message": "hello" })),
+    ("PUT", "/api/v0/rooms/joined/{roomName}/tickers") => json(json!({ "ticker": "listening" })),
+    ("POST", r) if r.ends_with("/members") || r.ends_with("/operators") => {
+      json(json!({ "username": "bob" }))
+    }
     ("PUT", "/api/v0/rooms/joined/{roomName}/read") => json(json!({ "localId": 1 })),
     ("PUT", r) if r.ends_with("/analysis/override") => json(json!({ "verdict": "legit" })),
     ("POST", "/api/v0/session/file-token") => json(json!({ "transferId": ID })),
@@ -189,7 +196,7 @@ fn body(method: &Method, route: &str) -> Option<Payload> {
     ("POST", "/api/v0/options/file/validate") => json(json!({ "text": "" })),
     ("POST", "/api/v0/session") => json(json!({ "username": "admin", "password": "x" })),
     ("POST", "/api/v0/tokens") => json(json!({ "name": "script", "role": "readOnly" })),
-    ("PUT", "/api/v0/tokens/{id}") => json(json!({})),
+    ("PATCH", "/api/v0/tokens/{id}") => json(json!({})),
     _ => None,
   }
 }

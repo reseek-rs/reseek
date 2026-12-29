@@ -61,9 +61,9 @@
     const to = name;
     sending = true;
     const outcome = await call(() =>
-      api.POST("/api/v0/conversations/{username}", {
+      api.POST("/api/v0/conversations/{username}/messages", {
         params: byUser(to),
-        body: text
+        body: { message: text }
       })
     );
     sending = false;

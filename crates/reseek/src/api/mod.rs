@@ -25,8 +25,10 @@ mod validate;
 use axum::Router;
 use axum::middleware;
 use utoipa::OpenApi;
-use utoipa::openapi::RefOr;
+use utoipa::openapi::content::Content;
+use utoipa::openapi::path::PathItem;
 use utoipa::openapi::schema::{AdditionalProperties, ArrayItems, Schema, SchemaType, Type};
+use utoipa::openapi::{RefOr, Required};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::{Config, SwaggerUi};
 
@@ -152,7 +154,59 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     .iter_mut()
     .flat_map(|c| c.schemas.values_mut());
   schemas.for_each(lift_nullable_descriptions);
+  document.paths.paths.values_mut().for_each(drop_null_bodies);
   document
+}
+
+/// Writes each optional request body as its object alone. utoipa documents `Option<T>` as `T`
+/// or `null`, but no body is `null`: an optional one is left out instead, which the body's
+/// `required: false` already says.
+fn drop_null_bodies(item: &mut PathItem) {
+  let operations = [
+    &mut item.get,
+    &mut item.put,
+    &mut item.post,
+    &mut item.delete,
+    &mut item.options,
+    &mut item.head,
+    &mut item.patch,
+    &mut item.trace,
+    &mut item.query,
+  ];
+  let schemas = operations
+    .into_iter()
+    .flatten()
+    .chain(item.additional_operations.values_mut())
+    .filter_map(|operation| match &mut operation.request_body {
+      Some(RefOr::T(body)) if body.required != Some(Required::True) => Some(body),
+      _ => None,
+    })
+    .flat_map(|body| body.content.values_mut())
+    .filter_map(|content| match content {
+      RefOr::T(Content {
+        schema: Some(schema),
+        ..
+      }) => Some(schema),
+      RefOr::Ref(_) | RefOr::T(_) => None,
+    });
+  for schema in schemas {
+    if let RefOr::T(Schema::OneOf(one)) = schema
+      && one.items.len() == 2
+      && let Some(at) = one.items.iter().position(is_null)
+    {
+      let mut arms = std::mem::take(&mut one.items);
+      arms.remove(at);
+      *schema = arms.remove(0);
+    }
+  }
+}
+
+/// Whether `schema` is the `{type: null}` arm utoipa writes beside an optional type.
+fn is_null(schema: &RefOr<Schema>) -> bool {
+  match schema {
+    RefOr::T(Schema::Object(object)) => object.schema_type == SchemaType::Type(Type::Null),
+    _ => false,
+  }
 }
 
 /// Moves the description of every nullable reference in `schema` from its reference arm up to
@@ -180,12 +234,8 @@ fn lift_nullable_descriptions(schema: &mut RefOr<Schema>) {
     Schema::AnyOf(any) => any.items.iter_mut().for_each(lift_nullable_descriptions),
     Schema::OneOf(one) => {
       one.items.iter_mut().for_each(lift_nullable_descriptions);
-      let null = |item: &RefOr<Schema>| match item {
-        RefOr::T(Schema::Object(o)) => o.schema_type == SchemaType::Type(Type::Null),
-        _ => false,
-      };
       if let [RefOr::Ref(reference), other] | [other, RefOr::Ref(reference)] = &mut one.items[..]
-        && null(other)
+        && is_null(other)
         && one.description.is_none()
         && !reference.description.is_empty()
       {

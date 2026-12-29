@@ -23,7 +23,7 @@ use reseek_core::error::ServiceError;
 use reseek_files::essence;
 
 /// A JSON body read as `T`, or a JSON response. A body needs `Content-Type: application/json`;
-/// `Option<Json<T>>` takes an empty body or `null` as none.
+/// `Option<Json<T>>` takes an empty body as none.
 pub struct Json<T>(pub T);
 
 impl<S: Send + Sync, T: DeserializeOwned + ToSchema> FromRequest<S> for Json<T> {
@@ -43,7 +43,7 @@ impl<S: Send + Sync, T: DeserializeOwned + ToSchema> OptionalFromRequest<S> for 
     if bytes.iter().all(u8::is_ascii_whitespace) {
       return Ok(None);
     }
-    Ok(read_documented::<Option<T>, T>(&bytes)?.map(Json))
+    Ok(Some(Json(read_json(&bytes)?)))
   }
 }
 
@@ -92,14 +92,9 @@ fn is_json(content_type: &str) -> bool {
 pub(in crate::api) fn read_json<T: DeserializeOwned + ToSchema>(
   bytes: &[u8],
 ) -> Result<T, ServiceError> {
-  read_documented::<T, T>(bytes)
-}
-
-/// [`read_json`] for a `T` whose fields are those `D` documents.
-fn read_documented<T: DeserializeOwned, D: ToSchema>(bytes: &[u8]) -> Result<T, ServiceError> {
   let reader = &mut serde_json::Deserializer::from_slice(bytes);
   let value = serde_path_to_error::deserialize(&mut *reader).map_err(|e| {
-    let logged = logged_path(e.path(), &field_names::<D>());
+    let logged = logged_path(e.path(), &field_names::<T>());
     refused_body(&e.path().to_string(), &logged, e.inner())
   })?;
   reader.end().map_err(|e| refused_body(".", ".", &e))?;

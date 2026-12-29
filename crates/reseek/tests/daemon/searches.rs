@@ -54,13 +54,12 @@ async fn a_search_refused_offline_is_kept_ended_and_its_id_stays_taken() {
     .await;
   assert_eq!(responses.status, 200);
   assert_eq!(responses.json(), json!([]), "none were ever stored");
-  let cancel = request("PUT", &format!("/api/v0/searches/{id}"), None);
-  assert_eq!(app.send(cancel).await.status, 304, "it ended already");
+  let cancel = || request("POST", &format!("/api/v0/searches/{id}/cancel"), None);
+  assert_eq!(app.send(cancel()).await.status, 409, "it ended already");
   let delete = || request("DELETE", &format!("/api/v0/searches/{id}"), None);
   assert_eq!(app.send(delete()).await.status, 204);
   assert_eq!(app.send(delete()).await.status, 404);
-  let gone = request("PUT", &format!("/api/v0/searches/{id}"), None);
-  assert_eq!(app.send(gone).await.status, 404);
+  assert_eq!(app.send(cancel()).await.status, 404);
 }
 
 #[tokio::test]
@@ -152,13 +151,13 @@ async fn a_search_past_the_bound_waits_queued_until_a_slot_frees_or_the_session_
     "the second waits for the first"
   );
   assert_eq!(state(second).await, "queued");
-  let cancel = request("PUT", &format!("/api/v0/searches/{first}"), None);
-  assert_eq!(app.send(cancel).await.status, 200);
+  let cancel = request("POST", &format!("/api/v0/searches/{first}/cancel"), None);
+  assert_eq!(app.send(cancel).await.status, 204);
   assert_eq!(server.received(sent).await, "second one");
 
   // one waiting when the session ends ends with it, though its slot is not freed by the end
-  let cancel = request("PUT", &format!("/api/v0/searches/{second}"), None);
-  assert_eq!(app.send(cancel).await.status, 200);
+  let cancel = request("POST", &format!("/api/v0/searches/{second}/cancel"), None);
+  assert_eq!(app.send(cancel).await.status, 204);
   let _held = app.state.searches.hold_slot().await;
   let (third, _) = start("third one").await;
   server.drop_session(&app).await;
@@ -194,8 +193,8 @@ async fn a_search_waiting_for_a_slot_is_cancelled_at_once_and_never_sent() {
   assert_eq!(server.received(sent).await, "first one");
   let waiting = start("second one").await;
   let before = tokio::time::Instant::now();
-  let cancel = request("PUT", &format!("/api/v0/searches/{waiting}"), None);
-  assert_eq!(app.send(cancel).await.status, 200);
+  let cancel = request("POST", &format!("/api/v0/searches/{waiting}/cancel"), None);
+  assert_eq!(app.send(cancel).await.status, 204);
   assert!(
     before.elapsed() < ENDING,
     "the cancel waited the search out"

@@ -432,12 +432,15 @@ export class MessagePane {
     const outcome: Outcome<unknown> =
       kind === "user"
         ? await call(() =>
-            api.POST("/api/v0/conversations/{username}", { params: byUser(name), body: row.text })
+            api.POST("/api/v0/conversations/{username}/messages", {
+              params: byUser(name),
+              body: { message: row.text }
+            })
           )
         : await call(() =>
             api.POST("/api/v0/rooms/joined/{roomName}/messages", {
               params: byRoom(name),
-              body: row.text
+              body: { message: row.text }
             })
           );
     if (!outcome.ok) {

@@ -52,8 +52,12 @@
   const toggle = () =>
     busy.run(() =>
       view.connected
-        ? call(() => api.DELETE("/api/v0/server", { body: "client disconnected from web UI" }))
-        : call(() => api.PUT("/api/v0/server"))
+        ? call(() =>
+            api.POST("/api/v0/server/disconnect", {
+              body: { reason: "client disconnected from web UI" }
+            })
+          )
+        : call(() => api.POST("/api/v0/server/connect"))
     );
 
   // connecting and disconnecting need ReadWrite; a ReadOnly user sees the state only

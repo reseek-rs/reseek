@@ -230,7 +230,7 @@ class Chat {
    */
   acknowledge = async (username: string) => {
     const outcome = await call(() =>
-      api.PUT("/api/v0/conversations/{username}", { params: byUser(username) })
+      api.POST("/api/v0/conversations/{username}/acknowledge", { params: byUser(username) })
     );
     if (!outcome.ok) return outcome;
     const row = this.conversations.get(username);

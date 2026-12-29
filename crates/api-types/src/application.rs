@@ -15,11 +15,32 @@ pub struct VersionLatestQuery {
   pub refresh: bool,
 }
 
-/// Why the client disconnects from the Soulseek server, the body of `DELETE /server`, written
-/// as a bare JSON string.
+/// The running version, the answer of `GET /application/version`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[schema(example = "client disconnected from web UI")]
-pub struct DisconnectReason(pub String);
+#[serde(rename_all = "camelCase")]
+pub struct ApplicationVersion {
+  /// the semantic version
+  #[schema(example = "0.1.0")]
+  pub version: String,
+}
+
+/// Why the client disconnects from the Soulseek server, the body of `POST /server/disconnect`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DisconnectReason {
+  /// the reason, written to the log
+  #[schema(example = "client disconnected from web UI")]
+  pub reason: String,
+}
+
+/// What asking to connect did, the answer of `POST /server/connect`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Connecting {
+  /// the client was trying already and started over at once instead of waiting out its
+  /// back-off
+  pub restarted: bool,
+}
 
 /// One of the daemon's database files and its size on disk, as the Data tab lists them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

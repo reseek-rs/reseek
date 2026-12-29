@@ -30,7 +30,8 @@ const SHORTEST_TIMEOUT: Duration = Duration::from_secs(1);
 pub fn routes() -> OpenApiRouter<AppState> {
   OpenApiRouter::new()
     .routes(routes!(list, start))
-    .routes(routes!(get, cancel, delete))
+    .routes(routes!(get, delete))
+    .routes(routes!(cancel))
     .routes(routes!(responses))
     .routes(routes!(wishlist, add_wish))
     .routes(routes!(remove_wish))
@@ -202,16 +203,15 @@ async fn responses(
   Ok(Json(app.services.searches.responses(id).await?))
 }
 
-/// Stops a running search. Answered 304 when it had completed already.
+/// Stops a running search. 409 for a search that has ended.
 #[utoipa::path(
   operation_id = "cancel_search",
-  put, path = "/searches/{id}", tag = "searches",
+  post, path = "/searches/{id}/cancel", tag = "searches",
   params(("id" = Uuid, Path, description = "the search's id")),
   responses(
-    (status = 200, description = "stopping"),
-    (status = 304, description = "the search had completed already"),
-    (status = 400, body = api_types::ErrorBody), (status = 401, body = api_types::ErrorBody),
-    (status = 403, body = api_types::ErrorBody), (status = 404, body = api_types::ErrorBody),
+    (status = 204, description = "stopping"), (status = 400, body = api_types::ErrorBody),
+    (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),
+    (status = 404, body = api_types::ErrorBody), (status = 409, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
   )
 )]
@@ -223,9 +223,9 @@ async fn cancel(
   match app.services.searches.cancel(id).await? {
     Canceled::Now => {
       info!(by = caller.principal.subject, %id, "search canceled");
-      Ok(StatusCode::OK)
+      Ok(StatusCode::NO_CONTENT)
     }
-    Canceled::Already => Ok(StatusCode::NOT_MODIFIED),
+    Canceled::Already => Err(ServiceError::conflict("The search has ended", None).into()),
   }
 }
 

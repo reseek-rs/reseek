@@ -103,7 +103,7 @@ impl std::fmt::Debug for CreatedToken {
   }
 }
 
-/// The body of `PUT /tokens/{id}`. A field left null keeps its value.
+/// The body of `PATCH /tokens/{id}`. A field left null keeps its value.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateToken {

@@ -3,7 +3,7 @@
 
 use api_types::auth::session::{
   CurrentPrincipal, CurrentSession, LocalProvider, LoginRequest, LogoutResponse, OidcProvider,
-  Providers, ProxyProvider, Session,
+  Providers, ProxyProvider, Session, SessionEnabled,
 };
 use api_types::events::{Event, LoginFailed, SessionRevokeReason};
 use axum::Extension;
@@ -39,10 +39,9 @@ static LOGIN_BUSY: LogLimiter = LogLimiter::new();
 /// The session routes.
 pub fn routes() -> OpenApiRouter<AppState> {
   OpenApiRouter::new()
-    .routes(routes!(get_session, login))
+    .routes(routes!(get_session, login, logout))
     .routes(routes!(enabled))
     .routes(routes!(providers))
-    .routes(routes!(logout))
     .routes(routes!(list, revoke_others))
     .routes(routes!(revoke))
 }
@@ -213,11 +212,16 @@ fn failed_login(app: &AppState, username: &str, client: &Client) -> ServiceError
 /// authentication is off.
 #[utoipa::path(
   get, path = "/session/enabled", tag = "session",
-  responses((status = 200, body = bool, content_type = "application/json"))
+  responses((status = 200, body = SessionEnabled))
 )]
-async fn enabled(State(app): State<AppState>, Extension(client): Extension<Client>) -> Json<bool> {
+async fn enabled(
+  State(app): State<AppState>,
+  Extension(client): Extension<Client>,
+) -> Json<SessionEnabled> {
   let off = app.startup.values.web.authentication.disabled;
-  Json(!off && networks::trusted(&client, &app.config.current().values, off).is_none())
+  Json(SessionEnabled {
+    enabled: !off && networks::trusted(&client, &app.config.current().values, off).is_none(),
+  })
 }
 
 /// The ways to sign in the login page offers the caller.
@@ -265,7 +269,8 @@ async fn providers(
 /// right now. For a session from an OpenID Connect provider that has a logout page, that page is
 /// returned for the browser to go to.
 #[utoipa::path(
-  post, path = "/session/logout", tag = "session",
+  operation_id = "session_logout",
+  delete, path = "/session", tag = "session",
   responses(
     (status = 200, body = LogoutResponse), (status = 401, body = api_types::ErrorBody),
     (status = 403, body = api_types::ErrorBody)
@@ -782,7 +787,7 @@ mod tests {
     let out = app
       .send_from(
         OUTSIDE,
-        as_cookie(request("POST", "/api/v0/session/logout", None), &cookie),
+        as_cookie(request("DELETE", "/api/v0/session", None), &cookie),
       )
       .await;
     assert_eq!(out.status, 200, "{:?}", out.body);
@@ -879,7 +884,7 @@ mod tests {
     let cookie = signed_in(&app).await;
     let logout = || {
       with(
-        request("POST", "/api/v0/session/logout", None),
+        request("DELETE", "/api/v0/session", None),
         "cookie",
         &cookie,
       )
@@ -1024,14 +1029,14 @@ mod tests {
         .send(request("GET", "/api/v0/session/enabled", None))
         .await
         .json(),
-      json!(false)
+      json!({ "enabled": false })
     );
     assert_eq!(
       app
         .send_from(OUTSIDE, request("GET", "/api/v0/session/enabled", None))
         .await
         .json(),
-      json!(true)
+      json!({ "enabled": true })
     );
   }
 
@@ -1123,7 +1128,7 @@ mod tests {
     );
     let logout = with(
       with(
-        request("POST", "/api/v0/session/logout", None),
+        request("DELETE", "/api/v0/session", None),
         "cookie",
         &cookie,
       ),

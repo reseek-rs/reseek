@@ -33,8 +33,9 @@ const DRAFT_BYTES: usize = 4 * 1024;
 pub fn routes() -> OpenApiRouter<AppState> {
   OpenApiRouter::new()
     .routes(routes!(list))
-    .routes(routes!(conversation, send, acknowledge_all, close))
-    .routes(routes!(messages))
+    .routes(routes!(conversation, close))
+    .routes(routes!(messages, send))
+    .routes(routes!(acknowledge_all))
     .routes(routes!(acknowledge))
     .routes(routes!(export))
     .routes(routes!(set_notify))
@@ -115,10 +116,10 @@ async fn messages(
     .map_err(ApiError::from)
 }
 
-/// Sends a private message, the body a JSON string. The server keeps it for a user who is
-/// offline. Line breaks become spaces, as the server drops a message holding one.
+/// Sends a private message. The server keeps it for a user who is offline. Line breaks become
+/// spaces, as the server drops a message holding one.
 #[utoipa::path(
-  post, path = "/conversations/{username}", tag = "conversations", request_body = MessageText,
+  post, path = "/conversations/{username}/messages", tag = "conversations", request_body = MessageText,
   params(("username" = String, Path, description = "the other user"), UsernameQuery),
   responses(
     (status = 201, description = "sent"), (status = 400, body = api_types::ErrorBody),
@@ -130,7 +131,7 @@ async fn send(
   State(app): State<AppState>,
   caller: Authorized<ReadWrite>,
   NamedUser(username): NamedUser,
-  Json(MessageText(text)): Json<MessageText>,
+  Json(MessageText { message: text }): Json<MessageText>,
 ) -> Result<StatusCode, ApiError> {
   if username == soulseek_proto::SERVER_USERNAME {
     return Err(ServiceError::bad_request("\"server\" is a reserved name").into());
@@ -147,10 +148,10 @@ async fn send(
 /// Acknowledges every unacknowledged message from a user, so the server stops sending them
 /// again.
 #[utoipa::path(
-  put, path = "/conversations/{username}", tag = "conversations",
+  post, path = "/conversations/{username}/acknowledge", tag = "conversations",
   params(("username" = String, Path, description = "the other user"), UsernameQuery),
   responses(
-    (status = 200, description = "acknowledged"), (status = 401, body = api_types::ErrorBody),
+    (status = 204, description = "acknowledged"), (status = 401, body = api_types::ErrorBody),
     (status = 403, body = api_types::ErrorBody), (status = 404, body = api_types::ErrorBody),
     (status = 409, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
@@ -161,19 +162,19 @@ async fn acknowledge_all(
   NamedUser(username): NamedUser,
 ) -> Result<StatusCode, ApiError> {
   app.services.messaging.acknowledge_all(&username).await?;
-  Ok(StatusCode::OK)
+  Ok(StatusCode::NO_CONTENT)
 }
 
 /// Acknowledges one message from a user by the server's id for it.
 #[utoipa::path(
-  put, path = "/conversations/{username}/{id}", tag = "conversations",
+  post, path = "/conversations/{username}/messages/{id}/acknowledge", tag = "conversations",
   params(
     ("username" = String, Path, description = "the other user"),
     ("id" = u32, Path, description = "the server's id of the message"),
     UsernameQuery
   ),
   responses(
-    (status = 200, description = "acknowledged"), (status = 400, body = api_types::ErrorBody),
+    (status = 204, description = "acknowledged"), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),
     (status = 404, body = api_types::ErrorBody), (status = 409, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
@@ -186,7 +187,7 @@ async fn acknowledge(
   Id(id): Id<u32>,
 ) -> Result<StatusCode, ApiError> {
   app.services.messaging.acknowledge(&username, id).await?;
-  Ok(StatusCode::OK)
+  Ok(StatusCode::NO_CONTENT)
 }
 
 /// Acknowledges a conversation and hides it until the next message; `purge` also deletes its

@@ -7,7 +7,7 @@ use api_types::Page;
 use api_types::transfers::{
   BulkRequest, BulkResult, CancelQuery, DownloadQueue, EnqueueDownloadGroup,
   EnqueueDownloadJobRequest, EnqueueDownloadJobResponse, IncludeRemovedQuery, MoveQueuedDownloads,
-  Transfer, TransferListQuery, TransferQuery, UserResponse,
+  QueuePosition, Transfer, TransferListQuery, TransferQuery, UserResponse,
 };
 use api_types::users::UsernameQuery;
 use axum::extract::State;
@@ -181,7 +181,7 @@ async fn download(
     ("id" = Uuid, Path, description = "the download's id")
   ),
   responses(
-    (status = 200, body = Option<u32>, content_type = "application/json"),
+    (status = 200, body = QueuePosition),
     (status = 400, body = api_types::ErrorBody), (status = 401, body = api_types::ErrorBody),
     (status = 404, body = api_types::ErrorBody), (status = 409, body = api_types::ErrorBody), (status = 502, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody), (status = 504, body = api_types::ErrorBody)
@@ -192,13 +192,13 @@ async fn place_in_queue(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
-) -> Result<Json<Option<u32>>, ApiError> {
+) -> Result<Json<QueuePosition>, ApiError> {
   app
     .services
     .transfers
     .place_in_queue(&username, id)
     .await
-    .map(Json)
+    .map(|position| Json(QueuePosition { position }))
     .map_err(ApiError::from)
 }
 

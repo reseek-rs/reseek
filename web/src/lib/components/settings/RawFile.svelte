@@ -157,7 +157,7 @@
   });
 
   const openDebug = async () => {
-    const outcome = await call(() => api.GET("/api/v0/options/debug"));
+    const outcome = await call(() => api.GET("/api/v0/options/debug", { parseAs: "text" }));
     debugError = outcome.ok ? "" : outcome.error;
     if (outcome.ok) debugText = outcome.data;
   };

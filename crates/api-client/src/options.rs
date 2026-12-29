@@ -2,12 +2,12 @@
 //! overrides, and the configuration files.
 
 use api_types::options::{
-  ConfigFile, ConfigView, FilePatch, FileQuery, FileReplace, FileValidate, FileWritten,
-  OptionsChanged, OptionsDocument, OptionsPatch, Validation,
+  ConfigFile, ConfigView, FileLocation, FilePatch, FileQuery, FileReplace, FileValidate,
+  FileWritten, OptionsChanged, OptionsDocument, OptionsPatch, Validation,
 };
 use reqwest::StatusCode;
 
-use super::{Client, Result, Route, checked, json, send};
+use super::{Client, Result, Route, checked, json, send, text};
 
 impl Client {
   /// `GET /options`: the options in effect.
@@ -27,7 +27,7 @@ impl Client {
 
   /// `GET /options/debug`: one `key=value (source)` line per option.
   pub async fn options_debug(&self) -> Result<String> {
-    json(self.get(Route::new("options/debug"))).await
+    text(self.get(Route::new("options/debug"))).await
   }
 
   /// `PATCH /options`: sets and removes runtime overrides; `None` when there was nothing to
@@ -54,7 +54,7 @@ impl Client {
   }
 
   /// `GET /options/file/location`: where a configuration file is.
-  pub async fn config_file_location(&self, query: &FileQuery) -> Result<String> {
+  pub async fn config_file_location(&self, query: &FileQuery) -> Result<FileLocation> {
     json(self.get(Route::new("options/file/location").query(query)?)).await
   }
 

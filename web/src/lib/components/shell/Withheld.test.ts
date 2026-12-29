@@ -20,7 +20,7 @@ describe("the screen of a session with no access", () => {
 
   it("signs out of the session it keeps", async () => {
     const net = fakeNetwork((url, method) =>
-      method === "POST" && url.pathname.endsWith("/api/v0/session/logout")
+      method === "DELETE" && url.pathname.endsWith("/api/v0/session")
         ? { redirect: null }
         : undefined
     );
@@ -33,14 +33,14 @@ describe("the screen of a session with no access", () => {
     signOut.click();
     await flush();
     expect(net.requests.map((r) => `${r.method} ${r.url.pathname}`)).toContain(
-      "POST /api/v0/session/logout"
+      "DELETE /api/v0/session"
     );
     expect(app.phase).toBe("login");
   });
 
   it("goes to the login without a complaint when the session ended already", async () => {
     fakeNetwork((url, method) =>
-      method === "POST" && url.pathname.endsWith("/api/v0/session/logout")
+      method === "DELETE" && url.pathname.endsWith("/api/v0/session")
         ? { status: 401, body: { error: "Authentication required" } }
         : undefined
     );

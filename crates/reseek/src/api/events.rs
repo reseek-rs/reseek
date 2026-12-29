@@ -2,7 +2,7 @@
 //! with.
 
 use api_types::Page;
-use api_types::events::{EventRecord, EventType, EventsQuery};
+use api_types::events::{EventRecord, EventType, EventsQuery, SampleEvent};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -43,11 +43,11 @@ async fn list(
   Ok(Json(app.services.events.list(query).await?))
 }
 
-/// Raises a sample event of a type, its data made up with every text starting with the body,
-/// a JSON string that may be empty. It is logged and runs every script that takes it, exactly
-/// as a real one does.
+/// Raises a sample event of a type, its data made up with every text starting with the body's
+/// prefix, or with nothing without a body. It is logged and runs every script that takes it,
+/// exactly as a real one does.
 #[utoipa::path(
-  post, path = "/events/{type}", tag = "events", request_body = Option<String>,
+  post, path = "/events/{type}", tag = "events", request_body = Option<SampleEvent>,
   params(("type" = EventType, Path, description = "the event type")),
   responses(
     (status = 201, body = EventRecord), (status = 400, body = api_types::ErrorBody),
@@ -59,10 +59,10 @@ async fn raise(
   State(app): State<AppState>,
   admin: Authorized<Administrator>,
   Path(name): Path<String>,
-  body: Option<Json<String>>,
+  body: Option<Json<SampleEvent>>,
 ) -> Result<Response, ApiError> {
   let event_type = raisable(&name)?;
-  let disambiguator = body.map(|Json(text)| text).unwrap_or_default();
+  let disambiguator = body.map(|Json(sample)| sample.prefix).unwrap_or_default();
   let record = app
     .services
     .events
@@ -90,7 +90,7 @@ mod tests {
       .send(request(
         "POST",
         "/api/v0/events/noop",
-        Some(serde_json::json!("x")),
+        Some(serde_json::json!({ "prefix": "x" })),
       ))
       .await;
     assert_eq!(raised.status, 201);
@@ -151,7 +151,7 @@ mod tests {
     let cookie = crate::testing::set_cookie(&signed_in.headers, "reseek_session").unwrap();
     let logout = crate::testing::with(
       crate::testing::with(
-        request("POST", "/api/v0/session/logout", None),
+        request("DELETE", "/api/v0/session", None),
         "cookie",
         &cookie,
       ),

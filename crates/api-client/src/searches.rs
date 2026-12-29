@@ -1,10 +1,9 @@
 //! The search calls.
 
 use api_types::search::{Search, SearchGetQuery, SearchListQuery, SearchRequest, SearchResponse};
-use reqwest::StatusCode;
 use uuid::Uuid;
 
-use super::{Client, Result, Route, done, json, status};
+use super::{Client, Result, Route, done, json};
 
 impl Client {
   /// `POST /searches`: starts a search.
@@ -33,10 +32,12 @@ impl Client {
     json(self.get(route)).await
   }
 
-  /// `PUT /searches/{id}`: stops a search; false when it had completed already.
-  pub async fn cancel_search(&self, id: Uuid) -> Result<bool> {
-    let route = Route::new("searches").segment(&id.to_string());
-    Ok(status(self.put(route)).await? != StatusCode::NOT_MODIFIED)
+  /// `POST /searches/{id}/cancel`: stops a search; refused with 409 when it has ended.
+  pub async fn cancel_search(&self, id: Uuid) -> Result<()> {
+    let route = Route::new("searches")
+      .segment(&id.to_string())
+      .then("cancel");
+    done(self.post(route)).await
   }
 
   /// `DELETE /searches/{id}`: deletes a search.

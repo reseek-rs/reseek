@@ -36,13 +36,14 @@
   const reconnect = () =>
     busy.run(async () => {
       const down = await call(() =>
-        api.DELETE("/api/v0/server", { body: "reconnecting for new settings" })
+        api.POST("/api/v0/server/disconnect", { body: { reason: "reconnecting for new settings" } })
       );
       if (!down.ok) return down;
-      return call(() => api.PUT("/api/v0/server"));
+      return call(() => api.POST("/api/v0/server/connect"));
     }, "Reconnecting");
 
-  const restart = () => busy.run(() => call(() => api.PUT("/api/v0/application")), "Restarting");
+  const restart = () =>
+    busy.run(() => call(() => api.POST("/api/v0/application/restart")), "Restarting");
 
   const remove = (key: string) =>
     busy.run(async () => {

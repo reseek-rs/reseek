@@ -11,12 +11,15 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-/// The text of a message to send, the body of `POST /conversations/{username}` and
-/// `POST /rooms/joined/{roomName}/messages`, written as a bare JSON string. It must not be
-/// empty.
+/// A message to send, the body of `POST /conversations/{username}/messages` and
+/// `POST /rooms/joined/{roomName}/messages`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[schema(example = "hello")]
-pub struct MessageText(pub String);
+#[serde(rename_all = "camelCase")]
+pub struct MessageText {
+  /// the text, which must not be empty
+  #[schema(example = "hello")]
+  pub message: String,
+}
 
 /// Which messages of a room or conversation notify.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]

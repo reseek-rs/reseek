@@ -296,10 +296,9 @@ export const transferRoutes: Route[] = [
   get("/api/v0/transfers/uploads/{username}/{id}", ({ path, query }) =>
     one(uploads(), path.id, query.get("includeHistory") === "true")
   ),
-  get(
-    "/api/v0/transfers/downloads/{username}/{id}/position",
-    ({ path }) => DOWNLOADED.find((t) => t.id === path.id)?.placeInQueue ?? null
-  ),
+  get("/api/v0/transfers/downloads/{username}/{id}/position", ({ path }) => ({
+    position: DOWNLOADED.find((t) => t.id === path.id)?.placeInQueue ?? null
+  })),
   get("/api/v0/transfers/uploads/{username}/{id}/why", ({ path }) => ({
     globalSlots: 4,
     globalSlotsUsed: 4,

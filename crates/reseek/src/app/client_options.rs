@@ -451,7 +451,7 @@ mod tests {
       soulseek_client::session::State::Disconnected
     );
 
-    send("PUT", "/api/v0/server", None).await;
+    send("POST", "/api/v0/server/connect", None).await;
     let login = |request: &ServerRequest| match request {
       ServerRequest::Login(login) => Some(login.password.expose().to_string()),
       _ => None,

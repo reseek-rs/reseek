@@ -7,6 +7,16 @@ use uuid::Uuid;
 
 use super::Transfer;
 
+/// A queued download's place in the peer's queue, the answer of
+/// `GET /transfers/downloads/{username}/{id}/position`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QueuePosition {
+  /// the place, from 1; null when the peer answers -1, as some clients do for a place they
+  /// don't know
+  pub position: Option<u32>,
+}
+
 /// One file to download.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

@@ -121,9 +121,9 @@ export class RoomMembers {
   /** Sets our ticker in the room; an empty text takes it down */
   setTicker = (text: string): Promise<Outcome<unknown>> =>
     call(() =>
-      api.POST("/api/v0/rooms/joined/{roomName}/ticker", {
+      api.PUT("/api/v0/rooms/joined/{roomName}/tickers", {
         params: byRoom(this.name),
-        body: text
+        body: { ticker: text }
       })
     );
 
@@ -132,7 +132,7 @@ export class RoomMembers {
     call(() =>
       api.POST("/api/v0/rooms/joined/{roomName}/members", {
         params: byRoom(this.name),
-        body: username
+        body: { username }
       })
     );
 
@@ -152,7 +152,7 @@ export class RoomMembers {
     call(() =>
       api.POST("/api/v0/rooms/joined/{roomName}/operators", {
         params: byRoom(this.name),
-        body: username
+        body: { username }
       })
     );
 

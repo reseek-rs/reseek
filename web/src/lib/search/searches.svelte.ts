@@ -145,7 +145,8 @@ class Searches {
     return outcome;
   };
 
-  stop = (id: string) => call(() => api.PUT("/api/v0/searches/{id}", { params: { path: { id } } }));
+  stop = (id: string) =>
+    call(() => api.POST("/api/v0/searches/{id}/cancel", { params: { path: { id } } }));
 
   /** Deletes a search; with `keepalive` the request outlives the page */
   remove = async (id: string, keepalive = false): Promise<Outcome<unknown>> => {

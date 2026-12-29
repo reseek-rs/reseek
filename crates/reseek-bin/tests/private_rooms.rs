@@ -7,7 +7,7 @@
 
 mod support;
 
-use api_client::Client;
+use api_client::{Client, Joined};
 use api_types::messaging::rooms::RoomInfo;
 use soulseek_client::soulseek_proto;
 use soulseek_proto::server::{
@@ -58,7 +58,9 @@ async fn join_club(api: &Client, server: &mut ServerSide, owner: &str) {
     })
     .await;
   server.send(&ServerResponse::JoinRoom(data)).await;
-  let room = joining.await.unwrap().unwrap().expect("joined anew");
+  let Joined::New(room) = joining.await.unwrap().unwrap() else {
+    panic!("not joined anew");
+  };
   assert_eq!(room.owner.as_deref(), Some(owner));
 }
 

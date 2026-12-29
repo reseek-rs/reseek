@@ -157,7 +157,7 @@
   const scanning = new Busy();
   const rescan = async () => {
     const outcome = await scanning.run(() =>
-      call(() => api.PUT("/api/v0/shares", { params: { query: {} } }))
+      call(() => api.POST("/api/v0/shares/scan", { params: { query: {} } }))
     );
     if (outcome?.ok) open = false;
   };

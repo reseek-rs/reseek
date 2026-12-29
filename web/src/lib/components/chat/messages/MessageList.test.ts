@@ -31,8 +31,8 @@ const stored = (localId: number) => ({
 /** a conversation with alice of `total` messages, read a page at a time from the newest */
 const history = (total: number) => {
   const pages: (number | null)[] = [];
-  const net = fakeNetwork((url) => {
-    if (!url.pathname.endsWith("/messages")) return undefined;
+  const net = fakeNetwork((url, method) => {
+    if (method !== "GET" || !url.pathname.endsWith("/messages")) return undefined;
     const before = Number(url.searchParams.get("beforeLocalId") ?? total + 1);
     pages.push(url.searchParams.has("beforeLocalId") ? before : null);
     const first = Math.max(1, before - PAGE);

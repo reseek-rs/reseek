@@ -2,7 +2,9 @@
 //! down and restarting, the connection to the Soulseek server, our away status, and the log.
 //! Diagnostics that the API document leaves out are here too.
 
-use api_types::application::{DatabaseFile, DisconnectReason, StatusChange, VersionLatestQuery};
+use api_types::application::{
+  ApplicationVersion, Connecting, DatabaseFile, DisconnectReason, StatusChange, VersionLatestQuery,
+};
 use api_types::auth::Role;
 use api_types::files::ContentQuery;
 use api_types::logs::LogRecord;
@@ -28,11 +30,15 @@ use reseek_network::Connected;
 /// The application routes in the API document.
 pub fn routes() -> OpenApiRouter<AppState> {
   OpenApiRouter::new()
-    .routes(routes!(get_state, shut_down, restart))
+    .routes(routes!(get_state))
+    .routes(routes!(shut_down))
+    .routes(routes!(restart))
     .routes(routes!(get_version))
     .routes(routes!(get_latest_version))
     .routes(routes!(get_release))
-    .routes(routes!(get_server, connect, disconnect))
+    .routes(routes!(get_server))
+    .routes(routes!(connect))
+    .routes(routes!(disconnect))
     .routes(routes!(set_status))
     .routes(routes!(get_live_logs))
     .routes(routes!(get_log_files))
@@ -64,7 +70,7 @@ async fn get_state(
 
 /// Stops the daemon in order and exits. Needs someone at the UI, not an API key.
 #[utoipa::path(
-  delete, path = "/application", tag = "application",
+  post, path = "/application/shutdown", tag = "application",
   responses(
     (status = 204, description = "stopping"), (status = 401, body = api_types::ErrorBody),
     (status = 403, body = api_types::ErrorBody)
@@ -84,7 +90,7 @@ async fn shut_down(
 /// as systemd to restart it, or by starting itself again when it runs unsupervised. Needs
 /// someone at the UI, not an API key.
 #[utoipa::path(
-  put, path = "/application", tag = "application",
+  post, path = "/application/restart", tag = "application",
   responses(
     (status = 204, description = "restarting"), (status = 401, body = api_types::ErrorBody),
     (status = 403, body = api_types::ErrorBody)
@@ -100,15 +106,20 @@ async fn restart(
   Ok(StatusCode::NO_CONTENT)
 }
 
-/// The running version, such as `"0.1.0"`.
+/// The running version.
 #[utoipa::path(
   get, path = "/application/version", tag = "application",
-  responses((status = 200, body = String, content_type = "application/json"),
-    (status = 401, body = api_types::ErrorBody)
+  responses(
+    (status = 200, body = ApplicationVersion), (status = 401, body = api_types::ErrorBody)
   )
 )]
-async fn get_version(State(app): State<AppState>, _caller: Authorized<AnyRole>) -> Json<String> {
-  Json(app.state.current().version.current.clone())
+async fn get_version(
+  State(app): State<AppState>,
+  _caller: Authorized<AnyRole>,
+) -> Json<ApplicationVersion> {
+  Json(ApplicationVersion {
+    version: app.state.current().version.current.clone(),
+  })
 }
 
 /// The running version and the newest release the last check found. `refresh` checks now,
@@ -166,36 +177,34 @@ async fn get_server(
   Json(app.state.current().server.clone())
 }
 
-/// Connects to the Soulseek server and keeps reconnecting. Answered 205 when the client was
-/// already trying, which makes it try again at once.
+/// Connects to the Soulseek server and keeps reconnecting. When the client was trying already,
+/// it starts over at once.
 #[utoipa::path(
-  put, path = "/server", tag = "server",
+  post, path = "/server/connect", tag = "server",
   responses(
-    (status = 200, description = "connecting"),
-    (status = 205, description = "was trying already; trying again now"),
-    (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody)
+    (status = 200, body = Connecting), (status = 401, body = api_types::ErrorBody),
+    (status = 403, body = api_types::ErrorBody)
   )
 )]
 async fn connect(
   State(app): State<AppState>,
   caller: Authorized<ReadWrite>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Json<Connecting>, ApiError> {
   let connected = app.services.application.connect().await?;
   info!(
     by = caller.principal.subject,
     ?connected,
     "connect asked for"
   );
-  Ok(match connected {
-    Connected::Started => StatusCode::OK,
-    Connected::Restarted => StatusCode::RESET_CONTENT,
-  })
+  Ok(Json(Connecting {
+    restarted: matches!(connected, Connected::Restarted),
+  }))
 }
 
-/// Disconnects from the Soulseek server and stops reconnecting. The body, a JSON string, says
-/// why.
+/// Disconnects from the Soulseek server and stops reconnecting, saying why when the body gives
+/// a reason.
 #[utoipa::path(
-  delete, path = "/server", tag = "server", request_body = Option<DisconnectReason>,
+  post, path = "/server/disconnect", tag = "server", request_body = Option<DisconnectReason>,
   responses(
     (status = 204, description = "disconnected"), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody)
@@ -206,7 +215,7 @@ async fn disconnect(
   caller: Authorized<ReadWrite>,
   reason: Option<Json<DisconnectReason>>,
 ) -> Result<StatusCode, ApiError> {
-  let reason = reason.map(|Json(DisconnectReason(reason))| reason);
+  let reason = reason.map(|Json(DisconnectReason { reason })| reason);
   info!(
     by = caller.principal.subject,
     reason = reason.as_deref(),
@@ -389,16 +398,18 @@ mod tests {
   #[tokio::test]
   async fn a_restart_starts_the_daemon_again_and_a_key_may_not_stop_or_restart_it() {
     let app = app(ADMIN, &[]).await;
-    for method in ["PUT", "DELETE"] {
+    for action in ["restart", "shutdown"] {
       let by_key = with(
-        request(method, "/api/v0/application", None),
+        request("POST", &format!("/api/v0/application/{action}"), None),
         "x-api-key",
         "robot-key-0123456789",
       );
-      assert_eq!(app.send_from(OUTSIDE, by_key).await.status, 403, "{method}");
+      assert_eq!(app.send_from(OUTSIDE, by_key).await.status, 403, "{action}");
     }
     assert!(!app.state.shutdown.is_cancelled());
-    let answer = app.send(request("PUT", "/api/v0/application", None)).await;
+    let answer = app
+      .send(request("POST", "/api/v0/application/restart", None))
+      .await;
     assert_eq!(answer.status, 204);
     assert!(app.state.restart_requested());
     assert!(app.state.shutdown.is_cancelled());

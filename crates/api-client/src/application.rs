@@ -1,14 +1,15 @@
 //! The application calls: the state document, the version, stopping and restarting, the
 //! server connection, the database files, the log and diagnostics.
 
-use api_types::application::{DatabaseFile, DisconnectReason, VersionLatestQuery};
+use api_types::application::{
+  ApplicationVersion, Connecting, DatabaseFile, DisconnectReason, VersionLatestQuery,
+};
 use api_types::files::FilesystemFile;
 use api_types::logs::LogRecord;
 use api_types::state::{ServerState, State, VersionInfo};
 use api_types::transfers::DebugTransfers;
-use reqwest::StatusCode;
 
-use super::{Client, Result, Route, done, json, status, text};
+use super::{Client, Result, Route, done, json, text};
 
 impl Client {
   /// `GET /application`: the application state.
@@ -16,18 +17,18 @@ impl Client {
     json(self.get(Route::new("application"))).await
   }
 
-  /// `DELETE /application`: stops the daemon.
+  /// `POST /application/shutdown`: stops the daemon.
   pub async fn shut_down(&self) -> Result<()> {
-    done(self.delete(Route::new("application"))).await
+    done(self.post(Route::new("application/shutdown"))).await
   }
 
-  /// `PUT /application`: stops the daemon so it starts again.
+  /// `POST /application/restart`: stops the daemon so it starts again.
   pub async fn restart(&self) -> Result<()> {
-    done(self.put(Route::new("application"))).await
+    done(self.post(Route::new("application/restart"))).await
   }
 
   /// `GET /application/version`: the running version.
-  pub async fn version(&self) -> Result<String> {
+  pub async fn version(&self) -> Result<ApplicationVersion> {
     json(self.get(Route::new("application/version"))).await
   }
 
@@ -42,15 +43,17 @@ impl Client {
     json(self.get(Route::new("server"))).await
   }
 
-  /// `PUT /server`: connects; 205 when the client was trying already.
-  pub async fn connect(&self) -> Result<StatusCode> {
-    status(self.put(Route::new("server"))).await
+  /// `POST /server/connect`: connects, starting over when the client was trying already.
+  pub async fn connect(&self) -> Result<Connecting> {
+    json(self.post(Route::new("server/connect"))).await
   }
 
-  /// `DELETE /server`: disconnects and stops reconnecting, saying why.
+  /// `POST /server/disconnect`: disconnects and stops reconnecting, saying why.
   pub async fn disconnect(&self, reason: &str) -> Result<()> {
-    let body = DisconnectReason(reason.to_string());
-    done(self.delete(Route::new("server")).json(&body)).await
+    let body = DisconnectReason {
+      reason: reason.to_string(),
+    };
+    done(self.post(Route::new("server/disconnect")).json(&body)).await
   }
 
   /// `GET /application/data`: the database files and their sizes.

@@ -84,8 +84,8 @@ describe("the new message dialog", () => {
     send().click();
     await flushFaked();
     const posted = net.requests.find((r) => r.method === "POST");
-    expect(posted?.url.pathname).toMatch(/\/conversations\/ali$/);
-    expect(posted?.body).toBe("hello");
+    expect(posted?.url.pathname).toMatch(/\/conversations\/ali\/messages$/);
+    expect(posted?.body).toEqual({ message: "hello" });
     expect(goto).toHaveBeenCalledWith("#/chat/ali");
   });
 

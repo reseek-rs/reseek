@@ -3,7 +3,7 @@
 
 use api_types::auth::session::{
   BackchannelLogout, CurrentPrincipal, LoginRequest, LogoutResponse, OidcCallbackQuery,
-  OidcLoginQuery, OidcTestResult, Providers, Session,
+  OidcLoginQuery, OidcTestResult, Providers, Session, SessionEnabled,
 };
 use api_types::auth::tokens::{CreateToken, CreatedToken, ListedToken, Token, UpdateToken};
 use reqwest::header::LOCATION;
@@ -28,7 +28,7 @@ impl Client {
   }
 
   /// `GET /session/enabled`: whether the caller needs to sign in at all.
-  pub async fn authentication_enabled(&self) -> Result<bool> {
+  pub async fn authentication_enabled(&self) -> Result<SessionEnabled> {
     json(self.get(Route::new("session/enabled"))).await
   }
 
@@ -37,9 +37,9 @@ impl Client {
     json(self.get(Route::new("session/providers"))).await
   }
 
-  /// `POST /session/logout`: signs out, with where to go to sign out of the provider too.
+  /// `DELETE /session`: signs out, with where to go to sign out of the provider too.
   pub async fn logout(&self) -> Result<LogoutResponse> {
-    json(self.post(Route::new("session/logout"))).await
+    json(self.delete(Route::new("session"))).await
   }
 
   /// `GET /sessions`: the browser sessions the caller may see.
@@ -67,11 +67,11 @@ impl Client {
     json(self.post(Route::new("tokens")).json(request)).await
   }
 
-  /// `PUT /tokens/{id}`: renames a token or changes its expiry.
+  /// `PATCH /tokens/{id}`: renames a token or changes its expiry.
   pub async fn update_token(&self, id: Uuid, request: &UpdateToken) -> Result<Token> {
     json(
       self
-        .put(Route::new("tokens").segment(&id.to_string()))
+        .patch(Route::new("tokens").segment(&id.to_string()))
         .json(request),
     )
     .await

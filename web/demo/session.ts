@@ -78,7 +78,7 @@ export const sessionRoutes: Route[] = [
     proxy: { enabled: false },
     trustedNetwork: false
   })),
-  json("post", "/api/v0/session/logout", () => ({ redirect: null })),
+  json("delete", "/api/v0/session", () => ({ redirect: null })),
   json("post", "/api/v0/session/file-token", () => ({ token: "demo", expiresAt: ahead(5) })),
   get("/api/v0/sessions", () => SESSIONS),
   get("/api/v0/tokens", () => [
@@ -99,7 +99,7 @@ export const sessionRoutes: Route[] = [
     })
   })),
   json(
-    "put",
+    "patch",
     "/api/v0/tokens/{id}",
     ({ path }) => TOKENS.find((t) => t.id === path.id) ?? TOKENS[0]
   )

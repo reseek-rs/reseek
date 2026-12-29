@@ -74,6 +74,23 @@ async fn back_without_the_room() -> (TestApp, Server) {
 }
 
 #[tokio::test]
+async fn a_room_we_are_in_is_joined_again_with_the_room_as_it_is() {
+  let app = soulseek::app(TRUSTED).await;
+  let mut server = Server::start(|request| match request {
+    ServerRequest::JoinRoom(join) => vec![let_in(join)],
+    _ => Vec::new(),
+  })
+  .await;
+  server.login(&app).await;
+  join(&app, &mut server, "lobby").await;
+  let request = Some(json!({ "name": "lobby" }));
+  let (status, again) = app.call("POST", "/api/v0/rooms/joined", request).await;
+  assert_eq!(status, 200, "{again}");
+  assert_eq!(again["name"], "lobby");
+  assert_eq!(again["users"].as_array().unwrap().len(), 2, "{again}");
+}
+
+#[tokio::test]
 async fn a_room_name_the_server_would_not_take_is_refused_before_it_is_asked() {
   let app = app(TRUSTED, &[]).await;
   let request = Some(json!({ "name": "two  spaces" }));
@@ -104,7 +121,7 @@ async fn a_room_the_server_puts_us_in_after_its_join_gave_up_is_left() {
 #[tokio::test]
 async fn a_message_to_a_room_not_joined_again_since_the_reconnect_is_refused() {
   let (app, _server) = back_without_the_room().await;
-  let said = Some(json!("hello"));
+  let said = Some(json!({ "message": "hello" }));
   let (status, _) = app
     .call("POST", "/api/v0/rooms/joined/lobby/messages", said)
     .await;

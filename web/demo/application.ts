@@ -8,7 +8,7 @@ import { REPOSITORY } from "../src/lib/shell/project.ts";
 import { joinedRooms } from "./chat.ts";
 import { ago, ahead, STARTED } from "./clock.ts";
 import { address, BRANCH, CHILDREN, ME } from "./names.ts";
-import { get, json, type Route } from "./router.ts";
+import { bytes, get, json, type Route } from "./router.ts";
 import { DOWNLOADS, INCOMPLETE } from "./transfers.ts";
 
 // the json import widens every string, which the daemon's types narrow
@@ -408,22 +408,26 @@ export const applicationRoutes: Route[] = [
     }))
   ),
   get("/api/v0/server", () => state().server),
+  json("post", "/api/v0/server/connect", () => ({ restarted: false })),
   get("/api/v0/options", options),
   get("/api/v0/options/view", () => settings),
   json("patch", "/api/v0/options", ({ body }) => overridden(body)),
   json("delete", "/api/v0/options/overrides/{key}", ({ path }) =>
     overridden({ unset: [path.key] })
   ),
-  get("/api/v0/options/debug", () =>
-    leaves([], settings.values)
-      .map(([table, key, value]) => {
-        const name = [...table, key].join(".");
-        const set = Object.keys(inFile).some((k) => name === k || name.startsWith(`${k}.`));
-        const source = set ? "config.toml" : "default";
-        return `${name}=${JSON.stringify(value)} (${source})`;
-      })
-      .join("\n")
-  ),
+  bytes("get", "/api/v0/options/debug", () => ({
+    type: "text/plain; charset=utf-8",
+    body: new TextEncoder().encode(
+      leaves([], settings.values)
+        .map(([table, key, value]) => {
+          const name = [...table, key].join(".");
+          const set = Object.keys(inFile).some((k) => name === k || name.startsWith(`${k}.`));
+          const source = set ? "config.toml" : "default";
+          return `${name}=${JSON.stringify(value)} (${source})`;
+        })
+        .join("\n")
+    )
+  })),
   get("/api/v0/options/file", () => ({
     name: CONFIG_FILE.name,
     path: CONFIG_FILE.path,
