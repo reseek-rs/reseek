@@ -164,7 +164,7 @@
     });
 
   /**
-   * Shows `name` gone at once, with an Undo, and runs `commit` once the Undo is past; a commit
+   * Shows `name` gone at once, with an Undo, and runs `commit` once the Undo is past. A commit
    * that fails brings the group back
    */
   const later = (name: string, text: string, commit: () => Promise<Outcome<unknown>>) => {

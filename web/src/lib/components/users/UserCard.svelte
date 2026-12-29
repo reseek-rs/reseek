@@ -91,8 +91,8 @@
       : (user?.statistics ?? null)
   );
   const figures = $derived(user?.figures);
-  /** the groups beside the queue's, but those the badges before them already say */
   const queue = $derived(user ? queueOf(user) : null);
+  /** the groups beside the queue's, but those the badges before them already say */
   const others = $derived(
     user?.groups.filter((g) => g.name !== queue?.name && !onlyBy(g, "buddies", "privileged")) ?? []
   );
