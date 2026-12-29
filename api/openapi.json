@@ -3847,7 +3847,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Every group: privileged, the others in the order they go, then the names of groups the\nconfiguration no longer has that still have members.",
+        "summary": "Every group: those of the configuration in the order they go, `default` last, then the names of\ngroups it no longer has that still have members.",
         "operationId": "list_groups",
         "responses": {
           "200": {
@@ -3885,7 +3885,7 @@
         "tags": [
           "users"
         ],
-        "summary": "What the members of `leechers`, `buddies` or a user-defined group are told about our account in\nplace of what everyone is told.",
+        "summary": "What the members of a group are told about our account in place of what everyone is told.\n`default` has none, as what everyone is told is our profile and the real figures.",
         "operationId": "group_answers",
         "parameters": [
           {
@@ -3934,7 +3934,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Takes every member out of a group.",
+        "summary": "Takes every user put in a group out of it. One its rules put in it stays.",
         "operationId": "let_go",
         "parameters": [
           {
@@ -3992,7 +3992,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Moves every member of a group into a user-defined group of the configuration that lists no\ncountries; a member of both is kept once.",
+        "summary": "Moves every user put in a group into another group of the configuration, any but `default`. A\nmember of both is kept once, and one the group's rules put in it stays.",
         "operationId": "move_members",
         "parameters": [
           {
@@ -6338,7 +6338,7 @@
           {
             "name": "group",
             "in": "query",
-            "description": "a group the made-up user is in, `privileged` among them. Repeat the parameter for\nseveral, in any order. Without one the preview is what a user in no group is sent. A group\nthe configuration does not have is refused",
+            "description": "a group the made-up user is in. Repeat the parameter for several, in any order. Without one\nthe preview is what a user in no group is sent. A group the configuration does not have is\nrefused",
             "required": false,
             "schema": {
               "type": "array",
@@ -15469,7 +15469,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Puts a user in exactly the groups named, up to 64: user-defined groups of the configuration\nthat list no countries, and any the user was put in already. An empty list takes them out of\nevery group we put them in.",
+        "summary": "Puts a user in exactly the groups named, up to 64: groups of the configuration other than\n`default`, and any the user was put in already. An empty list takes them out of every group we\nput them in, and leaves the ones whose rules put them in.",
         "operationId": "set_groups",
         "parameters": [
           {
@@ -17906,16 +17906,6 @@
             "minimum": 0
           }
         }
-      },
-      "BuiltinGroup": {
-        "type": "string",
-        "description": "A name every instance gives a group of its own, which a user-defined group cannot take.",
-        "enum": [
-          "privileged",
-          "leechers",
-          "buddies",
-          "default"
-        ]
       },
       "BulkAction": {
         "type": "string",
@@ -20736,15 +20726,6 @@
           }
         }
       },
-      "GroupKind": {
-        "type": "string",
-        "description": "What decides who is in a group.",
-        "enum": [
-          "smart",
-          "country",
-          "manual"
-        ]
-      },
       "GroupLimit": {
         "type": "object",
         "description": "One per-user limit a group sets.",
@@ -20780,7 +20761,7 @@
       },
       "GroupList": {
         "type": "object",
-        "description": "Every group, the reply of `GET /groups`: privileged, the others highest first, default, then\nthe names of groups the configuration no longer has that still have members.",
+        "description": "Every group, the reply of `GET /groups`: highest first, `default` after them, then the names of\ngroups the configuration no longer has that still have members.",
         "required": [
           "groups"
         ],
@@ -20818,7 +20799,7 @@
         "properties": {
           "to": {
             "type": "string",
-            "description": "a user-defined group of the configuration",
+            "description": "a group of the configuration other than `default`",
             "example": "friends"
           }
         }
@@ -20866,41 +20847,71 @@
         ],
         "description": "The profile picture a group sets."
       },
+      "GroupRule": {
+        "type": "string",
+        "description": "What puts a user in a group.",
+        "enum": [
+          "manual",
+          "buddies",
+          "privileged",
+          "sharesFewerThan",
+          "countries"
+        ]
+      },
       "GroupSummary": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/UserGroup",
-            "description": "the group"
-          },
-          {
-            "type": "object",
-            "required": [
-              "builtin",
-              "members",
-              "shares"
-            ],
-            "properties": {
-              "builtin": {
-                "type": "boolean",
-                "description": "one of the groups every instance has: privileged, leechers, default and buddies"
-              },
-              "members": {
-                "type": "integer",
-                "format": "int64",
-                "description": "how many users the directory knows in the group",
-                "minimum": 0
-              },
-              "shares": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "the aliases of the shares only some groups see that this one's members see"
-              }
-            }
-          }
+        "type": "object",
+        "description": "A group as the groups page lists it, the items of `GET /groups`.",
+        "required": [
+          "name",
+          "rules",
+          "defined",
+          "uploadSettings",
+          "members",
+          "shares"
         ],
-        "description": "A group as the groups page lists it, the items of `GET /groups`."
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the color the group is shown in, one of `blue`, `red`, `orange`, `amber`, `lime`, `green`,\n`teal`, `cyan`, `indigo`, `violet`, `pink` and `gray`; null for none",
+            "example": "violet"
+          },
+          "defined": {
+            "type": "boolean",
+            "description": "the configuration has the group; false for the name of a group it no longer has, which\ngives its members nothing"
+          },
+          "members": {
+            "type": "integer",
+            "format": "int64",
+            "description": "how many users the directory knows in the group",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "the group's name",
+            "example": "friends"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupRule"
+            },
+            "description": "the rules the group has, empty for one users are only put in and for `default`, which is\neveryone; users can be put in any group but that one"
+          },
+          "shares": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the aliases of the shares only some groups see that are shown to this one; a member who is\nin it only by country sees none of them"
+          },
+          "uploadSettings": {
+            "type": "boolean",
+            "description": "the group sets at least one upload setting; one that sets none changes nothing about its\nmembers' uploads"
+          }
+        }
       },
       "GuideKind": {
         "type": "string",
@@ -21841,7 +21852,7 @@
             "items": {
               "$ref": "#/components/schemas/UserGroup"
             },
-            "description": "every group the user is in but the default group: privileged and leechers when they\nare, buddies for a buddy, then the groups we put them in by name, those the configuration\nno longer has included"
+            "description": "every group the user is in but the default group: those of the configuration, highest first,\nthen those we put them in that it no longer has, by name"
           },
           "isPrivileged": {
             "type": "boolean",
@@ -28377,7 +28388,7 @@
         "description": "A group a user is in.",
         "required": [
           "name",
-          "kind",
+          "rules",
           "defined",
           "uploadSettings"
         ],
@@ -28394,14 +28405,17 @@
             "type": "boolean",
             "description": "the configuration has the group; false for the name of a group it no longer has, which\ngives its members nothing"
           },
-          "kind": {
-            "$ref": "#/components/schemas/GroupKind",
-            "description": "what decides who is in it"
-          },
           "name": {
             "type": "string",
             "description": "the group's name",
             "example": "friends"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupRule"
+            },
+            "description": "each rule that puts the user in it, at least one"
           },
           "uploadSettings": {
             "type": "boolean",
@@ -28421,7 +28435,7 @@
             "items": {
               "type": "string"
             },
-            "description": "user-defined groups of the configuration that list no countries, and any the user was put\nin already",
+            "description": "groups of the configuration other than `default`, and any the user was put in already",
             "example": [
               "friends",
               "jazz"
@@ -28822,7 +28836,7 @@
       },
       "UserUploads": {
         "type": "object",
-        "description": "What a user's uploads get from their groups. Each setting comes from the highest group in\nthe configured order they are in that sets it, else from `default`; privileged users go\nbefore everyone, with every slot and no per-user limits.",
+        "description": "What a user's uploads get from their groups. Each setting comes from the highest group in\nthe configured order they are in that sets it, else from `default`.",
         "required": [
           "queue",
           "speed",
@@ -28838,7 +28852,7 @@
           },
           "queue": {
             "type": "string",
-            "description": "the group whose queue the user waits in: privileged, else the highest of their groups with\nslots or a queue order of its own, else default",
+            "description": "the group whose queue the user waits in: the highest of their groups with slots or a queue\norder of its own, else default",
             "example": "buddies"
           },
           "slots": {
@@ -28852,7 +28866,7 @@
           },
           "speed": {
             "type": "string",
-            "description": "the group whose speed limit the user's uploads count against, which its members share:\nprivileged, else the highest of their groups that sets one, else default",
+            "description": "the group whose speed limit the user's uploads count against, which its members share: the\nhighest of their groups that sets one, else default",
             "example": "default"
           },
           "speedLimit": {
@@ -28861,7 +28875,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "that speed limit in KiB/s, null for none; for privileged the total upload limit in force,\nthe alternative one while those are switched on",
+            "description": "that speed limit in KiB/s, null for none",
             "minimum": 0
           }
         }

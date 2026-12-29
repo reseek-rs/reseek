@@ -28,6 +28,6 @@ export const countriesIn = (text: string): string[] | { error: string } => {
   return codes;
 };
 
-/** The codes of the countries whose users are in `group`, an entry of the user-defined groups */
+/** The codes of the countries whose users are in `group`, an entry of the groups of the options */
 export const countriesOf = (group: unknown): string[] =>
   (valueAt(group, "countries") ?? []) as string[];

@@ -72,7 +72,7 @@ fn config_of(app: &TestApp) -> String {
 async fn what_a_group_sets_is_told_apart_from_what_it_leaves() {
   let app = app(
     &with_groups(
-      "[transfers.groups.user_defined.friends.answers]\ndescription = \"\"\npicture = \"\"\n\
+      "[transfers.groups.friends.answers]\ndescription = \"\"\npicture = \"\"\n\
        upload_slots = 40\nqueue_length = \"real\"\nfree_slot = \"no\"\n",
     ),
     &[],
@@ -86,7 +86,7 @@ async fn what_a_group_sets_is_told_apart_from_what_it_leaves() {
       "refusalReason": null,
     })
   );
-  for group in ["privileged", "default", "nobody"] {
+  for group in ["default", "nobody"] {
     let path = format!("/api/v0/groups/{group}/answers");
     assert_eq!(app.send(request("GET", &path, None)).await.status, 404);
     let refused = app
@@ -103,13 +103,13 @@ async fn what_a_group_sets_is_told_apart_from_what_it_leaves() {
 async fn each_groups_picture_round_trips_and_leaves_the_rest_of_the_group() {
   let app = app(
     &with_groups(
-      "[transfers.groups.user_defined.friends]\nupload = { slots = 3 }\n\
-       answers = { description = \"hi\" }\n[transfers.groups.user_defined.others]\n",
+      "[transfers.groups.friends]\nupload = { slots = 3 }\n\
+       answers = { description = \"hi\" }\n[transfers.groups.others]\n",
     ),
     &[],
   )
   .await;
-  for group in ["friends", "buddies", "leechers"] {
+  for group in ["friends", "buddies", "privileged"] {
     upload(&app, group, BLUE).await;
     let blue = picture(&app, group).await;
     upload(&app, group, RED).await;
@@ -120,10 +120,10 @@ async fn each_groups_picture_round_trips_and_leaves_the_rest_of_the_group() {
     assert_eq!(kept(&app), 0, "{group}");
   }
   let groups = &app.state.config.current().values.transfers.groups;
-  let friends = &groups.user_defined["friends"];
+  let friends = &groups["friends"];
   assert_eq!(friends.answers.description.as_deref(), Some("hi"));
   assert_eq!(friends.upload.slots, Some(Slots::from(3)));
-  assert!(groups.user_defined.contains_key("others"));
+  assert!(groups.contains_key("others"));
   app.state.config.reload().await.unwrap();
 }
 
@@ -149,12 +149,17 @@ async fn set(app: &TestApp, change: Value) {
   assert_eq!(answer.status, 200, "{:?}", answer.body);
 }
 
+/// The groups as the settings read them, after `change`.
+fn groups_with(app: &TestApp, change: impl FnOnce(&mut Value)) -> Value {
+  let mut groups = app.state.config.current().tree()["transfers"]["groups"].clone();
+  change(&mut groups);
+  groups
+}
+
 #[tokio::test]
 async fn an_options_write_that_leaves_a_picture_unnamed_removes_it() {
   let app = app(
-    &with_groups(
-      "[transfers.groups.user_defined.friends]\n[transfers.groups.user_defined.others]\n",
-    ),
+    &with_groups("[transfers.groups.friends]\n[transfers.groups.others]\n"),
     &[],
   )
   .await;
@@ -165,24 +170,26 @@ async fn an_options_write_that_leaves_a_picture_unnamed_removes_it() {
   // set to none
   set(
     &app,
-    json!({ "transfers.groups.buddies.answers.picture": "" }),
+    json!({ "transfers.groups": groups_with(&app, |groups| {
+      groups["buddies"]["answers"]["picture"] = json!("");
+    }) }),
   )
   .await;
   eventually("the red one is removed", async || kept(&app) == 1).await;
 
   // the group dropped, once with another group still sent its picture
-  let defined = "transfers.groups.user_defined";
-  let others =
-    app.state.config.current().tree()["transfers"]["groups"]["user_defined"]["others"].clone();
   upload(&app, "buddies", RED).await;
-  set(
-    &app,
-    json!({ defined: { "others": others }, "transfers.groups.buddies.answers.picture": "" }),
-  )
-  .await;
+  let one_left = groups_with(&app, |groups| {
+    groups["buddies"]["answers"]["picture"] = json!("");
+    groups.as_object_mut().unwrap().remove("friends");
+  });
+  set(&app, json!({ "transfers.groups": one_left })).await;
   eventually("the red one is removed again", async || kept(&app) == 1).await;
   assert!(!picture(&app, "others").await.is_empty());
-  set(&app, json!({ defined: {} })).await;
+  let none_left = groups_with(&app, |groups| {
+    groups.as_object_mut().unwrap().remove("others");
+  });
+  set(&app, json!({ "transfers.groups": none_left })).await;
   eventually("the blue one is removed", async || kept(&app) == 0).await;
 }
 
@@ -253,13 +260,11 @@ async fn an_override_over_the_file_leaves_the_picture_the_file_names() {
   upload(&app, "buddies", BLUE).await;
   upload(&app, "buddies", RED).await;
   assert_eq!(kept(&app), 2, "still, once an override named it too");
-  assert_eq!(
-    remove(&app, "buddies").await.status,
-    409,
-    "the file that sets it cannot be written"
-  );
+  assert_eq!(remove(&app, "buddies").await.status, 204);
+  assert_eq!(answers(&app, "buddies").await["picture"], json!(null));
+  assert_eq!(kept(&app), 1, "the file names it under the override");
   let app = app.restarted(&[]).await;
-  let override_removed = json!({ "unset": ["transfers.groups.buddies.answers.picture"] });
+  let override_removed = json!({ "unset": ["transfers.groups"] });
   let patched = app
     .send(request("PATCH", "/api/v0/options", Some(override_removed)))
     .await;
@@ -270,9 +275,7 @@ async fn an_override_over_the_file_leaves_the_picture_the_file_names() {
 #[tokio::test]
 async fn an_override_removes_the_pictures_only_it_named() {
   let app = app(
-    &with_groups(
-      "[transfers.groups.user_defined.friends]\n[transfers.groups.user_defined.others]\n",
-    ),
+    &with_groups("[transfers.groups.friends]\n[transfers.groups.others]\n"),
     &[],
   )
   .await;
@@ -291,7 +294,7 @@ async fn an_override_removes_the_pictures_only_it_named() {
   upload(&app, "leechers", BLUE).await;
   assert_eq!(remove(&app, "leechers").await.status, 204);
   assert_eq!(kept(&app), 1, "still, once another group was sent it");
-  let override_removed = json!({ "unset": ["transfers.groups.user_defined"] });
+  let override_removed = json!({ "unset": ["transfers.groups"] });
   let patched = app
     .send(request("PATCH", "/api/v0/options", Some(override_removed)))
     .await;
@@ -341,7 +344,7 @@ async fn a_picture_that_cannot_be_read_has_no_url() {
   let app = app(CONFIG, &[]).await;
   upload(&app, "buddies", BLUE).await;
   let options = app.state.config.current();
-  let answers_set = &options.values.transfers.groups.buddies.answers;
+  let answers_set = &options.values.transfers.groups["buddies"].answers;
   let Some(reseek_config::GroupPicture::File(path)) = &answers_set.picture else {
     panic!("no file is named");
   };

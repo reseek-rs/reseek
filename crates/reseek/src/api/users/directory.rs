@@ -145,9 +145,9 @@ async fn set_notes(
   Ok(StatusCode::NO_CONTENT)
 }
 
-/// Puts a user in exactly the groups named, up to 64: user-defined groups of the configuration
-/// that list no countries, and any the user was put in already. An empty list takes them out of
-/// every group we put them in.
+/// Puts a user in exactly the groups named, up to 64: groups of the configuration other than
+/// `default`, and any the user was put in already. An empty list takes them out of every group we
+/// put them in, and leaves the ones whose rules put them in.
 #[utoipa::path(
   put, path = "/users/{username}/groups", tag = "users", request_body = UserGroups,
   params(("username" = String, Path, description = "the user"), UsernameQuery),

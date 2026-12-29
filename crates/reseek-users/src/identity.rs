@@ -98,7 +98,7 @@ impl Directory {
   }
 
   /// Whether a request in `username`'s name from `from` is decided by `placement`, theirs:
-  /// always when it puts them in no group but a country's, as it does anyone at the address; else
+  /// always when only their country puts them in any group, as it does anyone at the address; else
   /// only from the address the server reports for them.
   pub(super) async fn counts_as(
     &self,

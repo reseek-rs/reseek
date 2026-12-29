@@ -334,6 +334,11 @@
         "slots": null,
         "speed_limit": null
       },
+      "group_order": [
+        "privileged",
+        "buddies",
+        "leechers"
+      ],
       "groups": {
         "buddies": {
           "answers": {
@@ -345,6 +350,14 @@
             "refusal_reason": null,
             "upload_slots": null,
             "upload_speed": null
+          },
+          "buddies": true,
+          "color": "green",
+          "countries": [],
+          "privileged": false,
+          "shares_fewer_than": {
+            "directories": null,
+            "files": null
           },
           "upload": {
             "limits": {
@@ -370,6 +383,24 @@
           }
         },
         "default": {
+          "answers": {
+            "description": null,
+            "free_slot": null,
+            "picture": null,
+            "queue_length": null,
+            "queue_place": null,
+            "refusal_reason": null,
+            "upload_slots": null,
+            "upload_speed": null
+          },
+          "buddies": false,
+          "color": "blue",
+          "countries": [],
+          "privileged": false,
+          "shares_fewer_than": {
+            "directories": null,
+            "files": null
+          },
           "upload": {
             "limits": {
               "daily": {
@@ -404,7 +435,11 @@
             "upload_slots": null,
             "upload_speed": null
           },
-          "thresholds": {
+          "buddies": false,
+          "color": "orange",
+          "countries": [],
+          "privileged": false,
+          "shares_fewer_than": {
             "directories": 1,
             "files": 1
           },
@@ -431,11 +466,48 @@
             "strategy": null
           }
         },
-        "order": [
-          "buddies",
-          "leechers"
-        ],
-        "user_defined": {}
+        "privileged": {
+          "answers": {
+            "description": null,
+            "free_slot": null,
+            "picture": null,
+            "queue_length": null,
+            "queue_place": null,
+            "refusal_reason": null,
+            "upload_slots": null,
+            "upload_speed": null
+          },
+          "buddies": false,
+          "color": "violet",
+          "countries": [],
+          "privileged": true,
+          "shares_fewer_than": {
+            "directories": null,
+            "files": null
+          },
+          "upload": {
+            "limits": {
+              "daily": {
+                "failures": 0,
+                "files": 0,
+                "megabytes": 0
+              },
+              "queued": {
+                "failures": 0,
+                "files": 0,
+                "megabytes": 0
+              },
+              "weekly": {
+                "failures": 0,
+                "files": 0,
+                "megabytes": 0
+              }
+            },
+            "slots": 0,
+            "speed_limit": 0,
+            "strategy": "firstinfirstout"
+          }
+        }
       },
       "ui": {
         "queue_refresh": "2m"
@@ -3450,7 +3522,7 @@
       "kind": {
         "list": "string"
       },
-      "doc": "Groups whose members may send this account files, such as `buddies`; `default` is everyone, and then a sender's name is not checked against their address. No one may when empty.",
+      "doc": "Groups whose members may send this account files; `default` is everyone, and then a sender's name is not checked against their address. No one may when empty.",
       "choices": null,
       "default": [],
       "apply": "live",
@@ -3608,888 +3680,7 @@
       "notApplied": null,
       "entries": []
     },
-    "transfers.groups.buddies.answers.description": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Profile text. Variables such as `{{user}}`, the name of the user asking, are replaced with their values, and an unknown one is left as written. Empty for no text.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.answers.free_slot": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Whether an upload slot is free: `yes`, `no` or `real`.",
-      "choices": [
-        "real",
-        "yes",
-        "no"
-      ],
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.answers.picture": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Profile picture: JPEG, GIF or BMP. Empty for no picture. A relative path counts from the file that sets it.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.answers.queue_length": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Number of queued uploads, or `real`.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.answers.queue_place": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Place in the upload queue of every file the user asks about, starting at 1, or `real`.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.answers.refusal_reason": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Reason a download is refused for a daily or weekly limit. Variables are replaced as in the profile text. Empty for the built-in reason. The queued limits keep their built-in reasons, which other clients ask again after.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.answers.upload_slots": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Number of upload slots, or `real`.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.answers.upload_speed": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Upload speed in search results in KiB/s, or `real`.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.limits.daily.failures": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of failed transfers. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.limits.daily.files": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of files. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.limits.daily.megabytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of megabytes. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.limits.queued.failures": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of failed transfers. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.limits.queued.files": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of files. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.limits.queued.megabytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of megabytes. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.limits.weekly.failures": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of failed transfers. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.limits.weekly.files": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of files. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.limits.weekly.megabytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of megabytes. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.slots": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of uploads of the group's own queue running at once, shared by its members. `0` for every slot.",
-      "choices": null,
-      "default": 0,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.speed_limit": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Total upload speed limit of the group's members together in KiB/s. `0` for no limit.",
-      "choices": null,
-      "default": 0,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.buddies.upload.strategy": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "How the group's own queue is served: `roundrobin`, one file per user in turn, or `firstinfirstout`, in the order queued. Setting it or `slots` gives the group a queue of its own.",
-      "choices": [
-        "roundrobin",
-        "firstinfirstout"
-      ],
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.limits.daily.failures": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of failed transfers. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.limits.daily.files": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of files. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.limits.daily.megabytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of megabytes. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.limits.queued.failures": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of failed transfers. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.limits.queued.files": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of files. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.limits.queued.megabytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of megabytes. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.limits.weekly.failures": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of failed transfers. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.limits.weekly.files": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of files. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.limits.weekly.megabytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of megabytes. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.slots": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of uploads of the group's own queue running at once, shared by its members. `0` for every slot.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.speed_limit": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Total upload speed limit of the group's members together in KiB/s. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.default.upload.strategy": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "How the group's own queue is served: `roundrobin`, one file per user in turn, or `firstinfirstout`, in the order queued. Setting it or `slots` gives the group a queue of its own.",
-      "choices": [
-        "roundrobin",
-        "firstinfirstout"
-      ],
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.answers.description": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Profile text. Variables such as `{{user}}`, the name of the user asking, are replaced with their values, and an unknown one is left as written. Empty for no text.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.answers.free_slot": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Whether an upload slot is free: `yes`, `no` or `real`.",
-      "choices": [
-        "real",
-        "yes",
-        "no"
-      ],
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.answers.picture": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Profile picture: JPEG, GIF or BMP. Empty for no picture. A relative path counts from the file that sets it.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.answers.queue_length": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Number of queued uploads, or `real`.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.answers.queue_place": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Place in the upload queue of every file the user asks about, starting at 1, or `real`.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.answers.refusal_reason": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Reason a download is refused for a daily or weekly limit. Variables are replaced as in the profile text. Empty for the built-in reason. The queued limits keep their built-in reasons, which other clients ask again after.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.answers.upload_slots": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Number of upload slots, or `real`.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.answers.upload_speed": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "Upload speed in search results in KiB/s, or `real`.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.thresholds.directories": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Minimum number of shared directories.",
-      "choices": null,
-      "default": 1,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.thresholds.files": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Minimum number of shared files.",
-      "choices": null,
-      "default": 1,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.limits.daily.failures": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of failed transfers. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.limits.daily.files": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of files. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.limits.daily.megabytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of megabytes. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.limits.queued.failures": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of failed transfers. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.limits.queued.files": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of files. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.limits.queued.megabytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of megabytes. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.limits.weekly.failures": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of failed transfers. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.limits.weekly.files": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of files. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.limits.weekly.megabytes": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of megabytes. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.slots": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Maximum number of uploads of the group's own queue running at once, shared by its members. `0` for every slot.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.speed_limit": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "integer",
-      "doc": "Total upload speed limit of the group's members together in KiB/s. `0` for no limit.",
-      "choices": null,
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.leechers.upload.strategy": {
-      "source": {
-        "layer": "default"
-      },
-      "file": "config.toml",
-      "envVar": null,
-      "cliFlag": null,
-      "kind": "string",
-      "doc": "How the group's own queue is served: `roundrobin`, one file per user in turn, or `firstinfirstout`, in the order queued. Setting it or `slots` gives the group a queue of its own.",
-      "choices": [
-        "roundrobin",
-        "firstinfirstout"
-      ],
-      "default": null,
-      "apply": "live",
-      "secret": false,
-      "notApplied": null,
-      "entries": []
-    },
-    "transfers.groups.order": {
+    "transfers.group_order": {
       "source": {
         "layer": "default"
       },
@@ -4499,9 +3690,10 @@
       "kind": {
         "list": "string"
       },
-      "doc": "Order of the groups, highest first. Privileged users always go first and `default`, which is everyone, always last. Must list `buddies` and `leechers`; a user-defined group not listed goes just above `default`, and a name no group has is passed over.",
+      "doc": "Order of the groups, highest first. Each setting comes from the highest group the user is in that sets it. A group not listed goes just above `default`, which is always last, and a name no group has is passed over.",
       "choices": null,
       "default": [
+        "privileged",
         "buddies",
         "leechers"
       ],
@@ -4510,7 +3702,7 @@
       "notApplied": null,
       "entries": []
     },
-    "transfers.groups.user_defined": {
+    "transfers.groups": {
       "source": {
         "layer": "default"
       },
@@ -4518,13 +3710,224 @@
       "envVar": null,
       "cliFlag": null,
       "kind": "map",
-      "doc": "User-defined groups by name. A name is 1 to 32 characters from `a-z`, `0-9`, `_` and `-`.",
+      "doc": "User groups by name, which determine the upload queue, slots and limits of each user. A user is in a group when any of its rules holds for them or they were put in it. `default` is everyone: it takes only upload settings and cannot be removed. A name is 1 to 32 characters from `a-z`, `0-9`, `_` and `-`.",
       "choices": null,
-      "default": {},
+      "default": {
+        "buddies": {
+          "answers": {
+            "description": null,
+            "free_slot": null,
+            "picture": null,
+            "queue_length": null,
+            "queue_place": null,
+            "refusal_reason": null,
+            "upload_slots": null,
+            "upload_speed": null
+          },
+          "buddies": true,
+          "color": "green",
+          "countries": [],
+          "privileged": false,
+          "shares_fewer_than": {
+            "directories": null,
+            "files": null
+          },
+          "upload": {
+            "limits": {
+              "daily": {
+                "failures": null,
+                "files": null,
+                "megabytes": null
+              },
+              "queued": {
+                "failures": null,
+                "files": null,
+                "megabytes": null
+              },
+              "weekly": {
+                "failures": null,
+                "files": null,
+                "megabytes": null
+              }
+            },
+            "slots": 0,
+            "speed_limit": 0,
+            "strategy": null
+          }
+        },
+        "default": {
+          "answers": {
+            "description": null,
+            "free_slot": null,
+            "picture": null,
+            "queue_length": null,
+            "queue_place": null,
+            "refusal_reason": null,
+            "upload_slots": null,
+            "upload_speed": null
+          },
+          "buddies": false,
+          "color": "blue",
+          "countries": [],
+          "privileged": false,
+          "shares_fewer_than": {
+            "directories": null,
+            "files": null
+          },
+          "upload": {
+            "limits": {
+              "daily": {
+                "failures": null,
+                "files": null,
+                "megabytes": null
+              },
+              "queued": {
+                "failures": null,
+                "files": null,
+                "megabytes": null
+              },
+              "weekly": {
+                "failures": null,
+                "files": null,
+                "megabytes": null
+              }
+            },
+            "slots": null,
+            "speed_limit": null,
+            "strategy": null
+          }
+        },
+        "leechers": {
+          "answers": {
+            "description": null,
+            "free_slot": null,
+            "picture": null,
+            "queue_length": null,
+            "queue_place": null,
+            "refusal_reason": null,
+            "upload_slots": null,
+            "upload_speed": null
+          },
+          "buddies": false,
+          "color": "orange",
+          "countries": [],
+          "privileged": false,
+          "shares_fewer_than": {
+            "directories": 1,
+            "files": 1
+          },
+          "upload": {
+            "limits": {
+              "daily": {
+                "failures": null,
+                "files": null,
+                "megabytes": null
+              },
+              "queued": {
+                "failures": null,
+                "files": null,
+                "megabytes": null
+              },
+              "weekly": {
+                "failures": null,
+                "files": null,
+                "megabytes": null
+              }
+            },
+            "slots": null,
+            "speed_limit": null,
+            "strategy": null
+          }
+        },
+        "privileged": {
+          "answers": {
+            "description": null,
+            "free_slot": null,
+            "picture": null,
+            "queue_length": null,
+            "queue_place": null,
+            "refusal_reason": null,
+            "upload_slots": null,
+            "upload_speed": null
+          },
+          "buddies": false,
+          "color": "violet",
+          "countries": [],
+          "privileged": true,
+          "shares_fewer_than": {
+            "directories": null,
+            "files": null
+          },
+          "upload": {
+            "limits": {
+              "daily": {
+                "failures": 0,
+                "files": 0,
+                "megabytes": 0
+              },
+              "queued": {
+                "failures": 0,
+                "files": 0,
+                "megabytes": 0
+              },
+              "weekly": {
+                "failures": 0,
+                "files": 0,
+                "megabytes": 0
+              }
+            },
+            "slots": 0,
+            "speed_limit": 0,
+            "strategy": "firstinfirstout"
+          }
+        }
+      },
       "apply": "live",
       "secret": false,
       "notApplied": null,
       "entries": [
+        {
+          "key": "buddies",
+          "kind": "bool",
+          "doc": "Puts the buddies in the group.",
+          "choices": null,
+          "default": false,
+          "secret": false
+        },
+        {
+          "key": "privileged",
+          "kind": "bool",
+          "doc": "Puts the users the server calls privileged in the group.",
+          "choices": null,
+          "default": false,
+          "secret": false
+        },
+        {
+          "key": "shares_fewer_than.files",
+          "kind": "integer",
+          "doc": "Number of shared files. The files count for nothing when not set.",
+          "choices": null,
+          "default": null,
+          "secret": false
+        },
+        {
+          "key": "shares_fewer_than.directories",
+          "kind": "integer",
+          "doc": "Number of shared directories. The directories count for nothing when not set.",
+          "choices": null,
+          "default": null,
+          "secret": false
+        },
+        {
+          "key": "countries",
+          "kind": {
+            "list": "string"
+          },
+          "doc": "Puts the users of these countries in the group: two-letter codes such as `SE`. The country is that of the user's address in `users.country_database`, and holds for no one while that is off. A share shown to the group is not shown to a user who is in it only by country.",
+          "choices": null,
+          "default": [],
+          "secret": false
+        },
         {
           "key": "upload.strategy",
           "kind": "string",
@@ -4711,16 +4114,6 @@
             "gray"
           ],
           "default": "blue",
-          "secret": false
-        },
-        {
-          "key": "countries",
-          "kind": {
-            "list": "string"
-          },
-          "doc": "Two-letter codes of the countries whose users are the group's members, such as `SE`. The country is that of the user's address in `users.country_database`, and the group has no members while that is off. No one else can be put in such a group, and no share can be shown to it. Empty for a group users are put in.",
-          "choices": null,
-          "default": [],
           "secret": false
         }
       ]

@@ -1,5 +1,5 @@
-//! The groups: every group with how many users are in it, and moving or letting go all the
-//! members of one, such as a group the configuration no longer has. Which groups exist and their
+//! The groups: every group with how many users are in it, and moving or letting go everyone
+//! put in one, such as a group the configuration no longer has. Which groups exist and their
 //! settings are options; who is in them is changed per user with `PUT /users/{username}/groups`.
 
 use api_types::users::{GroupList, GroupMembersChanged, GroupMove};
@@ -21,8 +21,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(let_go))
 }
 
-/// Every group: privileged, the others in the order they go, then the names of groups the
-/// configuration no longer has that still have members.
+/// Every group: those of the configuration in the order they go, `default` last, then the names of
+/// groups it no longer has that still have members.
 #[utoipa::path(
   operation_id = "list_groups",
   get, path = "/groups", tag = "users",
@@ -38,8 +38,8 @@ async fn list(
   Ok(Json(app.services.users.groups().await?))
 }
 
-/// Moves every member of a group into a user-defined group of the configuration that lists no
-/// countries; a member of both is kept once.
+/// Moves every user put in a group into another group of the configuration, any but `default`. A
+/// member of both is kept once, and one the group's rules put in it stays.
 #[utoipa::path(
   post, path = "/groups/{name}/members/move", tag = "users", request_body = GroupMove,
   params(("name" = String, Path, description = "the group whose members move")),
@@ -66,7 +66,7 @@ async fn move_members(
   Ok(Json(GroupMembersChanged { users }))
 }
 
-/// Takes every member out of a group.
+/// Takes every user put in a group out of it. One its rules put in it stays.
 #[utoipa::path(
   delete, path = "/groups/{name}/members", tag = "users",
   params(("name" = String, Path, description = "the group")),

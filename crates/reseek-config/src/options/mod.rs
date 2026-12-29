@@ -52,10 +52,8 @@ pub use soulseek::{
   SoulseekConnection, SoulseekInterests, SoulseekLimits, SoulseekProxy,
 };
 pub use transfers::{
-  BUDDIES_GROUP, BUILTIN_GROUPS, Buddies, DEFAULT_GROUP, Destination, Download, Group, GroupUpload,
-  Groups, LEECHERS_GROUP, LeecherThresholds, Leechers, Limit, Limits, PRIVILEGED_GROUP,
-  Permissions, Received, Retry, Slots, Transfers, TransfersUi, Upload, UserDefinedGroup,
-  is_group_name,
+  DEFAULT_GROUP, Destination, Download, Group, GroupUpload, Limit, Limits, Permissions, Received,
+  Retry, SharesFewerThan, Slots, Transfers, TransfersUi, Upload, is_group_name,
 };
 pub use users::{CountryDatabase, DBIP_COUNTRY_LITE, Users};
 pub use web::{Certificate, Cors, Https, Live, Web, WebFiles};

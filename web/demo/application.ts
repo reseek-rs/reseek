@@ -10,7 +10,7 @@ import { ago, ahead, STARTED } from "./clock.ts";
 import { address, BRANCH, CHILDREN, ME } from "./names.ts";
 import { get, json, type Route } from "./router.ts";
 import { DOWNLOADS, INCOMPLETE } from "./transfers.ts";
-import { BLOCK_RULES, GROUPS } from "./users.ts";
+import { BLOCK_RULES, groupList, GROUPS } from "./users.ts";
 
 // the json import widens every string, which the daemon's types narrow
 const VIEW = view as unknown as Schemas["ConfigView"];
@@ -88,20 +88,26 @@ const SET: Record<string, unknown> = {
   "blocking.patterns": BLOCK_RULES.patterns,
   "blocking.networks": BLOCK_RULES.networks,
   "blocking.countries": BLOCK_RULES.countries,
-  "transfers.groups.user_defined": Object.fromEntries(
-    GROUPS.map((g) => [
-      g.name,
-      {
-        color: g.color,
-        countries: g.countries ?? [],
-        answers: g.answers ?? {},
-        upload: {
-          ...(valueAt(VIEW.values, "transfers.groups.default.upload") as Record<string, unknown>),
-          ...g.upload
+  "transfers.group_order": groupList()
+    .groups.map((g) => g.name)
+    .filter((name) => name !== "default"),
+  "transfers.groups": {
+    ...(valueAt(VIEW.values, "transfers.groups") as Record<string, unknown>),
+    ...Object.fromEntries(
+      GROUPS.map((g) => [
+        g.name,
+        {
+          color: g.color,
+          countries: g.countries ?? [],
+          answers: g.answers ?? {},
+          upload: {
+            ...(valueAt(VIEW.values, "transfers.groups.default.upload") as Record<string, unknown>),
+            ...g.upload
+          }
         }
-      }
-    ])
-  )
+      ])
+    )
+  }
 };
 
 /** What the demo's configuration file sets, which a save changes until the demo stops */

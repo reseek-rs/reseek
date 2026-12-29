@@ -596,6 +596,26 @@ async fn a_privileged_user_is_queued_past_the_limits() {
 }
 
 #[tokio::test]
+async fn a_privileged_user_is_held_to_the_limits_their_group_sets() {
+  let (_files, app, _server) =
+    reported_app("[transfers.groups.privileged.upload.limits]\nqueued = { files = 1 }\n").await;
+  let mut queued = Row::new(
+    "vip",
+    TransferDirection::Upload,
+    TransferStates::QueuedLocally,
+  );
+  queued.filename = "Music\\Album\\02.mp3".to_string();
+  insert(&app.state.transfers, vec![queued]).await;
+  // the server says she is not privileged when first asked, and lists her after
+  user_info(&edges(&app), "vip", from(REPORTED)).await;
+  app.state.users.privileged_listed(&["vip".to_string()]);
+  assert_eq!(
+    asked(&app, "vip", SHARED).await.as_deref(),
+    Some("Too many files")
+  );
+}
+
+#[tokio::test]
 async fn a_name_in_no_group_is_answered_without_asking_where_it_is() {
   use soulseek_proto::server::{UserStatistics, UserStats, UserStatus};
   use soulseek_proto::{ServerRequest, ServerResponse, UserPresence};
@@ -839,7 +859,7 @@ async fn the_upload_calls_find_an_upload_by_its_user_and_id() {
 
 #[tokio::test]
 async fn a_group_we_put_a_user_in_takes_effect_at_once() {
-  let (_files, app) = shared_app("[transfers.groups.user_defined.vip.upload]\nslots = 5\n").await;
+  let (_files, app) = shared_app("[transfers.groups.vip.upload]\nslots = 5\n").await;
   assert_eq!(app.state.users.queue_group("zoe"), "default");
   let (status, _) = app
     .call(

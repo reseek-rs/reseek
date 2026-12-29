@@ -262,7 +262,6 @@ impl AppState {
         transfers: transfers.clone(),
         messaging: reseek_messaging::reads(&messaging_db),
         config: config.clone(),
-        state: state.clone(),
         live: live.clone(),
         events: events.clone(),
         shares: shares.clone(),
@@ -352,7 +351,6 @@ impl AppState {
       shutdown.clone(),
     );
     peers.attach(&network, uploads.clone(), downloads.clone());
-    uploads.switch_speed_limits(alternative);
     let mut services = Services::unavailable();
     services.transfers = Arc::new(Transfers {
       downloads: downloads.clone(),

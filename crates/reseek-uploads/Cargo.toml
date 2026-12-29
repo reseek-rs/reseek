@@ -29,13 +29,13 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+reseek-config = { workspace = true, features = ["testing"] }
 reseek-core = { workspace = true, features = ["testing"] }
 reseek-network = { workspace = true, features = ["testing"] }
 reseek-transfer-records = { workspace = true, features = ["testing"] }
 reseek-users = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
-toml.workspace = true
 
 [features]
 # the hooks the daemon's tests reach the queue, the requests in flight and the intake's backlog with

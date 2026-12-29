@@ -4083,7 +4083,6 @@ dependencies = [
  "thiserror 2.0.24",
  "tokio",
  "tokio-util",
- "toml",
  "tracing",
  "uuid",
 ]

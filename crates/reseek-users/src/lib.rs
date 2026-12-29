@@ -85,7 +85,6 @@ use known::Known;
 use reseek_config::{Options, SoulseekInterests};
 use reseek_core::events::EventBus;
 use reseek_core::live::Live;
-use reseek_core::state::StateOwner;
 use reseek_core::turns::Turns;
 use reseek_shares::Shares;
 use reseek_shares::db::{Database, DbError, Location};
@@ -106,6 +105,9 @@ pub struct MessagingReads {
   pub figures: MessagingRead<(MessageCounts, Option<DateTime<Utc>>)>,
 }
 
+/// The option every group is under.
+const GROUPS: &str = "transfers.groups";
+
 /// How long a summary is served again without being built anew.
 const SUMMARY_FOR: Duration = Duration::from_secs(60);
 /// How long the stop waits for statistics being fetched again.
@@ -123,8 +125,6 @@ pub struct Directory {
   /// for them
   tasks: TaskTracker,
   config: Watcher<Options>,
-  /// the daemon's state, which says which speed limits are in force
-  state: StateOwner,
   live: Live,
   events: EventBus,
   /// the shares, told when a user's groups change what they see
@@ -139,7 +139,7 @@ pub struct Directory {
   /// the share aliases and groups of `shares.visible_to` warned of as letting no one see the
   /// share through that group
   unknown_share_groups: Mutex<BTreeSet<(String, String)>>,
-  /// the groups of `transfers.download.received.from` warned of as having no one in them
+  /// the groups of `transfers.download.received.from` warned of as not in the configuration
   unknown_sender_groups: Mutex<BTreeSet<String>>,
   figures: FigureCache,
   summaries: Mutex<HashMap<String, CachedSummary>>,
@@ -160,8 +160,6 @@ pub struct Directory {
 struct CachedSummary {
   at: Instant,
   options: Arc<Loaded<Options>>,
-  /// the alternative speed limits were in force
-  alternative: bool,
   summary: UserSummary,
 }
 
@@ -174,8 +172,6 @@ pub struct Parts {
   pub messaging: MessagingReads,
   /// the configuration, whose blocks, groups and blocklist the directory follows
   pub config: Watcher<Options>,
-  /// the daemon's state, which says which speed limits are in force
-  pub state: StateOwner,
   /// the event stream, which each user's changes are pushed to
   pub live: Live,
   /// the events the directory raises
@@ -200,7 +196,6 @@ impl Directory {
       transfers,
       messaging,
       config,
-      state,
       live,
       events,
       shares,
@@ -236,7 +231,6 @@ impl Directory {
       client: OnceLock::new(),
       tasks: TaskTracker::new(),
       config,
-      state,
       live,
       events,
       shares,
@@ -254,7 +248,6 @@ impl Directory {
       impersonations: Impersonations::default(),
       interests_told: tokio::sync::Mutex::new(SoulseekInterests::default()),
     });
-    // nothing is kept for a browse yet
     directory.check_share_groups(&options);
     directory.check_sender_groups(&options);
     tokio::spawn(
@@ -454,8 +447,7 @@ impl Directory {
       .await
       .map_err(internal)?;
     let config = self.config.current();
-    let alternative = self.state.current().alternative_speed_limits;
-    let user = self.known_user(&config.values, alternative, username, row.as_ref(), block);
+    let user = self.known_user(&config.values, username, row.as_ref(), block);
     let user = self.with_network_and_conversation(user).await;
     let summary = profile::summary(user, row.as_ref(), &figures);
     let mut summaries = lock(&self.summaries);
@@ -465,7 +457,6 @@ impl Directory {
       CachedSummary {
         at: Instant::now(),
         options: config,
-        alternative,
         summary: summary.clone(),
       },
     );
@@ -499,7 +490,6 @@ impl Directory {
   fn known_user(
     &self,
     options: &Options,
-    alternative: bool,
     username: &str,
     row: Option<&Stored>,
     block: Option<Block>,
@@ -508,16 +498,12 @@ impl Directory {
     if let Some(address) = self.cached_address(username) {
       self.groups.keep_address(username, address);
     }
-    let placement = self.placement_of(options, username, row);
+    let facts = self.facts_shown(username, row);
+    let placement = self.placement_of(options, username, &facts);
     let country = self.country_of(username);
+    let privileged = facts.privileged;
     profile::known(
-      options,
-      alternative,
-      username,
-      row,
-      country,
-      block,
-      placement,
+      options, username, row, country, block, privileged, placement,
     )
   }
 
@@ -548,28 +534,6 @@ impl Directory {
         .live
         .publish(LiveFrame::UsersUpdated(Box::new(summary))),
       Err(e) => warn!(username, error = ?e, "user change not pushed"),
-    }
-  }
-
-  /// Pushes the summaries of the privileged users after the speed limits in force switched,
-  /// since their uploads go at the total upload limit in force.
-  pub async fn speed_limits_switched(&self) {
-    let privileged = self
-      .db
-      .read(|conn| {
-        conn
-          .prepare("SELECT username FROM users WHERE is_privileged = 1")?
-          .query_map([], |row| row.get::<_, String>(0))?
-          .collect::<rusqlite::Result<Vec<_>>>()
-      })
-      .await;
-    match privileged {
-      Ok(privileged) => {
-        for username in &privileged {
-          self.push(username).await;
-        }
-      }
-      Err(e) => warn!(error = %e, "privileged users not pushed after the speed limits switched"),
     }
   }
 
@@ -694,19 +658,17 @@ impl Directory {
     Ok(count)
   }
 
-  /// Warns of each share listed in `shares.visible_to` for a group no member can see it through,
-  /// when it comes to be listed so, and says so when it no longer is: such a group shows the
-  /// share to no one. Returns whether any came or went, which changes what the members of
-  /// those groups see.
-  fn check_share_groups(&self, options: &Options) -> bool {
+  /// Warns of each share listed in `shares.visible_to` for a group no one can see it through,
+  /// when it comes to be listed so, and says so when it no longer is.
+  fn check_share_groups(&self, options: &Options) {
     let now = groups::unknown_share_groups(options);
     let mut before = lock(&self.unknown_share_groups);
     for (alias, group) in now.difference(&before) {
       warn!(
         alias,
         group,
-        "a share in shares.visible_to is shown to a group no users are put in; no one sees it \
-         through that group"
+        "a share in shares.visible_to is shown to a group the configuration does not have, or to \
+         default; no one sees it through that group"
       );
     }
     for (alias, group) in before.difference(&now) {
@@ -715,21 +677,19 @@ impl Directory {
         group, "a share in shares.visible_to no longer names that group"
       );
     }
-    let changed = now != *before;
     *before = now;
-    changed
   }
 
-  /// Warns of each group in `transfers.download.received.from` that no user can be in, when it
-  /// comes to be listed, and says so when it no longer is: no one sends files through it.
+  /// Warns of each group in `transfers.download.received.from` the configuration does not have,
+  /// when it comes to be listed, and says so when it no longer is: no one sends files through it.
   fn check_sender_groups(&self, options: &Options) {
     let now = groups::unknown_sender_groups(options);
     let mut before = lock(&self.unknown_sender_groups);
     for group in now.difference(&before) {
       warn!(
         group,
-        "transfers.download.received.from names a group no one can be in; no one may send \
-         files through it"
+        "transfers.download.received.from names a group the configuration does not have; no \
+         one may send files through it"
       );
     }
     for group in before.difference(&now) {
@@ -755,7 +715,9 @@ impl Directory {
         Ok(change) => {
           let options = &change.current.values;
           self.blocks.configure(options);
-          if self.check_share_groups(options) {
+          self.check_share_groups(options);
+          // the rules say who is in each group, and so who sees the shares shown to it
+          if change.changed.iter().any(|key| key.starts_with(GROUPS)) {
             self.shares.forget_browse_views();
           }
           self.check_sender_groups(options);
@@ -781,9 +743,8 @@ impl Directory {
           );
           let options = self.config.current().values.clone();
           self.blocks.configure(&options);
-          if self.check_share_groups(&options) {
-            self.shares.forget_browse_views();
-          }
+          self.check_share_groups(&options);
+          self.shares.forget_browse_views();
           self.check_sender_groups(&options);
           self.reload_blocklist(&options).await;
           self.interests_changed().await;

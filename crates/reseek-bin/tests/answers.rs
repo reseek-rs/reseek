@@ -172,7 +172,7 @@ async fn each_user_is_told_what_their_group_sets() {
     dir.path().join("config.toml"),
     "[soulseek]\ndescription = \"hello {{user}}\"\n\
      [transfers.upload.limits.weekly]\nmegabytes = 1\n\
-     [transfers.groups.user_defined.friends.answers]\ndescription = \"hi friend {{user}}\"\n\
+     [transfers.groups.friends.answers]\ndescription = \"hi friend {{user}}\"\n\
      upload_slots = 40\nqueue_length = 12\nfree_slot = \"no\"\nupload_speed = 3\n\
      refusal_reason = \"too big, {{user}}\"\n\
      [blocking]\nrefusal_reason = \"no, {{user}}\"\n",

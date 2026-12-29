@@ -12,18 +12,18 @@ use super::store::{Info, Stored};
 use reseek_config::Options;
 
 /// What the directory holds about `username`, from their row when there is one, with their
-/// `country`, the block that applies to them and the groups `placement` puts them in, while the
-/// alternative speed limits are in force when `alternative`.
+/// `country`, the block that applies to them, whether the server calls them `privileged`, and the
+/// groups `placement` puts them in.
 pub fn known(
   options: &Options,
-  alternative: bool,
   username: &str,
   stored: Option<&Stored>,
   country: Option<String>,
   block: Option<Block>,
+  privileged: bool,
   placement: Placement,
 ) -> KnownUser {
-  let uploads = placement.uploads(options, alternative);
+  let uploads = placement.uploads(options);
   KnownUser {
     username: username.to_string(),
     known: stored.is_some(),
@@ -31,7 +31,7 @@ pub fn known(
     last_seen_at: stored.map(|s| s.last_seen_at),
     presence: stored.and_then(|s| s.presence.map(|(p, _)| p)),
     presence_at: stored.and_then(|s| s.presence.and_then(|(_, at)| at)),
-    is_privileged: placement.privileged,
+    is_privileged: privileged,
     statistics: stored
       .and_then(|s| s.statistics.clone())
       .map(|(statistics, fetched_at)| StoredStatistics {
@@ -186,11 +186,11 @@ mod tests {
     let placement = || crate::groups::place(&options, &Default::default(), false, None);
     let user = known(
       &options,
-      false,
       "alice",
       Some(&stored),
       None,
       None,
+      false,
       placement(),
     );
     let alice = summary(user, Some(&stored), &figures());
@@ -199,7 +199,7 @@ mod tests {
       Some("Jazz.\nVinyl rips.\nAsk first.")
     );
     assert_eq!(alice.notes.as_deref(), Some("met in #indie\nfast"));
-    let bob = known(&options, false, "bob", None, None, None, placement());
+    let bob = known(&options, "bob", None, None, None, false, placement());
     let empty = summary(bob, None, &figures());
     assert_eq!((empty.description, empty.notes), (None, None));
   }

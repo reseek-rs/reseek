@@ -26,8 +26,8 @@ use serde_json::{Value, json};
 const CONFIG: &str = "[soulseek]\nusername = \"me\"\n\
                       [web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n\
                       [blocking]\nusers = [\"mallory\"]\n\
-                      [transfers.groups.user_defined.friends]\ncolor = \"teal\"\n\
-                      [transfers.groups.user_defined.vip.upload]\nslots = 2\n";
+                      [transfers.groups.friends]\ncolor = \"teal\"\n\
+                      [transfers.groups.vip.upload]\nslots = 2\n";
 
 #[tokio::test]
 async fn a_block_request_is_checked_before_it_is_made() {
@@ -110,7 +110,9 @@ async fn groups_are_set_per_user_and_moved_or_let_go_together() {
     (names, summary["uploads"].clone())
   };
   assert_eq!(set(&["vip", "nope"]).await, 400, "only a defined group");
-  assert_eq!(set(&["buddies"]).await, 400, "buddies is the buddy list");
+  assert_eq!(set(&["default"]).await, 400, "everyone is in it already");
+  assert_eq!(set(&["buddies"]).await, 204, "beside its rule");
+  assert_eq!(groups_of().await.0, ["buddies"]);
   assert_eq!(set(&["vip"]).await, 204);
   assert_eq!(
     groups_of().await.1,
@@ -151,10 +153,7 @@ async fn groups_are_set_per_user_and_moved_or_let_go_together() {
     ]
   );
 
-  let without_vip = CONFIG.replace(
-    "[transfers.groups.user_defined.vip.upload]\nslots = 2\n",
-    "",
-  );
+  let without_vip = CONFIG.replace("[transfers.groups.vip.upload]\nslots = 2\n", "");
   std::fs::write(app.dir.path().join("config.toml"), without_vip).unwrap();
   app.state.config.reload().await.unwrap();
   let (names, upload) = groups_of().await;
@@ -191,10 +190,10 @@ async fn a_group_made_at_run_time_outlasts_a_config_file_change() {
   let app = app(CONFIG, &[]).await;
   // the group editor sends the whole map of groups with the new one in it
   let (_, view) = app.call("GET", "/api/v0/options/view", None).await;
-  let mut groups = view["values"]["transfers"]["groups"]["user_defined"].clone();
+  let mut groups = view["values"]["transfers"]["groups"].clone();
   assert_eq!(groups["friends"]["color"], "teal");
   groups["mates"] = json!({ "color": "pink", "upload": { "slots": 3 } });
-  let body = json!({ "set": { "transfers.groups.user_defined": groups } });
+  let body = json!({ "set": { "transfers.groups": groups } });
   let (status, answer) = app.call("PATCH", "/api/v0/options", Some(body)).await;
   assert_eq!(status, 200, "{answer}");
 
@@ -204,10 +203,18 @@ async fn a_group_made_at_run_time_outlasts_a_config_file_change() {
   let current = app.state.config.current();
   let transfers = &current.values.transfers;
   assert_eq!(transfers.upload.slots, 7);
-  let defined = &transfers.groups.user_defined;
+  let defined = &transfers.groups;
   assert_eq!(
     defined.keys().collect::<Vec<_>>(),
-    ["friends", "mates", "vip"]
+    [
+      "buddies",
+      "default",
+      "friends",
+      "leechers",
+      "mates",
+      "privileged",
+      "vip"
+    ]
   );
   assert_eq!(defined["mates"].upload.slots, Some(Slots::from(3)));
   assert_eq!(
@@ -227,6 +234,30 @@ async fn a_group_made_at_run_time_outlasts_a_config_file_change() {
     .find(|g| g["name"] == "mates")
     .map(|g| g["defined"].clone());
   assert_eq!(mates, Some(json!(true)));
+}
+
+#[tokio::test]
+async fn a_group_of_countries_lists_the_shares_its_members_by_hand_see() {
+  let config = format!(
+    "{CONFIG}[transfers.groups.nordic]\ncountries = [\"SE\"]\n\
+     [shares.visible_to]\nPrivate = [\"nordic\", \"default\"]\n"
+  );
+  let app = app(&config, &[]).await;
+  let put = Some(json!({ "groups": ["nordic"] }));
+  let (status, _) = app.call("PUT", "/api/v0/users/bob/groups", put).await;
+  assert_eq!(status, 204);
+  assert_eq!(
+    app.state.users.sees("bob"),
+    std::collections::BTreeSet::from(["nordic".to_string()])
+  );
+  let (_, listed) = app.call("GET", "/api/v0/groups", None).await;
+  let shares = |name: &str| {
+    let mut groups = listed["groups"].as_array().unwrap().iter();
+    groups.find(|g| g["name"] == name).unwrap()["shares"].clone()
+  };
+  assert_eq!(shares("nordic"), json!(["Private"]));
+  assert_eq!(shares("friends"), json!([]));
+  assert_eq!(shares("default"), json!([]), "default shows no one a share");
 }
 
 /// Each listed block's user and source.
@@ -1616,7 +1647,10 @@ async fn the_privileged_list_does_not_wait_for_the_summaries_it_pushes() {
   // alice's summary is being built, so pushing it waits
   let building = testing::hold_summary(users, "alice").await;
   users.privileged_listed(&["alice".to_string()]);
-  assert!(users.placement("alice").privileged, "taken at once");
+  assert!(
+    users.placement("alice").is_in("privileged"),
+    "taken at once"
+  );
   drop(building);
   assert_eq!(next_pushed(&mut stream).await["isPrivileged"], true);
 }
@@ -1643,13 +1677,13 @@ async fn a_user_the_next_privileged_list_leaves_out_is_privileged_no_more() {
   assert_eq!(next_pushed(&mut stream).await["isPrivileged"], true);
   users.session_ended();
   users.privileged_listed(&["bob".to_string()]);
-  assert!(!users.placement("alice").privileged);
-  assert!(users.placement("bob").privileged);
+  assert!(!users.placement("alice").is_in("privileged"));
+  assert!(users.placement("bob").is_in("privileged"));
   assert_eq!(next_pushed(&mut stream).await["isPrivileged"], false);
   // a grant names one user and takes nothing from the others
   users.privileges_granted("alice");
-  assert!(users.placement("alice").privileged);
-  assert!(users.placement("bob").privileged);
+  assert!(users.placement("alice").is_in("privileged"));
+  assert!(users.placement("bob").is_in("privileged"));
 }
 
 /// Whether `summary` shows its user among the leechers.

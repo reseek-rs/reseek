@@ -440,10 +440,7 @@
               <a href={href("/profile")} class="text-xs text-accent hover:underline">
                 Edit on the profile page
               </a>
-            {:else if
-              field.key === "transfers.groups.order" ||
-              field.key === "transfers.groups.user_defined"
-            }
+            {:else if field.key === "transfers.group_order" || field.key === "transfers.groups"}
               <a href={href("/users?tab=groups")} class="text-xs text-accent hover:underline">
                 Edit on the groups page
               </a>

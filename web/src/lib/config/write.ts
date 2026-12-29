@@ -123,17 +123,9 @@ export const changedUnder = (failure: Refused): boolean =>
   (failure.error.startsWith("The options changed since they were read") ||
     failure.error.startsWith("The configuration file changed on disk"));
 
-/**
- * What `key` is called: its settings label, with the heading it is under when another option of
- * its section has the same label, or the key for an option without a field
- */
-const nameOf = (key: string) => {
-  const fields = sections.find((s) => s.fields.some((f) => f.key === key))?.fields ?? [];
-  const field = fields.find((f) => f.key === key);
-  if (!field) return key;
-  const shared = fields.some((f) => f !== field && f.label === field.label);
-  return shared && field.heading ? `${field.label} (${field.heading})` : field.label;
-};
+/** What `key` is called: its settings label, or the key for an option without a field */
+const nameOf = (key: string) =>
+  sections.flatMap((s) => s.fields).find((f) => f.key === key)?.label ?? key;
 
 /** The options of the view `after` whose values differ from those in `before` */
 export const changedBetween = (before: unknown, after: ConfigView): string[] =>

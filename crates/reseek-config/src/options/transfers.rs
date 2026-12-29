@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use api_types::users::BuiltinGroup;
+use api_types::users::GroupRule;
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
@@ -14,20 +14,120 @@ use super::answers::GroupAnswers;
 use crate::enums::{DestinationExists, GroupColor, QueueStrategy, RequestStyle, RetryPartial};
 
 /// Uploads, downloads and upload groups.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
 #[serde(default)]
 pub struct Transfers {
   /// Uploads to other users.
   pub upload: Upload,
   /// Downloads from other users.
   pub download: Download,
-  /// User groups that determine the upload queue, slots and limits of each user.
-  pub groups: Groups,
+  /// User groups by name, which determine the upload queue, slots and limits of each user. A user
+  /// is in a group when any of its rules holds for them or they were put in it. `default` is
+  /// everyone: it takes only upload settings and cannot be removed. A name is 1 to 32 characters
+  /// from `a-z`, `0-9`, `_` and `-`.
+  #[cascade(user_keyed)]
+  pub groups: BTreeMap<String, Group>,
+  /// Order of the groups, highest first. Each setting comes from the highest group the user is in
+  /// that sets it. A group not listed goes just above `default`, which is always last, and a name
+  /// no group has is passed over.
+  #[cascade(order)]
+  pub group_order: Vec<String>,
   /// Automatic behavior of the transfers page.
   pub ui: TransfersUi,
 }
 
+impl Default for Transfers {
+  fn default() -> Self {
+    let no_limit = Limit {
+      files: Some(0),
+      megabytes: Some(0),
+      failures: Some(0),
+    };
+    let privileged = Group {
+      privileged: true,
+      upload: GroupUpload {
+        strategy: Some(QueueStrategy::FirstInFirstOut),
+        slots: Some(Slots::Every),
+        speed_limit: Some(0),
+        limits: Limits {
+          queued: no_limit.clone(),
+          daily: no_limit.clone(),
+          weekly: no_limit,
+        },
+      },
+      color: GroupColor::Violet,
+      ..Group::default()
+    };
+    // slots of their own, so buddies have a queue served before everyone else's, and no speed
+    // limit, so one who shares too little is not slowed by the leechers' settings
+    let buddies = Group {
+      buddies: true,
+      upload: GroupUpload {
+        slots: Some(Slots::Every),
+        speed_limit: Some(0),
+        ..GroupUpload::default()
+      },
+      color: GroupColor::Green,
+      ..Group::default()
+    };
+    let leechers = Group {
+      shares_fewer_than: SharesFewerThan {
+        files: Some(1),
+        directories: Some(1),
+      },
+      color: GroupColor::Orange,
+      ..Group::default()
+    };
+    let shipped = [
+      ("privileged", privileged),
+      ("buddies", buddies),
+      ("leechers", leechers),
+    ];
+    Self {
+      upload: Upload::default(),
+      download: Download::default(),
+      group_order: shipped.iter().map(|(name, _)| name.to_string()).collect(),
+      groups: shipped
+        .into_iter()
+        .chain([(DEFAULT_GROUP, Group::default())])
+        .map(|(name, group)| (name.to_string(), group))
+        .collect(),
+      ui: TransfersUi::default(),
+    }
+  }
+}
+
 impl Transfers {
+  /// Every group but `default` with its name, highest first: those of `group_order` that exist,
+  /// then each it leaves out, by name.
+  pub fn ordered_groups(&self) -> Vec<(&str, &Group)> {
+    let listed = self
+      .group_order
+      .iter()
+      .filter_map(|name| self.groups.get_key_value(name));
+    let left_out = self
+      .groups
+      .iter()
+      .filter(|(name, _)| !self.group_order.contains(name));
+    listed
+      .chain(left_out)
+      .filter(|(name, _)| *name != DEFAULT_GROUP)
+      .map(|(name, group)| (name.as_str(), group))
+      .collect()
+  }
+
+  /// The upload settings of everyone.
+  ///
+  /// # Panics
+  ///
+  /// When the configuration has no group `default`, which the checks refuse.
+  pub fn everyones_upload(&self) -> &GroupUpload {
+    let everyone = self.groups.get(DEFAULT_GROUP);
+    &everyone
+      .expect("the checks refuse a configuration without it")
+      .upload
+  }
+
   /// The total upload speed limit in KiB/s, the alternative one when `alternative`. No limit
   /// when `None`.
   pub fn upload_speed_limit(&self, alternative: bool) -> Option<u32> {
@@ -165,8 +265,8 @@ impl Default for Download {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
 #[serde(default)]
 pub struct Received {
-  /// Groups whose members may send this account files, such as `buddies`; `default` is everyone,
-  /// and then a sender's name is not checked against their address. No one may when empty.
+  /// Groups whose members may send this account files; `default` is everyone, and then a sender's
+  /// name is not checked against their address. No one may when empty.
   pub from: Vec<String>,
   /// Largest file accepted. No limit when not set.
   #[cascade(kind = "size")]
@@ -248,21 +348,8 @@ pub struct Permissions {
   pub mode: Option<String>,
 }
 
-/// The group of users the server calls privileged.
-pub const PRIVILEGED_GROUP: &str = BuiltinGroup::Privileged.as_str();
-/// The group of users who share too little.
-pub const LEECHERS_GROUP: &str = BuiltinGroup::Leechers.as_str();
-/// The group of buddies.
-pub const BUDDIES_GROUP: &str = BuiltinGroup::Buddies.as_str();
-/// The group of everyone in no group with upload settings of its own.
-pub const DEFAULT_GROUP: &str = BuiltinGroup::Default.as_str();
-/// The names a user-defined group cannot have.
-pub const BUILTIN_GROUPS: [&str; 4] = [
-  PRIVILEGED_GROUP,
-  LEECHERS_GROUP,
-  BUDDIES_GROUP,
-  DEFAULT_GROUP,
-];
+/// The group of everyone, which holds the settings no group of the user sets.
+pub const DEFAULT_GROUP: &str = "default";
 
 /// Whether `name` can name a group: 1 to 32 of `a-z`, `0-9`, `_` and `-`.
 pub fn is_group_name(name: &str) -> bool {
@@ -270,130 +357,73 @@ pub fn is_group_name(name: &str) -> bool {
   !name.is_empty() && name.chars().count() <= 32 && name.chars().all(allowed)
 }
 
-/// User groups that determine the upload queue, slots and limits of each user. Each setting
-/// comes from the highest group in the order the user is in that sets it, else from `default`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
-#[serde(default)]
-pub struct Groups {
-  /// Order of the groups, highest first. Privileged users always go first and `default`, which
-  /// is everyone, always last. Must list `buddies` and `leechers`; a user-defined group not
-  /// listed goes just above `default`, and a name no group has is passed over.
-  #[cascade(order)]
-  pub order: Vec<String>,
-  /// Everyone: the settings no higher group sets.
-  pub default: Group,
-  /// Users who share too little.
-  pub leechers: Leechers,
-  /// The buddies.
-  pub buddies: Buddies,
-  /// User-defined groups by name. A name is 1 to 32 characters from `a-z`, `0-9`, `_` and `-`.
-  #[cascade(user_keyed)]
-  pub user_defined: BTreeMap<String, UserDefinedGroup>,
-}
-
-impl Default for Groups {
-  fn default() -> Self {
-    Self {
-      order: [BUDDIES_GROUP, LEECHERS_GROUP].map(str::to_string).into(),
-      default: Group::default(),
-      leechers: Leechers::default(),
-      buddies: Buddies::default(),
-      user_defined: BTreeMap::new(),
-    }
-  }
-}
-
-impl Groups {
-  /// Every group but privileged and `default`, highest first: those of `order` that exist, then
-  /// each user-defined group it leaves out, by name.
-  pub fn ordered(&self) -> Vec<&str> {
-    let mut ordered: Vec<&str> = self
-      .order
-      .iter()
-      .map(String::as_str)
-      .filter(|name| {
-        [BUDDIES_GROUP, LEECHERS_GROUP].contains(name) || self.user_defined.contains_key(*name)
-      })
-      .collect();
-    let left_out: Vec<&str> = self
-      .user_defined
-      .keys()
-      .map(String::as_str)
-      .filter(|name| !ordered.contains(name))
-      .collect();
-    ordered.extend(left_out);
-    ordered
-  }
-
-  /// The upload settings of the group `name`; `None` for privileged and a name no group has.
-  pub fn upload(&self, name: &str) -> Option<&GroupUpload> {
-    match name {
-      DEFAULT_GROUP => Some(&self.default.upload),
-      LEECHERS_GROUP => Some(&self.leechers.upload),
-      BUDDIES_GROUP => Some(&self.buddies.upload),
-      name => Some(&self.user_defined.get(name)?.upload),
-    }
-  }
-
-  /// What the members of the group `name` are told; `None` for privileged, `default` and
-  /// a name no group has.
-  pub fn answers(&self, name: &str) -> Option<&GroupAnswers> {
-    match name {
-      LEECHERS_GROUP => Some(&self.leechers.answers),
-      BUDDIES_GROUP => Some(&self.buddies.answers),
-      name => Some(&self.user_defined.get(name)?.answers),
-    }
-  }
-
-  /// Whether users can be put in the group `name`: a user-defined one that lists no countries.
-  pub fn takes_members(&self, name: &str) -> bool {
-    self
-      .user_defined
-      .get(name)
-      .is_some_and(|group| !group.is_by_country())
-  }
-
-  /// The user-defined groups whose members are the users of their countries, by name.
-  pub fn by_country(&self) -> impl Iterator<Item = (&str, &UserDefinedGroup)> {
-    self
-      .user_defined
-      .iter()
-      .filter(|(_, group)| group.is_by_country())
-      .map(|(name, group)| (name.as_str(), group))
-  }
-}
-
-/// The buddies.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
-#[serde(default)]
-pub struct Buddies {
-  /// Upload queue and limits of buddies. Their slots and speed limit are always set and
-  /// start at no limit, so buddies have a queue of their own served before everyone else and a
-  /// buddy who shares too little is not slowed by the leechers' settings.
-  pub upload: GroupUpload,
-  /// What buddies are told about this account.
-  pub answers: GroupAnswers,
-}
-
-impl Default for Buddies {
-  fn default() -> Self {
-    Self {
-      upload: GroupUpload {
-        slots: Some(Slots::Every),
-        speed_limit: Some(0),
-        ..GroupUpload::default()
-      },
-      answers: GroupAnswers::default(),
-    }
-  }
-}
-
-/// Uploads of a built-in group.
+/// A user group. A user is in it when any of its rules holds for them, or when they were put in it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
 #[serde(default)]
 pub struct Group {
+  /// Puts the buddies in the group.
+  pub buddies: bool,
+  /// Puts the users the server calls privileged in the group.
+  pub privileged: bool,
+  /// Puts users who share less than this in the group.
+  pub shares_fewer_than: SharesFewerThan,
+  /// Puts the users of these countries in the group: two-letter codes such as `SE`. The country is
+  /// that of the user's address in `users.country_database`, and holds for no one while that is
+  /// off. A share shown to the group is not shown to a user who is in it only by country.
+  pub countries: Vec<String>,
   /// Upload queue and limits of the group.
   pub upload: GroupUpload,
+  /// What the group is told about this account.
+  pub answers: GroupAnswers,
+  /// Color the group is shown in.
+  pub color: GroupColor,
+}
+
+impl Group {
+  /// The rules the group has, none for one users are only put in.
+  pub fn rules(&self) -> Vec<GroupRule> {
+    [
+      (self.buddies, GroupRule::Buddies),
+      (self.privileged, GroupRule::Privileged),
+      (self.shares_fewer_than.is_set(), GroupRule::SharesFewerThan),
+      (!self.countries.is_empty(), GroupRule::Countries),
+    ]
+    .into_iter()
+    .filter_map(|(set, rule)| set.then_some(rule))
+    .collect()
+  }
+
+  /// Whether `country`, a two-letter code, is one of the group's.
+  pub fn has_country(&self, country: &str) -> bool {
+    self
+      .countries
+      .iter()
+      .any(|code| code.eq_ignore_ascii_case(country))
+  }
+}
+
+/// The least a user must share to stay out of a group. One who shares fewer files or fewer
+/// directories is in it, once the server has given their statistics.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
+#[serde(default)]
+pub struct SharesFewerThan {
+  /// Number of shared files. The files count for nothing when not set.
+  pub files: Option<u32>,
+  /// Number of shared directories. The directories count for nothing when not set.
+  pub directories: Option<u32>,
+}
+
+impl SharesFewerThan {
+  /// Whether the group has the rule.
+  pub fn is_set(&self) -> bool {
+    self.files.is_some() || self.directories.is_some()
+  }
+
+  /// Whether a user sharing `files` files in `directories` directories shares less.
+  pub fn holds(&self, files: u32, directories: u32) -> bool {
+    self.files.is_some_and(|least| files < least)
+      || self.directories.is_some_and(|least| directories < least)
+  }
 }
 
 /// Upload queue and limits of a group. A setting left unset is taken from the next group down
@@ -457,69 +487,6 @@ impl Cascade for Slots {
   }
 }
 
-/// Users who share too little.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
-#[serde(default)]
-pub struct Leechers {
-  /// Upload queue and limits of the group.
-  pub upload: GroupUpload,
-  /// What the group is told about this account.
-  pub answers: GroupAnswers,
-  /// Minimum a user must share to stay out of the group.
-  pub thresholds: LeecherThresholds,
-}
-
-/// Minimum a user must share to not count as a leecher.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
-#[serde(default)]
-pub struct LeecherThresholds {
-  /// Minimum number of shared files.
-  pub files: u32,
-  /// Minimum number of shared directories.
-  pub directories: u32,
-}
-
-impl Default for LeecherThresholds {
-  fn default() -> Self {
-    Self {
-      files: 1,
-      directories: 1,
-    }
-  }
-}
-
-/// A user-defined group.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
-#[serde(default)]
-pub struct UserDefinedGroup {
-  /// Upload queue and limits of the group.
-  pub upload: GroupUpload,
-  /// What the group is told about this account.
-  pub answers: GroupAnswers,
-  /// Color the group is shown in.
-  pub color: GroupColor,
-  /// Two-letter codes of the countries whose users are the group's members, such as `SE`. The
-  /// country is that of the user's address in `users.country_database`, and the group has no
-  /// members while that is off. No one else can be put in such a group, and no share can be shown
-  /// to it. Empty for a group users are put in.
-  pub countries: Vec<String>,
-}
-
-impl UserDefinedGroup {
-  /// Whether the group's members are the users of its countries.
-  pub fn is_by_country(&self) -> bool {
-    !self.countries.is_empty()
-  }
-
-  /// Whether `country`, a two-letter code, is one of the group's.
-  pub fn has_country(&self, country: &str) -> bool {
-    self
-      .countries
-      .iter()
-      .any(|code| code.eq_ignore_ascii_case(country))
-  }
-}
-
 /// Automatic behavior of the transfers page.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Cascade)]
 #[serde(default)]
@@ -544,21 +511,51 @@ mod tests {
   use serde_json::json;
 
   use super::*;
-  use crate::Options;
+  use crate::testing::temp_config;
 
   #[test]
   fn a_groups_slots_are_every_one_or_a_count() {
-    let options: Options = toml::from_str(
-      "[transfers.groups.user_defined]\nevery = { upload = { slots = 0 } }\n\
+    let options = temp_config(
+      "[transfers.groups]\nevery = { upload = { slots = 0 } }\n\
        few = { upload = { slots = 3 } }\nunset = {}\n",
     )
-    .unwrap();
-    let groups = &options.transfers.groups;
-    let written = |name: &str| serde_json::to_value(groups.upload(name).unwrap().slots).unwrap();
+    .config
+    .current();
+    let groups = &options.values.transfers.groups;
+    let written = |name: &str| serde_json::to_value(groups[name].upload.slots).unwrap();
     assert_eq!(written("every"), json!(0));
     assert_eq!(written("few"), json!(3));
     assert_eq!(written("unset"), json!(null));
-    assert_eq!(written(BUDDIES_GROUP), json!(0), "every slot by default");
+    assert_eq!(written("buddies"), json!(0), "every slot by default");
     assert!(serde_json::from_value::<Slots>(json!("none")).is_err());
+  }
+
+  #[test]
+  fn the_order_goes_before_the_groups_it_leaves_out_and_everyone_last() {
+    let names = |config: &str| {
+      let options = temp_config(config).config.current();
+      let ordered = options.values.transfers.ordered_groups();
+      ordered
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(names(""), ["privileged", "buddies", "leechers"]);
+    assert_eq!(
+      names(
+        "[transfers]\ngroup_order = [\"gone\", \"leechers\", \"privileged\"]\n\
+         [transfers.groups]\nfriends = {}\nprivileged = false\n",
+      ),
+      ["leechers", "buddies", "friends"]
+    );
+  }
+
+  #[test]
+  fn sharing_fewer_of_either_is_sharing_less() {
+    let rule = |files, directories| SharesFewerThan { files, directories };
+    assert!(!rule(None, None).holds(0, 0));
+    assert!(rule(Some(1), None).holds(0, 9) && !rule(Some(1), None).holds(1, 0));
+    assert!(rule(Some(1), Some(1)).holds(1, 0) && rule(Some(1), Some(1)).holds(0, 1));
+    assert!(!rule(Some(1), Some(1)).holds(1, 1));
   }
 }

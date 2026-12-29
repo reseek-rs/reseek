@@ -209,7 +209,7 @@ async fn user_info_carries_the_upload_forecast() {
 
 #[tokio::test]
 async fn user_info_says_who_may_send_us_files() {
-  let friends = "[transfers.groups.user_defined.friends.upload]\n";
+  let friends = "[transfers.groups.friends.upload]\n";
   for (groups, permitted) in [
     ("[]", 0),
     ("[\"frends\"]", 0),

@@ -78,9 +78,9 @@ pub struct PreviewSources {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct GroupPreviewQuery {
-  /// a group the made-up user is in, `privileged` among them. Repeat the parameter for
-  /// several, in any order. Without one the preview is what a user in no group is sent. A group
-  /// the configuration does not have is refused
+  /// a group the made-up user is in. Repeat the parameter for several, in any order. Without one
+  /// the preview is what a user in no group is sent. A group the configuration does not have is
+  /// refused
   #[serde(default)]
   pub group: Vec<String>,
   /// the made-up user is blocked from everything, so their groups count for nothing

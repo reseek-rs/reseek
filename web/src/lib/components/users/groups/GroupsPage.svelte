@@ -41,19 +41,16 @@
   import { answerNouns, type Answers } from "#lib/users/answers.js";
   import { countriesOf, countryName } from "#lib/users/countries.js";
   import {
-    BUDDIES,
     deletePatch,
     DEFAULT,
     groupLabel,
+    GROUPS,
     type GroupSummary,
-    LEECHERS,
     movedIn,
     ORDER,
-    PRIVILEGED,
     type Upload,
     settingsText,
     takesMembers,
-    USER_DEFINED,
     VISIBLE_TO,
     type VisibleTo,
     withHidden
@@ -66,7 +63,7 @@
   /** how long after the last move the order is written, so several moves are one write */
   const REORDER_PAUSE = 600;
 
-  // every group in the order it goes, the privileged first, then the names of groups the
+  // every group in the order it goes, everyone's last, then the names of groups the
   // configuration no longer has that still have members. Which groups there are, their order and
   // their settings are options, changed here by an administrator; members of a group that is gone
   // can be moved or let go by anyone who may write
@@ -79,7 +76,7 @@
   $effect(() => live.on("application.options", () => void list.load()));
 
   const admin = $derived(session.can("Administrator"));
-  const GROUPS = ["group", "groups"] as const;
+  const NOUN = ["group", "groups"] as const;
   const write = $derived(session.can("ReadWrite"));
   const view = adminView();
   const shares = Loader.keyed("shares", () => call(() => api.GET("/api/v0/shares")));
@@ -94,14 +91,13 @@
   const gone = $derived(groups.filter((g) => !g.defined));
   /** the groups members can be moved to */
   const targets = $derived(defined.filter(takesMembers));
-  const privileged = $derived(defined.filter((g) => g.name === PRIVILEGED));
   const everyone = $derived(defined.filter((g) => g.name === DEFAULT));
 
   /** the order a move asked for that is not saved yet, null while the daemon's is shown */
   let reordered = $state<string[] | null>(null);
   /** the groups that go in the order, as it is shown; one made since a move goes last */
   const ranked = $derived.by(() => {
-    const rest = defined.filter((g) => g.name !== PRIVILEGED && g.name !== DEFAULT);
+    const rest = defined.filter((g) => g.name !== DEFAULT);
     if (!reordered) return rest;
     const held = reordered;
     return [
@@ -123,9 +119,7 @@
   });
 
   /** what the options let an administrator do here, null while they can't be read */
-  const edit = $derived(
-    view.data && admin ? editabilityOf(view.data, [USER_DEFINED, VISIBLE_TO]) : null
-  );
+  const edit = $derived(view.data && admin ? editabilityOf(view.data, [GROUPS, VISIBLE_TO]) : null);
   const editable = $derived(!!edit && edit.mode !== "locked");
   const orderable = $derived(
     !!view.data && admin && editabilityOf(view.data, [ORDER]).mode !== "locked"
@@ -133,7 +127,7 @@
   const notice = $derived(view.data ? pageNotice(view.data, edit) : null);
 
   /** the group the editor is open for, "new" for a group not made yet */
-  let editing = $state<Pick<GroupSummary, "name" | "builtin" | "members"> | "new" | null>(null);
+  let editing = $state<Pick<GroupSummary, "name" | "members"> | "new" | null>(null);
 
   /**
    * Opens the editor for `group`, writing a move still waiting first, as a rename uses the order
@@ -144,36 +138,48 @@
   };
 
   /** a group's settings in the options in effect */
-  const settingsOf = (g: { name: string; builtin: boolean }) =>
-    valueAt(app.options, g.builtin ? `transfers.groups.${g.name}` : `${USER_DEFINED}.${g.name}`);
+  const settingsOf = (g: GroupSummary) => valueAt(app.options, `${GROUPS}.${g.name}`);
   /** what a group sets of what its members are told, in a few words, null for nothing */
-  const told = (g: { name: string; builtin: boolean }) => {
+  const told = (g: GroupSummary) => {
     const nouns = answerNouns(valueAt(settingsOf(g), "answers") as Answers | null | undefined);
     return nouns.length ? `Overrides ${listText(nouns)}` : null;
   };
   /** what a group sets, in a few words */
   const uploads = (g: GroupSummary) => {
-    // the server's privileged users go before every group, with every slot and no limits
-    if (g.name === PRIVILEGED) return "Served first";
     const set = settingsText(valueAt(settingsOf(g), "upload") as Upload | null | undefined);
     if (set.length) return set.join(" · ");
     if (g.name === DEFAULT) return "Global settings";
     return told(g) ? null : "Sets nothing";
   };
-  /** who is in a group no one is put in by hand, in words, null for one of those */
-  const who = (g: GroupSummary) => {
-    if (g.kind === "country") return listText(countriesOf(settingsOf(g)).map(countryName));
-    if (g.name === BUDDIES) return "Your buddy list";
-    if (g.kind !== "smart") return null;
-    if (g.name === PRIVILEGED) return "Privileged on the server";
-    if (g.name === LEECHERS) {
-      const files = app.option("transfers.groups.leechers.thresholds.files");
-      const folders = app.option("transfers.groups.leechers.thresholds.directories");
-      return typeof files === "number" && typeof folders === "number"
-        ? `Share fewer than ${plural(files, "file", "files")} or ${plural(folders, "folder", "folders")}`
-        : "Share too little";
-    }
-    return "Holds what no group above sets";
+  /** who a group's rules put in it, a phrase for each rule */
+  const who = (g: GroupSummary): string[] => {
+    if (g.name === DEFAULT) return ["Holds what no group above sets"];
+    return g.rules.map((rule) => {
+      switch (rule) {
+        case "manual":
+          return "Users you add";
+        case "buddies":
+          return "Your buddy list";
+        case "privileged":
+          return "Privileged on the server";
+        case "sharesFewerThan":
+          return fewerThan(settingsOf(g));
+        case "countries":
+          return listText(countriesOf(settingsOf(g)).map(countryName));
+        default:
+          return rule satisfies never;
+      }
+    });
+  };
+  /** what the members of the group of `settings` share fewer than */
+  const fewerThan = (settings: unknown) => {
+    const files = valueAt(settings, "shares_fewer_than.files");
+    const folders = valueAt(settings, "shares_fewer_than.directories");
+    const bounds = [
+      ...(typeof files === "number" ? [plural(files, "file", "files")] : []),
+      ...(typeof folders === "number" ? [plural(folders, "folder", "folders")] : [])
+    ];
+    return bounds.length ? `Share fewer than ${bounds.join(" or ")}` : "Share too little";
   };
 
   /** Writes the options without the group `name`, its shares then seen by none of it */
@@ -204,8 +210,8 @@
   /** Makes a group of the configuration under a name its members still hold */
   const make = async (name: string) => {
     const outcome = await inTurn(view, () => {
-      const groups = (valueAt(view.data?.values, USER_DEFINED) ?? {}) as Record<string, unknown>;
-      return writeFromPage(view, { [USER_DEFINED]: { ...groups, [name]: {} } });
+      const groups = (valueAt(view.data?.values, GROUPS) ?? {}) as Record<string, unknown>;
+      return writeFromPage(view, { [GROUPS]: { ...groups, [name]: {} } });
     });
     if (!outcome.ok) return toast(outcome.error, "error");
     toast(`Group ${name} created`);
@@ -336,7 +342,7 @@
     </div>
     <p class="text-xs text-fg-muted">
       {[
-        who(g),
+        ...who(g),
         g.defined && uploads(g),
         g.defined && told(g),
         g.shares.length ? `Sees ${listText(g.shares)}` : null
@@ -389,10 +395,10 @@
           </Tooltip>
         {/each}
       {/if}
-      {#if editable && g.name !== PRIVILEGED}
+      {#if editable}
         <Button size="sm" variant="outline" onclick={() => openEditor(g)}>Edit</Button>
       {/if}
-      {#if editable && !g.builtin}
+      {#if editable && g.name !== DEFAULT}
         <Tooltip text="Delete group">
           {#snippet child({ props })}
             <Button
@@ -419,7 +425,7 @@
   </div>
 {/snippet}
 
-<Filter.Bar filters={[]} total={list.data ? groups.length : null} noun={GROUPS}>
+<Filter.Bar filters={[]} total={list.data ? groups.length : null} noun={NOUN}>
   {#snippet actions()}
     {#if editable}{@render newGroup()}{/if}
   {/snippet}
@@ -436,9 +442,6 @@
     description="Each setting comes from the highest group that sets it, and higher groups are served first">
     {#snippet flush()}
       <ul class="divide-y border-t" bind:this={box}>
-        {#each privileged as g (g.name)}
-          <li data-line={g.name} class={lineClass(g, false)}>{@render row(g, null)}</li>
-        {/each}
         {#each ranked as g, i (g.name)}
           <li
             data-line={g.name}
@@ -452,8 +455,8 @@
           <li data-line={g.name} class={lineClass(g, false)}>{@render row(g, null)}</li>
         {/each}
       </ul>
-      {#if defined.every((g) => g.builtin)}
-        <EmptyRow text="No groups of your own yet" class="border-t" />
+      {#if !ranked.length}
+        <EmptyRow text="No groups of your own" class="border-t" />
       {/if}
     {/snippet}
   </Card>
@@ -471,7 +474,7 @@
   {/if}
 {/if}
 
-<ProfilePreview groups={[...privileged, ...ranked]} />
+<ProfilePreview groups={ranked} />
 
 {#if view.data && admin}
   <Section section={COUNTRIES} view={view.data} onchanged={view.load} />

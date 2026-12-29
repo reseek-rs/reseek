@@ -13,7 +13,6 @@
   import { REDACTED } from "#lib/config/tables.js";
   import { DEFAULT } from "#lib/users/groups.js";
 
-  import OptionalText from "./OptionalText.svelte";
   import TableEditor from "./TableEditor.svelte";
 
   type Props = {
@@ -92,15 +91,6 @@
     bind:value={draft as NotifyMode}
     label={field.label}
     aria-describedby={described}
-    {disabled} />
-{:else if control === "optional-text"}
-  <OptionalText
-    id={field.key}
-    empty={field.empty ?? "Empty"}
-    placeholder={field.placeholder}
-    aria-describedby={described}
-    aria-invalid={invalid || undefined}
-    bind:value={draft as string | null}
     {disabled} />
 {:else if control === "secret"}
   {#if changing}

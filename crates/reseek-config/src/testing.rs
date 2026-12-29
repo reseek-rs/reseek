@@ -18,6 +18,12 @@ pub struct TempConfig {
   pub dir: tempfile::TempDir,
 }
 
+/// The options of a configuration whose `config.toml` holds `config`, laid over the defaults as
+/// the daemon lays them.
+pub fn options(config: &str) -> Options {
+  temp_config(config).config.current().values.clone()
+}
+
 /// A configuration whose `config.toml` holds `config`, loaded with no environment, command line
 /// or overrides file, with its directories created as the daemon creates them at startup.
 pub fn temp_config(config: &str) -> TempConfig {

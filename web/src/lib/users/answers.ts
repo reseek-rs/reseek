@@ -1,10 +1,9 @@
 import type { Schemas } from "#lib/api/client.js";
-import type { OptionKey } from "#lib/config/keys.js";
-import { columnOf, type Described, fieldOf, NOT_SET } from "#lib/config/sections.js";
+import { columnOf, type Described, NOT_SET } from "#lib/config/sections.js";
 import { valueAt } from "#lib/config/values.js";
 import { capital } from "#lib/format.js";
 
-import { BUDDIES, countIn, LEECHERS, USER_DEFINED } from "./groups";
+import { countIn, GROUPS } from "./groups";
 
 /** What a group sets of what its members are told, as the options hold it */
 export type Answers = Record<string, unknown>;
@@ -96,27 +95,8 @@ export const VARIABLES = {
   time: "Date and time"
 } satisfies Record<Schemas["TemplateVariable"], string>;
 
-/** The built-in groups whose members' answers can be set, each setting an option of its own */
-type AnswerGroup = typeof BUDDIES | typeof LEECHERS;
-
-const ANSWER_GROUPS: AnswerGroup[] = [BUDDIES, LEECHERS];
-
-/** The built-in group with answers of its own named `name`, if it is one */
-export const answerGroup = (name: string): AnswerGroup | null =>
-  ANSWER_GROUPS.find((g) => g === name) ?? null;
-
-/** The option that holds a setting of what a built-in group's members are told */
-export const answerOption = (group: AnswerGroup, key: AnswerKey): OptionKey =>
-  `transfers.groups.${group}.answers.${key}`;
-
-/**
- * The settings page's field for a setting of what the members of `group` are told, a user-defined
- * one or a new one too
- */
-export const answerField = (group: string, key: AnswerKey): Described => {
-  const builtin = answerGroup(group);
-  return builtin ? fieldOf(answerOption(builtin, key)) : columnOf(USER_DEFINED, `answers.${key}`);
-};
+/** The settings page's field for a setting of what a group's members are told */
+export const answerField = (key: AnswerKey): Described => columnOf(GROUPS, `answers.${key}`);
 
 const draftOf = (field: AnswerField, held: unknown): AnswerDraft => {
   if (held === null || held === undefined) return { choice: "unset", text: "" };
@@ -135,14 +115,13 @@ export const answersDraft = (answers: Answers | null | undefined): Record<Answer
 
 /** What the options hold for `draft`, null for not set, or why it can't be saved */
 const valueOf = (
-  group: string,
   { key, kind }: AnswerField,
   { choice, text }: AnswerDraft
 ): { value: unknown } | { error: string } => {
   if (choice === "unset") return { value: null };
   if (choice === "none") return { value: "" };
   if (choice !== "own") return { value: choice };
-  const field = answerField(group, key);
+  const field = answerField(key);
   if (!text.trim())
     return { error: kind === "picture" ? "Choose a profile picture" : `${field.label} is empty` };
   if (kind !== "figure") return { value: text };
@@ -157,11 +136,10 @@ const valueOf = (
 export type AnswersChange = { changed: Answers; picture: "upload" | "remove" | null };
 
 /**
- * The change of `group` from the answers `was` to `draft`, `picked` when the form holds a picture
+ * The change from the answers `was` to `draft`, `picked` when the form holds a picture
  * not uploaded yet, or what is wrong with the first setting that can't be saved
  */
 export const answersChange = (
-  group: string,
   was: Answers | null | undefined,
   draft: Record<AnswerKey, AnswerDraft>,
   picked: boolean
@@ -175,7 +153,7 @@ export const answersChange = (
       picture = "upload";
       continue;
     }
-    const next = valueOf(group, field, drafted);
+    const next = valueOf(field, drafted);
     if ("error" in next) return next;
     if (next.value === held) continue;
     if (field.kind === "picture" && next.value === null) picture = "remove";

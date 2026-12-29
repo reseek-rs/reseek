@@ -475,7 +475,7 @@ async fn previewed(
     (told, DEFAULT_GROUP)
   } else {
     let told = Told::placed(edges, options, username, from, placement);
-    (told, placement.highest(options))
+    (told, placement.highest())
   };
   Preview {
     username: username.to_string(),
@@ -488,8 +488,8 @@ async fn previewed(
 }
 
 /// The groups `username`, asking from `from`, is answered by, or a stranger's when the request
-/// does not count as theirs. The server is asked about a user nothing is known of, so a leecher is
-/// known as one.
+/// does not count as theirs. The server is asked about a user nothing is known of, so one who
+/// shares little is known to.
 async fn placement(edges: &Edges, username: &str, from: IpAddr) -> Placement {
   match edges.network() {
     Some(network) => {

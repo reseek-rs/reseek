@@ -1,11 +1,11 @@
 //! A page of the directory: the users matching every filter, buddies first within the chosen
 //! order; and the list of groups with how many users are in each.
 
+use std::collections::BTreeSet;
+
 use api_types::Page;
 use api_types::transfers::SortOrder;
-use api_types::users::{
-  GroupKind, GroupList, GroupSummary, UserGroup, UserListQuery, UserSort, UserSummary,
-};
+use api_types::users::{GroupList, GroupSummary, UserListQuery, UserSort, UserSummary};
 use chrono::Utc;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
@@ -14,7 +14,7 @@ use soulseek_proto::SERVER_USERNAME;
 
 use super::store::{COLUMN_COUNT, COLUMNS, Stored, presence_text, stored};
 use super::{Directory, blocking, groups, transfers};
-use reseek_config::{BUILTIN_GROUPS, DEFAULT_GROUP, PRIVILEGED_GROUP};
+use reseek_config::{DEFAULT_GROUP, Group};
 use reseek_core::error::ServiceError;
 use reseek_shares::db::timestamp;
 
@@ -135,9 +135,9 @@ impl Directory {
 }
 
 impl Directory {
-  /// Every group: privileged, the others in the order they go, then the names of groups the
-  /// configuration no longer has that still have members, each with how many users the
-  /// directory knows in it and the shares only some groups see that its members see.
+  /// Every group: those of the configuration in the order they go, default last, then the names
+  /// of groups it no longer has that still have members, each with how many users the directory
+  /// knows in it and the shares `shares.visible_to` shows it.
   pub(crate) async fn group_list(&self) -> Result<GroupList, ServiceError> {
     let sql = format!("SELECT {COLUMNS} FROM users WHERE username <> ?1");
     let rows = self
@@ -154,69 +154,46 @@ impl Directory {
       .iter()
       .map(|row| self.placement_shown(&options, row))
       .collect();
-    let mut names: Vec<String> = vec![PRIVILEGED_GROUP.to_string()];
-    names.extend(
-      options
-        .transfers
-        .groups
-        .ordered()
-        .into_iter()
-        .chain([DEFAULT_GROUP])
-        .map(str::to_string),
-    );
-    let mut gone: Vec<&String> = rows
+    let transfers = &options.transfers;
+    let mut names: Vec<(&str, Option<&Group>)> = transfers
+      .ordered_groups()
+      .into_iter()
+      .map(|(name, group)| (name, Some(group)))
+      .collect();
+    names.push((DEFAULT_GROUP, transfers.groups.get(DEFAULT_GROUP)));
+    let gone: BTreeSet<&str> = rows
       .iter()
       .flat_map(|row| &row.groups)
-      .filter(|name| {
-        BUILTIN_GROUPS.contains(&name.as_str())
-          || !options.transfers.groups.user_defined.contains_key(*name)
-      })
+      .filter(|name| !transfers.groups.contains_key(*name))
+      .map(String::as_str)
       .collect();
-    gone.sort();
-    gone.dedup();
-    let list: Vec<GroupSummary> = names
-      .iter()
-      .map(|name| (name.as_str(), groups::describe(&options, name)))
-      .chain(gone.into_iter().map(|name| {
-        let group = UserGroup {
-          name: name.clone(),
-          kind: GroupKind::Manual,
-          defined: false,
-          upload_settings: false,
-          color: None,
-        };
-        (name.as_str(), group)
-      }))
+    names.extend(gone.into_iter().map(|name| (name, None)));
+    let groups = names
+      .into_iter()
       .map(|(name, group)| {
-        let builtin = group.defined && BUILTIN_GROUPS.contains(&name);
-        let members = placements
-          .iter()
-          .filter(|placed| {
-            if group.defined {
-              placed.is_in(name)
-            } else {
-              placed.groups.iter().any(|g| g.name == name && !g.defined)
-            }
-          })
-          .count() as u64;
-        let mut shares: Vec<String> = options
-          .shares
-          .visible_to
-          .iter()
-          .filter(|(_, seen_by)| {
-            group.kind == GroupKind::Manual && group.defined && seen_by.iter().any(|g| g == name)
-          })
-          .map(|(alias, _)| alias.clone())
-          .collect();
-        shares.sort();
+        let rules = group.map(Group::rules).unwrap_or_default();
+        // a group of countries too, since users put in it by hand see its shares
+        let shares = if group.is_some() && name != DEFAULT_GROUP {
+          let shown = options.shares.visible_to.iter();
+          shown
+            .filter(|(_, seen_by)| seen_by.iter().any(|g| g == name))
+            .map(|(alias, _)| alias.clone())
+            .collect()
+        } else {
+          Vec::new()
+        };
+        let shown = groups::shown(name, group, rules);
         GroupSummary {
-          group,
-          builtin,
-          members,
+          name: shown.name,
+          rules: shown.rules,
+          defined: shown.defined,
+          upload_settings: shown.upload_settings,
+          color: shown.color,
+          members: placements.iter().filter(|p| p.is_in(name)).count() as u64,
           shares,
         }
       })
       .collect();
-    Ok(GroupList { groups: list })
+    Ok(GroupList { groups })
   }
 }

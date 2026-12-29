@@ -36,9 +36,7 @@ describe("username colors", () => {
 
 describe("group colors", () => {
   it("are every color the daemon offers, in its order", () => {
-    const entry = fixture.fields["transfers.groups.user_defined"].entries.find(
-      (e) => e.key === "color"
-    );
+    const entry = fixture.fields["transfers.groups"].entries.find((e) => e.key === "color");
     expect(GROUP_COLORS).toEqual(entry?.choices);
   });
 });

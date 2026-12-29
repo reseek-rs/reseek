@@ -45,8 +45,8 @@ use reseek_core::error::ServiceError;
     license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only")
   ),
   // enums that only query parameters name, which the handlers' descriptions refer to without
-  // listing, the names of the built-in groups and of the variables a text can hold, and the
-  // headers of the binary analysis answers
+  // listing, the names of the variables a text can hold, and the headers of the binary analysis
+  // answers
   components(schemas(
     api_types::analysis::SpectrogramTile,
     api_types::analysis::WaveformTile,
@@ -60,7 +60,6 @@ use reseek_core::error::ServiceError;
     api_types::transfers::TransferSort,
     api_types::transfers::TransferStateCategory,
     api_types::transfers::TransferStateFilter,
-    api_types::users::BuiltinGroup,
     api_types::users::TemplateVariable,
     api_types::users::UserSort
   )),

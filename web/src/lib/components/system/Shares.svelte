@@ -52,7 +52,7 @@
   import { session } from "#lib/session.svelte.js";
   import { audienceText, contentsText } from "#lib/system/shares.js";
   import { kept } from "#lib/ui/kept.svelte.js";
-  import { audienceChoices, VISIBLE_TO, type VisibleTo, withAudience } from "#lib/users/groups.js";
+  import { groupChoices, VISIBLE_TO, type VisibleTo, withAudience } from "#lib/users/groups.js";
 
   import AddShare from "./AddShare.svelte";
 
@@ -182,7 +182,7 @@
   const settable = $derived(
     !!view.data && admin && editabilityOf(view.data, [VISIBLE_TO]).mode !== "locked"
   );
-  const choices = $derived(audienceChoices(view.data?.values));
+  const choices = $derived(groupChoices(view.data?.values));
   /** a share's audience is being written, and the options read again after it */
   let showing = $state(false);
   const showTo = async (r: Row, groups: string[] | null) => {

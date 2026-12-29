@@ -37,7 +37,7 @@
   } from "#lib/system/shares.js";
   import { Expansion } from "#lib/tree/expansion.svelte.js";
   import { folderNode, type FolderNode, treeLines } from "#lib/tree/folders.js";
-  import { audienceOf, audienceChoices, VISIBLE_TO, type VisibleTo } from "#lib/users/groups.js";
+  import { audienceOf, groupChoices, VISIBLE_TO, type VisibleTo } from "#lib/users/groups.js";
 
   // adds a folder of the daemon's machine to the shares, picked from a tree of its folders, with
   // who sees it, then offers the scan that puts it on the network. The paths are the daemon's
@@ -64,7 +64,7 @@
   });
   const entries = $derived((valueAt(data?.values, KEY) ?? []) as string[]);
   const visibleTo = $derived((valueAt(data?.values, VISIBLE_TO) ?? {}) as VisibleTo);
-  const choices = $derived(audienceChoices(data?.values));
+  const choices = $derived(groupChoices(data?.values));
   const audienceSettable = $derived(!!data && editability(data, VISIBLE_TO).mode === "save");
 
   const audienceLabel = columnOf(VISIBLE_TO, "").label;

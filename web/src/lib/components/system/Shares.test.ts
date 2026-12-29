@@ -34,9 +34,10 @@ describe("the shares page", () => {
     session.principal = { name: "me", role: "Administrator" } as never;
     let options = structuredClone(fixture) as unknown as ConfigView;
     (options.values as { remote_configuration: boolean }).remote_configuration = true;
-    (
-      options.values as { transfers: { groups: { user_defined: object } } }
-    ).transfers.groups.user_defined = { indie: {} };
+    (options.values as { transfers: { groups: object } }).transfers.groups = {
+      buddies: {},
+      indie: {}
+    };
     // the read of the options after a write, held until the test lets it answer
     let reread: (() => void) | null = null;
     let writes = 0;

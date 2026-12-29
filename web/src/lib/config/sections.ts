@@ -17,7 +17,6 @@ import { valueAt } from "./values";
  */
 export type Control =
   | "text"
-  | "optional-text"
   | "number"
   | "bool"
   | "select"
@@ -41,13 +40,13 @@ export type Field = {
   key: string;
   label: string;
   control?: Control;
-  /** bounds a number must keep, also one in a text that takes words too, such as `real` */
+  /** bounds a number must keep, also one in a cell that takes words too, such as `real` */
   min?: number;
   max?: number;
   /** shown in the empty input, such as what not setting the option means */
   placeholder?: string;
   /**
-   * for an `optional-text` control: what an empty text the option holds is called, such as "No
+   * for an `optional-text` column: what an empty text the option holds is called, such as "No
    * text", since it is a value of its own there and not set is another
    */
   empty?: string;
@@ -77,7 +76,7 @@ export type Field = {
 export type ColumnField = Pick<
   Field,
   "key" | "label" | "heading" | "min" | "max" | "placeholder" | "empty"
-> & { control?: Extract<Control, "optional-text" | "groups"> };
+> & { control?: "optional-text" | "groups" };
 
 /** Something the daemon says of a row of a map, and more about it on hover */
 export type RowNote = { text: string; detail: string };
@@ -101,18 +100,17 @@ const AT_LEAST_1 = { min: 1 };
 const NO_LIMIT = "no limit";
 
 /** `fields` under the subheading `heading` */
-function under(heading: string, fields: ColumnField[]): ColumnField[];
-function under(heading: string, fields: Field[]): Field[];
-function under(heading: string, fields: Field[]): Field[] {
-  return fields.map((field) => ({ ...field, heading }));
-}
+const headed = <T extends { heading?: string }>(heading: string, fields: T[]): T[] =>
+  fields.map((field) => ({ ...field, heading }));
+const under = headed<Field>;
+const columnsUnder = headed<ColumnField>;
 
 /** The windows and measures of the per-user upload limits, in the order a form shows them */
 export const LIMIT_WINDOWS: Schemas["LimitWindow"][] = ["queued", "daily", "weekly"];
 export const LIMIT_MEASURES: Schemas["LimitMeasure"][] = ["files", "megabytes", "failures"];
 
 /** The nine per-user limits of an upload table, `unset` saying what an empty one means */
-const limits = (unset: string, who = ""): ColumnField[] =>
+const limits = (unset: string, who = ""): Omit<ColumnField, "control">[] =>
   LIMIT_WINDOWS.flatMap((window) =>
     LIMIT_MEASURES.map((what) => ({
       key: `limits.${window}.${what}`,
@@ -123,18 +121,20 @@ const limits = (unset: string, who = ""): ColumnField[] =>
   );
 
 /** `fields` as options of their own, under the key `prefix` */
-const within = (prefix: string, fields: ColumnField[]): ColumnField[] =>
+const within = <T extends { key: string }>(prefix: string, fields: T[]): T[] =>
   fields.map((field) => ({ ...field, key: `${prefix}.${field.key}` }));
 
 /** What an option left not set is called where its field has no placeholder */
 export const NOT_SET = "not set";
 
-/** The upload settings of a group, `unset` saying what an empty one means */
-const groupUpload = (unset: string): ColumnField[] => [
-  // no option outside the groups holds an order, so for everyone too it is only not set
+/** What a count of everyone's group not set is called, as the global one applies */
+export const GLOBAL_SETTING = "global setting";
+
+/** The upload settings of a group */
+const GROUP_UPLOAD: ColumnField[] = [
   { key: "strategy", label: "Queue order", placeholder: NOT_SET },
-  { key: "slots", label: "Upload slots", min: 0, placeholder: unset },
-  { key: "speed_limit", label: "Speed limit (KiB/s)", min: 0, placeholder: unset }
+  { key: "slots", label: "Upload slots", min: 0, placeholder: NOT_SET },
+  { key: "speed_limit", label: "Speed limit (KiB/s)", min: 0, placeholder: NOT_SET }
 ];
 
 /** The largest figure the daemon takes, which clients still read as positive */
@@ -177,29 +177,21 @@ const GROUP_ANSWERS: ColumnField[] = [
   }
 ];
 
-/** The options of a built-in group's uploads */
-const builtinUpload = (group: string, unset = NOT_SET): Field[] =>
-  within(`transfers.groups.${group}.upload`, [...groupUpload(unset), ...limits(unset)]);
-
-/** The options of what a built-in group's members are told */
-const builtinAnswers = (group: string): Field[] =>
-  within(`transfers.groups.${group}.answers`, GROUP_ANSWERS);
-
 const OIDC_COLUMNS: ColumnField[] = [
-  ...under("Provider", [
+  ...columnsUnder("Provider", [
     { key: "issuer", label: "Issuer URL" },
     { key: "client_id", label: "Client ID" },
     { key: "client_secret", label: "Client secret" },
     { key: "ca_certificate", label: "Certificate authority file" },
     { key: "require_https", label: "Require HTTPS" }
   ]),
-  ...under("Login", [
+  ...columnsUnder("Login", [
     { key: "display_name", label: "Button label" },
     { key: "scopes", label: "Scopes" },
     { key: "username_claim", label: "Username claim" },
     { key: "auto_login", label: "Log in automatically" }
   ]),
-  ...under("Access", [
+  ...columnsUnder("Access", [
     { key: "role_mapping.claim", label: "Groups claim" },
     { key: "role_mapping.default", label: "Default role" },
     { key: "role_mapping.administrator", label: "Administrator groups" },
@@ -208,7 +200,7 @@ const OIDC_COLUMNS: ColumnField[] = [
     { key: "allowed_subjects", label: "Allowed subjects" },
     { key: "allowed_emails", label: "Allowed email addresses" }
   ]),
-  ...under("Sessions", [
+  ...columnsUnder("Sessions", [
     { key: "session_ttl", label: "Session lifetime" },
     { key: "logout.rp_initiated", label: "Log out at the provider" },
     { key: "logout.back_channel", label: "Accept back-channel logout" }
@@ -461,39 +453,34 @@ export const sections: Section[] = [
     title: "Groups",
     group: "Network",
     fields: [
-      ...under("Groups", [
-        { key: "transfers.groups.order", label: "Group order" },
-        {
-          key: "transfers.groups.user_defined",
-          label: "User-defined groups",
-          columns: [
-            ...under("Group", [
-              { key: "color", label: "Color" },
-              { key: "countries", label: "Countries" }
-            ]),
-            ...under("Uploads", within("upload", groupUpload(NOT_SET))),
-            ...under("Per-user limits", within("upload", limits(NOT_SET))),
-            ...under("Response overrides", within("answers", GROUP_ANSWERS))
-          ]
-        }
-      ]),
-      ...under("Everyone", builtinUpload("default", "global setting")),
-      ...under("Buddies", builtinUpload("buddies")),
-      ...under("Buddies: response overrides", builtinAnswers("buddies")),
-      ...under("Leechers", [
-        {
-          key: "transfers.groups.leechers.thresholds.files",
-          label: "Minimum shared files",
-          ...AT_LEAST_1
-        },
-        {
-          key: "transfers.groups.leechers.thresholds.directories",
-          label: "Minimum shared folders",
-          ...AT_LEAST_1
-        },
-        ...builtinUpload("leechers")
-      ]),
-      ...under("Leechers: response overrides", builtinAnswers("leechers"))
+      { key: "transfers.group_order", label: "Group order" },
+      {
+        key: "transfers.groups",
+        label: "Groups",
+        columns: [
+          ...columnsUnder("Group", [{ key: "color", label: "Color" }]),
+          ...columnsUnder("Members", [
+            { key: "buddies", label: "Buddies" },
+            { key: "privileged", label: "Privileged users" },
+            {
+              key: "shares_fewer_than.files",
+              label: "Shares fewer files than",
+              ...AT_LEAST_1,
+              placeholder: NOT_SET
+            },
+            {
+              key: "shares_fewer_than.directories",
+              label: "Shares fewer folders than",
+              ...AT_LEAST_1,
+              placeholder: NOT_SET
+            },
+            { key: "countries", label: "Countries" }
+          ]),
+          ...columnsUnder("Uploads", within("upload", GROUP_UPLOAD)),
+          ...columnsUnder("Per-user limits", within("upload", limits(NOT_SET))),
+          ...columnsUnder("Response overrides", within("answers", GROUP_ANSWERS))
+        ]
+      }
     ]
   },
   {

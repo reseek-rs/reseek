@@ -1,5 +1,5 @@
 //! Switching between the normal and the alternative speed limits, which reaches the global
-//! limits, `transfers.db`, the state document, the uploads' buckets and the users' summaries.
+//! limits, `transfers.db` and the state document.
 
 use tracing::info;
 
@@ -8,8 +8,8 @@ use reseek_core::error::ServiceError;
 use reseek_transfer_records::speed;
 
 /// Puts the alternative speed limits in force, or the normal ones, `by` naming who asked: the
-/// global limits first, then kept, shown in the state and applied to the uploads' buckets. A
-/// database that refuses leaves the pair in force as it was.
+/// global limits first, then kept and shown in the state. A database that refuses leaves the pair
+/// in force as it was.
 pub async fn switch(app: &AppState, alternative: bool, by: &str) -> Result<(), ServiceError> {
   let network = &app.network;
   let _reconfiguring = network.reconfiguring().lock().await;
@@ -23,8 +23,6 @@ pub async fn switch(app: &AppState, alternative: bool, by: &str) -> Result<(), S
   app
     .state
     .update(|state| state.alternative_speed_limits = alternative);
-  app.uploads.switch_speed_limits(alternative);
-  app.users.speed_limits_switched().await;
   info!(by, alternative, "speed limits switched");
   Ok(())
 }
@@ -78,7 +76,7 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn a_privileged_users_speed_follows_the_switch() {
+  async fn a_privileged_users_speed_is_their_groups_whichever_limits_are_in_force() {
     let app = app(
       "[web.authentication]\ntrusted_networks = [\"127.0.0.0/8\"]\n\
        [transfers.upload]\nspeed_limit = 64\nalt_speed_limit = 16\n",
@@ -103,28 +101,14 @@ mod tests {
       let (_, summary) = app.call("GET", "/api/v0/users/alice/summary", None).await;
       summary["uploads"]["speedLimit"].clone()
     };
-    assert_eq!(speed().await, 64);
-    let mut stream = app
-      .stream_from(
-        "127.0.0.1:1",
-        request("GET", "/api/v0/live?topics=users", None),
-      )
-      .await;
-    stream.until("hello").await;
+    assert_eq!(speed().await, json!(null), "the group has no limit");
     let on = json!({ "alternative": true });
     let answer = app
       .send(request("PUT", "/api/v0/transfers/speed-limits", Some(on)))
       .await;
     assert_eq!(answer.status, 204);
-    let pushed = stream.until("users.updated").await.pop().unwrap();
-    assert_eq!(
-      (
-        &pushed.data["username"],
-        &pushed.data["uploads"]["speedLimit"]
-      ),
-      (&json!("alice"), &json!(16))
-    );
-    assert_eq!(speed().await, 16, "the summary read before is not kept");
+    assert_eq!(speed().await, json!(null));
+    assert_eq!(limits(&app).await, (1638, NONE), "the total one holds them");
   }
 
   #[tokio::test]

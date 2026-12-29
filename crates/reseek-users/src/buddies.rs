@@ -1,9 +1,8 @@
 //! Our buddies: the users we listed, held in memory from `users.db` so every answer to another
-//! user knows at once which shares they see, the buddies group being one that shares can be
-//! shown to. We may ask to be told when a buddy's presence changes.
-//! Every buddy is watched at each login and when added, so the server tells us their presence
-//! from one login to the next. Whether a request in a buddy's name comes from the buddy is
-//! decided in `identity`.
+//! user knows at once which groups they are in by it, and so which shares they see. We may ask to
+//! be told when a buddy's presence changes. Every buddy is watched at each login and when added,
+//! so the server tells us their presence from one login to the next. Whether a request in a
+//! buddy's name comes from the buddy is decided in `identity`.
 
 use soulseek_client::soulseek_proto;
 use std::collections::{BTreeSet, HashMap};
@@ -18,8 +17,9 @@ use soulseek_client::Client;
 use soulseek_proto::SERVER_USERNAME;
 use tracing::{Instrument, debug, info};
 
+use super::Directory;
+use super::groups::{self, Facts};
 use super::store::{self, Change};
-use super::{Directory, groups};
 use reseek_core::error::ServiceError;
 
 /// Every buddy by name, as `users.db` has them.
@@ -93,19 +93,24 @@ impl Directory {
       .collect()
   }
 
-  /// The groups whose shares `username` sees once their name is confirmed: those of their
-  /// manual groups some share is shown to, empty for everyone else, so a member of no such
-  /// group costs no confirmation. A request in our own name could come from anyone, so it sees
-  /// what everyone sees. [`Directory::sees_from`] confirms the name first.
+  /// The groups whose shares `username` sees once their name is confirmed: those they are in for
+  /// more than their country that some share is shown to, empty for everyone else, so a member of
+  /// no such group costs no confirmation. A request in our own name could come from anyone, so it
+  /// sees what everyone sees. [`Directory::sees_from`] confirms the name first.
   pub fn sees(&self, username: &str) -> BTreeSet<String> {
+    let facts = self.groups.facts(username).unwrap_or_default();
+    self.sees_by(username, &facts)
+  }
+
+  /// [`Directory::sees`], with `facts` what is known of `username`.
+  pub(super) fn sees_by(&self, username: &str, facts: &Facts) -> BTreeSet<String> {
     if self.is_us(username) {
       return BTreeSet::new();
     }
     let options = &self.config.current().values;
-    let facts = self.groups.facts(username).unwrap_or_default();
     let buddy = self.buddy(username).is_some();
-    // no country's group is shown a share
-    let mut groups = groups::place(options, &facts, buddy, None).share_groups();
+    // a country shows no one a share
+    let mut groups = groups::place(options, facts, buddy, None).share_groups();
     groups.retain(|group| {
       options
         .shares

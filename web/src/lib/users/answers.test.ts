@@ -29,13 +29,13 @@ describe("the change of what a group's members are told", () => {
   it("holds only what differs, null for what is no longer set", () => {
     const was = { description: "hi", upload_slots: 3, queue_length: 4, free_slot: "real" };
     const draft = answersDraft(was);
-    expect(answersChange("jazz", was, draft, false)).toEqual({ changed: {}, picture: null });
+    expect(answersChange(was, draft, false)).toEqual({ changed: {}, picture: null });
     draft.description = { choice: "none", text: "hi" };
     draft.upload_slots = { choice: "unset", text: "3" };
     draft.queue_length = { choice: "real", text: "4" };
     draft.free_slot = { choice: "yes", text: "" };
     draft.upload_speed = { choice: "own", text: "0" };
-    expect(answersChange("jazz", was, draft, false)).toEqual({
+    expect(answersChange(was, draft, false)).toEqual({
       changed: {
         description: "",
         upload_slots: null,
@@ -50,17 +50,17 @@ describe("the change of what a group's members are told", () => {
   it("leaves a picture's file to its own route, unless there is to be none", () => {
     const was = { picture: "/srv/me.jpg" };
     const draft = answersDraft(was);
-    expect(answersChange("jazz", was, draft, true)).toEqual({ changed: {}, picture: "upload" });
+    expect(answersChange(was, draft, true)).toEqual({ changed: {}, picture: "upload" });
     draft.picture.choice = "unset";
-    expect(answersChange("jazz", was, draft, true)).toEqual({ changed: {}, picture: "remove" });
+    expect(answersChange(was, draft, true)).toEqual({ changed: {}, picture: "remove" });
     draft.picture.choice = "none";
-    expect(answersChange("jazz", was, draft, true)).toEqual({
+    expect(answersChange(was, draft, true)).toEqual({
       changed: { picture: "" },
       picture: null
     });
     const unset = answersDraft(null);
     unset.picture.choice = "own";
-    expect(answersChange("jazz", null, unset, false)).toEqual({
+    expect(answersChange(null, unset, false)).toEqual({
       error: "Choose a profile picture"
     });
   });
@@ -74,7 +74,7 @@ describe("the change of what a group's members are told", () => {
   ] as const)("refuses %s of '%s', as the daemon would", (key, text, error) => {
     const draft = answersDraft(null);
     draft[key] = { choice: "own", text };
-    expect(answersChange("jazz", null, draft, false)).toEqual({ error });
+    expect(answersChange(null, draft, false)).toEqual({ error });
   });
 });
 

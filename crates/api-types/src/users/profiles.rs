@@ -11,42 +11,20 @@ use crate::state::UserStatistics;
 use crate::transfers::{SortOrder, TransferDirection, TransferSort, TransferStateCategory};
 use crate::users::blocking::Block;
 
-/// What decides who is in a group.
+/// What puts a user in a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum GroupKind {
-  /// the server's word or what the user shares: privileged, leechers and default
-  Smart,
-  /// the country of the user's address: the user-defined groups that list countries
-  Country,
-  /// we put users in it: buddies and the other user-defined groups
+#[serde(rename_all = "camelCase")]
+pub enum GroupRule {
+  /// we put them in it
   Manual,
-}
-
-/// A name every instance gives a group of its own, which a user-defined group cannot take.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum BuiltinGroup {
-  /// the users the server calls privileged
-  Privileged,
-  /// the users who share too little
-  Leechers,
-  /// our buddies
+  /// they are our buddy
   Buddies,
-  /// everyone in no group with upload settings of its own
-  Default,
-}
-
-impl BuiltinGroup {
-  /// The name as the configuration and the API write it.
-  pub const fn as_str(self) -> &'static str {
-    match self {
-      Self::Privileged => "privileged",
-      Self::Leechers => "leechers",
-      Self::Buddies => "buddies",
-      Self::Default => "default",
-    }
-  }
+  /// the server calls them privileged
+  Privileged,
+  /// they share less than the group asks for
+  SharesFewerThan,
+  /// their address is in one of the group's countries
+  Countries,
 }
 
 /// A group a user is in.
@@ -56,8 +34,8 @@ pub struct UserGroup {
   /// the group's name
   #[schema(example = "friends")]
   pub name: String,
-  /// what decides who is in it
-  pub kind: GroupKind,
+  /// each rule that puts the user in it, at least one
+  pub rules: Vec<GroupRule>,
   /// the configuration has the group; false for the name of a group it no longer has, which
   /// gives its members nothing
   pub defined: bool,
@@ -71,23 +49,21 @@ pub struct UserGroup {
 }
 
 /// What a user's uploads get from their groups. Each setting comes from the highest group in
-/// the configured order they are in that sets it, else from `default`; privileged users go
-/// before everyone, with every slot and no per-user limits.
+/// the configured order they are in that sets it, else from `default`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserUploads {
-  /// the group whose queue the user waits in: privileged, else the highest of their groups with
-  /// slots or a queue order of its own, else default
+  /// the group whose queue the user waits in: the highest of their groups with slots or a queue
+  /// order of its own, else default
   #[schema(example = "buddies")]
   pub queue: String,
   /// the slots of that queue, null for every slot
   pub slots: Option<u32>,
-  /// the group whose speed limit the user's uploads count against, which its members share:
-  /// privileged, else the highest of their groups that sets one, else default
+  /// the group whose speed limit the user's uploads count against, which its members share: the
+  /// highest of their groups that sets one, else default
   #[schema(example = "default")]
   pub speed: String,
-  /// that speed limit in KiB/s, null for none; for privileged the total upload limit in force,
-  /// the alternative one while those are switched on
+  /// that speed limit in KiB/s, null for none
   pub speed_limit: Option<u32>,
   /// each per-user limit one of the user's groups sets, with the group; the others are the
   /// global limits
@@ -137,19 +113,31 @@ pub enum LimitMeasure {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupSummary {
-  /// the group
-  #[serde(flatten)]
-  pub group: UserGroup,
-  /// one of the groups every instance has: privileged, leechers, default and buddies
-  pub builtin: bool,
+  /// the group's name
+  #[schema(example = "friends")]
+  pub name: String,
+  /// the rules the group has, empty for one users are only put in and for `default`, which is
+  /// everyone; users can be put in any group but that one
+  pub rules: Vec<GroupRule>,
+  /// the configuration has the group; false for the name of a group it no longer has, which
+  /// gives its members nothing
+  pub defined: bool,
+  /// the group sets at least one upload setting; one that sets none changes nothing about its
+  /// members' uploads
+  pub upload_settings: bool,
+  /// the color the group is shown in, one of `blue`, `red`, `orange`, `amber`, `lime`, `green`,
+  /// `teal`, `cyan`, `indigo`, `violet`, `pink` and `gray`; null for none
+  #[schema(example = "violet")]
+  pub color: Option<String>,
   /// how many users the directory knows in the group
   pub members: u64,
-  /// the aliases of the shares only some groups see that this one's members see
+  /// the aliases of the shares only some groups see that are shown to this one; a member who is
+  /// in it only by country sees none of them
   pub shares: Vec<String>,
 }
 
-/// Every group, the reply of `GET /groups`: privileged, the others highest first, default, then
-/// the names of groups the configuration no longer has that still have members.
+/// Every group, the reply of `GET /groups`: highest first, `default` after them, then the names of
+/// groups the configuration no longer has that still have members.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupList {
@@ -161,7 +149,7 @@ pub struct GroupList {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupMove {
-  /// a user-defined group of the configuration
+  /// a group of the configuration other than `default`
   #[schema(example = "friends")]
   pub to: String,
 }
@@ -338,9 +326,8 @@ pub struct KnownUser {
   /// country database when their address is known; null when neither says
   #[schema(example = "DE")]
   pub country_code: Option<String>,
-  /// every group the user is in but the default group: privileged and leechers when they
-  /// are, buddies for a buddy, then the groups we put them in by name, those the configuration
-  /// no longer has included
+  /// every group the user is in but the default group: those of the configuration, highest first,
+  /// then those we put them in that it no longer has, by name
   pub groups: Vec<UserGroup>,
   /// what the user's uploads get, each setting from the highest group they are in that sets it
   pub uploads: UserUploads,
@@ -465,8 +452,7 @@ pub struct UserNotes {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserGroups {
-  /// user-defined groups of the configuration that list no countries, and any the user was put
-  /// in already
+  /// groups of the configuration other than `default`, and any the user was put in already
   #[schema(example = json!(["friends", "jazz"]))]
   pub groups: Vec<String>,
 }
@@ -514,17 +500,4 @@ pub struct DeleteUserQuery {
 pub struct UserRemoved {
   /// the user
   pub username: String,
-}
-
-#[cfg(test)]
-mod tests {
-  use super::BuiltinGroup;
-
-  #[test]
-  fn a_builtin_group_is_written_as_the_api_writes_it() {
-    use BuiltinGroup::*;
-    for group in [Privileged, Leechers, Buddies, Default] {
-      assert_eq!(serde_json::to_value(group).unwrap(), group.as_str());
-    }
-  }
 }

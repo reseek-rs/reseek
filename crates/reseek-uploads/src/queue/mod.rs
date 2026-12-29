@@ -6,11 +6,12 @@
 //! Each user gets one upload at a time: their uploads take that turn in the order they asked for a
 //! slot, and each holds it until its upload has returned, after its peer was told how it ended. An
 //! upload is ready once it asked for a slot and holds its user's turn. Each pass over the queue
-//! starts ready uploads while slots are free: privileged, then the groups in
-//! `transfers.groups.order`, and within a group the upload a bump put in front, else the one ready
-//! longest for `roundrobin` or queued longest for `firstinfirstout`. A user's group is looked up on
-//! every pass, so a user moved between groups waits in their new group; once started, an upload's
-//! slot belongs to the group that gave it.
+//! starts ready uploads while slots are free: each group with a queue of its own, in the order of
+//! `transfers.group_order` and then by name for those it leaves out, then everyone. Within a group
+//! it starts the upload a bump put in front, else the one ready longest for `roundrobin` or queued
+//! longest for `firstinfirstout`. A user's group is looked up on every pass, so a user moved
+//! between groups waits in their new group; once started, an upload's slot belongs to the group
+//! that gave it.
 //!
 //! Every change to the queue, and the pass it calls for, happens under one lock. Times are a
 //! counter taken under that lock, so two uploads are never queued or ready at the same moment.
@@ -18,7 +19,7 @@
 mod position;
 
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
 
 use reseek_shares::lock;
@@ -29,7 +30,7 @@ use uuid::Uuid;
 pub use position::Forecast;
 
 use reseek_config::enums::QueueStrategy;
-use reseek_config::{DEFAULT_GROUP, GroupUpload, Groups, Options, PRIVILEGED_GROUP, Slots};
+use reseek_config::{DEFAULT_GROUP, GroupUpload, Options, Slots};
 
 /// Looks up the group a user is in, without waiting.
 pub type GroupOf = Box<dyn Fn(&str) -> String + Send + Sync>;
@@ -56,18 +57,38 @@ pub struct NotQueued(pub Uuid);
 
 struct State {
   global_slots: u32,
-  /// privileged, then in the configured order
+  /// in the configured order, default last
   groups: Vec<Group>,
   /// in the order each user first queued
   users: Vec<UserEntries>,
   /// by user, the upload holding the user's one upload at a time
   turns: HashMap<String, Uuid>,
   /// what the groups were built from
-  built_from: (Groups, u32),
+  built_from: BuiltFrom,
   /// the counter times are taken from
   clock: u64,
   /// group names users were found in that the queue has no group for, logged once each
   unknown: HashSet<String>,
+}
+
+/// The configuration the queue goes by: the groups, their order and the global slots. A rule that
+/// moves a waiting user to another group is part of it.
+#[derive(PartialEq)]
+struct BuiltFrom {
+  groups: BTreeMap<String, reseek_config::Group>,
+  order: Vec<String>,
+  slots: u32,
+}
+
+impl BuiltFrom {
+  fn of(options: &Options) -> Self {
+    let transfers = &options.transfers;
+    Self {
+      groups: transfers.groups.clone(),
+      order: transfers.group_order.clone(),
+      slots: transfers.upload.slots,
+    }
+  }
 }
 
 struct Group {
@@ -156,25 +177,20 @@ fn group(name: &str, upload: &GroupUpload, everyone: &GroupUpload, global: u32) 
   }
 }
 
-/// The queues `options` call for: `privileged` first in request order with every slot, then
-/// each group with a queue of its own, highest first, then default.
+/// The queues `options` call for: each group with a queue of its own, highest first, then
+/// default.
 fn groups(options: &Options) -> Vec<Group> {
-  let global = options.transfers.upload.slots;
-  let configured = &options.transfers.groups;
-  let everyone = &configured.default.upload;
-  let mut groups = vec![Group {
-    name: PRIVILEGED_GROUP.to_string(),
-    strategy: QueueStrategy::FirstInFirstOut,
-    slots: global,
-    used: BTreeSet::new(),
-  }];
-  for name in configured.ordered() {
-    if let Some(upload) = configured.upload(name).filter(|upload| upload.own_queue()) {
-      groups.push(group(name, upload, everyone, global));
-    }
-  }
-  groups.push(group(DEFAULT_GROUP, everyone, everyone, global));
-  groups
+  let transfers = &options.transfers;
+  let global = transfers.upload.slots;
+  let everyone = transfers.everyones_upload();
+  transfers
+    .ordered_groups()
+    .into_iter()
+    .map(|(name, group)| (name, &group.upload))
+    .filter(|(_, upload)| upload.own_queue())
+    .chain([(DEFAULT_GROUP, everyone)])
+    .map(|(name, upload)| group(name, upload, everyone, global))
+    .collect()
 }
 
 /// The key a group picks its next upload by, lowest first: the latest bump, then the time the
@@ -191,14 +207,13 @@ fn pick_key(entry: &Entry, strategy: QueueStrategy) -> (Reverse<Option<u64>>, u6
 impl UploadQueue {
   /// An empty queue with the groups of `options`, looking up users' groups with `group_of`.
   pub fn new(options: &Options, group_of: GroupOf) -> Self {
-    let transfers = &options.transfers;
     Self {
       state: Mutex::new(State {
-        global_slots: transfers.upload.slots,
+        global_slots: options.transfers.upload.slots,
         groups: groups(options),
         users: Vec::new(),
         turns: HashMap::new(),
-        built_from: (transfers.groups.clone(), transfers.upload.slots),
+        built_from: BuiltFrom::of(options),
         clock: 0,
         unknown: HashSet::new(),
       }),
@@ -220,8 +235,7 @@ impl UploadQueue {
   /// held by a group that is gone are no longer counted.
   pub fn configure(&self, options: &Options) {
     let mut state = self.lock();
-    let transfers = &options.transfers;
-    let wanted = (transfers.groups.clone(), transfers.upload.slots);
+    let wanted = BuiltFrom::of(options);
     if state.built_from == wanted {
       return;
     }
@@ -232,7 +246,7 @@ impl UploadQueue {
       }
     }
     state.groups = rebuilt;
-    state.global_slots = transfers.upload.slots;
+    state.global_slots = wanted.slots;
     state.built_from = wanted;
     state.unknown.clear();
     debug!(
@@ -523,9 +537,7 @@ pub(super) mod tests {
     }
   }
 
-  pub fn options(toml: &str) -> Options {
-    toml::from_str(toml).unwrap()
-  }
+  pub use reseek_config::testing::options;
 
   /// A queue for `toml`'s options, with the groups a test sets.
   pub fn queue(toml: &str) -> (UploadQueue, Groups) {
@@ -575,13 +587,75 @@ pub(super) mod tests {
   }
 
   #[test]
+  fn a_fresh_configuration_serves_privileged_users_in_order_then_buddies_then_everyone() {
+    let (queue, groups) = queue("[transfers.upload]\nslots = 1\n");
+    for (user, group) in [("pam", "privileged"), ("pete", "privileged")] {
+      groups.set(user, group);
+    }
+    groups.set("bob", "buddies");
+    let (running, mut held) = ready(&queue, "erin");
+    assert!(started(&mut held));
+    // pete queued first and pam was ready first, so by turns pam would go before him
+    let pete_file = Uuid::new_v4();
+    queue.enqueue(pete_file, "pete", "file");
+    let (carol_file, carol) = ready(&queue, "carol");
+    let (bob_file, bob) = ready(&queue, "bob");
+    let (pam_file, pam) = ready(&queue, "pam");
+    let pete = queue.await_start(pete_file).unwrap();
+    let mut waiting = vec![
+      ("carol", carol_file, carol),
+      ("bob", bob_file, bob),
+      ("pam", pam_file, pam),
+      ("pete", pete_file, pete),
+    ];
+    let (mut served, mut done) = (Vec::new(), running);
+    while !waiting.is_empty() {
+      queue.complete(done);
+      let next = waiting.iter_mut().position(|(_, _, start)| started(start));
+      let (user, id, _) = waiting.remove(next.expect("the free slot is given"));
+      served.push(user);
+      done = id;
+    }
+    assert_eq!(served, ["pete", "pam", "bob", "carol"]);
+  }
+
+  #[test]
+  fn privileged_users_wait_for_a_slot_of_their_group_and_behind_one_above() {
+    let (queue, groups) = queue(
+      "[transfers]\ngroup_order = [\"vip\", \"privileged\"]\n[transfers.upload]\nslots = 3\n\
+       [transfers.groups.privileged.upload]\nslots = 1\n\
+       [transfers.groups.vip.upload]\nslots = 1\n",
+    );
+    groups.set("pam", "privileged");
+    groups.set("pete", "privileged");
+    groups.set("vera", "vip");
+    let (_, mut pam) = ready(&queue, "pam");
+    let (_, mut pete) = ready(&queue, "pete");
+    assert!(started(&mut pam));
+    assert!(!started(&mut pete), "their one slot is taken");
+    let (last, mut carol) = ready(&queue, "carol");
+    let (_, mut dave) = ready(&queue, "dave");
+    assert!(started(&mut carol) && started(&mut dave));
+    groups.set("quinn", "privileged");
+    queue.configure(&options(
+      "[transfers]\ngroup_order = [\"vip\", \"privileged\"]\n[transfers.upload]\nslots = 3\n\
+       [transfers.groups.vip.upload]\nslots = 1\n",
+    ));
+    let (_, mut quinn) = ready(&queue, "quinn");
+    let (_, mut vera) = ready(&queue, "vera");
+    queue.complete(last);
+    assert!(started(&mut vera), "the group above goes first");
+    assert!(!started(&mut pete) && !started(&mut quinn));
+  }
+
+  #[test]
   fn the_order_decides_which_group_takes_the_next_free_slot() {
     for (order, first) in [("vip", "bob"), ("friends", "carol")] {
       let (queue, groups) = queue(&format!(
         "[transfers.upload]\nslots = 1\n\
-         [transfers.groups]\norder = [\"{order}\", \"buddies\", \"leechers\"]\n\
-         [transfers.groups.user_defined.vip.upload]\nslots = 1\n\
-         [transfers.groups.user_defined.friends.upload]\nslots = 1\n"
+         [transfers]\ngroup_order = [\"{order}\", \"buddies\", \"leechers\"]\n\
+         [transfers.groups.vip.upload]\nslots = 1\n\
+         [transfers.groups.friends.upload]\nslots = 1\n"
       ));
       groups.set("bob", "vip");
       groups.set("carol", "friends");
@@ -793,7 +867,7 @@ pub(super) mod tests {
     );
     let standing = queue.overview("c");
     assert_eq!((standing.group_slots_used, standing.group_slots), (2, 2));
-    assert_eq!(queue.forecast(PRIVILEGED_GROUP).total_slots, 3);
+    assert_eq!(queue.forecast("buddies").total_slots, 3);
   }
 
   #[test]

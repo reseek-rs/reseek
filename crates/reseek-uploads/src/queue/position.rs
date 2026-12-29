@@ -239,7 +239,7 @@ mod tests {
   fn fifo_places_count_every_upload_of_the_group_queued_before() {
     let (queue, groups) = queue(
       "[transfers.groups.default.upload]\nstrategy = \"firstinfirstout\"\n\
-       [transfers.groups.user_defined.other.upload]\nslots = 1\n",
+       [transfers.groups.other.upload]\nslots = 1\n",
     );
     groups.set("x", "other");
     let a = files(&queue, "a", 2);

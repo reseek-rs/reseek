@@ -94,7 +94,7 @@ async fn a_countrys_group_goes_by_the_address_asking_and_the_queue_by_the_one_re
   let file = dir.path().join("country.mmdb");
   std::fs::write(&file, database(&[("192.0.2.0/24", "SE")])).unwrap();
   let groups = "[transfers.upload]\nslots = 4\n\
-                [transfers.groups.user_defined.nordic]\ncountries = [\"se\"]\n\
+                [transfers.groups.nordic]\ncountries = [\"se\"]\n\
                 upload = { slots = 2 }\n";
   let with = |source: &str| format!("{}{groups}", config(source));
   let app = reseek::testing::soulseek::app(&with(file.to_str().unwrap())).await;
@@ -138,17 +138,53 @@ async fn a_countrys_group_goes_by_the_address_asking_and_the_queue_by_the_one_re
   assert_eq!(slots("bob", "198.51.100.7").await, 4);
   assert_eq!(users.queue_group("alice"), "nordic");
 
-  let put = json!({ "groups": ["nordic"] });
-  let (status, _) = app
-    .call("PUT", "/api/v0/users/alice/groups", Some(put))
-    .await;
-  assert_eq!(status, 400);
-
   app
     .configure_live(&with("off"), "users.country_database")
     .await;
   assert_eq!(users.queue_group("alice"), "default");
   assert_eq!(slots("alice", "192.0.2.9").await, 4);
+
+  // put in the group by hand, alice is in it wherever she is, once her name is confirmed
+  let put = json!({ "groups": ["nordic"] });
+  let (status, _) = app
+    .call("PUT", "/api/v0/users/alice/groups", Some(put))
+    .await;
+  assert_eq!(status, 204);
+  assert_eq!(users.queue_group("alice"), "nordic");
+  assert_eq!(slots("alice", "192.0.2.7").await, 2);
+  assert_eq!(slots("alice", "198.51.100.7").await, 4, "not her");
+}
+
+#[tokio::test]
+async fn a_privileged_user_who_is_blocked_or_in_a_blocked_country_is_refused() {
+  let dir = tempfile::tempdir().unwrap();
+  let file = dir.path().join("country.mmdb");
+  std::fs::write(&file, database(&[("192.0.2.0/24", "SE")])).unwrap();
+  let blocking = "[blocking]\ncountries = [\"se\"]\nrefusal_reason = \"go away\"\n";
+  let source = config(file.to_str().unwrap());
+  let app = app(&format!("{source}{blocking}"), &[]).await;
+  let users = &app.state.users;
+  users.privileged_listed(&["pam".to_string(), "pete".to_string()]);
+  assert!(users.placement("pam").is_in("privileged"));
+  let (status, _) = app
+    .call("PUT", "/api/v0/users/pam/block", Some(json!({})))
+    .await;
+  assert_eq!(status, 200);
+  let edges = edges(&app);
+  let refused = async |username: &str, address: &str| {
+    let file = RemoteFilename::from("Music\\a.mp3");
+    match reseek_peers::enqueue_download(&edges, username, from(address), &file).await {
+      Err(NotQueued::Refused(reason)) => reason,
+      other => panic!("not refused: {other:?}"),
+    }
+  };
+  assert_eq!(refused("pam", "198.51.100.7").await, "go away");
+  assert_eq!(refused("pete", "192.0.2.9").await, "go away");
+  assert_eq!(
+    refused("pete", "198.51.100.7").await,
+    NOT_SHARED,
+    "not blocked"
+  );
 }
 
 #[tokio::test]
@@ -185,7 +221,7 @@ async fn a_blocked_country_is_refused_only_while_there_is_a_database() {
 async fn a_request_is_placed_with_one_question_for_an_address_the_server_does_not_have() {
   let asked_for = Arc::new(AtomicUsize::new(0));
   let counted = Arc::clone(&asked_for);
-  let groups = "[transfers.groups.user_defined.nordic]\ncountries = [\"se\"]\n";
+  let groups = "[transfers.groups.nordic]\ncountries = [\"se\"]\n";
   let app = reseek::testing::soulseek::app(&format!("{}{groups}", config("off"))).await;
   let server = reseek::testing::soulseek::Server::start(move |request| match request {
     ServerRequest::GetPeerAddress(asked) => {

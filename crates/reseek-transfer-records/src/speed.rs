@@ -1,6 +1,6 @@
 //! Which pair of speed limits is in force, the normal or the alternative one: kept in
 //! `transfers.db` so it lasts across restarts, shown in the state document, and in force for the
-//! global limits of each direction and the uploads' privileged bucket.
+//! global limits of each direction.
 
 use std::sync::Arc;
 

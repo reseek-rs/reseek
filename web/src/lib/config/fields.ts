@@ -1,18 +1,15 @@
 import type { Schemas } from "#lib/api/client.js";
 import { NOTIFY_MODES } from "#lib/chat/modes.js";
 
-import { boundsProblem, countProblem, takesCount } from "./bounds";
+import { boundsProblem, countProblem } from "./bounds";
 import type { Control, Field } from "./sections";
 import { columnsOf, tableDraft, tableValue } from "./tables";
 
 export type ConfigView = Schemas["ConfigView"];
 export type FieldView = Schemas["FieldView"];
 
-/**
- * How a draft value is held while edited: a switch's boolean, else the text in the input, or null
- * for an `optional-text` that is not set
- */
-export type Draft = string | boolean | null;
+/** How a draft value is held while edited: a switch's boolean, else the text in the input */
+export type Draft = string | boolean;
 
 /** What saving a draft asks for: a value to write, the key taken out, or why it can't */
 export type Parsed = { set: unknown } | { unset: true } | { error: string };
@@ -51,7 +48,6 @@ export const toDraft = (control: Control, value: unknown): Draft => {
   if (control === "bool") return value === true;
   if (isList(control)) return Array.isArray(value) ? value.map(String).join("\n") : "";
   if (control === "map" || control === "table-list") return tableDraft(control, value);
-  if (control === "optional-text") return value === undefined ? null : (value as string | null);
   // an option that holds `auto` as no value shows it as `auto` all the same
   if (control === "auto-count" && (value === null || value === undefined)) return "auto";
   return value === null || value === undefined ? "" : String(value);
@@ -79,7 +75,6 @@ export const fromDraft = (
   view?: FieldView
 ): Parsed => {
   if (control === "bool") return { set: draft === true };
-  if (control === "optional-text") return draft === null ? { unset: true } : { set: draft };
   const text = String(draft);
   if (isList(control)) {
     const items = lines(text);
@@ -117,11 +112,7 @@ export const fromDraft = (
   if (control === "select" && choices && !choices.includes(text)) {
     return { error: `must be one of ${choices.join(", ")}` };
   }
-  const n = Number(text);
-  if (!takesCount(field) || Number.isNaN(n)) return { set: text };
-  const problem = countProblem(field, n);
-  // sent as a number, since the daemon refuses spellings such as `1e3` in a text
-  return problem ? { error: problem } : { set: n };
+  return { set: text };
 };
 
 /**

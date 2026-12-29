@@ -118,19 +118,17 @@ impl Cascade for Figure {
 
 #[cfg(test)]
 mod tests {
+  use std::collections::BTreeMap;
   use std::path::Path;
-
-  use cascade::{Lasts, Overrides, Watcher};
-  use serde_json::Value;
 
   use super::*;
   use crate::Options;
   use crate::load::{self, ConfigFiles, Sources};
   use crate::paths::Defaults;
   use crate::view::config_view;
+  use cascade::{Lasts, Overrides, Watcher};
 
-  const USER_DEFINED: &str = "transfers.groups.user_defined";
-  const BUDDIES: &str = "transfers.groups.buddies.answers";
+  const GROUPS: &str = "transfers.groups";
 
   /// The configuration in `dir`, with the overrides kept there
   fn watcher(dir: &Path) -> Watcher<Options> {
@@ -146,19 +144,7 @@ mod tests {
 
   fn answers(config: &Watcher<Options>) -> [GroupAnswers; 2] {
     let groups = &config.current().values.transfers.groups;
-    [
-      groups.buddies.answers.clone(),
-      groups.user_defined["friends"].answers.clone(),
-    ]
-  }
-
-  /// The answers of a group as the settings page reads them
-  fn shown(config: &Watcher<Options>, pointer: &str) -> Value {
-    let values = config_view(&config.current()).values;
-    values
-      .pointer(&format!("/transfers/groups/{pointer}"))
-      .unwrap()
-      .clone()
+    ["buddies", "friends"].map(|name| groups[name].answers.clone())
   }
 
   #[tokio::test]
@@ -175,7 +161,7 @@ mod tests {
                 queue_place = \"real\"\nrefusal_reason = \"\"\n";
     std::fs::write(
       dir.join("config.toml"),
-      format!("[{BUDDIES}]\n{none}[{USER_DEFINED}.friends.answers]\n{set}"),
+      format!("[{GROUPS}.buddies.answers]\n{none}[{GROUPS}.friends.answers]\n{set}"),
     )
     .unwrap();
     let with_values = GroupAnswers {
@@ -203,18 +189,10 @@ mod tests {
 
     // the page sends back what it read, here each group's answers for the other's
     let swapped = |config: &Watcher<Options>| {
-      let mut friends = shown(config, "user_defined");
-      let buddies = std::mem::replace(
-        &mut friends["friends"]["answers"],
-        shown(config, "buddies/answers"),
-      );
-      buddies
-        .as_object()
-        .unwrap()
-        .iter()
-        .map(|(field, value)| (format!("{BUDDIES}.{field}"), value.clone()))
-        .chain([(USER_DEFINED.to_string(), friends)])
-        .collect()
+      let mut groups = config_view(&config.current()).values["transfers"]["groups"].clone();
+      let friends = groups["friends"]["answers"].take();
+      groups["friends"]["answers"] = std::mem::replace(&mut groups["buddies"]["answers"], friends);
+      BTreeMap::from([(GROUPS.to_string(), groups)])
     };
     let revision = config.current().files[0].revision.clone();
     config
@@ -252,7 +230,7 @@ mod tests {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
       dir.path().join("config.toml"),
-      format!("[{USER_DEFINED}.friends]\n"),
+      format!("[{GROUPS}.friends]\n"),
     )
     .unwrap();
     let config = watcher(dir.path());

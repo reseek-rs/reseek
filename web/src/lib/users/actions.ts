@@ -10,7 +10,7 @@ import { chatHref, href, sharesHref, userHref } from "#lib/nav.js";
 import { call, type Outcome } from "#lib/request.js";
 import { session } from "#lib/session.svelte.js";
 import { fields } from "#lib/stored.svelte.js";
-import { countriesOf } from "#lib/users/countries.js";
+import { DEFAULT, GROUPS } from "#lib/users/groups.js";
 import { users } from "#lib/users/users.svelte.js";
 
 /**
@@ -135,10 +135,10 @@ export const shown = async <T>(
   return outcome;
 };
 
-/** The user-defined groups users are put in, in the options in effect, by name, with their colors */
+/** The groups users can be put in, in the options in effect, by name, with their colors */
 export const userGroups = (): { name: string; color: string | null }[] =>
-  Object.entries(fields(app.option("transfers.groups.user_defined")))
-    .filter(([, group]) => !countriesOf(group).length)
+  Object.entries(fields(app.option(GROUPS)))
+    .filter(([name]) => name !== DEFAULT)
     .map(([name, group]) => {
       const color = fields(group).color;
       return { name, color: typeof color === "string" ? color : null };

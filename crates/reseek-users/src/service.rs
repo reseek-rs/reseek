@@ -14,7 +14,7 @@ use api_types::users::{UserProfile, UserSummary, UserTransfersQuery};
 use async_trait::async_trait;
 use chrono::Utc;
 use http::{HeaderValue, Response, header};
-use reseek_config::Options;
+use reseek_config::{DEFAULT_GROUP, Options};
 use reseek_core::body::{self, Streamed};
 use reseek_shares::lock;
 use sha2::{Digest, Sha256};
@@ -167,39 +167,31 @@ impl Directory {
   }
 }
 
-/// Refuses `group` unless users can be put in it: a user-defined group of `options` that lists
-/// no countries.
+/// Refuses `group` unless users can be put in it: any group of `options` but default, which
+/// everyone is in.
 fn takes_members(options: &Options, group: &str) -> Result<(), ServiceError> {
-  let groups = &options.transfers.groups;
-  if groups.takes_members(group) {
+  if group == DEFAULT_GROUP {
+    return Err(ServiceError::invalid(
+      "Everyone's group",
+      format!("Everyone is in {DEFAULT_GROUP} already"),
+    ));
+  }
+  if options.transfers.groups.contains_key(group) {
     return Ok(());
   }
-  Err(if groups.user_defined.contains_key(group) {
-    ServiceError::invalid(
-      "Group by country",
-      format!("{group} takes its members from its countries"),
-    )
-  } else {
-    ServiceError::invalid(
-      "Unknown group",
-      format!("{group} is not a user-defined group"),
-    )
-  })
+  Err(ServiceError::invalid(
+    "Unknown group",
+    format!("The configuration has no group '{group}'"),
+  ))
 }
 
 impl Directory {
-  /// What is stored about `username`, kept a minute while the options and the speed limits in
-  /// force stay the same.
+  /// What is stored about `username`, kept a minute while the options stay the same.
   pub(crate) async fn summary(&self, username: &str) -> Result<UserSummary, ServiceError> {
     let config = self.config.current();
-    let alternative = self.state.current().alternative_speed_limits;
     let cached = lock(&self.summaries)
       .get(username)
-      .filter(|cached| {
-        cached.at.elapsed() < SUMMARY_FOR
-          && Arc::ptr_eq(&cached.options, &config)
-          && cached.alternative == alternative
-      })
+      .filter(|cached| cached.at.elapsed() < SUMMARY_FOR && Arc::ptr_eq(&cached.options, &config))
       .map(|cached| cached.summary.clone());
     match cached {
       Some(summary) => Ok(summary),
@@ -220,8 +212,7 @@ impl Directory {
         .map_err(internal)?
     };
     let options = self.config.current().values.clone();
-    let alternative = self.state.current().alternative_speed_limits;
-    let user = self.known_user(&options, alternative, username, row.as_ref(), block);
+    let user = self.known_user(&options, username, row.as_ref(), block);
     let user = self.with_network_and_conversation(user).await;
     Ok(profile::profile(user, row.as_ref(), figures))
   }
@@ -244,8 +235,8 @@ impl Directory {
     self.change(username, Change::Notes(notes)).await
   }
 
-  /// Puts `username` in exactly the groups `wanted`, each once: user-defined groups of the
-  /// configuration that list no countries, and any we put them in already.
+  /// Puts `username` in exactly the groups `wanted`, each once: groups of the configuration but
+  /// default, and any we put them in already. Their rules go on putting them in others.
   pub(crate) async fn set_groups(
     &self,
     username: &str,
@@ -271,8 +262,7 @@ impl Directory {
     self.change(username, Change::Groups(groups)).await
   }
 
-  /// Moves every member of the group `from` into the user-defined group `to`, and says how
-  /// many moved.
+  /// Moves everyone we put in the group `from` into the group `to`, and says how many moved.
   pub(crate) async fn move_members(&self, from: &str, to: &str) -> Result<u64, ServiceError> {
     takes_members(&self.config.current().values, to)?;
     if from == to {
@@ -296,7 +286,7 @@ impl Directory {
     Ok(moved.len() as u64)
   }
 
-  /// Takes every member out of the group `group`, and says how many there were.
+  /// Takes everyone we put in the group `group` out of it, and says how many there were.
   pub(crate) async fn let_go_members(&self, group: &str) -> Result<u64, ServiceError> {
     let _regrouping = self.groups.regrouping().await;
     let name = group.to_string();

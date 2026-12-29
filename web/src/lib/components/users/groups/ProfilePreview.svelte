@@ -14,12 +14,11 @@
   import ProfileView from "#lib/components/users/profile/ProfileView.svelte";
   import UserEntry from "#lib/components/users/UserEntry.svelte";
   import Username from "#lib/components/users/Username.svelte";
-  import { columnOf } from "#lib/config/sections.js";
   import { live } from "#lib/live/live.svelte.js";
   import { ownName } from "#lib/users/actions.js";
-  import type { AnswerKey } from "#lib/users/answers.js";
+  import { answerField, type AnswerKey } from "#lib/users/answers.js";
   import { UserFinder, userOf, userValue } from "#lib/users/finder.svelte.js";
-  import { groupLabel, type GroupSummary, USER_DEFINED } from "#lib/users/groups.js";
+  import { groupLabel, type GroupSummary } from "#lib/users/groups.js";
   import { Preview } from "#lib/users/preview.svelte.js";
 
   // our profile as a user is sent it, one named or one made up who is blocked or in the groups
@@ -80,7 +79,7 @@
   const BLOCKED = "Blocked users";
   /** where a figure no group sets comes from */
   const figure = $derived(shown?.blocked ? BLOCKED : "Real figure");
-  const labelOf = (key: AnswerKey) => columnOf(USER_DEFINED, `answers.${key}`).label;
+  const labelOf = (key: AnswerKey) => answerField(key).label;
   const sources = $derived(
     shown
       ? [

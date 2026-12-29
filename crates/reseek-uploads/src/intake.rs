@@ -8,9 +8,9 @@
 //! users, or [`QUEUED_PER_ADDRESS`] from the request's address, counting those being decided.
 //! A request for a file not shared to the request, or shared and gone from disk, is refused.
 //! One for a file it sees that is queued to its user already is answered as queued, and one past
-//! its user's limits is refused, unless the user is privileged. A request for a file of a relay
-//! agent that cannot say now whether it has it, being away, loading its shares or slow to answer,
-//! is failed instead, so the peer asks again.
+//! its user's limits is refused. A request for a file of a relay agent that cannot say now whether
+//! it has it, being away, loading its shares or slow to answer, is failed instead, so the peer
+//! asks again.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::net::IpAddr;
@@ -628,11 +628,11 @@ impl Uploads {
     }
   }
 
-  /// Whether `username` may have `filename`: shared with them, on disk, and, unless they are
-  /// privileged, within the limits of their groups. A request `from` an address that does not count
-  /// as theirs is held to a stranger's limits; `None` is a file we send of our own accord. A file
-  /// they see that is queued or being sent to them already stands for itself, and is not held to
-  /// the limits, which count it and so could turn it away.
+  /// Whether `username` may have `filename`: shared with them, on disk, and within the limits of
+  /// their groups. A request `from` an address that does not count as theirs is held to a
+  /// stranger's limits; `None` is a file we send of our own accord. A file they see that is queued
+  /// or being sent to them already stands for itself, and is not held to the limits, which count
+  /// it and so could turn it away.
   async fn decide(
     &self,
     username: &str,
@@ -657,10 +657,6 @@ impl Uploads {
       .map_err(Refusal::Failed)?
     {
       return Ok(Decided::Already);
-    }
-    if placement.privileged {
-      debug!(username, "limits bypassed; the user is privileged");
-      return Ok(Decided::Accepted(located));
     }
     let now = Utc::now();
     let name = username.to_string();

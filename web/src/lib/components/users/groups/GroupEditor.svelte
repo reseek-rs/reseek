@@ -13,7 +13,6 @@
   import Notice from "#lib/components/ui/Notice.svelte";
   import Select from "#lib/components/ui/Select.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
-  import { clearing } from "#lib/config/editability.js";
   import type { ConfigView } from "#lib/config/fields.js";
   import { helpText } from "#lib/config/help.js";
   import type { OptionKey } from "#lib/config/keys.js";
@@ -27,8 +26,6 @@
   import { objectUrl } from "#lib/ui/objecturl.svelte.js";
   import {
     type AnswerKey,
-    answerGroup,
-    answerOption,
     type Answers,
     answersChange,
     type AnswersChange,
@@ -37,31 +34,28 @@
   import { GROUP_COLORS, groupColor } from "#lib/users/colors.js";
   import { countriesIn, countriesOf, countryName } from "#lib/users/countries.js";
   import {
-    alwaysSet,
     audienceOf,
-    BUDDIES,
+    BOUND_KEYS,
+    boundField,
+    type BoundKey,
     DEFAULT,
     type GroupForm,
-    groupOption,
     groupPatch,
+    GROUPS,
     type GroupSummary,
-    LEECHERS,
     nameProblem,
     notSetBy,
     ORDER,
     settingNames,
     STRATEGIES,
-    type ThresholdKey,
     type Upload,
     UPLOAD_COUNTS,
     UPLOAD_KEYS,
     uploadDraft,
     type UploadField,
     uploadField,
-    uploadGroup,
     type UploadKey,
     uploadOf,
-    USER_DEFINED,
     VISIBLE_TO,
     type VisibleTo,
     withHidden
@@ -71,13 +65,13 @@
   import AnswersForm from "./AnswersForm.svelte";
   import CountInput from "./CountInput.svelte";
 
-  // one group's settings as a form: a user-defined group's name and color, the upload settings,
-  // what its members are told, the leechers' thresholds and the shares the group sees. Each
-  // setting a group leaves not set comes from a lower group, and for everyone from the global
-  // transfer settings
+  // one group's settings as a form: its name and color, the upload settings, what its members are
+  // told, what they share fewer than and the shares the group sees. Everyone's is only the upload
+  // settings. Each setting a group leaves not set comes from a lower group, and for everyone from
+  // the global transfer settings
   type Props = {
     /** the group, null for a new one */
-    group: Pick<GroupSummary, "name" | "builtin" | "members"> | null;
+    group: Pick<GroupSummary, "name" | "members"> | null;
     /** the options as they are now */
     view: ConfigView;
     /** the page's options, whose other writes a save waits for */
@@ -95,39 +89,32 @@
   // the form starts from the options as they were when it opened
   const start = untrack(() => {
     const name = group?.name ?? "";
-    const own = !group || !group.builtin;
-    const held = valueAt(view.values, own ? `${USER_DEFINED}.${name}` : `transfers.groups.${name}`);
+    const held = valueAt(view.values, `${GROUPS}.${name}`);
     const upload = valueAt(held, "upload") as Upload | null | undefined;
     const answers = valueAt(held, "answers") as Answers | null | undefined;
     const visibleTo = (valueAt(view.values, VISIBLE_TO) ?? {}) as VisibleTo;
-    const thresholds = (valueAt(view.values, "transfers.groups.leechers.thresholds") ?? {}) as {
-      files?: number;
-      directories?: number;
-    };
+    const bounds = (valueAt(held, "shares_fewer_than") ?? {}) as Partial<
+      Record<BoundKey, number | null>
+    >;
     return {
       name,
-      own,
-      upload: upload ?? null,
       draft: uploadDraft(upload),
       answers: answers ?? null,
       told: answersDraft(answers),
       countries: countriesOf(held).join(", "),
-      color: String(valueAt(view.values, `${USER_DEFINED}.${name}.color`) ?? GROUP_COLORS[0]),
+      color: String(valueAt(held, "color") ?? GROUP_COLORS[0]),
       visibleTo,
       seen: aliases.filter((a) => audienceOf(visibleTo, a)?.includes(name)),
-      files: String(thresholds.files ?? ""),
-      directories: String(thresholds.directories ?? "")
+      bounds:
+        (bounds.files ?? bounds.directories ?? null) === null
+          ? null
+          : { files: String(bounds.files ?? ""), directories: String(bounds.directories ?? "") },
+      buddies: valueAt(held, "buddies") === true
     };
   });
 
-  /** a user-defined group or a new one, whose name and color are ours */
-  const own = start.own;
-  /** the group's name when it is built in and has upload settings, which a file may hold */
-  const builtin = own ? null : uploadGroup(start.name);
   /** everyone's settings, whose not set is the global transfer settings */
   const everyone = start.name === DEFAULT;
-  /** the built-in group with answers of its own, each an option a file may hold */
-  const toldGroup = own ? null : answerGroup(start.name);
   const title = start.name ? `Group ${start.name}` : "New group";
 
   let name = $state(start.name);
@@ -140,42 +127,26 @@
   let picked = $state<File | null>(null);
   const shownPick = objectUrl(() => picked);
   let countries = $state(start.countries);
-  let files = $state(start.files);
-  let directories = $state(start.directories);
+  let bounds = $state(start.bounds && { ...start.bounds });
   let error = $state("");
   let saving = $state(false);
 
   const problem = $derived(
-    own && (!start.name || name !== start.name)
+    !everyone && (!start.name || name !== start.name)
       ? nameProblem(
           name,
           taken.filter((t) => t !== start.name)
         )
       : null
   );
-  /**
-   * why a built-in group's setting can't be cleared here, for one a file holds; a user-defined
-   * group is written whole, which clears what it leaves out
-   */
-  const held = (key: UploadKey | ThresholdKey) =>
-    builtin && clearing(view, groupOption(builtin, key));
-  /** why a built-in group's answer can't be cleared here, null when it can */
-  const heldAnswer = (key: AnswerKey) => toldGroup && clearing(view, answerOption(toldGroup, key));
-  /** whether an answer can be left not set, as one a file holds can't */
-  const unsettable = (key: AnswerKey) => !heldAnswer(key);
-
   const codes = $derived(countriesIn(countries));
   const countryProblem = $derived("error" in codes ? codes.error : null);
-  /** its members are the users of its countries, so no one is put in it and no share shown to it */
-  const byCountry = $derived(own && !!countries.trim());
-  /** the group can be shown shares only some groups see */
-  const sees = $derived((own && !byCountry) || start.name === BUDDIES);
   const countriesHint = $derived.by(() => {
     if (countryProblem) return countryProblem;
-    if (!byCountry || "error" in codes) return undefined;
+    if ("error" in codes || !codes.length) return undefined;
     const names = listText(codes.map(countryName));
     return valueAt(view.values, "users.country_database" satisfies OptionKey) === "off"
-      ? `${names}. The country database is off, so the group has no members.`
+      ? `${names}. The country database is off.`
       : names;
   });
 
@@ -195,22 +166,7 @@
   });
 
   const labelOf = (key: UploadKey) => uploadField(start.name, key).label;
-  const thresholdLabel = (key: ThresholdKey) => fieldOf(groupOption(LEECHERS, key)).label;
-  const colorLabel = columnOf(USER_DEFINED, "color").label;
-
-  /** the label of a setting the form has emptied though a file holds it */
-  const emptiedHeld = () => {
-    const fields: { key: UploadKey | ThresholdKey; label: string; text: string }[] = [
-      ...UPLOAD_KEYS.map((key) => ({ key, label: labelOf(key), text: draft[key] })),
-      ...(start.name === LEECHERS
-        ? [
-            { key: "files" as const, label: thresholdLabel("files"), text: files },
-            { key: "directories" as const, label: thresholdLabel("directories"), text: directories }
-          ]
-        : [])
-    ];
-    return fields.find((f) => !f.text.trim() && held(f.key));
-  };
+  const colorLabel = columnOf(GROUPS, "color").label;
 
   /** what an empty setting means */
   const unset = (key: UploadKey) => capital(uploadField(start.name, key).placeholder ?? NOT_SET);
@@ -229,26 +185,26 @@
 
   /** the daemon's help for a setting of what members are told */
   const answerHelp = (key: AnswerKey) =>
-    helpText(
-      (toldGroup
-        ? view.fields[answerOption(toldGroup, key)]
-        : view.fields[USER_DEFINED].entries.find((e) => e.key === `answers.${key}`)
-      )?.doc ?? ""
-    );
+    helpText(view.fields[GROUPS].entries.find((e) => e.key === `answers.${key}`)?.doc ?? "");
 
-  /** the leechers' settings as drafted, for what they give buddies who share too little */
-  const leeching = $derived.by(() => {
-    if (start.name !== LEECHERS) return null;
-    const parsed = uploadOf(start.name, draft);
+  /** the settings as drafted, for what they give buddies who share too little */
+  const lent = $derived.by(() => {
+    if (!start.bounds || start.buddies) return null;
+    const parsed = uploadOf(draft);
     const names = "upload" in parsed ? settingNames(parsed.upload) : [];
     if (!names.length) return null;
+    const groups = (valueAt(view.values, GROUPS) ?? {}) as Record<string, unknown>;
     const order = (valueAt(view.values, ORDER) ?? []) as string[];
-    if (order.indexOf(BUDDIES) > order.indexOf(LEECHERS))
-      return "Buddies who share too little get all of these";
-    const still = notSetBy(
-      names,
-      valueAt(view.values, `transfers.groups.${BUDDIES}.upload`) as Upload | null
-    );
+    const at = order.indexOf(start.name);
+    // what the groups of the buddies above this one leave to it
+    const still = (at < 0 ? order : order.slice(0, at))
+      .map((name) => groups[name])
+      .filter((above) => valueAt(above, "buddies") === true)
+      .reduce<string[]>(
+        (left, above) => notSetBy(left, valueAt(above, "upload") as Upload | null),
+        names
+      );
+    if (still.length === names.length) return "Buddies who share too little get all of these";
     return still.length ? `Buddies who share too little still get: ${still.join(", ")}` : null;
   });
 
@@ -298,27 +254,20 @@
   const save = async () => {
     if (problem) return void (error = problem);
     if ("error" in codes) return void (error = codes.error);
-    const emptied = emptiedHeld();
-    if (emptied) return void (error = `${emptied.label}: ${held(emptied.key)}`);
-    const answers = answersChange(start.name, start.answers, told, !!picked);
+    const answers = answersChange(start.answers, told, !!picked);
     if ("error" in answers) return void (error = answers.error);
     const form: GroupForm = {
       from: start.name,
-      own,
       name,
       color,
       countries: codes,
       answers: answers.changed,
       draft: { ...draft },
-      started: start.draft,
-      seen: sees ? seen : byCountry ? [] : null,
-      thresholds:
-        start.name === LEECHERS
-          ? { files, directories, was: { files: start.files, directories: start.directories } }
-          : undefined
+      seen: everyone ? null : seen,
+      bounds: bounds ?? undefined
     };
     const file = picked;
-    const renamed = !!start.name && name !== start.name && !!group?.members && !byCountry;
+    const renamed = !!start.name && name !== start.name && !!group?.members;
     saving = true;
     const outcome = await inTurn(views, () => write(form, answers.picture, file, renamed));
     saving = false;
@@ -341,26 +290,21 @@
   <section class="flex flex-col gap-3">
     <h4 class="text-sm font-medium">Upload settings</h4>
     <div class="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
-      <Field label={labelOf("strategy")} for="group-strategy" hint={held("strategy") ?? undefined}>
+      <Field label={labelOf("strategy")} for="group-strategy">
         <Select
           id="group-strategy"
           bind:value={draft.strategy}
           options={[
-            ...(held("strategy") ? [] : [{ value: "", label: unset("strategy") }]),
+            { value: "", label: unset("strategy") },
             ...Object.entries(STRATEGIES).map(([value, label]) => ({ value, label }))
           ]} />
       </Field>
       {#each UPLOAD_COUNTS.filter((f) => !f.limit) as field (field.key)}
-        <Field
-          label={labelOf(field.key)}
-          for={`group-${field.key}`}
-          hint={held(field.key) ?? undefined}>
+        <Field label={labelOf(field.key)} for={`group-${field.key}`}>
           <CountInput
             id={`group-${field.key}`}
             unset={unsetCount(field.key)}
             none={none(field)}
-            always={alwaysSet(start.name, field.key)}
-            held={held(field.key)}
             bind:value={draft[field.key]} />
         </Field>
       {/each}
@@ -369,21 +313,17 @@
       {#snippet label()}Per-user limits{/snippet}
       <div class="grid grid-cols-[minmax(0,1fr)] gap-3 pt-3 sm:grid-cols-2">
         {#each UPLOAD_COUNTS.filter((f) => f.limit) as field (field.key)}
-          <Field
-            label={labelOf(field.key)}
-            for={`group-${field.key}`}
-            hint={held(field.key) ?? undefined}>
+          <Field label={labelOf(field.key)} for={`group-${field.key}`}>
             <CountInput
               id={`group-${field.key}`}
               unset={unsetCount(field.key)}
               none={none(field)}
-              held={held(field.key)}
               bind:value={draft[field.key]} />
           </Field>
         {/each}
       </div>
     </Disclosure>
-    {#if leeching}<Notice kind="warning">{leeching}</Notice>{/if}
+    {#if lent}<Notice kind="warning">{lent}</Notice>{/if}
   </section>
 {/snippet}
 
@@ -405,7 +345,7 @@
       e.preventDefault();
       void save();
     }}>
-    {#if own}
+    {#if !everyone}
       <div class="grid grid-cols-[minmax(0,1fr)] gap-group sm:grid-cols-2">
         <Field label="Name" for="group-name" hint={(name && problem) || undefined}>
           <!-- names are lower case words, so what is typed is written as one -->
@@ -442,7 +382,7 @@
           </div>
         </Field>
         <Field
-          label={columnOf(USER_DEFINED, "countries").label}
+          label={columnOf(GROUPS, "countries").label}
           for="group-countries"
           hint={countriesHint}>
           <Input
@@ -469,11 +409,8 @@
           </p>
         </div>
         <AnswersForm
-          group={start.name}
           help={answerHelp}
           bind:draft={told}
-          {unsettable}
-          held={heldAnswer}
           {pictureUrl}
           pickedUrl={shownPick.url}
           onpick={(file) => {
@@ -484,37 +421,25 @@
       </section>
     {/if}
 
-    {#if start.name === LEECHERS}
+    {#if bounds}
       <section class="flex flex-col gap-3">
-        <h4 class="text-sm font-medium">Thresholds</h4>
+        <h4 class="text-sm font-medium">Members</h4>
         <div class="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
-          <Field
-            label={thresholdLabel("files")}
-            for="group-files"
-            hint={held("files") ?? undefined}>
-            <Input
-              id="group-files"
-              class="tabular-nums"
-              inputmode="numeric"
-              aria-describedby={held("files") ? "group-files-hint" : undefined}
-              bind:value={files} />
-          </Field>
-          <Field
-            label={thresholdLabel("directories")}
-            for="group-directories"
-            hint={held("directories") ?? undefined}>
-            <Input
-              id="group-directories"
-              class="tabular-nums"
-              inputmode="numeric"
-              aria-describedby={held("directories") ? "group-directories-hint" : undefined}
-              bind:value={directories} />
-          </Field>
+          {#each BOUND_KEYS as key (key)}
+            <Field label={boundField(key).label} for={`group-${key}`}>
+              <Input
+                id={`group-${key}`}
+                class="tabular-nums"
+                inputmode="numeric"
+                placeholder={capital(boundField(key).placeholder ?? NOT_SET)}
+                bind:value={bounds[key]} />
+            </Field>
+          {/each}
         </div>
       </section>
     {/if}
 
-    {#if sees}
+    {#if !everyone}
       <section class="flex flex-col gap-2">
         <h4 class="text-sm font-medium">Shares</h4>
         {#each aliases as alias (alias)}

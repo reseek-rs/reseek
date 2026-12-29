@@ -161,16 +161,16 @@ mod tests {
     let file = |order: &str, groups: &[&str]| {
       let groups: String = groups
         .iter()
-        .map(|name| format!("[transfers.groups.user_defined.{name}]\n"))
+        .map(|name| format!("[transfers.groups.{name}]\n"))
         .collect();
-      format!("[transfers.groups]\norder = {order}\n{groups}")
+      format!("[transfers]\ngroup_order = {order}\n{groups}")
     };
     let TempConfig {
       config: watcher,
       dir,
       ..
     } = temp_config(&file(r#"["friends", "buddies", "leechers"]"#, &["friends"]));
-    let order = "transfers.groups.order";
+    let order = "transfers.group_order";
     let set = [(
       order.to_string(),
       serde_json::json!(["buddies", "friends", "leechers"]),
@@ -197,7 +197,7 @@ mod tests {
     watcher.reload().await.unwrap();
     let current = watcher.current();
     assert_eq!(
-      current.values.transfers.groups.order,
+      current.values.transfers.group_order,
       ["buddies", "friends", "family", "leechers"]
     );
     assert!(current.overrides.contains_key(order));

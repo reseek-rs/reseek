@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import type { Schemas } from "#lib/api/client.js";
+
 import {
-  audienceChoices,
   groupChoices,
   audienceOf,
+  buddyBadge,
   chosenGroups,
   deletePatch,
   groupPatch,
@@ -55,29 +57,48 @@ describe("the order of the groups", () => {
 });
 
 describe("group names", () => {
-  it("are short words that no built-in or other group has", () => {
+  it("are short words that no other group has", () => {
     expect(nameProblem("close-friends", ["jazz"])).toBeNull();
     expect(nameProblem("", [])).not.toBeNull();
     expect(nameProblem("Close friends", [])).not.toBeNull();
     expect(nameProblem("x".repeat(33), [])).not.toBeNull();
-    expect(nameProblem("buddies", [])).toBe("buddies is a built-in group");
+    // a name the configuration ships with is free once its group is gone
+    expect(nameProblem("buddies", ["jazz"])).toBeNull();
     expect(nameProblem("jazz", ["jazz"])).not.toBeNull();
   });
 });
 
 describe("a user's groups", () => {
-  it("are the manual ones we chose, the buddies left to the buddy list", () => {
-    const groups = [
-      { name: "privileged", kind: "smart", defined: true, uploadSettings: false },
-      { name: "buddies", kind: "manual", defined: true, uploadSettings: false },
-      { name: "jazz", kind: "manual", defined: true, uploadSettings: true },
-      { name: "gone", kind: "manual", defined: false, uploadSettings: false }
-    ] as const;
-    const chosen = chosenGroups([...groups]);
-    expect(chosen).toEqual(["jazz", "gone"]);
-    expect(withGroup(chosen, "jazz")).toEqual(["jazz", "gone"]);
-    expect(withGroup(chosen, "bop")).toEqual(["jazz", "gone", "bop"]);
-    expect(withoutGroup(chosen, "gone")).toEqual(["jazz"]);
+  const inGroup = (
+    name: string,
+    rules: Schemas["GroupRule"][],
+    defined = true
+  ): Schemas["UserGroup"] => ({ name, rules, defined, uploadSettings: false });
+
+  it("are chosen where they were put in by hand, whatever else puts them there", () => {
+    const chosen = chosenGroups([
+      inGroup("privileged", ["privileged"]),
+      inGroup("buddies", ["buddies", "manual"]),
+      inGroup("jazz", ["manual"]),
+      inGroup("nordic", ["countries"]),
+      inGroup("gone", ["manual"], false)
+    ]);
+    expect(chosen).toEqual(["buddies", "jazz", "gone"]);
+    expect(withGroup(chosen, "jazz")).toEqual(chosen);
+    expect(withGroup(chosen, "bop")).toEqual([...chosen, "bop"]);
+    expect(withoutGroup(chosen, "gone")).toEqual(["buddies", "jazz"]);
+  });
+
+  it("say a buddy is one only where a buddy rule alone put them in the queue", () => {
+    const badge = (rules: Schemas["GroupRule"][]) =>
+      buddyBadge({
+        buddy: { notifyPresence: false },
+        groups: [inGroup("pals", rules)],
+        uploads: { queue: "pals", slots: null, speed: "pals", speedLimit: null, limits: [] }
+      });
+    expect(badge(["buddies"])).toBe(false);
+    expect(badge(["manual"])).toBe(true);
+    expect(badge(["buddies", "manual"])).toBe(true);
   });
 });
 
@@ -94,8 +115,8 @@ describe("a group's upload settings", () => {
   };
 
   it("come back from their draft whole, not set apart from no limit", () => {
-    expect(uploadOf("jazz", uploadDraft(upload))).toEqual({ upload });
-    const unset = uploadOf("jazz", uploadDraft(null));
+    expect(uploadOf(uploadDraft(upload))).toEqual({ upload });
+    const unset = uploadOf(uploadDraft(null));
     expect(unset).toEqual({
       upload: {
         strategy: null,
@@ -118,10 +139,10 @@ describe("a group's upload settings", () => {
   });
 
   it("refuse a number a person can fix before saving", () => {
-    expect(uploadOf("jazz", { ...uploadDraft(null), slots: "-1" })).toEqual({
+    expect(uploadOf({ ...uploadDraft(null), slots: "-1" })).toEqual({
       error: "Upload slots must be at least 0"
     });
-    expect(uploadOf("jazz", { ...uploadDraft(null), speed_limit: "2.5" })).toHaveProperty("error");
+    expect(uploadOf({ ...uploadDraft(null), speed_limit: "2.5" })).toHaveProperty("error");
   });
 
   it("say what they set and nothing of what they leave to others", () => {
@@ -133,6 +154,9 @@ describe("a group's upload settings", () => {
       "Weekly 3 failures"
     ]);
     expect(settingsText({})).toEqual([]);
+    const none = { files: 0, megabytes: 0, failures: 0 };
+    const limits = { queued: none, daily: none, weekly: none };
+    expect(settingsText({ slots: 0, limits })).toEqual(["Every slot", "No per-user limits"]);
     expect(notSetBy(settingNames(upload), { slots: 2, limits: { daily: { files: 5 } } })).toEqual([
       "queue order",
       "queued size limit",
@@ -144,25 +168,25 @@ describe("a group's upload settings", () => {
 describe("the options a group's save writes", () => {
   const values = {
     transfers: {
+      group_order: ["buddies", "jazz", "few"],
       groups: {
-        order: ["buddies", "jazz", "leechers"],
-        user_defined: {
-          jazz: { color: "teal", upload: null, answers: { description: "hi" } },
-          bop: { color: "red" }
+        jazz: { color: "teal", upload: null, answers: { description: "hi" } },
+        buddies: { buddies: true, upload: { slots: 0, speed_limit: 0 } },
+        few: {
+          color: "orange",
+          shares_fewer_than: { files: 1, directories: 1 },
+          upload: { limits: { daily: { files: 10 } } }
         },
-        buddies: { upload: { slots: 0, speed_limit: 0 } },
-        leechers: { upload: { limits: { daily: { files: 10 } } } }
+        default: { color: "blue", upload: { slots: 2 } }
       }
     },
     shares: { visible_to: { Rare: ["jazz"], live: ["jazz", "buddies"] } }
   };
   const form = (fields: Partial<GroupForm>): GroupForm => ({
     from: "jazz",
-    own: true,
     name: "jazz",
     color: "teal",
     draft: uploadDraft(null),
-    started: uploadDraft(null),
     seen: ["Rare", "live"],
     countries: [],
     answers: {},
@@ -172,27 +196,27 @@ describe("the options a group's save writes", () => {
     if ("error" in patch) throw new Error(patch.error);
     return patch;
   };
+  /** The groups a save writes */
+  const groupsIn = (patch: ReturnType<typeof groupPatch>) =>
+    written(patch).set["transfers.groups"] as Record<string, Upload>;
 
   it("takes a renamed group's name into the order and the shares", () => {
     const patch = written(groupPatch(values, form({ name: "swing" })));
-    expect(patch.set["transfers.groups.order"]).toEqual(["buddies", "swing", "leechers"]);
+    expect(patch.set["transfers.group_order"]).toEqual(["buddies", "swing", "few"]);
     expect(patch.set["shares.visible_to"]).toEqual({ Rare: ["swing"], live: ["buddies", "swing"] });
-    expect(Object.keys(patch.set["transfers.groups.user_defined"] as object)).toEqual([
-      "bop",
-      "swing"
-    ]);
+    expect(Object.keys(groupsIn(patch)).toSorted()).toEqual(["buddies", "default", "few", "swing"]);
     expect(patch.hidden).toEqual([]);
   });
 
-  it("writes a user-defined group whole, null for what it leaves not set", () => {
+  it("writes a group whole, null for what it leaves not set", () => {
     const draft = { ...uploadDraft(null), slots: "3" };
     const patch = written(groupPatch(values, form({ draft })));
-    const jazz = (patch.set["transfers.groups.user_defined"] as Record<string, Upload>).jazz;
+    const { jazz } = groupsIn(patch);
     expect(jazz.color).toBe("teal");
     expect((jazz.upload as Upload).slots).toBe(3);
     expect((jazz.upload as Upload).speed_limit).toBeNull();
     expect(jazz.answers).toEqual({ description: "hi" });
-    expect(patch.set["transfers.groups.order"]).toBeUndefined();
+    expect(patch.set["transfers.group_order"]).toBeUndefined();
   });
 
   it("names the shares an unticked group leaves seen by no one", () => {
@@ -201,75 +225,85 @@ describe("the options a group's save writes", () => {
     expect(patch.hidden).toEqual(["Rare"]);
   });
 
-  it("takes a built-in group's setting out when it is no longer set", () => {
-    const started = uploadDraft({ limits: { daily: { files: 10 } } });
-    const draft = { ...started, "limits.daily.files": "", "limits.weekly.files": "0" };
-    const patch = written(
-      groupPatch(
-        values,
-        form({ from: "leechers", name: "leechers", own: false, seen: null, draft, started })
-      )
-    );
-    expect(patch.unset).toEqual(["transfers.groups.leechers.upload.limits.daily.files"]);
-    expect(patch.set).toEqual({ "transfers.groups.leechers.upload.limits.weekly.files": 0 });
+  it("lets the members of a renamed group go on sending us files", () => {
+    const sent = {
+      transfers: { ...values.transfers, download: { received: { from: ["jazz", "buddies"] } } }
+    };
+    const key = "transfers.download.received.from";
+    expect(written(groupPatch(sent, form({ name: "swing" }))).set[key]).toEqual([
+      "swing",
+      "buddies"
+    ]);
+    expect(deletePatch(sent, "jazz").set[key]).toEqual(["buddies"]);
+  });
+
+  it("keeps a renamed group's rules, whoever they are for", () => {
+    const patch = groupPatch(values, form({ from: "buddies", name: "pals", seen: ["live"] }));
+    expect(groupsIn(patch).pals.buddies).toBe(true);
+    expect(groupsIn(patch).buddies).toBeUndefined();
   });
 
   it("adds what changes in what members are told to what the group holds", () => {
     const answers = { free_slot: "no", picture: null };
-    const own = written(groupPatch(values, form({ answers, countries: ["SE"] })));
-    expect(own.set["transfers.groups.user_defined"]).toMatchObject({
+    expect(groupsIn(groupPatch(values, form({ answers, countries: ["SE"] })))).toMatchObject({
       jazz: { countries: ["SE"], answers: { description: "hi", free_slot: "no", picture: null } }
     });
-    const builtin = { from: "leechers", name: "leechers", own: false, seen: null, answers };
-    const patch = written(
-      groupPatch(values, form({ ...builtin, draft: uploadDraft({}), started: uploadDraft({}) }))
-    );
-    expect(patch.set).toEqual({ "transfers.groups.leechers.answers.free_slot": "no" });
-    expect(patch.unset).toEqual(["transfers.groups.leechers.answers.picture"]);
   });
 
-  it("never takes out the buddies' slots or speed limit, whose empty is no limit", () => {
-    const started = uploadDraft({ slots: 4, speed_limit: 0 });
-    const draft = { ...started, slots: "", speed_limit: "" };
+  it("writes everyone's group nothing but its upload settings", () => {
+    const draft = { ...uploadDraft(null), slots: "3" };
     const patch = written(
+      groupPatch(values, form({ from: "default", name: "default", seen: null, draft }))
+    );
+    expect(groupsIn(patch).default).toEqual({ color: "blue", upload: expect.anything() });
+    expect((groupsIn(patch).default.upload as Upload).slots).toBe(3);
+    expect(Object.keys(patch.set)).toEqual(["transfers.groups"]);
+  });
+
+  it("writes what the members share fewer than, or refuses a number a person can fix", () => {
+    const few = (files: string, directories: string) =>
       groupPatch(
         values,
-        form({ from: "buddies", name: "buddies", own: false, seen: [], draft, started })
-      )
-    );
-    expect(patch.unset).toEqual([]);
-    expect(patch.set["transfers.groups.buddies.upload.slots"]).toBe(0);
-    expect(patch.set["transfers.groups.buddies.upload.speed_limit"]).toBeUndefined();
-  });
-
-  it("refuses a threshold a person can fix", () => {
-    const thresholds = { files: "0", directories: "1", was: { files: "1", directories: "1" } };
-    const patch = groupPatch(
-      values,
-      form({ from: "leechers", name: "leechers", own: false, seen: null, thresholds })
-    );
-    expect(patch).toEqual({ error: "Minimum shared files must be at least 1" });
+        form({ from: "few", name: "few", seen: [], bounds: { files, directories } })
+      );
+    expect(groupsIn(few("500", "")).few.shares_fewer_than).toEqual({
+      files: 500,
+      directories: null
+    });
+    expect(few("0", "1")).toEqual({ error: "Shares fewer files than must be at least 1" });
   });
 });
 
-it("a group by country can be sent files from, but no share is shown to it", () => {
-  const values = {
-    transfers: { groups: { user_defined: { nordic: { countries: ["SE"] }, jazz: {} } } }
-  };
-  expect(groupChoices(values)).toEqual(["buddies", "jazz", "nordic"]);
-  expect(audienceChoices(values)).toEqual(["buddies", "jazz"]);
+it("every group but everyone's can be named by an option", () => {
+  const groups = { nordic: { countries: ["SE"] }, default: {}, jazz: {} };
+  expect(groupChoices({ transfers: { groups } })).toEqual(["jazz", "nordic"]);
+});
+
+it("a user's limits all lifted by one group are said once", () => {
+  const limits = (["queued", "daily", "weekly"] as const).flatMap((window) =>
+    (["files", "megabytes", "failures"] as const).map((measure) => ({
+      window,
+      measure,
+      limit: null,
+      group: "vip"
+    }))
+  );
+  const text = (held: typeof limits) =>
+    uploadsText({ queue: "vip", slots: null, speed: "vip", speedLimit: null, limits: held });
+  expect(text(limits)).toContain("No per-user limits (vip)");
+  expect(text(limits.slice(1))).toContain("No queued size limit (vip)");
 });
 
 describe("deleting a group", () => {
   it("takes it out of the groups and the order, and keeps its shares listed for no one", () => {
     const values = {
-      transfers: { groups: { order: ["buddies", "jazz", "leechers"], user_defined: { jazz: {} } } },
+      transfers: { group_order: ["buddies", "jazz", "few"], groups: { jazz: {}, buddies: {} } },
       shares: { visible_to: { Rare: ["jazz"], live: ["jazz", "buddies"] } }
     };
     expect(deletePatch(values, "jazz")).toEqual({
       set: {
-        "transfers.groups.user_defined": {},
-        "transfers.groups.order": ["buddies", "leechers"],
+        "transfers.groups": { buddies: {} },
+        "transfers.group_order": ["buddies", "few"],
         "shares.visible_to": { Rare: [], live: ["buddies"] }
       },
       unset: [],

@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Schemas } from "#lib/api/client.js";
 import { app } from "#lib/app.svelte.js";
 import type { ConfigView } from "#lib/config/fields.js";
 import fixture from "#lib/config/fixtures/view.json";
@@ -13,19 +14,29 @@ import { fakeNetwork } from "#lib/testing/network.js";
 
 import GroupsPage from "./GroupsPage.svelte";
 
-/** The options with two groups of our own, jazz above rock */
+/** The groups of the page as they go, two of them put between those of the default configuration */
+const NAMES = ["privileged", "buddies", "jazz", "rock", "leechers", "default"];
+
+/** The options with those groups, jazz above rock */
 const view = (): ConfigView => {
   const v = structuredClone(fixture) as unknown as ConfigView;
-  const groups = (v.values as { transfers: { groups: Record<string, unknown> } }).transfers.groups;
-  groups.order = ["buddies", "jazz", "rock", "leechers"];
-  groups.user_defined = { jazz: { color: "blue" }, rock: { color: "red" } };
+  const { transfers } = v.values as {
+    transfers: { group_order: string[]; groups: Record<string, unknown> };
+  };
+  transfers.group_order = NAMES.filter((name) => name !== "default");
+  transfers.groups = { ...transfers.groups, jazz: { color: "blue" }, rock: { color: "red" } };
   return v;
 };
 
-const group = (name: string, builtin = false) => ({
+const RULES: Record<string, Schemas["GroupRule"][]> = {
+  privileged: ["privileged"],
+  buddies: ["buddies"],
+  leechers: ["sharesFewerThan"]
+};
+
+const group = (name: string): Schemas["GroupSummary"] => ({
   name,
-  builtin,
-  kind: name === "leechers" ? "smart" : "manual",
+  rules: RULES[name] ?? [],
   defined: true,
   members: 0,
   shares: [],
@@ -68,11 +79,7 @@ describe("the groups page", () => {
     const net = fakeNetwork((url, method) => {
       if (url.pathname.endsWith("/options/view")) return view();
       if (url.pathname.endsWith("/groups")) {
-        return {
-          groups: ["buddies", "jazz", "rock", "leechers"].map((n) =>
-            group(n, !["jazz", "rock"].includes(n))
-          )
-        };
+        return { groups: NAMES.map(group) };
       }
       if (url.pathname.endsWith("/shares")) return {};
       if (method === "PATCH")
@@ -140,7 +147,7 @@ describe("the groups page", () => {
     ]);
     expect(writes[0].body).toMatchObject({
       set: {
-        "transfers.groups.user_defined": {
+        "transfers.groups": {
           jazz: { answers: { description: "hi {{user}}", queue_length: 12 } }
         }
       }
@@ -162,7 +169,7 @@ describe("the groups page", () => {
   it("previews the profile for the user named, and says which group each value is from", async () => {
     session.principal = { name: "me", role: "ReadOnly" } as never;
     const net = fakeNetwork((url) => {
-      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies", true)] };
+      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies")] };
       if (url.pathname.endsWith("/profile/preview/alice")) return previewOf("alice");
       return undefined;
     });
@@ -191,7 +198,7 @@ describe("the groups page", () => {
   it("shows no other user's profile when the one named can't be loaded", async () => {
     session.principal = { name: "me", role: "ReadOnly" } as never;
     fakeNetwork((url) => {
-      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies", true)] };
+      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies")] };
       if (url.pathname.endsWith("/profile/preview/bob"))
         return { status: 500, body: { error: "No answer for bob" } };
       const name = url.pathname.split("/profile/preview/")[1];
@@ -221,7 +228,7 @@ describe("the groups page", () => {
     session.principal = { name: "me", role: "ReadOnly" } as never;
     let description = "hi from jazz";
     const net = fakeNetwork((url) => {
-      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies", true)] };
+      if (url.pathname.endsWith("/groups")) return { groups: [group("buddies")] };
       if (url.pathname.endsWith("/profile/preview/alice"))
         return { ...previewOf("alice"), description };
       return undefined;
@@ -373,7 +380,7 @@ describe("the groups page", () => {
     await flush();
     const patch = net.requests.find((r) => r.method === "PATCH");
     expect(patch?.body).toMatchObject({
-      set: { "transfers.groups.order": ["buddies", "rock", "jazz", "leechers"] }
+      set: { "transfers.group_order": ["privileged", "buddies", "rock", "jazz", "leechers"] }
     });
   });
 
@@ -419,12 +426,11 @@ describe("the groups page", () => {
         options = structuredClone(options);
         options.revision = `changed ${++changes}`;
         for (const [key, value] of Object.entries(sent.set))
-          held()[key.replace("transfers.groups.", "")] = value;
+          held()[key.replace("transfers.", "")] = value;
         return written({ optionsRevision: options.revision });
       });
       /** the options of the groups as the daemon holds them */
-      const held = () =>
-        (options.values as { transfers: { groups: Record<string, unknown> } }).transfers.groups;
+      const held = () => (options.values as { transfers: Record<string, unknown> }).transfers;
       const component = mount(GroupsPage, { target: document.body });
       await flush();
       await flush();
@@ -434,7 +440,7 @@ describe("the groups page", () => {
     it("makes two groups asked for at once, the second from the options the first left", async () => {
       const gone = (name: string) => ({ ...group(name), defined: false, members: 1 });
       const { net, component, held } = await openPage([
-        group("buddies", true),
+        group("buddies"),
         group("jazz"),
         gone("ska"),
         gone("dub")
@@ -449,22 +455,19 @@ describe("the groups page", () => {
           expect.arrayContaining(["Group ska created", "Group dub created"])
         )
       );
-      expect(Object.keys(held().user_defined as object).toSorted()).toEqual([
-        "dub",
-        "jazz",
-        "rock",
-        "ska"
-      ]);
+      expect(Object.keys(held().groups as object).toSorted()).toEqual(
+        [...NAMES, "dub", "ska"].toSorted()
+      );
       expect(net.requests.filter((r) => r.method === "PATCH")).toHaveLength(2);
       unmount(component);
     });
 
     it("renames a group right after a move, both kept", async () => {
       const { net, component, held } = await openPage([
-        group("buddies", true),
+        group("buddies"),
         group("jazz"),
         group("rock"),
-        group("leechers", true)
+        group("leechers")
       ]);
       button("Move rock up").click();
       flushSync();
@@ -476,17 +479,37 @@ describe("the groups page", () => {
       // past the pause a move waits before it is written
       await new Promise((done) => setTimeout(done, 700));
       expect(toasts).toHaveLength(1);
-      expect(held().order).toEqual(["buddies", "rock", "bebop", "leechers"]);
-      expect(Object.keys(held().user_defined as object).toSorted()).toEqual(["bebop", "rock"]);
+      expect(held().group_order).toEqual(["buddies", "rock", "bebop", "leechers"]);
+      expect(Object.keys(held().groups as object).toSorted()).toEqual(
+        [...NAMES.filter((name) => name !== "jazz"), "bebop"].toSorted()
+      );
       expect(net.requests.filter((r) => r.method === "PATCH")).toHaveLength(2);
       unmount(component);
     });
   });
 
+  it("moves, edits and deletes every group but everyone's, which is only edited", async () => {
+    const { component } = await start();
+    const buttons = (name: string) =>
+      [...document.querySelectorAll(`[data-line="${name}"] button`)]
+        .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim())
+        .filter(Boolean);
+    expect(buttons("privileged")).toEqual([
+      "Move privileged up",
+      "Move privileged down",
+      "Edit",
+      "Delete group privileged"
+    ]);
+    expect(buttons("default")).toEqual(["Edit"]);
+    unmount(component);
+  });
+
   it("moves a group by its buttons, keeping focus on the button pressed", async () => {
     const { component } = await start();
     const order = () =>
-      [...document.querySelectorAll("li[data-line]")].map((l) => l.getAttribute("data-line"));
+      [...document.querySelectorAll("li[data-line]")]
+        .map((l) => l.getAttribute("data-line"))
+        .filter((name) => name !== "privileged" && name !== "default");
     const press = async (label: string) => {
       const pressed = button(label);
       pressed.focus();

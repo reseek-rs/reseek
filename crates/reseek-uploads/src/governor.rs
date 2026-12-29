@@ -1,15 +1,13 @@
-//! The upload speed limits of the groups: one bucket per group, filled every 100 ms with its
-//! group's `speed_limit`, `privileged` with the global upload limit in force, the alternative
-//! one while the alternative limits are switched on. Every chunk of an upload asks the bucket of
-//! the group its user is in at that moment, then the global upload bucket for what the group
-//! granted, so the slower limit governs. What each bucket granted and the chunk did not move,
-//! because the global limit took less or the socket took less, goes back to it.
+//! The upload speed limits of the groups: one bucket per group that sets one and one for everyone
+//! else, filled every 100 ms with its group's `speed_limit`. Every chunk of an upload asks the
+//! bucket of the group its user is in at that moment, then the global upload bucket for what the
+//! group granted, so the slower limit governs. What each bucket granted and the chunk did not
+//! move, because the global limit took less or the socket took less, goes back to it.
 //!
-//! A change of a group's speed or of the global speed gives every group a new full bucket at
-//! once; a chunk already waiting on an old bucket is served by it within 100 ms.
+//! A change of a group's speed gives every group a new full bucket at once; a chunk already
+//! waiting on an old bucket is served by it within 100 ms.
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use reseek_shares::lock;
@@ -17,7 +15,7 @@ use soulseek_client::transfer::{Chunk, Transfer};
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
-use reseek_config::{DEFAULT_GROUP, Groups, Options, PRIVILEGED_GROUP};
+use reseek_config::{DEFAULT_GROUP, Options};
 use reseek_transfer_records::bucket::TokenBucket;
 use reseek_transfer_records::speed::Granted;
 
@@ -29,71 +27,51 @@ pub struct Governor {
   buckets: RwLock<Arc<HashMap<String, Arc<TokenBucket>>>>,
   global: Arc<TokenBucket>,
   /// what the buckets were made from
-  built_from: Mutex<(Groups, Option<u32>)>,
-  /// the alternative speed limits are in force
-  alternative: AtomicBool,
+  built_from: Mutex<BTreeMap<String, u32>>,
 }
 
-/// One bucket per group for `options`, each full, with the alternative global limit when
-/// `alternative`.
-fn buckets(options: &Options, alternative: bool) -> HashMap<String, Arc<TokenBucket>> {
-  let groups = &options.transfers.groups;
-  // an unset limit is the bucket's no limit
-  let bucket = |limit: Option<u32>| Arc::new(TokenBucket::for_speed(limit.unwrap_or(0)));
-  let mut buckets = HashMap::from([(
-    PRIVILEGED_GROUP.to_string(),
-    bucket(options.transfers.upload_speed_limit(alternative)),
-  )]);
-  // a group's bucket is shared by its members; `0` makes one without a limit
-  for name in groups.ordered().into_iter().chain([DEFAULT_GROUP]) {
-    if let Some(limit) = groups.upload(name).and_then(|upload| upload.speed_limit) {
-      buckets.insert(name.to_string(), bucket(Some(limit)));
-    }
-  }
-  buckets
-    .entry(DEFAULT_GROUP.to_string())
-    .or_insert_with(|| bucket(None));
-  buckets
+/// The speed limit in KiB/s of each group of `options` that sets one, and of default, `0` for
+/// none.
+fn limits(options: &Options) -> BTreeMap<String, u32> {
+  let transfers = &options.transfers;
+  let everyone = transfers.everyones_upload().speed_limit.unwrap_or(0);
+  transfers
+    .groups
+    .iter()
+    .filter_map(|(name, group)| Some((name.clone(), group.upload.speed_limit?)))
+    .chain([(DEFAULT_GROUP.to_string(), everyone)])
+    .collect()
 }
 
-/// What made the buckets: the groups and the global speed in force.
-fn made_from(options: &Options, alternative: bool) -> (Groups, Option<u32>) {
-  (
-    options.transfers.groups.clone(),
-    options.transfers.upload_speed_limit(alternative),
-  )
+/// A full bucket for each of `limits`, shared by the members of its group.
+fn buckets(limits: &BTreeMap<String, u32>) -> HashMap<String, Arc<TokenBucket>> {
+  limits
+    .iter()
+    .map(|(name, limit)| (name.clone(), Arc::new(TokenBucket::for_speed(*limit))))
+    .collect()
 }
 
 impl Governor {
-  /// The buckets for `options`, with the normal speed limits in force, asking `global` after
-  /// each group's bucket.
+  /// The buckets for `options`, asking `global` after each group's bucket.
   pub fn new(options: &Options, global: Arc<TokenBucket>) -> Self {
+    let limits = limits(options);
     Self {
-      buckets: RwLock::new(Arc::new(buckets(options, false))),
+      buckets: RwLock::new(Arc::new(buckets(&limits))),
       global,
-      built_from: Mutex::new(made_from(options, false)),
-      alternative: AtomicBool::new(false),
+      built_from: Mutex::new(limits),
     }
   }
 
-  /// Makes every bucket again, full, when a group or the global speed changed.
+  /// Makes every bucket again, full, when the speed of a group changed.
   pub fn configure(&self, options: &Options) {
     let mut built_from = lock(&self.built_from);
-    let alternative = self.alternative.load(Ordering::Acquire);
-    let wanted = made_from(options, alternative);
+    let wanted = limits(options);
     if *built_from == wanted {
       return;
     }
-    *self.buckets.write().unwrap_or_else(PoisonError::into_inner) =
-      Arc::new(buckets(options, alternative));
+    *self.buckets.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(buckets(&wanted));
     *built_from = wanted;
     debug!("upload speed limits of the groups made again");
-  }
-
-  /// Puts the alternative speed limits in force, or the normal ones, for `options`.
-  pub fn switch(&self, alternative: bool, options: &Options) {
-    self.alternative.store(alternative, Ordering::Release);
-    self.configure(options);
   }
 
   /// The bucket of `group`, or the default group's for a group without one.
@@ -178,11 +156,7 @@ mod tests {
   use tokio_util::sync::CancellationToken;
 
   use super::*;
-  use reseek_config::LEECHERS_GROUP;
-
-  fn options(toml: &str) -> Options {
-    toml::from_str(toml).unwrap()
-  }
+  use reseek_config::testing::options;
 
   /// The groups' buckets for `toml`, under a global limit of `global` KiB/s, 0 for none.
   fn limited(toml: &str, global: u32) -> Governor {
@@ -222,7 +196,7 @@ mod tests {
     let governor = Arc::new(grouped(
       "[transfers.groups.leechers.upload]\nspeed_limit = 1\n",
     ));
-    let pace = governor.pace(Arc::new(|| LEECHERS_GROUP.to_string()));
+    let pace = governor.pace(Arc::new(|| "leechers".to_string()));
     let never = CancellationToken::new();
     assert_eq!(pace.chunk(1000, &never).await, 102);
     // 30 of the 102 granted were written
@@ -233,15 +207,20 @@ mod tests {
   }
 
   #[tokio::test(start_paused = true)]
-  async fn a_group_without_a_bucket_takes_the_default_ones_and_privileged_the_global_speed() {
-    let governor = Arc::new(grouped(
-      "[transfers.upload]\nspeed_limit = 7\n[transfers.groups.default.upload]\nspeed_limit = 3\n",
-    ));
+  async fn a_group_without_a_bucket_takes_the_default_ones_and_privileged_users_their_groups() {
+    let config = "[transfers.groups.default.upload]\nspeed_limit = 3\n";
+    let governor = Arc::new(grouped(config));
     let pace = |group: &'static str| governor.pace(Arc::new(move || group.to_string()));
     let never = CancellationToken::new();
     let before = tokio::time::Instant::now();
     assert_eq!(pace("gone").chunk(50_000, &never).await, 307);
-    assert_eq!(pace(PRIVILEGED_GROUP).chunk(50_000, &never).await, 716);
+    let unlimited = pace("privileged").chunk(50_000, &never).await;
+    assert_eq!(unlimited, 50_000, "no limit by default");
+    governor.configure(&options(&format!(
+      "{config}[transfers.groups.privileged.upload]\nspeed_limit = 7\n"
+    )));
+    assert_eq!(pace("privileged").chunk(50_000, &never).await, 716);
+    assert_eq!(pace("gone").chunk(50_000, &never).await, 307);
     assert_eq!(tokio::time::Instant::now(), before);
     // the default group's bucket is the one the group without a bucket emptied
     assert_eq!(pace(DEFAULT_GROUP).chunk(50_000, &never).await, 307);

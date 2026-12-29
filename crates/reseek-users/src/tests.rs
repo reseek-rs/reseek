@@ -23,8 +23,8 @@ use crate::{BlockingService, Directory, Touch, blocking, info, touch};
 
 const CONFIG: &str = "[soulseek]\nusername = \"me\"\n\
                       [blocking]\nusers = [\"mallory\"]\n\
-                      [transfers.groups.user_defined.friends]\ncolor = \"teal\"\n\
-                      [transfers.groups.user_defined.vip.upload]\nslots = 2\n";
+                      [transfers.groups.friends]\ncolor = \"teal\"\n\
+                      [transfers.groups.vip.upload]\nslots = 2\n";
 
 fn query() -> UserListQuery {
   serde_json::from_value(serde_json::json!({})).unwrap()
@@ -433,6 +433,22 @@ async fn a_change_to_what_a_user_sees_forgets_the_kept_browse_views() {
   assert_ne!(second, first, "bob sees Private now");
   users.let_go_members("friends").await.unwrap();
   assert_ne!(file(), second, "and no longer");
+}
+
+#[tokio::test]
+async fn a_share_shown_to_the_privileged_follows_the_servers_word() {
+  let config = format!("{CONFIG}[shares.visible_to]\nPrivate = [\"privileged\"]\n");
+  let harness = directory(&config).await;
+  let (users, shares) = (&harness.directory, &harness.shares);
+  let everyone = shares.view(&BTreeSet::new());
+  let file = || shares.browse_cache(&everyone);
+  let first = file();
+  users.privileged_listed(&["bob".to_string()]);
+  assert_eq!(users.sees("bob"), ["privileged".to_string()].into());
+  assert_eq!(file(), first, "the view bob had is everyone's");
+  users.privileged_listed(&[]);
+  assert!(users.sees("bob").is_empty());
+  assert_ne!(file(), first, "the privileged users' view is forgotten");
 }
 
 #[tokio::test]

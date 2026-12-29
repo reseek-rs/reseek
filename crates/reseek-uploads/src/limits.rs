@@ -246,17 +246,15 @@ mod tests {
   use api_types::transfers::{TransferOutcome, TransferStates};
 
   use super::*;
-  use reseek_config::{DEFAULT_GROUP, LEECHERS_GROUP};
+  use reseek_config::DEFAULT_GROUP;
+  use reseek_config::testing::options;
   use reseek_transfer_records::fixtures::{Row, insert, transfers};
-
-  fn options(toml: &str) -> Options {
-    toml::from_str(toml).unwrap()
-  }
 
   /// The limits the group `group` sets, or the default group's for a name it lacks.
   fn own(options: &Options, group: &str) -> Limits {
-    let groups = &options.transfers.groups;
-    let upload = groups.upload(group).unwrap_or(&groups.default.upload);
+    let transfers = &options.transfers;
+    let group = transfers.groups.get(group);
+    let upload = group.map_or(transfers.everyones_upload(), |group| &group.upload);
     upload.limits.clone()
   }
 
@@ -343,7 +341,7 @@ mod tests {
   fn a_group_takes_each_limit_it_leaves_unset_from_the_global_ones() {
     let options = options(
       "[transfers.upload.limits.queued]\nfiles = 1\nmegabytes = 1\n\
-       [transfers.groups.user_defined.friends.upload.limits.queued]\nfiles = 100\n\
+       [transfers.groups.friends.upload.limits.queued]\nfiles = 100\n\
        [transfers.groups.leechers.upload.limits.daily]\nfailures = 1\n",
     );
     let one_queued = Statistics {
@@ -369,7 +367,7 @@ mod tests {
       ..Statistics::default()
     };
     assert_eq!(
-      refusal(&options, &own(&options, LEECHERS_GROUP), &failed, 1),
+      refusal(&options, &own(&options, "leechers"), &failed, 1),
       Some("Too many failed transfers today"),
       "a window with only failures set in the group is configured"
     );
@@ -379,7 +377,7 @@ mod tests {
   fn a_window_limiting_only_failures_globally_is_checked_for_a_group_without_its_own() {
     let options = options(
       "[transfers.upload.limits.daily]\nfailures = 1\n\
-       [transfers.groups.user_defined.friends.upload]\n",
+       [transfers.groups.friends.upload]\n",
     );
     let failed = Statistics {
       daily_failed_files: 1,
@@ -407,8 +405,8 @@ mod tests {
       ..Statistics::default()
     };
     let grouped = options(
-      "[transfers.groups.user_defined.friends.upload.limits.queued]\nfiles = 0\n\
-       [transfers.groups.user_defined.others.upload]\n",
+      "[transfers.groups.friends.upload.limits.queued]\nfiles = 0\n\
+       [transfers.groups.others.upload]\n",
     );
     assert_eq!(
       grouped.transfers.upload.limits.queued.files,
@@ -423,6 +421,11 @@ mod tests {
       refusal(&grouped, &own(&grouped, "others"), &thousand_queued, 1),
       Some("Too many files"),
       "a group that leaves it unset inherits the global limit"
+    );
+    assert_eq!(
+      refusal(&grouped, &own(&grouped, "privileged"), &thousand_queued, 1),
+      None,
+      "privileged users have no limits by default"
     );
     let unlimited = options("[transfers.upload.limits.queued]\nfiles = 0\n");
     assert_eq!(

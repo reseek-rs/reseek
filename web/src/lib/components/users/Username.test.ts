@@ -10,7 +10,9 @@ import UserEntry from "./UserEntry.svelte";
 import Username from "./Username.svelte";
 
 const summary = userSummary("alice", {
-  groups: [{ name: "friends", kind: "manual", defined: true, uploadSettings: true, color: "blue" }],
+  groups: [
+    { name: "friends", rules: ["manual"], defined: true, uploadSettings: true, color: "blue" }
+  ],
   uploads: { queue: "friends", slots: 2, speed: "default", speedLimit: null, limits: [] },
   description: "plays bass\nlikes dub",
   notes: "owes me a record",

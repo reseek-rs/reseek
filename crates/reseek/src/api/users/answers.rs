@@ -11,7 +11,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use cascade::Loaded;
-use reseek_config::{self as config, Options, enums};
+use reseek_config::{self as config, DEFAULT_GROUP, Options, enums};
 use reseek_core::error::ServiceError;
 use reseek_peers::profile::{read_picture, stored_group_path};
 use reseek_users::{picture_response, picture_tag};
@@ -27,8 +27,8 @@ use crate::api::profile::{Failed, discard, stage, target, uploaded, write};
 use crate::app::{AppState, group_pictures};
 use crate::http::auth::{Administrator, AnyRole, Authorized};
 
-/// The option that holds the user-defined groups, which is written whole.
-const USER_DEFINED: &str = "transfers.groups.user_defined";
+/// The option that holds the groups, which is written whole.
+const GROUPS: &str = "transfers.groups";
 
 /// The routes of what groups are told.
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -46,8 +46,8 @@ pub fn picture_url(name: &str, picture: &[u8]) -> String {
   format!("/api/v0/groups/{name}/picture?v={}", picture_tag(picture))
 }
 
-/// What the members of `leechers`, `buddies` or a user-defined group are told about our account in
-/// place of what everyone is told.
+/// What the members of a group are told about our account in place of what everyone is told.
+/// `default` has none, as what everyone is told is our profile and the real figures.
 #[utoipa::path(
   operation_id = "group_answers",
   get, path = "/groups/{name}/answers", tag = "users",
@@ -148,8 +148,8 @@ async fn put_group_picture(
     "Blocked group picture change; remote configuration is disabled",
   )?;
   // a change that cannot be made is refused before the upload is read
-  let edit = Edit::new(&current, &name, None)?;
-  target(&current, &admin.principal, &edit.key, false)?;
+  answers(&current.values, &name)?;
+  target(&current, &admin.principal, GROUPS, false)?;
   let jpeg = uploaded(&headers, body).await?;
   let _writing = app.profile_writes.lock().await;
   let path = stored_group_path(&app.paths.data, &jpeg);
@@ -218,58 +218,29 @@ fn figure(figure: config::Figure) -> Figure {
 
 /// What the group `name` of `options` sets.
 fn answers<'a>(options: &'a Options, name: &str) -> Result<&'a config::GroupAnswers, ServiceError> {
-  let set = options.transfers.groups.answers(name);
-  set.ok_or_else(|| ServiceError::not_found(format!("No answers can be set for a group {name}")))
+  let group = options
+    .transfers
+    .groups
+    .get(name)
+    .filter(|_| name != DEFAULT_GROUP);
+  group
+    .map(|group| &group.answers)
+    .ok_or_else(|| ServiceError::not_found(format!("No answers can be set for a group {name}")))
 }
 
-/// A change of the picture a group sets, as the options are written.
-struct Edit {
-  /// the option written
-  key: String,
-  set: BTreeMap<String, Value>,
-  unset: Vec<String>,
-  /// the revision of the options the change is made from, for an option that holds more than the
-  /// picture
-  read: Option<String>,
-}
-
-impl Edit {
-  /// The picture of the group `name` set to the file at `picture`, or taken out.
-  fn new(
-    current: &Loaded<Options>,
-    name: &str,
-    picture: Option<&FilePath>,
-  ) -> Result<Self, ServiceError> {
-    answers(&current.values, name)?;
-    let picture = picture.map(|path| Value::String(path.display().to_string()));
-    if !current
-      .values
-      .transfers
-      .groups
-      .user_defined
-      .contains_key(name)
-    {
-      let key = format!("transfers.groups.{name}.answers.picture");
-      let (set, unset) = match picture {
-        Some(path) => (BTreeMap::from([(key.clone(), path)]), Vec::new()),
-        None => (BTreeMap::new(), vec![key.clone()]),
-      };
-      return Ok(Self {
-        key,
-        set,
-        unset,
-        read: None,
-      });
-    }
-    let mut groups = current.tree()["transfers"]["groups"]["user_defined"].clone();
-    groups[name]["answers"]["picture"] = picture.unwrap_or(Value::Null);
-    Ok(Self {
-      key: USER_DEFINED.to_string(),
-      set: BTreeMap::from([(USER_DEFINED.to_string(), groups)]),
-      unset: Vec::new(),
-      read: Some(current.revision.clone()),
-    })
-  }
+/// The groups of `current` with the picture of the group `name` set to the file at `picture`, or
+/// taken out, as the options are written.
+fn with_picture(
+  current: &Loaded<Options>,
+  name: &str,
+  picture: Option<&FilePath>,
+) -> Result<Value, ServiceError> {
+  answers(&current.values, name)?;
+  let mut groups = current.tree()["transfers"]["groups"].clone();
+  groups[name]["answers"]["picture"] = picture.map_or(Value::Null, |path| {
+    Value::String(path.display().to_string())
+  });
+  Ok(groups)
 }
 
 /// Writes `picture` as the one the group `name` sets, or takes it out, then removes the uploaded
@@ -282,13 +253,11 @@ async fn change(
 ) -> Result<(), Failed> {
   let by = &admin.principal;
   let current = app.config.current();
-  let edit = Edit::new(&current, name, picture).map_err(Failed::Unwritten)?;
-  let target =
-    target(&current, by, &edit.key, !edit.unset.is_empty()).map_err(Failed::Unwritten)?;
-  let Edit {
-    set, unset, read, ..
-  } = edit;
-  write(app, by, target, set, unset, read.as_deref()).await?;
+  let groups = with_picture(&current, name, picture).map_err(Failed::Unwritten)?;
+  let target = target(&current, by, GROUPS, false).map_err(Failed::Unwritten)?;
+  let set = BTreeMap::from([(GROUPS.to_string(), groups)]);
+  // the option holds every group, so a change made since it was read is not undone
+  write(app, by, target, set, Vec::new(), Some(&current.revision)).await?;
   group_pictures::remove_unnamed(app).await;
   Ok(())
 }

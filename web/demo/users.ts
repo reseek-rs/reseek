@@ -39,7 +39,7 @@ export const GROUPS: {
 }[] = [
   {
     name: "friends",
-    color: "violet",
+    color: "blue",
     members: [USERS[0], USERS[2], USERS[3], USERS[12]],
     upload: { slots: 3 },
     answers: {
@@ -73,6 +73,21 @@ export const GROUPS: {
     countries: ["SE", "NO", "DK", "FI"]
   }
 ];
+
+/** The groups of the default configuration but everyone's, each with its rule */
+const SHIPPED = {
+  privileged: { rules: ["privileged"], color: "violet" },
+  buddies: { rules: ["buddies"], color: "green" },
+  leechers: { rules: ["sharesFewerThan"], color: "orange" }
+} satisfies Record<string, { rules: Schemas["GroupRule"][]; color: string }>;
+
+/** A group of the default configuration as a user in it shows it */
+const shipped = (name: keyof typeof SHIPPED): Schemas["UserGroup"] => ({
+  name,
+  defined: true,
+  uploadSettings: name !== "leechers",
+  ...SHIPPED[name]
+});
 
 /**
  * Who is refused beyond the users blocked by name: names, networks, countries and a blocklist file
@@ -133,12 +148,14 @@ const known = (username: string, n: number) => {
     (g) => g.members.includes(username) || (countryCode && g.countries?.includes(countryCode))
   ).map((g): Schemas["UserGroup"] => ({
     name: g.name,
-    kind: g.countries ? "country" : "manual",
+    rules: [g.countries ? "countries" : "manual"],
     defined: true,
     uploadSettings: false,
     color: g.color
   }));
   const buddy = BUDDIES.includes(username);
+  const isPrivileged = n % 5 === 1;
+  const queue = isPrivileged ? "privileged" : buddy ? "buddies" : "default";
   const blocked = BLOCKED.indexOf(username);
   return {
     username,
@@ -147,24 +164,17 @@ const known = (username: string, n: number) => {
     lastSeenAt: ago((n * 53) % 3_000),
     presence: blocked >= 0 ? "Offline" : PRESENCE[n % PRESENCE.length],
     presenceAt: ago((n * 17) % 600),
-    isPrivileged: n % 5 === 1,
+    isPrivileged,
     countryCode,
-    groups: buddy
-      ? [
-          {
-            name: "buddies",
-            kind: "manual" as const,
-            defined: true,
-            uploadSettings: true,
-            color: "blue"
-          },
-          ...groups
-        ]
-      : groups,
+    groups: [
+      ...(isPrivileged ? [shipped("privileged")] : []),
+      ...(buddy ? [shipped("buddies")] : []),
+      ...groups
+    ],
     uploads: {
-      queue: buddy ? "buddies" : "default",
-      slots: buddy ? 4 : 2,
-      speed: buddy ? "unlimited" : "default",
+      queue,
+      slots: queue === "default" ? 2 : null,
+      speed: queue,
       speedLimit: null,
       limits: []
     },
@@ -375,49 +385,38 @@ const recommendations = (seed: number): Schemas["Recommendations"] => ({
   }))
 });
 
-/** Every group, highest first but for default */
+/** How many users the directory has in the group `name` */
+const inGroup = (name: string) =>
+  SUMMARIES.filter((s) => s.groups.some((g) => g.name === name)).length;
+
+/** Every group, highest first, everyone's last */
 export const groupList = (): Schemas["GroupList"] => ({
   groups: [
+    { ...shipped("privileged"), members: inGroup("privileged"), shares: [] },
     {
-      name: "default",
-      kind: "smart",
-      defined: true,
-      uploadSettings: true,
-      color: null,
-      builtin: true,
-      members: USERS.length,
-      shares: []
-    },
-    {
-      name: "buddies",
-      kind: "manual",
-      defined: true,
-      uploadSettings: true,
-      color: "blue",
-      builtin: true,
+      ...shipped("buddies"),
       members: BUDDIES.length,
       shares: ["[vinyl rips] /srv/music/vinyl"]
     },
-    {
-      name: "leechers",
-      kind: "smart",
-      defined: true,
-      uploadSettings: true,
-      color: "gray",
-      builtin: true,
-      members: 6,
-      shares: []
-    },
     ...GROUPS.map((g) => ({
       name: g.name,
-      kind: g.countries ? ("country" as const) : ("manual" as const),
+      rules: g.countries ? ["countries" as const] : [],
       defined: true,
       uploadSettings: Object.keys(g.upload).length > 0,
       color: g.color,
-      builtin: false,
-      members: SUMMARIES.filter((s) => s.groups.some((u) => u.name === g.name)).length,
+      members: inGroup(g.name),
       shares: []
-    }))
+    })),
+    { ...shipped("leechers"), members: inGroup("leechers"), shares: [] },
+    {
+      name: "default",
+      rules: [],
+      defined: true,
+      uploadSettings: true,
+      color: "blue",
+      members: USERS.length,
+      shares: []
+    }
   ]
 });
 

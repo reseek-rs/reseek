@@ -452,18 +452,19 @@ fn statistics(stats: &UserStats) -> UserStatistics {
   }
 }
 
+/// Whether any group of `options` goes by country.
+fn by_country(options: &Options) -> bool {
+  let mut groups = options.transfers.groups.values();
+  groups.any(|group| !group.countries.is_empty())
+}
+
 impl Directory {
-  /// The groups `username`, whose row is `stored` when they have one, is shown in: worked out
-  /// from what the server said of them in this run, as the upload engine and the shares have
-  /// it, else from what their row kept from before, the last we knew; the engine itself knows
+  /// What the groups `username`, whose row is `stored` when they have one, is shown in are worked
+  /// out from: what the server said of them in this run, as the upload engine and the shares have
+  /// it, else what their row kept from before, the last we knew; the engine itself knows
   /// nothing of such a user until it asks the server. The groups we put them in are their row's,
   /// which a change writes first.
-  pub(super) fn placement_of(
-    &self,
-    options: &Options,
-    username: &str,
-    stored: Option<&Stored>,
-  ) -> Placement {
+  pub(super) fn facts_shown(&self, username: &str, stored: Option<&Stored>) -> Facts {
     let cached = self.groups.facts(username).unwrap_or_default();
     let mut facts = if cached.heard() {
       cached
@@ -476,9 +477,14 @@ impl Directory {
     if let Some(stored) = stored {
       facts.memberships.clone_from(&stored.groups);
     }
+    facts
+  }
+
+  /// The groups `username` is shown in by `facts`.
+  pub(super) fn placement_of(&self, options: &Options, username: &str, facts: &Facts) -> Placement {
     let buddy = self.buddy(username).is_some();
     let country = self.country_grouped_by(options, facts.address);
-    groups::place(options, &facts, buddy, country.as_deref())
+    groups::place(options, facts, buddy, country.as_deref())
   }
 
   /// The country of `address` in the country database, `None` without looking when no group of
@@ -488,13 +494,14 @@ impl Directory {
     options: &Options,
     address: Option<IpAddr>,
   ) -> Option<String> {
-    options.transfers.groups.by_country().next()?;
-    self.countries.of(address?)
+    let address = address.filter(|_| by_country(options))?;
+    self.countries.of(address)
   }
 
   /// [`Directory::placement_of`] for a user with a row.
   pub(super) fn placement_shown(&self, options: &Options, stored: &Stored) -> Placement {
-    self.placement_of(options, &stored.username, Some(stored))
+    let facts = self.facts_shown(&stored.username, Some(stored));
+    self.placement_of(options, &stored.username, &facts)
   }
 
   /// The groups `username` is in by what is known now, without waiting for anyone; statistics
@@ -549,7 +556,7 @@ impl Directory {
   /// The groups `username` is in, after asking the server for their statistics and their
   /// status when it has said neither yet, or always with `force`; asking makes their row. A
   /// question that fails is logged and what is known stands, so a user who could not be asked
-  /// about is neither privileged nor a leecher.
+  /// about is in no group by the server's word.
   pub async fn fetch_placement(
     self: &Arc<Self>,
     client: &Client,
@@ -575,14 +582,7 @@ impl Directory {
       .asked_placement(client, username, Some(from), false, true)
       .await;
     let by_name = placement.goes_by_name();
-    let options = self.config.current();
-    let by_country = options
-      .values
-      .transfers
-      .groups
-      .by_country()
-      .next()
-      .is_some();
+    let by_country = by_country(&self.config.current().values);
     // asked once for both, as the client keeps no answer for a user without an address
     let reported = if by_name || by_country {
       self.reported_address(username).await
@@ -602,10 +602,10 @@ impl Directory {
 
   /// The groups that decide what the answer to a search of `username`'s, bound for `to`, says of
   /// this account: theirs when `to` counts as theirs, else a stranger's. The server is asked for
-  /// a searcher's statistics, when they are not known, only while leechers are told figures of
-  /// their own in search answers, and without making their row: everyone whose search finds a file
-  /// is no one to know. Their status is not asked for: it makes no leecher, and the server lists
-  /// the privileged users itself.
+  /// a searcher's statistics, when they are not known, only while a group those can put them in is
+  /// told figures of its own in search answers, and without making their row: everyone whose search
+  /// finds a file is no one to know. Their status is not asked for: the server lists the privileged
+  /// users itself.
   pub async fn placement_searching(
     self: &Arc<Self>,
     client: &Client,
@@ -613,14 +613,16 @@ impl Directory {
     to: IpAddr,
   ) -> Placement {
     let options = self.config.current();
-    let told = &options.values.transfers.groups.leechers.answers;
-    let leechers_told =
-      told.free_slot.is_some() || told.queue_length.is_some() || told.upload_speed.is_some();
+    let shares_matter = options.values.transfers.groups.values().any(|group| {
+      let told = &group.answers;
+      group.shares_fewer_than.is_set()
+        && (told.free_slot.is_some() || told.queue_length.is_some() || told.upload_speed.is_some())
+    });
     let shares_known = || {
       let facts = self.groups.facts(username);
       facts.is_some_and(|facts| facts.statistics.is_some())
     };
-    if leechers_told
+    if shares_matter
       && !shares_known()
       && let Err(e) = self.statistics_reported(client, username).await
       && let Some(suppressed) = SEARCHER_UNKNOWN.allow()
@@ -669,8 +671,13 @@ impl Directory {
     allowed: &[String],
   ) -> Placement {
     let placement = self.placed(username, Some(from), false);
+    let options = self.config.current();
+    let groups = &options.values.transfers.groups;
     if allowed.iter().any(|group| placement.is_in(group))
-      || !allowed.iter().any(|group| groups::decided_by_server(group))
+      || !allowed
+        .iter()
+        .filter_map(|name| groups.get(name))
+        .any(groups::decided_by_server)
     {
       return placement;
     }
@@ -775,21 +782,35 @@ impl Directory {
   }
 
   /// Changes what the server said of `username` with `change`, making their entry when `create`
-  /// or when it exists. Says whether it moved the groups of a user with a row, whose cached
-  /// summary is dropped then; pushing it is the caller's.
+  /// or when it exists, and has the shares forget their browse views when it took a share from
+  /// them. Says whether it moved the groups of a user with a row, whose cached summary is dropped
+  /// then; pushing it is the caller's.
   fn learned(&self, username: &str, create: bool, change: impl FnOnce(&mut Facts)) -> bool {
     let options = self.config.current();
-    let mut moved = false;
+    let mut moved = None;
     self.groups.update(username, create, |facts| {
       let before = facts.clone();
       change(facts);
-      moved = groups::moves(&options.values, &before, facts);
+      moved = groups::moves(&options.values, &before, facts).then(|| (before, facts.clone()));
     });
-    let shown = moved && self.known.has(username);
+    if let Some((before, after)) = &moved
+      && self.view_left(username, before, after)
+    {
+      self.shares.forget_browse_views();
+    }
+    let shown = moved.is_some() && self.known.has(username);
     if shown {
       self.forget(username);
     }
     shown
+  }
+
+  /// Whether `username`'s facts going from `before` to `after` took them out of a view of the
+  /// shares that is theirs for their groups. A user who comes into such a view leaves the one
+  /// everyone has, which is still browsed with.
+  fn view_left(&self, username: &str, before: &Facts, after: &Facts) -> bool {
+    let saw = self.sees_by(username, before);
+    !saw.is_empty() && saw != self.sees_by(username, after)
   }
 
   /// Keeps the address the server reported for `username`, when anything is known of them, and
@@ -1173,11 +1194,12 @@ impl Directory {
   }
 
   /// Takes the privileges away from every user the cache calls privileged whom `listed` does
-  /// not name, in one write so a status taken meanwhile is not undone; returns those with a row
-  /// whose groups that moved, whose cached summaries are dropped.
+  /// not name, in one write so a status taken meanwhile is not undone, and has the shares forget
+  /// their browse views when it took a share from any; returns those with a row whose groups that
+  /// moved, whose cached summaries are dropped.
   fn privileges_ended(&self, listed: &HashSet<&str>) -> Vec<String> {
     let options = self.config.current();
-    let moved: Vec<String> = {
+    let moved: Vec<(String, Facts, Facts)> = {
       let mut entries = self.groups.facts.write();
       entries
         .by_user
@@ -1186,12 +1208,20 @@ impl Directory {
         .filter_map(|(username, entry)| {
           let before = entry.facts.clone();
           entry.facts.privileged = false;
-          groups::moves(&options.values, &before, &entry.facts).then(|| username.clone())
+          groups::moves(&options.values, &before, &entry.facts)
+            .then(|| (username.clone(), before, entry.facts.clone()))
         })
         .collect()
     };
+    if moved
+      .iter()
+      .any(|(username, before, after)| self.view_left(username, before, after))
+    {
+      self.shares.forget_browse_views();
+    }
     let moved: Vec<String> = moved
       .into_iter()
+      .map(|(username, ..)| username)
       .filter(|username| self.known.has(username))
       .collect();
     for username in &moved {

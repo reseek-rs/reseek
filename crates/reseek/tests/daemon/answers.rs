@@ -148,8 +148,8 @@ fn figures(info: &UserInfo) -> (u32, bool, u32) {
 #[tokio::test]
 async fn each_asker_is_told_what_their_groups_set_and_the_same_figures_in_a_search() {
   let asked = asked(
-    "[transfers.groups]\norder = [\"friends\", \"buddies\", \"leechers\"]\n\
-     [transfers.groups.user_defined.friends.answers]\n\
+    "[transfers]\ngroup_order = [\"friends\", \"buddies\", \"leechers\"]\n\
+     [transfers.groups.friends.answers]\n\
      description = \"hi {{user}} of {{group}}: {{slots}} {{free_slot}} {{queue_length}}\"\n\
      picture = \"FRIENDS_PICTURE\"\nupload_slots = 40\nqueue_length = 12\nfree_slot = \"no\"\n\
      upload_speed = 3\n\
@@ -226,7 +226,7 @@ async fn what_was_sent_to_a_user_is_told_only_at_the_address_reported_for_them()
     request => reported(request),
   })
   .await;
-  let asked = asked_on(server, "[transfers.groups.user_defined.friends]\n").await;
+  let asked = asked_on(server, "[transfers.groups.friends]\n").await;
   for username in ["alice", "carol", "mallory"] {
     asked.sent_to(username);
     let sent = asked.app.state.uploads.sent().total().files;
@@ -246,7 +246,7 @@ async fn what_was_sent_to_a_user_is_told_only_at_the_address_reported_for_them()
 async fn a_leecher_is_told_the_leechers_figures_in_the_first_search_and_gets_no_row() {
   let mut asked = asked(
     "[transfers.groups.leechers.answers]\nqueue_length = 90\n\
-     [transfers.groups.user_defined.friends]\n",
+     [transfers.groups.friends]\n",
   )
   .await;
   assert_eq!(asked.found("zoe").await.queue_length, 90);
@@ -275,7 +275,7 @@ async fn a_leecher_is_told_the_leechers_figures_in_the_first_search_and_gets_no_
 async fn a_reason_of_the_groups_replaces_a_days_limit_and_never_another_refusals() {
   let limited = "upload = { limits = { queued = { files = 1 }, daily = { files = 1 } } }\n";
   let asked = asked(&format!(
-    "[transfers.groups.user_defined.friends]\n{limited}\
+    "[transfers.groups.friends]\n{limited}\
      answers = {{ refusal_reason = \"not now {{{{user}}}}, {{{{queue_length}}}} wait\", \
      queue_length = 8 }}\n\
      [transfers.groups.buddies]\n{limited}answers = {{ refusal_reason = \"\" }}\n\
@@ -323,9 +323,9 @@ async fn a_reason_of_the_groups_replaces_a_days_limit_and_never_another_refusals
 #[tokio::test]
 async fn a_text_names_the_group_that_sets_it_whatever_group_ranks_above() {
   let asked = asked(
-    "[transfers.groups]\norder = [\"friends\", \"jazz\", \"buddies\", \"leechers\"]\n\
-     [transfers.groups.user_defined.friends]\nupload = { limits = { daily = { files = 1 } } }\n\
-     [transfers.groups.user_defined.jazz.answers]\nrefusal_reason = \"no more, {{group}}\"\n\
+    "[transfers]\ngroup_order = [\"friends\", \"jazz\", \"buddies\", \"leechers\"]\n\
+     [transfers.groups.friends]\nupload = { limits = { daily = { files = 1 } } }\n\
+     [transfers.groups.jazz.answers]\nrefusal_reason = \"no more, {{group}}\"\n\
      [transfers.groups.buddies.answers]\ndescription = \"hi {{group}}\"\n",
   )
   .await;
@@ -361,7 +361,7 @@ async fn a_text_names_the_group_that_sets_it_whatever_group_ranks_above() {
 #[tokio::test]
 async fn made_up_figures_change_neither_the_queue_nor_the_slots() {
   let asked = asked(
-    "[transfers.groups.user_defined.friends.answers]\n\
+    "[transfers.groups.friends.answers]\n\
      upload_slots = 0\nfree_slot = \"no\"\nqueue_length = 500\nqueue_place = 77\n",
   )
   .await;
@@ -390,7 +390,7 @@ async fn made_up_figures_change_neither_the_queue_nor_the_slots() {
 #[tokio::test]
 async fn a_blocked_user_is_told_the_fixed_figures_whatever_their_groups() {
   let asked = asked(
-    "[transfers.groups.user_defined.friends.answers]\ndescription = \"hi\"\npicture = \"\"\n\
+    "[transfers.groups.friends.answers]\ndescription = \"hi\"\npicture = \"\"\n\
      upload_slots = 40\nfree_slot = \"yes\"\nqueue_length = 2\nupload_speed = 3\nqueue_place = 9\n\
      refusal_reason = \"ask later\"\n",
   )
@@ -423,8 +423,8 @@ async fn a_blocked_user_is_told_the_fixed_figures_whatever_their_groups() {
 #[tokio::test]
 async fn a_preview_is_what_the_user_is_sent_and_names_the_group_of_each_value() {
   let asked = asked(
-    "[transfers.groups]\norder = [\"friends\", \"buddies\", \"leechers\"]\n\
-     [transfers.groups.user_defined.friends.answers]\n\
+    "[transfers]\ngroup_order = [\"friends\", \"buddies\", \"leechers\"]\n\
+     [transfers.groups.friends.answers]\n\
      description = \"hi {{user}}, {{files_sent_to_user}} sent\"\npicture = \"FRIENDS_PICTURE\"\n\
      queue_length = 12\n\
      [transfers.groups.buddies.answers]\npicture = \"\"\nupload_slots = 9\n",
@@ -509,7 +509,7 @@ async fn a_preview_is_what_the_user_is_sent_and_names_the_group_of_each_value() 
 async fn a_preview_of_someone_never_seen_makes_them_no_user_we_know() {
   let asked = asked(
     "[transfers.groups.leechers.answers]\nqueue_length = 90\n\
-     [transfers.groups.user_defined.friends]\n",
+     [transfers.groups.friends]\n",
   )
   .await;
   let path = "/api/v0/profile/preview/zoe";
@@ -551,11 +551,11 @@ fn origins(preview: &Value) -> [&Value; 3] {
 #[tokio::test]
 async fn a_preview_in_groups_is_what_a_member_of_them_all_is_sent() {
   let asked = asked(
-    "[transfers.groups]\norder = [\"friends\", \"jazz\", \"buddies\", \"leechers\"]\n\
-     [transfers.groups.user_defined.friends]\nupload = { slots = 3 }\n\
+    "[transfers]\ngroup_order = [\"privileged\", \"friends\", \"jazz\"]\n\
+     [transfers.groups.friends]\nupload = { slots = 3 }\n\
      answers = { description = \"{{group}} {{slots}} {{files_sent_to_user}} {{shared_files}}\", \
      queue_length = 12 }\n\
-     [transfers.groups.user_defined.jazz]\nupload = { slots = 2 }\n\
+     [transfers.groups.jazz]\nupload = { slots = 2 }\n\
      answers = { free_slot = \"no\", queue_length = 5 }\n\
      [shares.visible_to]\nMusic = [\"friends\"]\n",
   )
@@ -611,7 +611,7 @@ async fn a_preview_in_groups_is_what_a_member_of_them_all_is_sent() {
 #[tokio::test]
 async fn a_preview_as_blocked_counts_no_other_group() {
   let asked = asked(
-    "[transfers.groups.user_defined.friends]\nupload = { slots = 3 }\n\
+    "[transfers.groups.friends]\nupload = { slots = 3 }\n\
      answers = { description = \"hi\", upload_slots = 40 }\n",
   )
   .await;
@@ -636,9 +636,9 @@ async fn a_preview_counts_every_group_chosen_however_its_members_are_found() {
   // no country database
   let app = reseek::testing::app(
     &format!(
-      "{TRUSTED}[transfers.groups]\norder = [\"nordic\", \"alps\", \"buddies\", \"leechers\"]\n\
+      "{TRUSTED}[transfers]\ngroup_order = [\"nordic\", \"alps\", \"buddies\", \"leechers\"]\n\
        [transfers.groups.leechers.answers]\nqueue_length = 90\n\
-       [transfers.groups.user_defined]\n\
+       [transfers.groups]\n\
        alps = {{ countries = [\"CH\", \"AT\"], answers = {{ upload_slots = 4 }} }}\n\
        nordic = {{ countries = [\"se\", \"NO\"], \
        answers = {{ description = \"{{{{user}}}} in {{{{country}}}}\" }} }}\n\
@@ -669,7 +669,7 @@ async fn a_preview_counts_every_group_chosen_however_its_members_are_found() {
 #[tokio::test]
 async fn a_preview_in_groups_leaves_no_trace() {
   let mut asked = asked(
-    "[transfers.groups.user_defined]\nfriends = {}\nnordic = { countries = [\"SE\"] }\n\
+    "[transfers.groups]\nfriends = {}\nnordic = { countries = [\"SE\"] }\n\
      [transfers.groups.leechers.answers]\ndescription = \"{{sent_to_user}} {{country}}\"\n",
   )
   .await;

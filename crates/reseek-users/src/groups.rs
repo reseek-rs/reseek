@@ -1,28 +1,25 @@
 //! Which groups a user is in, what their uploads get from them, and what they are told of this
-//! account. The smart groups take their members from what the server says: privileged by its
-//! word, leechers by their statistics. A user-defined group that lists countries holds the users
-//! whose address is in one. The manual ones are ours: buddies is the buddy list, and each other
-//! user-defined group of the configuration holds the users we put in it. Default is everyone.
+//! account. A user is in a group when any rule of it holds for them: they are a buddy, the server
+//! calls them privileged, their statistics are below its bounds, or their address is in one of its
+//! countries. They are also in every group we put them in. Default is everyone.
 //!
 //! Each setting comes from the highest group in the configured order the user is in that sets
 //! it, else from default for uploads and from our profile and the real figures for what they are
 //! told. The upload settings are the queue they wait in (a group setting slots or a queue order),
-//! the speed limit they count against, and each per-user limit. Privileged users go before
-//! everyone.
+//! the speed limit they count against, and each per-user limit.
 
 use std::collections::BTreeSet;
 use std::net::IpAddr;
 
 use api_types::users::{
-  GroupKind, GroupLimit, LimitMeasure, LimitWindow, StatisticsSnapshot, UserGroup, UserPresence,
+  GroupLimit, GroupRule, LimitMeasure, LimitWindow, StatisticsSnapshot, UserGroup, UserPresence,
   UserUploads,
 };
 
 use super::store::Stored;
 use reseek_config::enums::FreeSlot;
 use reseek_config::{
-  BUDDIES_GROUP, BUILTIN_GROUPS, DEFAULT_GROUP, Figure, GroupAnswers, GroupPicture, GroupUpload,
-  LARGEST_FIGURE, LEECHERS_GROUP, Limits, Options, PRIVILEGED_GROUP, Slots,
+  DEFAULT_GROUP, Figure, Group, GroupAnswers, GroupPicture, LARGEST_FIGURE, Limits, Options, Slots,
 };
 
 /// What a user's groups are worked out from, besides the configuration, the buddy list and the
@@ -66,13 +63,17 @@ impl Facts {
   }
 }
 
+/// Whether the user is in `group` for who they are, by any rule but its countries.
+fn by_name(group: &UserGroup) -> bool {
+  group.rules.iter().any(|rule| *rule != GroupRule::Countries)
+}
+
 /// The groups a user is in, and what their uploads get from them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
-  /// every group they are in but default
+  /// every group they are in but default, highest first, then the ones we put them in that the
+  /// configuration does not have, by name
   pub groups: Vec<UserGroup>,
-  /// the server calls them privileged, so they go before everyone without per-user limits
-  pub privileged: bool,
   /// the group whose queue they wait in
   pub queue: String,
   /// the group whose speed limit their uploads count against
@@ -90,33 +91,30 @@ pub struct Placement {
 
 impl Placement {
   /// Whether a request must be confirmed to come from the user before these groups decide it:
-  /// they are in a group for who they are, where a country's group is decided by the address
+  /// they are in a group for who they are, where a country's rule is decided by the address
   /// alone.
   pub fn goes_by_name(&self) -> bool {
-    self.groups.iter().any(|g| g.kind != GroupKind::Country)
+    self.groups.iter().any(by_name)
   }
 
-  /// The groups that decide which shares the user sees: their manual groups the configuration
-  /// has.
+  /// The groups that decide which shares the user sees: those the configuration has that they are
+  /// in for more than their country.
   pub fn share_groups(&self) -> BTreeSet<String> {
     self
       .groups
       .iter()
-      .filter(|g| g.kind == GroupKind::Manual && g.defined)
+      .filter(|g| g.defined && by_name(g))
       .map(|g| g.name.clone())
       .collect()
   }
 
-  /// The highest group they are in under `options`, privileged first and default last.
-  pub fn highest<'a>(&self, options: &'a Options) -> &'a str {
-    if self.privileged {
-      return PRIVILEGED_GROUP;
-    }
-    let ordered = options.transfers.groups.ordered();
-    ordered
-      .into_iter()
-      .find(|name| self.groups.iter().any(|g| g.name == *name))
-      .unwrap_or(DEFAULT_GROUP)
+  /// The highest group they are in that the configuration has, default when they are in none.
+  pub fn highest(&self) -> &str {
+    self
+      .groups
+      .iter()
+      .find(|g| g.defined)
+      .map_or(DEFAULT_GROUP, |g| g.name.as_str())
   }
 
   /// Whether the user is in the group `name`; everyone is in default.
@@ -124,24 +122,18 @@ impl Placement {
     name == DEFAULT_GROUP || self.groups.iter().any(|g| g.name == name)
   }
 
-  /// What their uploads get, as the API shows it, with the alternative speed limits in force
-  /// when `alternative`. A privileged user's uploads go at the total upload limit in force, and
-  /// they have no per-user limits.
-  pub fn uploads(&self, options: &Options, alternative: bool) -> UserUploads {
-    let groups = &options.transfers.groups;
-    let global = options.transfers.upload.slots;
-    let slots = match groups.upload(&self.queue).and_then(|upload| upload.slots) {
-      Some(Slots::Count(count)) => Some(count.get()).filter(|&count| count < global),
+  /// What their uploads get, as the API shows it.
+  pub fn uploads(&self, options: &Options) -> UserUploads {
+    let transfers = &options.transfers;
+    let slots = match transfers.groups[&self.queue].upload.slots {
+      Some(Slots::Count(count)) => {
+        Some(count.get()).filter(|&count| count < transfers.upload.slots)
+      }
       Some(Slots::Every) | None => None,
     };
-    let speed_limit = match self.speed.as_str() {
-      PRIVILEGED_GROUP => options.transfers.upload_speed_limit(alternative),
-      name => groups.upload(name).and_then(|upload| upload.speed_limit),
-    }
-    .filter(|&limit| limit != 0);
+    let speed_limit = transfers.groups[&self.speed].upload.speed_limit;
     let limits = LIMIT_FIELDS
       .iter()
-      .filter(|_| !self.privileged)
       .zip(&self.limit_groups)
       .filter_map(|(field, group)| {
         Some(GroupLimit {
@@ -154,9 +146,9 @@ impl Placement {
       .collect();
     UserUploads {
       queue: self.queue.clone(),
-      slots: if self.privileged { None } else { slots },
+      slots,
       speed: self.speed.clone(),
-      speed_limit,
+      speed_limit: speed_limit.filter(|&limit| limit != 0),
       limits,
     }
   }
@@ -195,126 +187,98 @@ const LIMIT_FIELDS: [LimitField; 9] = [
   limit_field!(Weekly, Failures, weekly.failures),
 ];
 
-/// Whether the server's word decides who is in the group `name`: the smart groups but default,
-/// which holds everyone.
-pub fn decided_by_server(name: &str) -> bool {
-  name == PRIVILEGED_GROUP || name == LEECHERS_GROUP
+/// Whether the server's word can put a user in `group`: their privileges or their statistics.
+pub fn decided_by_server(group: &Group) -> bool {
+  group.privileged || group.shares_fewer_than.is_set()
 }
 
-/// The group `name` as the API shows it: a built-in group, a user-defined group of `options`,
-/// or the name of one it does not have.
-pub fn describe(options: &Options, name: &str) -> UserGroup {
-  let groups = &options.transfers.groups;
-  let (kind, defined, color) = match name {
-    PRIVILEGED_GROUP => (GroupKind::Smart, true, Some("violet")),
-    LEECHERS_GROUP => (GroupKind::Smart, true, Some("orange")),
-    DEFAULT_GROUP => (GroupKind::Smart, true, None),
-    BUDDIES_GROUP => (GroupKind::Manual, true, Some("green")),
-    name => match groups.user_defined.get(name) {
-      Some(group) if group.is_by_country() => {
-        (GroupKind::Country, true, Some(group.color.as_str()))
-      }
-      Some(group) => (GroupKind::Manual, true, Some(group.color.as_str())),
-      None => (GroupKind::Manual, false, None),
-    },
-  };
+/// The group `name`, whose configuration is `group` when it has one, as the API shows it, with a
+/// user in it by `rules`. Default has no color of its own.
+pub fn shown(name: &str, group: Option<&Group>, rules: Vec<GroupRule>) -> UserGroup {
   UserGroup {
     name: name.to_string(),
-    kind,
-    defined,
-    upload_settings: groups.upload(name).is_some_and(GroupUpload::sets_any),
-    color: color.map(str::to_string),
+    rules,
+    defined: group.is_some(),
+    upload_settings: group.is_some_and(|group| group.upload.sets_any()),
+    color: group
+      .filter(|_| name != DEFAULT_GROUP)
+      .map(|group| group.color.as_str().to_string()),
   }
 }
 
-/// A group we put a user in. One named like a built-in group, which the API refuses but an
-/// older tag may be, is a name the configuration does not have.
-fn membership(options: &Options, name: &str) -> UserGroup {
-  if BUILTIN_GROUPS.contains(&name) {
-    return UserGroup {
-      name: name.to_string(),
-      kind: GroupKind::Manual,
-      defined: false,
-      upload_settings: false,
-      color: None,
-    };
-  }
-  describe(options, name)
-}
-
-/// Whether a user with `statistics` shares too little under `options`. Shares not known make
-/// no leecher.
-fn leeches(options: &Options, statistics: Option<&StatisticsSnapshot>) -> bool {
-  let thresholds = &options.transfers.groups.leechers.thresholds;
+/// Whether a user with `statistics` shares less than `group` asks. Shares not known are not
+/// less.
+fn shares_too_little(group: &Group, statistics: Option<&StatisticsSnapshot>) -> bool {
   statistics.is_some_and(|snapshot| {
     let shared = &snapshot.statistics;
-    shared.file_count < thresholds.files || shared.directory_count < thresholds.directories
+    group
+      .shares_fewer_than
+      .holds(shared.file_count, shared.directory_count)
   })
 }
 
 /// Whether a user's facts going from `before` to `after` move the groups they are shown in under
 /// `options`: the first word on them in this run, from which their groups are worked out from
-/// the facts rather than their row, or a change of privileges or of whether they share too
-/// little.
+/// the facts rather than their row, or a change of privileges or of which groups they share too
+/// little for.
 pub fn moves(options: &Options, before: &Facts, after: &Facts) -> bool {
   (!before.heard() && after.heard())
     || before.privileged != after.privileged
-    || leeches(options, before.statistics.as_ref()) != leeches(options, after.statistics.as_ref())
+    || options.transfers.groups.values().any(|group| {
+      shares_too_little(group, before.statistics.as_ref())
+        != shares_too_little(group, after.statistics.as_ref())
+    })
 }
 
 /// The groups of a user with `facts`, our buddy when `buddy` and at an address in `country`, under
-/// `options`: privileged, leechers and buddies when they are in them, then the country's groups
-/// and the groups we put them in, each by name. A user whose country is not known is in no
-/// country's group.
+/// `options`, each with every rule that puts them in it. A user whose country is not known is in no
+/// group by country.
 pub fn place(options: &Options, facts: &Facts, buddy: bool, country: Option<&str>) -> Placement {
-  let config = &options.transfers.groups;
-  let mut groups = Vec::new();
-  if facts.privileged {
-    groups.push(describe(options, PRIVILEGED_GROUP));
-  }
-  if leeches(options, facts.statistics.as_ref()) {
-    groups.push(describe(options, LEECHERS_GROUP));
-  }
-  if buddy {
-    groups.push(describe(options, BUDDIES_GROUP));
-  }
-  if let Some(country) = country {
-    groups.extend(
-      config
-        .by_country()
-        .filter(|(_, group)| group.has_country(country))
-        .map(|(name, _)| describe(options, name)),
-    );
-  }
-  let mut memberships: Vec<&String> = facts.memberships.iter().collect();
-  memberships.sort();
-  memberships.dedup();
-  groups.extend(
-    memberships
+  let transfers = &options.transfers;
+  let mut groups: Vec<UserGroup> = transfers
+    .ordered_groups()
+    .into_iter()
+    .filter_map(|(name, group)| {
+      let put_there = facts.memberships.iter().any(|member_of| member_of == name);
+      let rules: Vec<GroupRule> = [
+        (put_there, GroupRule::Manual),
+        (group.buddies && buddy, GroupRule::Buddies),
+        (group.privileged && facts.privileged, GroupRule::Privileged),
+        (
+          shares_too_little(group, facts.statistics.as_ref()),
+          GroupRule::SharesFewerThan,
+        ),
+        (
+          country.is_some_and(|country| group.has_country(country)),
+          GroupRule::Countries,
+        ),
+      ]
       .into_iter()
-      .map(|name| membership(options, name))
-      // a user put in a group before it listed countries
-      .filter(|group| group.kind != GroupKind::Country),
+      .filter_map(|(holds, rule)| holds.then_some(rule))
+      .collect();
+      (!rules.is_empty()).then(|| shown(name, Some(group), rules))
+    })
+    .collect();
+  let gone: BTreeSet<&String> = facts
+    .memberships
+    .iter()
+    .filter(|name| !transfers.groups.contains_key(*name))
+    .collect();
+  groups.extend(
+    gone
+      .into_iter()
+      .map(|name| shown(name, None, vec![GroupRule::Manual])),
   );
-  place_in(options, groups, facts.privileged)
+  place_in(options, groups)
 }
 
-/// What a user in `groups` gets from them under `options`, `privileged` when the server calls them
-/// so.
-pub fn place_in(options: &Options, groups: Vec<UserGroup>, privileged: bool) -> Placement {
-  let config = &options.transfers.groups;
-  let chain = chain(options, &groups, |name| config.upload(name));
-  let (queue, speed) = if privileged {
-    (PRIVILEGED_GROUP, PRIVILEGED_GROUP)
-  } else {
-    let queue = first_set(&chain, |upload| upload.own_queue().then_some(()));
-    let speed = first_set(&chain, |upload| upload.speed_limit);
-    (
-      queue.map_or(DEFAULT_GROUP, |(name, ())| name),
-      speed.map_or(DEFAULT_GROUP, |(name, _)| name),
-    )
-  };
-  let (queue, speed) = (queue.to_string(), speed.to_string());
+/// What a user in `groups`, highest first, gets from them under `options`.
+pub fn place_in(options: &Options, groups: Vec<UserGroup>) -> Placement {
+  let chain = chain(options, &groups, |group| &group.upload);
+  let queue = first_set(&chain, |upload| upload.own_queue().then_some(()));
+  let queue = queue.map_or(DEFAULT_GROUP, |(name, ())| name).to_string();
+  let speed = first_set(&chain, |upload| upload.speed_limit);
+  let speed = speed.map_or(DEFAULT_GROUP, |(name, _)| name).to_string();
   let mut limits = Limits::default();
   let mut limit_groups = Vec::new();
   for field in &LIMIT_FIELDS {
@@ -324,7 +288,6 @@ pub fn place_in(options: &Options, groups: Vec<UserGroup>, privileged: bool) -> 
   }
   Placement {
     groups,
-    privileged,
     queue,
     speed,
     limits,
@@ -333,21 +296,19 @@ pub fn place_in(options: &Options, groups: Vec<UserGroup>, privileged: bool) -> 
   }
 }
 
-/// The `settings` of each of `groups` whose settings count, with its name, highest first, then
-/// default's; a group `settings` has nothing for is left out.
+/// The `settings` of each of `groups` the configuration has, with its name, in the order given,
+/// then default's.
 fn chain<'a, S>(
   options: &'a Options,
   groups: &[UserGroup],
-  settings: impl Fn(&'a str) -> Option<&'a S>,
+  settings: impl Fn(&'a Group) -> &'a S,
 ) -> Vec<(&'a str, &'a S)> {
-  options
-    .transfers
-    .groups
-    .ordered()
-    .into_iter()
-    .filter(|name| groups.iter().any(|g| g.name == *name && g.defined))
+  groups
+    .iter()
+    .map(|group| group.name.as_str())
     .chain([DEFAULT_GROUP])
-    .filter_map(|name| Some((name, settings(name)?)))
+    .filter_map(|name| options.transfers.groups.get_key_value(name))
+    .map(|(name, group)| (name.as_str(), settings(group)))
     .collect()
 }
 
@@ -395,8 +356,7 @@ pub struct Answers {
 /// What a user in the groups of `placement`, or a stranger in those of their address, is told under
 /// `options`: each setting from the highest group they are in that sets it.
 pub fn answers(options: &Options, placement: &Placement) -> Answers {
-  let config = &options.transfers.groups;
-  let chain = chain(options, &placement.groups, |name| config.answers(name));
+  let chain = chain(options, &placement.groups, |group| &group.answers);
   Answers {
     description: answer(&chain, |set| set.description.as_ref()),
     picture: answer(&chain, |set| set.picture.as_ref()),
@@ -435,64 +395,53 @@ fn answer<T: Clone>(
   })
 }
 
-/// Each share alias of `shares.visible_to` with a group listed for it that no member can see
-/// it through: one we put no users in, such as a misspelled name, a smart group or a country's
-/// group.
+/// Each share alias of `shares.visible_to` with a group listed for it that the configuration does
+/// not have, such as a misspelled name, or that is default: a share is shown to no one through
+/// either.
 pub fn unknown_share_groups(options: &Options) -> BTreeSet<(String, String)> {
-  let groups = &options.transfers.groups;
   options
     .shares
     .visible_to
     .iter()
     .flat_map(|(alias, seen_by)| seen_by.iter().map(move |group| (alias, group)))
-    .filter(|(_, group)| *group != BUDDIES_GROUP && !groups.takes_members(group))
+    .filter(|(_, group)| *group == DEFAULT_GROUP || !options.transfers.groups.contains_key(*group))
     .map(|(alias, group)| (alias.clone(), group.clone()))
     .collect()
 }
 
-/// Each group of `transfers.download.received.from` no user can be in, such as a misspelled
-/// name: one that is neither everyone, buddies, a smart group nor a user-defined group.
+/// Each group of `transfers.download.received.from` the configuration does not have, such as a
+/// misspelled name.
 pub fn unknown_sender_groups(options: &Options) -> BTreeSet<String> {
-  let known = [
-    DEFAULT_GROUP,
-    BUDDIES_GROUP,
-    LEECHERS_GROUP,
-    PRIVILEGED_GROUP,
-  ];
   options
     .transfers
     .download
     .received
     .from
     .iter()
-    .filter(|group| {
-      !known.contains(&group.as_str())
-        && !options.transfers.groups.user_defined.contains_key(*group)
-    })
+    .filter(|group| !options.transfers.groups.contains_key(*group))
     .cloned()
     .collect()
 }
 
 /// Who our user info tells peers may send us files unasked, as the peer protocol counts it: 0 no
-/// one, 1 everyone, 2 our buddies, 3 some users we permit, for groups of
-/// `transfers.download.received.from` other than buddies. A group no one can be in counts as
-/// none.
+/// one, 1 everyone, 2 our buddies, when they are all every group of
+/// `transfers.download.received.from` holds by its rules, and 3 some users we permit, for any
+/// others. A group the configuration does not have counts as none.
 pub fn upload_permitted(options: &Options) -> u32 {
-  let unknown = unknown_sender_groups(options);
-  let groups: Vec<&str> = options
-    .transfers
-    .download
-    .received
-    .from
+  let transfers = &options.transfers;
+  let from = &transfers.download.received.from;
+  let groups: Vec<&Group> = from
     .iter()
-    .filter(|group| !unknown.contains(*group))
-    .map(String::as_str)
+    .filter_map(|name| transfers.groups.get(name))
     .collect();
   if groups.is_empty() {
     0
-  } else if groups.contains(&DEFAULT_GROUP) {
+  } else if from.iter().any(|name| name == DEFAULT_GROUP) {
     1
-  } else if groups.iter().all(|group| *group == BUDDIES_GROUP) {
+  } else if groups
+    .iter()
+    .all(|group| group.rules() == [GroupRule::Buddies])
+  {
     2
   } else {
     3
@@ -504,7 +453,7 @@ mod tests {
   use super::*;
   use api_types::state::UserStatistics;
   use chrono::Utc;
-  use reseek_config::UserDefinedGroup;
+  use reseek_config::{GroupUpload, SharesFewerThan};
 
   fn sharing(files: u32) -> Option<StatisticsSnapshot> {
     Some(StatisticsSnapshot {
@@ -523,35 +472,51 @@ mod tests {
   }
 
   fn order(options: &mut Options, names: &[&str]) {
-    options.transfers.groups.order = names.iter().map(|n| n.to_string()).collect();
+    options.transfers.group_order = names.iter().map(|n| n.to_string()).collect();
+  }
+
+  /// The configured group `name`.
+  fn group<'a>(options: &'a mut Options, name: &str) -> &'a mut Group {
+    options.transfers.groups.get_mut(name).unwrap()
+  }
+
+  fn add(options: &mut Options, name: &str, group: Group) {
+    options.transfers.groups.insert(name.into(), group);
+  }
+
+  /// A group that takes who shares fewer than `files` files, at `speed_limit` KiB/s.
+  fn sharing_under(files: u32, speed_limit: u32) -> Group {
+    Group {
+      shares_fewer_than: SharesFewerThan {
+        files: Some(files),
+        directories: None,
+      },
+      upload: GroupUpload {
+        speed_limit: Some(speed_limit),
+        ..GroupUpload::default()
+      },
+      ..Group::default()
+    }
   }
 
   /// Options where the leechers get 1 slot, 32 KiB/s and 10 files a day, `throttled` sets 50
   /// KiB/s and 1 slot, and `jazz` sets nothing.
   fn options() -> Options {
     let mut options = Options::default();
-    let groups = &mut options.transfers.groups;
-    groups.leechers.upload = GroupUpload {
+    let slow = |speed_limit| GroupUpload {
       slots: Some(Slots::from(1)),
-      speed_limit: Some(32),
+      speed_limit: Some(speed_limit),
       ..GroupUpload::default()
     };
-    groups.leechers.upload.limits.daily.files = Some(10);
-    let throttled = GroupUpload {
-      slots: Some(Slots::from(1)),
-      speed_limit: Some(50),
-      ..GroupUpload::default()
+    let leechers = group(&mut options, "leechers");
+    leechers.upload = slow(32);
+    leechers.upload.limits.daily.files = Some(10);
+    let throttled = Group {
+      upload: slow(50),
+      ..Group::default()
     };
-    groups.user_defined.insert(
-      "throttled".into(),
-      UserDefinedGroup {
-        upload: throttled,
-        ..UserDefinedGroup::default()
-      },
-    );
-    groups
-      .user_defined
-      .insert("jazz".into(), UserDefinedGroup::default());
+    add(&mut options, "throttled", throttled);
+    add(&mut options, "jazz", Group::default());
     options
   }
 
@@ -564,7 +529,7 @@ mod tests {
       ..Facts::default()
     };
     let leecher = place(&options, &facts, false, None);
-    assert_eq!(names(&leecher), ["leechers", "gone", "jazz"]);
+    assert_eq!(names(&leecher), ["leechers", "jazz", "gone"]);
     assert_eq!(
       (leecher.queue.as_str(), leecher.speed.as_str()),
       ("leechers", "leechers"),
@@ -573,7 +538,7 @@ mod tests {
     assert_eq!(leecher.limits.daily.files, Some(10));
     assert_eq!(
       leecher.share_groups(),
-      ["jazz"].map(String::from).into(),
+      ["jazz", "leechers"].map(String::from).into(),
       "a group the configuration lacks gives nothing"
     );
 
@@ -583,7 +548,7 @@ mod tests {
       ("buddies", "buddies"),
       "the buddies' own slots and speed are above the leechers'"
     );
-    let uploads = buddy.uploads(&options, false);
+    let uploads = buddy.uploads(&options);
     assert_eq!(uploads.speed_limit, None, "the buddies' 0 is no limit");
     assert_eq!(uploads.slots, None, "and every slot");
     assert_eq!(
@@ -609,35 +574,146 @@ mod tests {
       (above.queue.as_str(), above.speed.as_str()),
       ("throttled", "throttled")
     );
-    assert_eq!(above.uploads(&options, false).speed_limit, Some(50));
+    assert_eq!(above.uploads(&options).speed_limit, Some(50));
+  }
 
-    facts.privileged = true;
-    let privileged = place(&options, &facts, true, None);
-    assert_eq!(
-      (privileged.queue.as_str(), privileged.speed.as_str()),
-      ("privileged", "privileged")
-    );
-    assert!(
-      privileged.uploads(&options, false).limits.is_empty(),
-      "the leechers' daily limit does not apply to a privileged leecher"
-    );
+  #[test]
+  fn a_fresh_configuration_places_privileged_users_buddies_and_leechers() {
+    let mut options = Options::default();
     options.transfers.upload.speed_limit = Some(500);
-    options.transfers.upload.alt_speed_limit = Some(50);
-    let speed = |alternative| privileged.uploads(&options, alternative).speed_limit;
+    let everything = Facts {
+      privileged: true,
+      statistics: sharing(0),
+      ..Facts::default()
+    };
+    let privileged = place(&options, &everything, true, None);
+    assert_eq!(names(&privileged), ["privileged", "buddies", "leechers"]);
+    assert_eq!(privileged.highest(), "privileged");
+    let uploads = privileged.uploads(&options);
     assert_eq!(
-      (speed(false), speed(true)),
-      (Some(500), Some(50)),
-      "the total upload limit in force"
+      (uploads.queue.as_str(), uploads.slots),
+      ("privileged", None)
+    );
+    assert_eq!(
+      (uploads.speed.as_str(), uploads.speed_limit),
+      ("privileged", None)
+    );
+    assert_eq!(uploads.limits.len(), LIMIT_FIELDS.len());
+    assert!(
+      uploads.limits.iter().all(|limit| limit.limit.is_none()),
+      "no global limit holds them either"
+    );
+
+    let nobody = Facts {
+      statistics: sharing(0),
+      ..Facts::default()
+    };
+    let buddy = place(&options, &nobody, true, None);
+    assert_eq!(names(&buddy), ["buddies", "leechers"]);
+    assert_eq!(buddy.queue, "buddies");
+    let leecher = place(&options, &nobody, false, None);
+    assert_eq!(names(&leecher), ["leechers"]);
+    assert_eq!(
+      (leecher.queue.as_str(), leecher.speed.as_str()),
+      ("default", "default"),
+      "a leecher waits with everyone until the group sets something"
+    );
+    let unknown = place(&options, &Facts::default(), false, None);
+    assert!(unknown.groups.is_empty(), "unknown shares are not less");
+  }
+
+  #[test]
+  fn a_privileged_user_is_held_to_a_group_above_and_to_the_groups_own_settings() {
+    let mut options = options();
+    order(&mut options, &["leechers", "privileged", "buddies"]);
+    let facts = Facts {
+      privileged: true,
+      statistics: sharing(0),
+      ..Facts::default()
+    };
+    let placed = place(&options, &facts, false, None);
+    assert_eq!(
+      (placed.queue.as_str(), placed.speed.as_str()),
+      ("leechers", "leechers")
+    );
+    assert_eq!(placed.limits.daily.files, Some(10));
+    assert_eq!(placed.highest(), "leechers");
+
+    let upload = &mut group(&mut options, "privileged").upload;
+    upload.slots = Some(Slots::from(2));
+    upload.limits.daily.files = Some(3);
+    order(&mut options, &["privileged", "leechers"]);
+    let placed = place(&options, &facts, false, None);
+    assert_eq!(placed.uploads(&options).slots, Some(2));
+    assert_eq!(placed.limits.daily.files, Some(3));
+  }
+
+  #[test]
+  fn each_bound_on_what_a_user_shares_is_its_own_and_moves_them_when_crossed() {
+    let mut options = Options::default();
+    add(&mut options, "nothing", sharing_under(1, 10));
+    add(&mut options, "little", sharing_under(1000, 20));
+    order(&mut options, &["nothing", "little"]);
+    options.transfers.groups.remove("leechers");
+    let facts = |files| Facts {
+      statistics: sharing(files),
+      ..Facts::default()
+    };
+    let placed = |files| place(&options, &facts(files), false, None);
+    assert_eq!(names(&placed(0)), ["nothing", "little"]);
+    assert_eq!(placed(0).uploads(&options).speed_limit, Some(10));
+    assert_eq!(names(&placed(500)), ["little"]);
+    assert_eq!(placed(500).uploads(&options).speed_limit, Some(20));
+    assert!(placed(1000).groups.is_empty());
+
+    let moved = |before, after| moves(&options, &facts(before), &facts(after));
+    assert!(moved(0, 500), "out of the lower bound's group alone");
+    assert!(moved(500, 1000) && moved(1000, 999));
+    assert!(!moved(1, 999) && !moved(1000, 5000));
+  }
+
+  #[test]
+  fn a_group_holds_who_any_of_its_rules_names_and_says_which() {
+    let mut options = Options::default();
+    let mut friends = sharing_under(1, 5);
+    friends.buddies = true;
+    friends.countries = vec!["SE".into()];
+    add(&mut options, "friends", friends);
+    order(&mut options, &["friends"]);
+    let rules = |facts: &Facts, buddy, country| {
+      let placed = place(&options, facts, buddy, country);
+      let friends = placed.groups.into_iter().find(|g| g.name == "friends");
+      friends.map(|group| group.rules).unwrap_or_default()
+    };
+    let nothing = Facts::default();
+    assert_eq!(rules(&nothing, false, None), []);
+    assert_eq!(rules(&nothing, true, None), [GroupRule::Buddies]);
+    assert_eq!(rules(&nothing, false, Some("SE")), [GroupRule::Countries]);
+    let everything = Facts {
+      privileged: true,
+      statistics: sharing(0),
+      memberships: vec!["friends".into()],
+      ..Facts::default()
+    };
+    assert_eq!(
+      rules(&everything, true, Some("SE")),
+      [
+        GroupRule::Manual,
+        GroupRule::Buddies,
+        GroupRule::SharesFewerThan,
+        GroupRule::Countries
+      ],
+      "the group has no rule for privileges"
     );
   }
 
   #[test]
-  fn a_share_listed_for_a_group_no_member_can_see_it_through_is_found() {
+  fn a_share_listed_for_a_group_that_shows_it_to_no_one_is_found() {
     let mut options = options();
     options.shares.visible_to = [
       (
         "Rare".to_string(),
-        ["buddies", "jazz", "Jazz", "leechers"]
+        ["buddies", "jazz", "Jazz", "leechers", "default"]
           .map(String::from)
           .to_vec(),
       ),
@@ -647,12 +723,12 @@ mod tests {
     let pair = |alias: &str, group: &str| (alias.to_string(), group.to_string());
     assert_eq!(
       unknown_share_groups(&options),
-      [pair("Rare", "Jazz"), pair("Rare", "leechers")].into()
+      [pair("Rare", "Jazz"), pair("Rare", "default")].into()
     );
   }
 
   #[test]
-  fn a_group_no_one_can_be_in_is_found_among_those_who_may_send_files() {
+  fn a_group_the_configuration_lacks_is_found_among_those_who_may_send_files() {
     let mut options = options();
     options.transfers.download.received.from = [
       "default",
@@ -671,11 +747,32 @@ mod tests {
   }
 
   #[test]
-  fn everyone_holds_what_no_group_sets_and_built_in_names_are_never_ours() {
+  fn our_buddies_may_send_files_through_a_group_of_any_name_that_holds_only_them() {
+    let mut options = options();
+    let mates = Group {
+      buddies: true,
+      ..Group::default()
+    };
+    add(&mut options, "mates", mates);
+    let mut told = |from: &[&str]| {
+      options.transfers.download.received.from = from.iter().map(ToString::to_string).collect();
+      upload_permitted(&options)
+    };
+    assert_eq!(told(&[]), 0);
+    assert_eq!(told(&["budies"]), 0);
+    assert_eq!(told(&["buddies", "default"]), 1);
+    assert_eq!(told(&["buddies", "mates"]), 2);
+    assert_eq!(told(&["buddies", "jazz"]), 3);
+    assert_eq!(told(&["leechers"]), 3);
+  }
+
+  #[test]
+  fn everyone_holds_what_no_group_sets() {
     let mut options = Options::default();
-    options.transfers.groups.default.upload.speed_limit = Some(100);
+    group(&mut options, "default").upload.speed_limit = Some(100);
     let facts = Facts {
-      memberships: ["buddies", "privileged"].map(String::from).to_vec(),
+      memberships: vec!["gone".into()],
+      statistics: sharing(10),
       ..Facts::default()
     };
     let placed = place(&options, &facts, false, None);
@@ -683,24 +780,21 @@ mod tests {
       (placed.queue.as_str(), placed.speed.as_str()),
       ("default", "default")
     );
-    assert_eq!(placed.uploads(&options, false).speed_limit, Some(100));
-    assert!(placed.uploads(&options, false).limits.is_empty());
+    assert_eq!(placed.uploads(&options).speed_limit, Some(100));
+    assert!(placed.uploads(&options).limits.is_empty());
     assert!(placed.groups.iter().all(|g| !g.defined));
+    assert_eq!(placed.highest(), "default");
     assert!(placed.share_groups().is_empty());
     assert!(placed.is_in("default"), "everyone is in default");
-    let enough = Facts {
-      statistics: sharing(10),
-      ..Facts::default()
-    };
-    assert!(!place(&options, &enough, false, None).is_in("leechers"));
+    assert!(!placed.is_in("leechers"));
   }
 
-  /// A user-defined group that holds the users of `countries` and tells them `answers`.
-  fn group(countries: &[&str], answers: GroupAnswers) -> UserDefinedGroup {
-    UserDefinedGroup {
+  /// A group that holds the users of `countries` and tells them `answers`.
+  fn of_countries(countries: &[&str], answers: GroupAnswers) -> Group {
+    Group {
       countries: countries.iter().map(ToString::to_string).collect(),
       answers,
-      ..UserDefinedGroup::default()
+      ..Group::default()
     }
   }
 
@@ -712,50 +806,43 @@ mod tests {
   }
 
   #[test]
-  fn a_countrys_group_holds_the_users_there_and_no_one_put_in_it() {
+  fn a_member_by_country_alone_sees_no_share_and_is_taken_as_anyone_there() {
     let mut options = options();
-    let mut nordic = group(&["SE", "no"], GroupAnswers::default());
+    let mut nordic = of_countries(&["SE", "no"], GroupAnswers::default());
     nordic.upload.speed_limit = Some(20);
-    options
-      .transfers
-      .groups
-      .user_defined
-      .insert("nordic".into(), nordic);
-    options.shares.visible_to = [("Rare".to_string(), vec!["nordic".to_string()])].into();
-    let put_there = Facts {
-      memberships: vec!["nordic".into(), "jazz".into()],
-      ..Facts::default()
-    };
+    add(&mut options, "nordic", nordic);
+    let nobody = Facts::default();
     for country in ["SE", "NO"] {
-      let placed = place(&options, &put_there, false, Some(country));
-      assert_eq!(names(&placed), ["nordic", "jazz"], "once");
-      assert_eq!(placed.groups[0].kind, GroupKind::Country);
-      assert_eq!(placed.uploads(&options, false).speed_limit, Some(20));
-      assert_eq!(placed.share_groups(), ["jazz".to_string()].into());
+      let placed = place(&options, &nobody, false, Some(country));
+      assert_eq!(names(&placed), ["nordic"]);
+      assert_eq!(placed.uploads(&options).speed_limit, Some(20));
+      assert!(placed.share_groups().is_empty());
+      assert!(!placed.goes_by_name());
     }
     for country in [None, Some("DK")] {
-      let placed = place(&options, &put_there, false, country);
-      assert_eq!(names(&placed), ["jazz"], "{country:?}");
+      assert!(place(&options, &nobody, false, country).groups.is_empty());
     }
-    assert_eq!(
-      unknown_share_groups(&options),
-      [("Rare".to_string(), "nordic".to_string())].into()
-    );
-    let stranger = place(&options, &Facts::default(), false, Some("SE"));
-    assert!(!stranger.goes_by_name());
-    assert!(place(&options, &put_there, false, Some("SE")).goes_by_name());
+    let put_there = Facts {
+      memberships: vec!["nordic".into()],
+      ..Facts::default()
+    };
+    for country in [None, Some("SE")] {
+      let placed = place(&options, &put_there, false, country);
+      assert_eq!(names(&placed), ["nordic"], "once");
+      assert_eq!(placed.share_groups(), ["nordic".to_string()].into());
+      assert!(placed.goes_by_name());
+    }
   }
 
   #[test]
   fn each_answer_comes_from_the_highest_group_that_sets_it_none_and_real_included() {
     let mut options = options();
-    let groups = &mut options.transfers.groups;
-    groups.buddies.answers = GroupAnswers {
+    group(&mut options, "buddies").answers = GroupAnswers {
       description: Some(String::new()),
       upload_slots: Some(Figure::Real),
       ..GroupAnswers::default()
     };
-    groups.leechers.answers = GroupAnswers {
+    group(&mut options, "leechers").answers = GroupAnswers {
       description: Some("share more".into()),
       picture: Some(GroupPicture::None),
       upload_slots: Some(Figure::Fixed(0)),
@@ -772,9 +859,7 @@ mod tests {
       queue_place: Some(Figure::Fixed(7)),
       refusal_reason: Some(String::new()),
     };
-    groups
-      .user_defined
-      .insert("nordic".into(), group(&["SE"], everything));
+    add(&mut options, "nordic", of_countries(&["SE"], everything));
     let facts = Facts {
       privileged: true,
       statistics: sharing(0),

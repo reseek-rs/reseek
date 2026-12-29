@@ -126,21 +126,8 @@ describe("controls and drafts", () => {
     });
   });
 
-  it("tell an empty text that is set from one that is not", () => {
-    const text = field("transfers.groups.buddies.answers.description");
-    const control = controlOf(text, view.fields[text.key]);
-    expect(fromDraft(text, control, toDraft(control, null))).toEqual({ unset: true });
-    expect(fromDraft(text, control, toDraft(control, ""))).toEqual({ set: "" });
-  });
-
-  it("keep a count in a text that also takes words within its bounds", () => {
-    const place = field("transfers.groups.buddies.answers.queue_place");
-    expect(fromDraft(place, "text", "real")).toEqual({ set: "real" });
-    expect(fromDraft(place, "text", "0")).toEqual({ error: "must be at least 1" });
-    expect(fromDraft(place, "text", "1.5")).toEqual({ error: "must be a whole number" });
-    // the daemon reads a number, not every spelling of one
-    expect(fromDraft(place, "text", "1e3")).toEqual({ set: 1000 });
-    const groups = field("transfers.groups.user_defined");
+  it("keep a count in a cell that also takes words within its bounds", () => {
+    const groups = field("transfers.groups");
     const row = (place: unknown) => JSON.stringify([["jazz", { answers: { queue_place: place } }]]);
     const saved = (place: unknown) => fromDraft(groups, "map", row(place), view.fields[groups.key]);
     expect(saved("real")).toMatchObject({ set: { jazz: { answers: { queue_place: "real" } } } });

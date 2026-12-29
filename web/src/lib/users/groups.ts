@@ -4,7 +4,7 @@ import type { OptionKey } from "#lib/config/keys.js";
 import {
   columnOf,
   type Described,
-  fieldOf,
+  GLOBAL_SETTING,
   LIMIT_MEASURES,
   LIMIT_WINDOWS
 } from "#lib/config/sections.js";
@@ -13,51 +13,40 @@ import { capital, listText, plural } from "#lib/format.js";
 import { same } from "#lib/lists/keyed.svelte.js";
 
 import type { AnswersChange } from "./answers";
-import { countriesOf } from "./countries";
 
 export type GroupSummary = Schemas["GroupSummary"];
 export type UserGroup = Schemas["UserGroup"];
-type Builtin = Schemas["BuiltinGroup"];
+type GroupRule = Schemas["GroupRule"];
 
-/** The option that holds the user-defined groups by name */
-export const USER_DEFINED: OptionKey = "transfers.groups.user_defined";
+/** The option that holds the groups by name */
+export const GROUPS: OptionKey = "transfers.groups";
 /** The option that holds, for each share not everyone sees, the groups that see it */
 export const VISIBLE_TO: OptionKey = "shares.visible_to";
-/** The option that holds the groups in the order they go, all but the privileged */
-export const ORDER: OptionKey = "transfers.groups.order";
-/** The group of the users the server calls privileged, who go before everyone */
-export const PRIVILEGED: Builtin = "privileged";
-/** The group of our buddies, whose members only the buddy list changes */
-export const BUDDIES = "buddies" satisfies Builtin;
-/** The group of the users who share too little, which has share thresholds */
-export const LEECHERS = "leechers" satisfies Builtin;
+/** The option that holds the groups in the order they go */
+export const ORDER: OptionKey = "transfers.group_order";
+/** The option that holds the groups whose members may send us files */
+const SENDERS: OptionKey = "transfers.download.received.from";
 /** The group everyone is in, below every other, which holds what no group above sets */
-export const DEFAULT = "default" satisfies Builtin;
+export const DEFAULT = "default";
 
-/** The names a user-defined group cannot take; the type check fails unless it lists them all */
-const BUILTIN: string[] = Object.keys({
-  privileged: true,
-  leechers: true,
-  buddies: true,
-  default: true
-} satisfies Record<Builtin, true>);
-
-/** Why `name` can't name a user-defined group, null when it can; `taken` are the names in use */
+/** Why `name` can't name a group, null when it can; `taken` are the names in use */
 export const nameProblem = (name: string, taken: string[]): string | null => {
   if (!name) return "Give the group a name";
-  if (BUILTIN.includes(name)) return `${name} is a built-in group`;
   if (!/^[a-z0-9_-]{1,32}$/.test(name)) return "Use up to 32 of a-z, 0-9, _ and -";
   if (taken.includes(name)) return `There is already a group named ${name}`;
   return null;
 };
 
-/** The groups we put a user in: their manual groups but the buddies, which the buddy list keeps */
+/** The groups we put a user in by hand */
 export const chosenGroups = (groups: UserGroup[]): string[] =>
-  groups.filter((g) => g.kind === "manual" && g.name !== BUDDIES).map((g) => g.name);
+  groups.filter((g) => g.rules.includes("manual")).map((g) => g.name);
 
-/** Whether users can be put in `group`: one of our own that lists no countries */
-export const takesMembers = (group: GroupSummary) =>
-  group.defined && !group.builtin && group.kind !== "country";
+/** Whether a user is in `group` for nothing but `rules`, which what is beside it may already say */
+export const onlyBy = (group: UserGroup, ...rules: GroupRule[]) =>
+  group.rules.every((rule) => rules.includes(rule));
+
+/** Whether users can be put in `group`: any the configuration has but everyone's */
+export const takesMembers = (group: GroupSummary) => group.defined && group.name !== DEFAULT;
 
 /** `names` with `name` in it, once */
 export const withGroup = (names: string[], name: string) =>
@@ -66,21 +55,11 @@ export const withGroup = (names: string[], name: string) =>
 /** `names` without `name` */
 export const withoutGroup = (names: string[], name: string) => names.filter((n) => n !== name);
 
-const userDefined = (values: unknown) =>
-  (at(values, USER_DEFINED) ?? {}) as Record<string, unknown>;
-
-/**
- * The groups files can be taken from: the buddies and the user-defined groups of the options
- * `values`, by name
- */
-export const groupChoices = (values: unknown): string[] => [
-  BUDDIES,
-  ...Object.keys(userDefined(values)).toSorted()
-];
-
-/** The groups a share can be shown to: those of `groupChoices` that users are put in */
-export const audienceChoices = (values: unknown): string[] =>
-  groupChoices(values).filter((name) => !countriesOf(userDefined(values)[name]).length);
+/** The groups of the options `values` but everyone's, by name, which an option can list */
+export const groupChoices = (values: unknown): string[] =>
+  Object.keys(mapOf(values, GROUPS))
+    .filter((name) => name !== DEFAULT)
+    .toSorted();
 
 /** Each share alias with the groups that see it; a share not listed is seen by everyone */
 export type VisibleTo = Record<string, string[]>;
@@ -125,9 +104,22 @@ const renamedIn = (map: VisibleTo, from: string, to: string | null): VisibleTo =
     ])
   );
 
-/** `order` with the group `from` called `to`, or left out for null */
-const renamedInOrder = (order: string[], from: string, to: string | null): string[] =>
-  order.flatMap((g) => (g !== from ? [g] : to ? [to] : []));
+/**
+ * The options that list groups by name, each that names the group `from` with it called `to`, or
+ * left out for null
+ */
+const renamedInLists = (
+  values: unknown,
+  from: string,
+  to: string | null
+): Record<string, string[]> =>
+  Object.fromEntries(
+    [ORDER, SENDERS].flatMap((key) => {
+      const names = listOf(values, key);
+      if (!names.includes(from)) return [];
+      return [[key, names.flatMap((g) => (g !== from ? [g] : to ? [to] : []))]];
+    })
+  );
 
 /** `names` with the one at `from` moved to `to`, the others keeping their order */
 export const movedIn = (names: string[], from: number, to: number): string[] => {
@@ -210,28 +202,26 @@ export const STRATEGIES: Record<string, string> = {
 /** Every setting of a group's uploads, by its dotted key */
 export const UPLOAD_KEYS: UploadKey[] = ["strategy", ...UPLOAD_COUNTS.map((f) => f.key)];
 
-/** A share threshold of the leechers' group */
-export type ThresholdKey = "files" | "directories";
+/** A bound of the rule for users who share too little */
+export type BoundKey = "files" | "directories";
 
-/** A built-in group that has upload settings of its own */
-type UploadGroup = typeof BUDDIES | typeof LEECHERS | typeof DEFAULT;
+/** Both bounds of that rule, in the order a form shows them */
+export const BOUND_KEYS: BoundKey[] = ["files", "directories"];
 
-const UPLOAD_GROUPS: UploadGroup[] = [BUDDIES, LEECHERS, DEFAULT];
+/** The settings page's field for a bound */
+export const boundField = (key: BoundKey): Described =>
+  columnOf(GROUPS, `shares_fewer_than.${key}`);
 
-/** The built-in group with upload settings of its own named `name`, if it is one */
-export const uploadGroup = (name: string): UploadGroup | null =>
-  UPLOAD_GROUPS.find((g) => g === name) ?? null;
-
-/** The option that holds a built-in group's upload setting, or one of the leechers' thresholds */
-export const groupOption = (group: UploadGroup, key: UploadKey | ThresholdKey): OptionKey =>
-  key === "files" || key === "directories"
-    ? `transfers.groups.leechers.thresholds.${key}`
-    : `transfers.groups.${group}.upload.${key}`;
-
-/** The settings page's field for an upload setting of `group`, user-defined or a new one too */
+/**
+ * The settings page's field for an upload setting of `group`, whose counts for everyone are the
+ * global settings when not set
+ */
 export const uploadField = (group: string, key: UploadKey): Described => {
-  const builtin = uploadGroup(group);
-  return builtin ? fieldOf(groupOption(builtin, key)) : columnOf(USER_DEFINED, `upload.${key}`);
+  const field = columnOf(GROUPS, `upload.${key}`);
+  // no option outside the groups holds a queue order
+  return group === DEFAULT && key !== "strategy"
+    ? { ...field, placeholder: GLOBAL_SETTING }
+    : field;
 };
 
 /**
@@ -255,19 +245,16 @@ export const countIn = (text: string, field: Described): number | null | string 
 };
 
 /**
- * The upload settings the draft of `group` holds, every one of them with null for not set, or what
- * is wrong with the first field that can't be saved
+ * The upload settings a draft holds, every one of them with null for not set, or what is wrong
+ * with the first field that can't be saved
  */
-export const uploadOf = (
-  group: string,
-  draft: Record<string, string>
-): { upload: Upload } | { error: string } => {
+export const uploadOf = (draft: Record<string, string>): { upload: Upload } | { error: string } => {
   const upload: Upload = {
     strategy: draft.strategy || null,
     limits: Object.fromEntries(LIMIT_WINDOWS.map((w) => [w, {}]))
   };
   for (const field of UPLOAD_COUNTS) {
-    const n = countIn(draft[field.key] ?? "", uploadField(group, field.key));
+    const n = countIn(draft[field.key] ?? "", columnOf(GROUPS, `upload.${field.key}`));
     if (typeof n === "string") return { error: n };
     if (field.limit)
       (upload.limits as Record<string, Upload>)[field.limit.window][field.limit.measure] = n;
@@ -276,16 +263,21 @@ export const uploadOf = (
   return { upload };
 };
 
+/** What no per-user limit at all is called */
+const NO_LIMITS = "No per-user limits";
+
 /** What a group sets, a phrase each, in the order a form shows them; nothing for none */
 export const settingsText = (upload: Upload | null | undefined): string[] => {
   const strategy = at(upload, "strategy");
+  const unlimited = UPLOAD_COUNTS.every((field) => !field.limit || at(upload, field.key) === 0);
   return [
     ...(typeof strategy === "string" ? [STRATEGIES[strategy] ?? strategy] : []),
     ...UPLOAD_COUNTS.flatMap((field) => {
       const held = at(upload, field.key);
-      if (typeof held !== "number") return [];
+      if (typeof held !== "number" || (unlimited && field.limit)) return [];
       return [held === 0 ? field.none : field.text(held)];
-    })
+    }),
+    ...(unlimited ? [NO_LIMITS] : [])
   ];
 };
 
@@ -315,56 +307,59 @@ export const groupLabel = (name: string) => (name === DEFAULT ? "Everyone" : nam
 const slotsText = (slots: number | null | undefined) =>
   slots ? plural(slots, "slot", "slots") : "every slot";
 
+/** The per-user limits of a user's uploads, each with its group, one phrase when a group lifts all */
+const limitsText = (limits: Schemas["GroupLimit"][]): string[] => {
+  const [first] = limits;
+  const lifted =
+    limits.length === LIMIT_WINDOWS.length * LIMIT_MEASURES.length &&
+    limits.every((l) => !l.limit && l.group === first.group);
+  if (lifted) return [`${NO_LIMITS} (${groupLabel(first.group)})`];
+  return limits.map(
+    (l) => `${limitText(l.window, l.measure, l.limit ?? null)} (${groupLabel(l.group)})`
+  );
+};
+
 /**
- * What a user's uploads get and which group each comes from, "Queue: buddies · Speed: no limit
- * (buddies) · Daily 10 files (leechers)"; a group that sets nothing is not named
+ * What a user's uploads get and which group each comes from, "Queue: friends · Speed: no limit
+ * (friends) · Daily 10 files (slow)"; a group that sets nothing is not named
  */
 export const uploadsText = (uploads: Schemas["UserUploads"]): string =>
   [
     `Queue: ${groupLabel(uploads.queue)} (${slotsText(uploads.slots)})`,
     `Speed: ${uploads.speedLimit ? `${uploads.speedLimit} KiB/s` : "no limit"} (${groupLabel(uploads.speed)})`,
-    ...uploads.limits.map(
-      (l) => `${limitText(l.window, l.measure, l.limit ?? null)} (${groupLabel(l.group)})`
-    )
+    ...limitsText(uploads.limits)
   ].join(" · ");
 
 /** The group whose queue a user waits in, with its color, null for everyone's */
 export const queueOf = (user: { groups: UserGroup[]; uploads: Schemas["UserUploads"] }) =>
   user.groups.find((g) => g.name === user.uploads.queue) ?? null;
 
-/** Whether a buddy needs a badge of its own: one in the buddies queue is said by the queue's badge */
+/** Whether a buddy needs a badge of its own: one in a queue for buddies is said by the queue's badge */
 export const buddyBadge = (user: {
   buddy?: Schemas["Buddy"] | null;
   groups: UserGroup[];
   uploads: Schemas["UserUploads"];
-}) => !!user.buddy && queueOf(user)?.name !== BUDDIES;
-
-/** The settings buddies always have, every slot and no speed limit unless a count is given */
-const BUDDIES_ALWAYS = ["slots", "speed_limit"];
-
-/** Whether the setting `key` of `group` always holds a value, so empty means no limit */
-export const alwaysSet = (group: string, key: string) =>
-  group === BUDDIES && BUDDIES_ALWAYS.includes(key);
+}) => {
+  const queue = queueOf(user);
+  return !!user.buddy && !(queue && onlyBy(queue, "buddies"));
+};
 
 /** What the group editor holds when it saves */
 export type GroupForm = {
   /** the group's name as the form opened, empty for a new group */
   from: string;
-  /** a user-defined group or a new one, which is an entry of the user-defined groups */
-  own: boolean;
   name: string;
   color: string;
-  /** the codes of the countries whose users are in it, empty for a group users are put in */
+  /** the codes of the countries whose users are in it */
   countries: string[];
   /** what changes in what its members are told */
   answers: AnswersChange["changed"];
-  /** the upload settings as drafted, and as they were when the form opened */
+  /** the upload settings as drafted */
   draft: Record<string, string>;
-  started: Record<string, string>;
-  /** the share aliases the group sees, null for a group that can't be shown shares */
+  /** the share aliases the group sees, null for everyone's group, which none is shown to */
   seen: string[] | null;
-  /** the leechers' thresholds as typed, and as they were, for the leechers */
-  thresholds?: { files: string; directories: string; was: { files: string; directories: string } };
+  /** what users share fewer than to be in it, as typed, for a group with that rule */
+  bounds?: Record<BoundKey, string>;
 };
 
 /** An options write: what is set and what is taken out */
@@ -381,66 +376,44 @@ const mapOf = <T>(values: unknown, key: string) => (at(values, key) ?? {}) as Re
 
 /**
  * The options a group editor's save writes over `values`, the options as they run, with the
- * shares it leaves seen by no one; or what is wrong with the form. A user-defined group is one
- * whole entry of the user-defined groups, null for a setting not set; a built-in group's settings
- * are each an option, written when changed and taken out when not set. A rename follows into the
- * order and the share lists
+ * shares it leaves seen by no one; or what is wrong with the form. A group is one whole entry of
+ * the groups, null for a setting not set. A rename follows into every option that names
+ * the group
  */
 export const groupPatch = (
   values: unknown,
   form: GroupForm
 ): (OptionsPatch & { hidden: string[] }) | { error: string } => {
-  const set: Record<string, unknown> = {};
-  const unset: string[] = [];
-  const draft = { ...form.draft };
-  for (const key of BUDDIES_ALWAYS) {
-    if (alwaysSet(form.from, key) && !draft[key].trim()) draft[key] = "0";
-  }
-  const parsed = uploadOf(form.from, draft);
+  const parsed = uploadOf(form.draft);
   if ("error" in parsed) return parsed;
-  const renamed = !!form.from && form.name !== form.from;
-  if (form.own) {
-    const groups = mapOf<{ answers?: object }>(values, USER_DEFINED);
-    const held = groups[form.from];
-    set[USER_DEFINED] = {
-      ...Object.fromEntries(Object.entries(groups).filter(([n]) => n !== form.from)),
-      [form.name]: {
-        ...held,
-        color: form.color,
-        countries: form.countries,
-        upload: parsed.upload,
-        answers: { ...held?.answers, ...form.answers }
-      }
-    };
-    const order = listOf(values, ORDER);
-    if (renamed && order.includes(form.from))
-      set[ORDER] = renamedInOrder(order, form.from, form.name);
-  } else {
-    for (const key of UPLOAD_KEYS) {
-      if (draft[key] === form.started[key]) continue;
-      const option = `transfers.groups.${form.from}.upload.${key}`;
-      const value = at(parsed.upload, key);
-      if (value === null || value === undefined) unset.push(option);
-      else set[option] = value;
-    }
-    for (const [key, value] of Object.entries(form.answers)) {
-      const option = `transfers.groups.${form.from}.answers.${key}`;
-      if (value === null) unset.push(option);
-      else set[option] = value;
-    }
-  }
-  if (form.thresholds) {
-    const { was } = form.thresholds;
-    for (const key of ["files", "directories"] as const) {
-      const text = form.thresholds[key];
-      if (text === was[key]) continue;
-      const option = groupOption(LEECHERS, key);
-      const n = countIn(text, fieldOf(option));
+  const bounds: Partial<Record<BoundKey, number | null>> = {};
+  if (form.bounds) {
+    for (const key of BOUND_KEYS) {
+      const n = countIn(form.bounds[key], boundField(key));
       if (typeof n === "string") return { error: n };
-      if (n === null) unset.push(option);
-      else set[option] = n;
+      bounds[key] = n;
     }
   }
+  const groups = mapOf<{ answers?: object }>(values, GROUPS);
+  const held = groups[form.from];
+  // everyone's group takes only upload settings
+  const own =
+    form.from === DEFAULT
+      ? {}
+      : {
+          color: form.color,
+          countries: form.countries,
+          answers: { ...held?.answers, ...form.answers },
+          ...(form.bounds ? { shares_fewer_than: bounds } : {})
+        };
+  const set: Record<string, unknown> = {
+    [GROUPS]: {
+      ...Object.fromEntries(Object.entries(groups).filter(([n]) => n !== form.from)),
+      [form.name]: { ...held, ...own, upload: parsed.upload }
+    }
+  };
+  const renamed = !!form.from && form.name !== form.from;
+  if (renamed) Object.assign(set, renamedInLists(values, form.from, form.name));
   const before = mapOf<string[]>(values, VISIBLE_TO);
   let after = before;
   if (form.seen) {
@@ -451,20 +424,19 @@ export const groupPatch = (
     );
     if (!same(after, before)) set[VISIBLE_TO] = after;
   }
-  return { set, unset, hidden: hiddenBy(before, after) };
+  return { set, unset: [], hidden: hiddenBy(before, after) };
 };
 
 /**
- * The options that delete the user-defined group `name` over `values`: out of the groups, the
- * order and every share's list, with the shares that leaves seen by no one
+ * The options that delete the group `name` over `values`: out of the groups and every option
+ * that names it, with the shares that leaves seen by no one
  */
 export const deletePatch = (values: unknown, name: string): OptionsPatch & { hidden: string[] } => {
-  const groups = mapOf<unknown>(values, USER_DEFINED);
+  const groups = mapOf<unknown>(values, GROUPS);
   const set: Record<string, unknown> = {
-    [USER_DEFINED]: Object.fromEntries(Object.entries(groups).filter(([n]) => n !== name))
+    [GROUPS]: Object.fromEntries(Object.entries(groups).filter(([n]) => n !== name)),
+    ...renamedInLists(values, name, null)
   };
-  const order = listOf(values, ORDER);
-  if (order.includes(name)) set[ORDER] = renamedInOrder(order, name, null);
   const before = mapOf<string[]>(values, VISIBLE_TO);
   const after = renamedIn(before, name, null);
   if (!same(after, before)) set[VISIBLE_TO] = after;

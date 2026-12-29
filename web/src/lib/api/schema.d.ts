@@ -782,8 +782,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every group: privileged, the others in the order they go, then the names of groups the
-         *     configuration no longer has that still have members.
+         * Every group: those of the configuration in the order they go, `default` last, then the names of
+         *     groups it no longer has that still have members.
          */
         get: operations["list_groups"];
         put?: never;
@@ -802,8 +802,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * What the members of `leechers`, `buddies` or a user-defined group are told about our account in
-         *     place of what everyone is told.
+         * What the members of a group are told about our account in place of what everyone is told.
+         *     `default` has none, as what everyone is told is our profile and the real figures.
          */
         get: operations["group_answers"];
         put?: never;
@@ -824,7 +824,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Takes every member out of a group. */
+        /** Takes every user put in a group out of it. One its rules put in it stays. */
         delete: operations["let_go"];
         options?: never;
         head?: never;
@@ -841,8 +841,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Moves every member of a group into a user-defined group of the configuration that lists no
-         *     countries; a member of both is kept once.
+         * Moves every user put in a group into another group of the configuration, any but `default`. A
+         *     member of both is kept once, and one the group's rules put in it stays.
          */
         post: operations["move_members"];
         delete?: never;
@@ -3303,9 +3303,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * Puts a user in exactly the groups named, up to 64: user-defined groups of the configuration
-         *     that list no countries, and any the user was put in already. An empty list takes them out of
-         *     every group we put them in.
+         * Puts a user in exactly the groups named, up to 64: groups of the configuration other than
+         *     `default`, and any the user was put in already. An empty list takes them out of every group we
+         *     put them in, and leaves the ones whose rules put them in.
          */
         put: operations["set_groups"];
         post?: never;
@@ -4193,11 +4193,6 @@ export interface components {
              */
             version: number;
         };
-        /**
-         * @description A name every instance gives a group of its own, which a user-defined group cannot take.
-         * @enum {string}
-         */
-        BuiltinGroup: "privileged" | "leechers" | "buddies" | "default";
         /**
          * @description What a bulk call does to each of its transfers.
          * @enum {string}
@@ -5503,11 +5498,6 @@ export interface components {
             /** @description our upload speed in search results, in KiB/s */
             uploadSpeed?: components["schemas"]["Figure"] | null;
         };
-        /**
-         * @description What decides who is in a group.
-         * @enum {string}
-         */
-        GroupKind: "smart" | "country" | "manual";
         /** @description One per-user limit a group sets. */
         GroupLimit: {
             /**
@@ -5526,8 +5516,8 @@ export interface components {
             window: components["schemas"]["LimitWindow"];
         };
         /**
-         * @description Every group, the reply of `GET /groups`: privileged, the others highest first, default, then
-         *     the names of groups the configuration no longer has that still have members.
+         * @description Every group, the reply of `GET /groups`: highest first, `default` after them, then the names of
+         *     groups the configuration no longer has that still have members.
          */
         GroupList: {
             /** @description the groups */
@@ -5544,7 +5534,7 @@ export interface components {
         /** @description Where the members of a group go, the body of `POST /groups/{name}/members/move`. */
         GroupMove: {
             /**
-             * @description a user-defined group of the configuration
+             * @description a group of the configuration other than `default`
              * @example friends
              */
             to: string;
@@ -5563,17 +5553,49 @@ export interface components {
              */
             url?: string | null;
         };
+        /**
+         * @description What puts a user in a group.
+         * @enum {string}
+         */
+        GroupRule: "manual" | "buddies" | "privileged" | "sharesFewerThan" | "countries";
         /** @description A group as the groups page lists it, the items of `GET /groups`. */
-        GroupSummary: components["schemas"]["UserGroup"] & {
-            /** @description one of the groups every instance has: privileged, leechers, default and buddies */
-            builtin: boolean;
+        GroupSummary: {
+            /**
+             * @description the color the group is shown in, one of `blue`, `red`, `orange`, `amber`, `lime`, `green`,
+             *     `teal`, `cyan`, `indigo`, `violet`, `pink` and `gray`; null for none
+             * @example violet
+             */
+            color?: string | null;
+            /**
+             * @description the configuration has the group; false for the name of a group it no longer has, which
+             *     gives its members nothing
+             */
+            defined: boolean;
             /**
              * Format: int64
              * @description how many users the directory knows in the group
              */
             members: number;
-            /** @description the aliases of the shares only some groups see that this one's members see */
+            /**
+             * @description the group's name
+             * @example friends
+             */
+            name: string;
+            /**
+             * @description the rules the group has, empty for one users are only put in and for `default`, which is
+             *     everyone; users can be put in any group but that one
+             */
+            rules: components["schemas"]["GroupRule"][];
+            /**
+             * @description the aliases of the shares only some groups see that are shown to this one; a member who is
+             *     in it only by country sees none of them
+             */
             shares: string[];
+            /**
+             * @description the group sets at least one upload setting; one that sets none changes nothing about its
+             *     members' uploads
+             */
+            uploadSettings: boolean;
         };
         /**
          * @description What a guide line marks.
@@ -6068,9 +6090,8 @@ export interface components {
              */
             firstSeenAt?: string | null;
             /**
-             * @description every group the user is in but the default group: privileged and leechers when they
-             *     are, buddies for a buddy, then the groups we put them in by name, those the configuration
-             *     no longer has included
+             * @description every group the user is in but the default group: those of the configuration, highest first,
+             *     then those we put them in that it no longer has, by name
              */
             groups: components["schemas"]["UserGroup"][];
             /** @description the server last reported the user as privileged */
@@ -9258,13 +9279,13 @@ export interface components {
              *     gives its members nothing
              */
             defined: boolean;
-            /** @description what decides who is in it */
-            kind: components["schemas"]["GroupKind"];
             /**
              * @description the group's name
              * @example friends
              */
             name: string;
+            /** @description each rule that puts the user in it, at least one */
+            rules: components["schemas"]["GroupRule"][];
             /**
              * @description the group sets at least one upload setting; one that sets none changes nothing about its
              *     members' uploads
@@ -9274,8 +9295,7 @@ export interface components {
         /** @description The groups we put a user in, the body of `PUT /users/{username}/groups`. */
         UserGroups: {
             /**
-             * @description user-defined groups of the configuration that list no countries, and any the user was put
-             *     in already
+             * @description groups of the configuration other than `default`, and any the user was put in already
              * @example [
              *       "friends",
              *       "jazz"
@@ -9464,8 +9484,7 @@ export interface components {
         };
         /**
          * @description What a user's uploads get from their groups. Each setting comes from the highest group in
-         *     the configured order they are in that sets it, else from `default`; privileged users go
-         *     before everyone, with every slot and no per-user limits.
+         *     the configured order they are in that sets it, else from `default`.
          */
         UserUploads: {
             /**
@@ -9474,8 +9493,8 @@ export interface components {
              */
             limits: components["schemas"]["GroupLimit"][];
             /**
-             * @description the group whose queue the user waits in: privileged, else the highest of their groups with
-             *     slots or a queue order of its own, else default
+             * @description the group whose queue the user waits in: the highest of their groups with slots or a queue
+             *     order of its own, else default
              * @example buddies
              */
             queue: string;
@@ -9485,15 +9504,14 @@ export interface components {
              */
             slots?: number | null;
             /**
-             * @description the group whose speed limit the user's uploads count against, which its members share:
-             *     privileged, else the highest of their groups that sets one, else default
+             * @description the group whose speed limit the user's uploads count against, which its members share: the
+             *     highest of their groups that sets one, else default
              * @example default
              */
             speed: string;
             /**
              * Format: int32
-             * @description that speed limit in KiB/s, null for none; for privileged the total upload limit in force,
-             *     the alternative one while those are switched on
+             * @description that speed limit in KiB/s, null for none
              */
             speedLimit?: number | null;
         };
@@ -14747,9 +14765,9 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description a group the made-up user is in, `privileged` among them. Repeat the parameter for
-                 *     several, in any order. Without one the preview is what a user in no group is sent. A group
-                 *     the configuration does not have is refused
+                 * @description a group the made-up user is in. Repeat the parameter for several, in any order. Without one
+                 *     the preview is what a user in no group is sent. A group the configuration does not have is
+                 *     refused
                  */
                 group?: string[];
                 /** @description the made-up user is blocked from everything, so their groups count for nothing */

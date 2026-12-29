@@ -10,7 +10,7 @@
   import type { Draft } from "#lib/config/fields.js";
   import { helpParts } from "#lib/config/help.js";
   import type { Control, Field } from "#lib/config/sections.js";
-  import { audienceChoices, groupChoices } from "#lib/users/groups.js";
+  import { groupChoices } from "#lib/users/groups.js";
 
   import EnvAndFlag from "./EnvAndFlag.svelte";
   import ErrorText from "./ErrorText.svelte";
@@ -69,11 +69,7 @@
   /** a table takes the row's whole width, and says what is wrong by its rows */
   const tabular = $derived(control === "map" || control === "table-list");
   const choices = $derived(
-    control === "groups"
-      ? groupChoices(values)
-      : tabular
-        ? audienceChoices(values)
-        : (info.choices ?? [])
+    control === "groups" || tabular ? groupChoices(values) : (info.choices ?? [])
   );
   /** whether the control is one element a label can name */
   const labelable = $derived(!tabular && control !== "notify-mode" && control !== "groups");

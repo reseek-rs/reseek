@@ -238,11 +238,10 @@ async fn a_second_request_waits_its_place_and_starts_once_the_first_ends() {
     !t.removed && t.state == TransferStates::QueuedLocally
   })
   .await;
+  let mut groups = api.options_view().await.unwrap().values["transfers"]["groups"].clone();
+  groups["leechers"]["upload"]["speed_limit"] = json!(100_000);
   let faster = OptionsPatch {
-    set: BTreeMap::from([(
-      "transfers.groups.leechers.upload.speed_limit".to_string(),
-      json!(100_000),
-    )]),
+    set: BTreeMap::from([("transfers.groups".to_string(), groups)]),
     unset: Vec::new(),
     expires_in: None,
     revision: None,

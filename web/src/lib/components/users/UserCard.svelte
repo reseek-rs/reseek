@@ -16,7 +16,7 @@
   import { DOTS } from "#lib/ui/dots.js";
   import { canManage, profileOf, reach } from "#lib/users/actions.js";
   import { blockEnd } from "#lib/users/block.svelte.js";
-  import { BUDDIES, buddyBadge, PRIVILEGED, queueOf } from "#lib/users/groups.js";
+  import { buddyBadge, onlyBy, queueOf } from "#lib/users/groups.js";
   import { firstLines, ownProfile, pictureOf, SHARES_UNKNOWN } from "#lib/users/profile.svelte.js";
   import type { UserSummary } from "#lib/users/users.svelte.js";
   import { BUDDY } from "#lib/wording.js";
@@ -103,10 +103,9 @@
   const figures = $derived(user?.figures);
   /** the groups beside the queue's, but those the badges before them already say */
   const queue = $derived(user ? queueOf(user) : null);
-  const others = $derived.by(() => {
-    const said = [user?.uploads.queue, PRIVILEGED, BUDDIES];
-    return user?.groups.filter((g) => !said.includes(g.name)) ?? [];
-  });
+  const others = $derived(
+    user?.groups.filter((g) => g.name !== queue?.name && !onlyBy(g, "buddies", "privileged")) ?? []
+  );
   $effect(() => {
     if (own) ownProfile.need();
   });

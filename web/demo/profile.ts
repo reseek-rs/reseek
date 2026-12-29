@@ -13,12 +13,8 @@ const fromFile = { layer: "file" as const, file: "config.toml" };
 const FIGURES = { uploadSlots: 4, freeUploadSlot: false, queueLength: 9 };
 
 /** What the options set for the members of the group `name` */
-const answersOf = (name: string) => {
-  const groups = valueAt(options().values, "transfers.groups");
-  return (valueAt(groups, `${name}.answers`) ??
-    valueAt(groups, `user_defined.${name}.answers`) ??
-    {}) as Record<string, unknown>;
-};
+const answersOf = (name: string) =>
+  (valueAt(options().values, `transfers.groups.${name}.answers`) ?? {}) as Record<string, unknown>;
 
 const pictureUrl = (name: string) => `/api/v0/groups/${name}/picture`;
 
@@ -125,9 +121,9 @@ const userPreview = (username: string) => {
 
 /** The preview for a user made up, who is in exactly the groups `chosen`, or `blocked` */
 const groupPreview = (chosen: string[], blocked: boolean) => {
-  const ranked = ["privileged", ...groupList().groups.map((g) => g.name)].filter(
-    (name) => name !== "default" && chosen.includes(name)
-  );
+  const ranked = groupList()
+    .groups.map((g) => g.name)
+    .filter((name) => name !== "default" && chosen.includes(name));
   const countries = ranked.flatMap((name) => GROUPS.find((g) => g.name === name)?.countries ?? []);
   return preview({
     username: ME,

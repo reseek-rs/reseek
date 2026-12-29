@@ -36,7 +36,7 @@ pub struct Harness {
   pub events: EventBus,
   /// the shares it tells of what users see
   pub shares: Arc<Shares>,
-  /// the daemon's state it reads
+  /// the daemon's state, which a test hands on to the engine it builds over it
   pub state: StateOwner,
   /// where it pushes summaries
   pub live: Live,
@@ -116,7 +116,6 @@ async fn open(
     transfers: transfers.clone(),
     messaging,
     config: config.clone(),
-    state: state.clone(),
     live: live.clone(),
     events: events.clone(),
     shares: shares.clone(),

@@ -114,8 +114,8 @@ pub trait UserService: Send + Sync {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
-  /// Puts a user in exactly the groups named: user-defined groups of the configuration that list
-  /// no countries, and any we put them in already. Another name is refused.
+  /// Puts a user in exactly the groups named: groups of the configuration other than
+  /// default, and any we put them in already. Another name is refused.
   async fn set_groups(&self, username: &str, groups: Vec<String>) -> Result<(), ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
@@ -125,13 +125,13 @@ pub trait UserService: Send + Sync {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
-  /// Moves every member of a group into a user-defined group of the configuration that lists no
-  /// countries, and says how many moved.
+  /// Moves everyone we put in a group into another group of the configuration other than default,
+  /// and says how many moved.
   async fn move_members(&self, from: &str, to: &str) -> Result<u64, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
-  /// Takes every member out of a group, and says how many there were.
+  /// Takes everyone we put in a group out of it, and says how many there were.
   async fn let_go_members(&self, group: &str) -> Result<u64, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }

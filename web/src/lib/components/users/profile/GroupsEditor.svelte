@@ -13,8 +13,8 @@
   import { setGroups, userGroups } from "#lib/users/actions.js";
   import { chosenGroups, withGroup, withoutGroup } from "#lib/users/groups.js";
 
-  // the groups a user is in: the smart ones and the buddies as they are, and ours to add or take
-  // them out of. A group the configuration no longer has shows dimmed
+  // the groups a user is in: those a rule puts them in as they are, and those they were put in by
+  // hand, to add or take them out of. A group the configuration no longer has shows dimmed
   type Props = { username: string; groups: Schemas["UserGroup"][]; disabled: boolean };
   let { username, groups, disabled }: Props = $props();
 

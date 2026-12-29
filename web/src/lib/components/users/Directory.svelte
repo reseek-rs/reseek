@@ -58,8 +58,8 @@
   import { blocking, toggleBlock, unblockMany } from "#lib/users/block.svelte.js";
   import { DIRECTORY_FIELDS } from "#lib/users/directory.js";
   import {
-    BUDDIES,
     chosenGroups,
+    onlyBy,
     queueOf,
     takesMembers,
     withGroup,
@@ -141,7 +141,7 @@
     const names = groupList.data?.groups.map((g) => g.name) ?? [];
     return group && !names.includes(group) ? [...names, group] : names;
   });
-  /** the groups a selection can be put in: the user-defined groups of the configuration */
+  /** the groups a selection can be put in */
   const joinable = $derived(groupList.data?.groups.filter(takesMembers) ?? []);
 
   /** the page shown, buddies first within the sort */
@@ -370,7 +370,7 @@
       class="h-9 border-b bg-surface-muted text-fg-muted" />
     <div role="rowgroup" class="overflow-x-auto" {@attach freezesWhileUsed(rows.freeze)}>
       {#each shown as u, i (u.username)}
-        {const listed = $derived(u.groups.filter((g) => g.name !== BUDDIES))}
+        {const listed = $derived(u.groups.filter((g) => !onlyBy(g, "buddies")))}
         {const queue = $derived(queueOf(u))}
         {const dormant = $derived(woken.dormant(u.username))}
         <div

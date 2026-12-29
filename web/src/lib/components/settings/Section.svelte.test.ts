@@ -684,15 +684,13 @@ describe("a settings section", () => {
     }
   });
 
-  it("saves the settings and answers of a user-defined group, and those left alone", async () => {
+  it("saves the settings and answers of a group, and those left alone", async () => {
     const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () =>
       Response.json(written())
     );
     vi.stubGlobal("fetch", fetcher);
     const v = structuredClone(view);
-    (
-      v.values as { transfers: { groups: { user_defined: unknown } } }
-    ).transfers.groups.user_defined = {
+    (v.values as { transfers: { groups: unknown } }).transfers.groups = {
       friends: {
         color: "red",
         countries: [],
@@ -722,7 +720,7 @@ describe("a settings section", () => {
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
     const body = await fetcher.mock.calls[0][0].json();
     expect(body.set).toEqual({
-      "transfers.groups.user_defined": {
+      "transfers.groups": {
         friends: {
           color: "red",
           countries: [],
@@ -739,33 +737,35 @@ describe("a settings section", () => {
     vi.unstubAllGlobals();
   });
 
-  it("sets a built-in group's text to none, then back to not set", async () => {
+  it("sets a group's text to none, then back to not set", async () => {
     const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () =>
       Response.json(written())
     );
     vi.stubGlobal("fetch", fetcher);
-    const key = "transfers.groups.buddies.answers.description";
     const v = structuredClone(view);
     const saved = async (held: string | null) => {
       const calls = fetcher.mock.calls.length;
-      (
-        v.values as { transfers: { groups: { buddies: { answers: { description: unknown } } } } }
-      ).transfers.groups.buddies.answers.description = held;
+      (v.values as { transfers: { groups: unknown } }).transfers.groups = {
+        friends: { answers: { description: held, queue_length: 3 } }
+      };
       const groups = render(
         sections.find((s) => s.id === "groups")!,
         structuredClone(v)
       );
-      const beside = groups.querySelector(`[id="${key}"]`)!.parentElement!;
-      buttonIn(beside, "No text").click();
+      [...groups.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")]
+        .find((b) => b.textContent?.trim() === "friends")!
+        .click();
+      await flush();
+      buttonIn(groups, "No text for Profile text of friends").click();
       flushSync();
       buttonIn(groups, "Save").click();
       await vi.waitFor(() => expect(fetcher.mock.calls.length).toBe(calls + 1));
-      const { set, unset } = await fetcher.mock.calls[calls][0].json();
+      const { set } = await fetcher.mock.calls[calls][0].json();
       document.body.innerHTML = "";
-      return { set, unset };
+      return set["transfers.groups"].friends.answers;
     };
-    expect(await saved(null)).toEqual({ set: { [key]: "" }, unset: [] });
-    expect(await saved("")).toEqual({ set: {}, unset: [key] });
+    expect(await saved(null)).toEqual({ description: "", queue_length: 3 });
+    expect(await saved("")).toEqual({ queue_length: 3 });
     vi.unstubAllGlobals();
   });
 
