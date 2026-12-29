@@ -240,7 +240,13 @@
         </span>
       {/snippet}
     </Tooltip>
-    {#if retryIn}<span class="truncate text-xs text-fg-muted">retry {retryIn}</span>{/if}
+    {#if t.nextAttemptAt}
+      <Tooltip text={exactTime(t.nextAttemptAt)} dense {dormant}>
+        {#snippet child({ props })}
+          <span {...props} class="truncate text-xs text-fg-muted">retry {retryIn}</span>
+        {/snippet}
+      </Tooltip>
+    {/if}
   {/if}
 {/snippet}
 

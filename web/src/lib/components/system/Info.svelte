@@ -22,15 +22,7 @@
   import { CopyButton, copyText } from "#lib/feedback/clipboard.svelte.js";
   import { confirmation } from "#lib/feedback/confirm.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
-  import {
-    ago,
-    formatBytes,
-    formatCount,
-    formatDate,
-    formatDuration,
-    formatSpeed,
-    plural
-  } from "#lib/format.js";
+  import { formatBytes, formatCount, formatDuration, formatSpeed, plural } from "#lib/format.js";
   import { href } from "#lib/nav.js";
   import { serverStateText } from "#lib/reachability.js";
   import { call } from "#lib/request.js";
@@ -242,9 +234,13 @@
         </dd>
         <dt>Privileges</dt>
         <dd>
-          {s.user.privileges.isPrivileged
-            ? `Until ${s.user.privileges.privilegedUntil ? formatDate(s.user.privileges.privilegedUntil) : formatDuration(s.user.privileges.privilegesRemaining)}`
-            : "None"}
+          {#if !s.user.privileges.isPrivileged}
+            None
+          {:else if s.user.privileges.privilegedUntil}
+            Until <Time at={s.user.privileges.privilegedUntil} as="full" />
+          {:else}
+            Until {formatDuration(s.user.privileges.privilegesRemaining)}
+          {/if}
         </dd>
         <dt>Auto-reconnect</dt>
         <dd>
@@ -309,9 +305,13 @@
                   </Tooltip>
                   <span class="text-fg-muted">
                     {agent.ipAddress}, connected <Time at={agent.connectedAt} />,
-                    {agent.ready
-                      ? `shares from ${agent.sharesUpdatedAt ? ago(agent.sharesUpdatedAt, clock.now) : "?"}`
-                      : "sending shares"}
+                    {#if !agent.ready}
+                      sending shares
+                    {:else if agent.sharesUpdatedAt}
+                      shares from <Time at={agent.sharesUpdatedAt} />
+                    {:else}
+                      shares from ?
+                    {/if}
                   </span>
                 </div>
                 {#if admin}

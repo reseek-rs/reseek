@@ -33,7 +33,7 @@
   import { Busy } from "#lib/feedback/busy.svelte.js";
   import { copyText } from "#lib/feedback/clipboard.svelte.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
-  import { ago, chatTime, formatBytes, formatSpeed, plural } from "#lib/format.js";
+  import { exactTime, formatBytes, formatSpeed, plural } from "#lib/format.js";
   import { href, userHref } from "#lib/nav.js";
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
@@ -62,6 +62,14 @@
   const admin = $derived(session.can("Administrator"));
   const stats = $derived(p.statistics);
   const queue = $derived(queueOf(p));
+  /** when the user was last online and when we first and last heard from them, as far as known */
+  const contacts = $derived(
+    [
+      { label: "Last online", at: p.presence === "Offline" ? p.presenceAt : null },
+      { label: "First contact", at: p.firstSeenAt },
+      { label: "Last contact", at: p.lastSeenAt }
+    ].flatMap(({ label, at }) => (at ? [{ label, at }] : []))
+  );
 
   /** someone else, whom our privileges can be given to */
   const other = $derived(name !== app.state?.user.username);
@@ -117,7 +125,7 @@
             presence={p.presence}
             text={
               p.presence && p.presenceAt
-                ? `${p.presence} since ${chatTime(p.presenceAt, clock.now)}`
+                ? `${p.presence} since ${exactTime(p.presenceAt)}`
                 : undefined
             } />
           <h1 class="min-w-0 font-mono text-2xl tracking-tight" aria-label={name}>
@@ -174,15 +182,9 @@
       </p>
       {#if p.known}
         <p class="text-xs text-fg-muted">
-          {[
-            p.presence === "Offline" &&
-              p.presenceAt &&
-              `Last online ${ago(p.presenceAt, clock.now)}`,
-            p.firstSeenAt && `First contact ${ago(p.firstSeenAt, clock.now)}`,
-            p.lastSeenAt && `Last contact ${ago(p.lastSeenAt, clock.now)}`
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          {#each contacts as { label, at }, i (label)}
+            {#if i}{" · "}{/if}{label} <Time {at} />
+          {/each}
         </p>
         <p class="text-xs text-fg-muted">
           {@render facts([
