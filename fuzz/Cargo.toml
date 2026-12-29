@@ -10,7 +10,6 @@ cargo-fuzz = true
 [dependencies]
 api-types = { path = "../crates/api-types" }
 cascade = { path = "../crates/cascade" }
-choon = { version = "0.3", default-features = false }
 libfuzzer-sys = "0.4"
 reseek-files = { path = "../crates/reseek-files" }
 serde = { version = "1", features = ["derive"] }
@@ -45,13 +44,6 @@ bench = false
 [[bin]]
 name = "relay_message"
 path = "fuzz_targets/relay_message.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "audio_analysis"
-path = "fuzz_targets/audio_analysis.rs"
 test = false
 doc = false
 bench = false
