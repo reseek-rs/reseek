@@ -992,6 +992,7 @@ impl Messaging {
 
 #[cfg(test)]
 mod tests {
+  use std::sync::Arc;
   use std::time::Duration;
 
   use api_types::messaging::rooms::RoomMessagesQuery;
@@ -1101,5 +1102,28 @@ mod tests {
       .map(|room| (room.name.as_str(), room.is_owned))
       .collect();
     assert_eq!(shown, [("indie", false), ("ours", true)]);
+  }
+
+  #[tokio::test]
+  async fn the_event_of_a_list_we_asked_for_does_not_bring_back_a_forgotten_list() {
+    let harness = messaging("").await;
+    let messaging = &harness.messaging;
+    let answer = Arc::new(RoomList {
+      public: Vec::new(),
+      owned: Vec::new(),
+      private: Vec::new(),
+      moderated_room_names: Vec::new(),
+    });
+    // as an ask leaves it: the answer served, its event still to come
+    {
+      let mut available = messaging.rooms.available.lock().await;
+      available.list = Some((tokio::time::Instant::now(), answer.clone()));
+      available.asked.push_back(Arc::downgrade(&answer));
+    }
+    messaging.forget_room_list().await;
+    messaging.room_list_received(answer).await;
+    let available = messaging.rooms.available.lock().await;
+    assert!(available.list.is_none(), "the list from before the change");
+    assert!(available.asked.is_empty());
   }
 }
