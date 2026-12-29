@@ -26,7 +26,7 @@
      an icon or a spinner, which is a span around one -->
 <span
   class={cn(
-    "inline-block max-w-full shrink-0 truncate rounded-badge border px-1.5 py-0.5 align-middle text-xs font-medium [&>:is(svg,[role=status])]:mr-1 [&>:is(svg,[role=status])]:align-[-0.125em] [&>svg]:inline [&>svg]:size-3",
+    "inline-block max-w-full shrink-0 truncate rounded-badge border px-1.5 py-0.5 align-middle text-xs font-medium [&>:is(svg,[data-spinner])]:mr-1 [&>:is(svg,[data-spinner])]:align-[-0.125em] [&>svg]:inline [&>svg]:size-3",
     tones[tone],
     className
   )}

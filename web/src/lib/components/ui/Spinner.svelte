@@ -19,6 +19,7 @@
 <span
   role={label === null ? undefined : "status"}
   aria-hidden={label === null ? true : undefined}
+  data-spinner
   class={cn("inline-flex items-center text-fg-muted", className)}>
   <LoaderCircleIcon class="size-full animate-spin motion-reduce:animate-none" aria-hidden="true" />
   {#if label !== null}<span class="sr-only">{label}</span>{/if}

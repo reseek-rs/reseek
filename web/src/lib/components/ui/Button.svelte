@@ -57,8 +57,8 @@
   // an icon carries its own whitespace, so it sits closer to the edge than text does. The side
   // is the caller's to say, since css cannot tell a label of bare text from no label. The pull
   // is on the icon, so one that is hidden pulls nothing
-  const START = "[&>:is(svg,[role=status]):first-child]:-ml-0.5";
-  const END = "[&>:is(svg,[role=status]):last-child]:-mr-0.5";
+  const START = "[&>:is(svg,[data-spinner]):first-child]:-ml-0.5";
+  const END = "[&>:is(svg,[data-spinner]):last-child]:-mr-0.5";
   const icons = { start: START, end: END, both: `${START} ${END}` };
 </script>
 
