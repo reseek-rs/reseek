@@ -4,8 +4,9 @@
 //!
 //! An upload is in the queue from when it is accepted until it ends, whether it started or not.
 //! Each user gets one upload at a time: their uploads take that turn in the order they asked for a
-//! slot, and each holds it until its upload has returned, after its peer was told how it ended. An
-//! upload is ready once it asked for a slot and holds its user's turn. Each pass over the queue
+//! slot, and each holds it until its upload has returned. One that stopped waiting for its slot,
+//! as a canceled one does, is passed over and never holds up the next. An upload is ready once
+//! it asked for a slot and holds its user's turn. Each pass over the queue
 //! starts ready uploads while slots are free: each group with a queue of its own, in the order of
 //! `transfers.group_order` and then by name for those it leaves out, then everyone. Within a group
 //! it starts the upload a bump put in front, else the one ready longest for `roundrobin` or queued
@@ -145,6 +146,33 @@ impl State {
       .iter()
       .enumerate()
       .find_map(|(u, user)| user.entries.iter().position(|e| e.id == id).map(|i| (u, i)))
+  }
+
+  /// Takes the turn of `username` from the upload holding it and gives it to their upload that
+  /// asked for a slot first and still waits for it, which is ready from then.
+  fn pass_turn(&mut self, username: &str) {
+    self.turns.remove(username);
+    let ready = self.tick();
+    let next = self
+      .users
+      .iter_mut()
+      .find(|user| user.username == username)
+      .and_then(|user| {
+        user
+          .entries
+          .iter_mut()
+          // an upload canceled while it waited has dropped its end, and would hold the turn
+          // until its task returned
+          .filter(|e| e.ready.is_none() && e.start.as_ref().is_some_and(|s| !s.is_closed()))
+          .filter_map(|e| e.asked.map(|asked| (asked, e)))
+          .min_by_key(|(asked, _)| *asked)
+      });
+    if let Some((_, entry)) = next {
+      entry.ready = Some(ready);
+      let next = entry.id;
+      self.turns.insert(username.to_string(), next);
+      debug!(id = %next, username, "upload ready for a slot once the one before let go");
+    }
   }
 }
 
@@ -320,25 +348,7 @@ impl UploadQueue {
     else {
       return held;
     };
-    state.turns.remove(&username);
-    let ready = state.tick();
-    let next = state
-      .users
-      .iter_mut()
-      .find(|user| user.username == username)
-      .and_then(|user| {
-        user
-          .entries
-          .iter_mut()
-          .filter(|e| e.asked.is_some() && e.ready.is_none())
-          .min_by_key(|e| e.asked)
-      });
-    if let Some(entry) = next {
-      entry.ready = Some(ready);
-      let next = entry.id;
-      state.turns.insert(username.clone(), next);
-      debug!(id = %next, username, "upload ready for a slot once the one before returned");
-    }
+    state.pass_turn(&username);
     self.process(&mut state);
     held
   }
@@ -464,7 +474,7 @@ impl UploadQueue {
 
   /// Gives the upload at `i` of user `u` a slot of group `g`, and spends the bumps of the
   /// group's other waiting uploads. An upload that stopped waiting meanwhile is not ready any
-  /// more instead.
+  /// more instead, and its user's next upload takes the turn.
   fn grant(&self, state: &mut State, g: usize, u: usize, i: usize) {
     let started = state.tick();
     let group_name = state.groups[g].name.clone();
@@ -478,6 +488,7 @@ impl UploadQueue {
     if !fired {
       entry.ready = None;
       debug!(%id, username, "upload stopped waiting before its slot; passed over");
+      state.pass_turn(&username);
       return;
     }
     entry.started = Some(started);
@@ -848,6 +859,37 @@ pub(super) mod tests {
     assert!(!started(&mut third));
     queue.returned(asked_second);
     assert!(started(&mut third));
+  }
+
+  #[test]
+  fn an_upload_that_stopped_waiting_for_the_turn_does_not_take_it() {
+    let (queue, _) = queue("[transfers.upload]\nslots = 2\n");
+    let (first, mut first_start) = ready(&queue, "alice");
+    assert!(started(&mut first_start));
+    let (canceled, waiting) = ready(&queue, "alice");
+    let (_, mut third) = ready(&queue, "alice");
+    // canceled while it waits for the turn, its task still to return
+    drop(waiting);
+    queue.returned(first);
+    assert!(started(&mut third), "the turn skips the one that gave up");
+    assert!(queue.returned(canceled));
+  }
+
+  #[test]
+  fn an_upload_that_stopped_waiting_for_a_slot_passes_the_turn_on() {
+    let (queue, _) = queue("[transfers.upload]\nslots = 1\n");
+    let (other, mut held) = ready(&queue, "erin");
+    assert!(started(&mut held));
+    // holds alice's turn while it waits for the slot erin holds
+    let (canceled, waiting) = ready(&queue, "alice");
+    let (_, mut second) = ready(&queue, "alice");
+    drop(waiting);
+    queue.returned(other);
+    assert!(
+      started(&mut second),
+      "the slot goes to the one still waiting"
+    );
+    assert!(queue.returned(canceled));
   }
 
   #[test]
