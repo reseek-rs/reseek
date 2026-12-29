@@ -36,6 +36,7 @@
   import {
     audienceOf,
     type GroupForm,
+    groupLabel,
     groupPatch,
     GROUPS,
     type GroupSummary,
@@ -107,7 +108,9 @@
 
   /** everyone's settings, whose not set is the global transfer settings */
   const everyone = start.name === DEFAULT;
-  const title = start.name ? `Group ${start.name}` : "New group";
+  /** what the title and the toast call a group: everyone's by its label, as every list does */
+  const called = (group: string) => (group === DEFAULT ? groupLabel(group) : `Group ${group}`);
+  const title = start.name ? called(start.name) : "New group";
 
   let name = $state(start.name);
   /** open from the start when a limit is set, so a set limit is never hidden */
@@ -264,7 +267,9 @@
     const outcome = await inTurn(views, () => write(form, answers.picture, file, renamed, hands));
     saving = false;
     if (!outcome.ok) return void (error = outcome.error);
-    toast(withHidden(`Group ${form.name} ${form.from ? "saved" : "created"}`, outcome.data.hidden));
+    toast(
+      withHidden(`${called(form.name)} ${form.from ? "saved" : "created"}`, outcome.data.hidden)
+    );
     onsaved();
     onclose();
   };
