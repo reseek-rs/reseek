@@ -19,7 +19,7 @@
   const tab = $derived(query.get("tab") === "history" ? "history" : "live");
 </script>
 
-{#if !session.can("Administrator")}
+{#if !session.can("administrator")}
   <Notice kind="info">Only administrators can view logs</Notice>
 {:else}
   <Crumbs steps={[{ label: tab === "history" ? "History" : "Live" }]} />

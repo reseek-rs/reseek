@@ -56,7 +56,7 @@
   const box = new ChatSearch(() => text, { kind: () => "all", limit: HITS_READ });
   const listed = $derived(dropdown(box.found, text));
   const noName = $derived(!box.found.rooms.length && !box.found.users.length);
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
 
   const roomValue = (name: string) => `room:${name}`;
   const userValue = (name: string) => `user:${name}`;

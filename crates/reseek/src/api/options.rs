@@ -880,7 +880,7 @@ mod tests {
 
   #[tokio::test]
   async fn a_url_sent_back_without_its_credentials_keeps_them() {
-    let hook = "[integrations.scripts.hook]\non = [\"DownloadFileComplete\"]\n\
+    let hook = "[integrations.scripts.hook]\non = [\"downloadFileComplete\"]\n\
                 run.executable = \"/bin/true\"\n\
                 run.arglist = [\"https://u:p@hooks.lan/x\", \"plain\"]\n";
     let app = app(&format!("{TRUSTED}{hook}"), &[]).await;

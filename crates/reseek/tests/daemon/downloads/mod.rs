@@ -286,7 +286,7 @@ async fn a_job_is_told_once_by_the_cancel_that_ends_it_and_leaves_out_a_removed_
       "transfers.updated",
       "transfers.updated",
       "transfers.removed",
-      "transfers.job_finished"
+      "transfers.jobFinished"
     ],
     "the first cancel leaves a download of the job to end"
   );
@@ -1605,7 +1605,7 @@ async fn the_downloads_of_a_user_who_does_not_exist_end_failed() {
     .filter(|line| line.message.contains("exist") || line.message.contains("watched"))
     .collect();
   assert_eq!(said.len(), 1, "{said:?}");
-  assert_eq!(said[0].level, api_types::logs::LogLevel::Information);
+  assert_eq!(said[0].level, api_types::logs::LogLevel::Info);
 }
 
 /// A file sent unasked holds a slot while it moves, as any download does: with one slot,

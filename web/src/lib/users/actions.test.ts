@@ -14,7 +14,7 @@ describe("the ways to reach a user", () => {
   });
 
   it("are all there for someone else, in one order, the links going where they say", () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     app.state = { user: { username: "me" } } as never;
     expect(reach("al ice", { folder: "Album" }).map((a) => [a.id, a.href])).toEqual([
       ["profile", "#/users/al%20ice"],
@@ -25,9 +25,9 @@ describe("the ways to reach a user", () => {
   });
 
   it("leave out what the account may not do, and messaging ourselves", () => {
-    session.principal = { name: "me", role: "ReadOnly" } as never;
+    session.principal = { name: "me", role: "readOnly" } as never;
     expect(ids("alice")).toEqual(["profile", "shares"]);
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     app.state = { user: { username: "me" } } as never;
     expect(ids("me")).toEqual(["profile", "shares", "search"]);
   });
@@ -41,7 +41,7 @@ describe("who can be a buddy or blocked", () => {
   });
 
   it("is anyone but ourselves and server, for a ReadWrite account once the state is in", () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     // nobody before the daemon's state arrives
     expect([canManage("me"), canManage("alice")]).toEqual([false, false]);
 
@@ -58,7 +58,7 @@ describe("who can be a buddy or blocked", () => {
     expect([canManage("alice"), canManage("me")]).toEqual([true, false]);
     expect(ids("me")).toEqual(["profile", "shares", "search"]);
 
-    session.principal = { name: "me", role: "ReadOnly" } as never;
+    session.principal = { name: "me", role: "readOnly" } as never;
     expect(canManage("alice")).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ export const FEED_LINES = 500;
 
 /**
  * Every message said in any public room while the feed is open. The daemon asks the server for
- * them only while a page follows `public_rooms` and keeps none of them, so the feed starts empty
+ * them only while a page follows `publicRooms` and keeps none of them, so the feed starts empty
  * each time it opens and stops when it closes
  */
 export class PublicFeed {
@@ -22,8 +22,8 @@ export class PublicFeed {
   open() {
     if (this.#release.length) return;
     this.#release.push(
-      live.retain("public_rooms"),
-      live.on("rooms.public_message", (message) => this.#add(message))
+      live.retain("publicRooms"),
+      live.on("rooms.publicMessage", (message) => this.#add(message))
     );
   }
 

@@ -90,7 +90,7 @@ class Browse {
   #restored = false;
 
   constructor() {
-    live.on("users.browse_progress", (progress) => {
+    live.on("users.browseProgress", (progress) => {
       if (this.phase === "pending" && progress.username === this.username) {
         this.progress = progress;
       }

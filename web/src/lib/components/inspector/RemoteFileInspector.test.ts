@@ -37,7 +37,7 @@ describe("a remote file in the inspector", () => {
     fakeNetwork(() => undefined);
     session.principal = {
       name: "a",
-      role: "Administrator",
+      role: "administrator",
       session: null
     } as unknown as typeof session.principal;
     const t = transfer();

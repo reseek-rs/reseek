@@ -1,7 +1,7 @@
 //! Download jobs: the downloads queued in one go, such as a file, a folder, an album whose
 //! discs go to folders of their own, or files from several users picked from one search. A job
 //! is open while its files are being enqueued. Once it is closed, the write that ends its last
-//! download tells of it with a `transfers.job_finished` frame, or the close does when every
+//! download tells of it with a `transfers.jobFinished` frame, or the close does when every
 //! download ended before it. Each check runs inside a write of `transfers.db`, whose one
 //! writer orders them, so exactly one of them finds the job over.
 //!

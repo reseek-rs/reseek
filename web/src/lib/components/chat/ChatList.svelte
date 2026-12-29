@@ -199,7 +199,7 @@
   // the server's notices are never unread, and they cannot be closed
   const chosenChats = $derived(chosen.filter((t) => !isNotices(t)));
   const chosenPinned = $derived(chosenChats.every((t) => pins.has(t)));
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
 
   const markChosen = async () => {
     for (const t of chosenChats) {

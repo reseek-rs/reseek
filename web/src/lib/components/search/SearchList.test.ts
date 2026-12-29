@@ -26,7 +26,7 @@ describe("the searches list", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    session.principal = { name: "me", role: "Administrator" } as never;
+    session.principal = { name: "me", role: "administrator" } as never;
   });
   afterEach(() => {
     if (component) unmount(component);

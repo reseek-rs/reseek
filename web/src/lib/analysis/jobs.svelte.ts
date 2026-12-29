@@ -37,7 +37,7 @@ class Jobs {
           this.finished++;
           void this.refresh();
         }),
-        live.on("files.analysis_queued", (job) => {
+        live.on("files.analysisQueued", (job) => {
           if (this.#reading) this.#queuedDuring.push(job);
           if (!this.list.some((j) => j.id === job.id)) this.list = [...this.list, job];
           // a batch queues many at once: one read after a while covers them all

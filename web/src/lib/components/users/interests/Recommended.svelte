@@ -24,7 +24,7 @@
   };
   let { lists, ours, canMark, onmark }: Props = $props();
 
-  const search = $derived(session.can("ReadWrite"));
+  const search = $derived(session.can("readWrite"));
   const interestHref = (item: string) =>
     href(`/users?tab=interests&interest=${encodeURIComponent(item)}`);
   const searchHref = (item: string) => href(`/searches?text=${encodeURIComponent(item)}`);

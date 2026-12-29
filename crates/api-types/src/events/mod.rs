@@ -14,30 +14,31 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 /// Declares the event catalog once: `EventType` with a variant per type and `Event` with the
-/// same variants carrying their data, so a type name and its data cannot drift apart.
+/// same variants carrying their data, each under the name it is written as, so a type name and
+/// its data cannot drift apart.
 macro_rules! event_catalog {
-  ($($(#[$doc:meta])* $name:ident($data:ty),)*) => {
-    /// What kind of event something is, written as its name and read ignoring case.
+  ($($(#[$doc:meta])* $name:ident($data:ty) = $wire:tt,)*) => {
+    /// What kind of event something is, written and read as its name.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, ToSchema)]
     pub enum EventType {
-      $($(#[$doc])* $name,)*
+      $($(#[$doc])* #[serde(rename = $wire)] $name,)*
     }
 
     /// An event's type with its data, written as `type` and a `data` object.
     #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
     #[serde(tag = "type", content = "data")]
     pub enum Event {
-      $($(#[$doc])* $name($data),)*
+      $($(#[$doc])* #[serde(rename = $wire)] $name($data),)*
     }
 
     impl EventType {
       /// Every event type, in catalog order.
       pub const ALL: &'static [EventType] = &[$(EventType::$name,)*];
 
-      /// The type's name as it is written, such as `DownloadFileComplete`.
+      /// The type's name as it is written, such as `downloadFileComplete`.
       pub fn name(self) -> &'static str {
         match self {
-          $(EventType::$name => stringify!($name),)*
+          $(EventType::$name => $wire,)*
         }
       }
     }
@@ -55,62 +56,62 @@ macro_rules! event_catalog {
 
 event_catalog! {
   /// a download succeeded and its file was moved into the downloads directory
-  DownloadFileComplete(DownloadFileComplete),
+  DownloadFileComplete(DownloadFileComplete) = "downloadFileComplete",
   /// the last pending download from a user in one remote directory succeeded
-  DownloadDirectoryComplete(DownloadDirectoryComplete),
+  DownloadDirectoryComplete(DownloadDirectoryComplete) = "downloadDirectoryComplete",
   /// an upload succeeded
-  UploadFileComplete(UploadFileComplete),
+  UploadFileComplete(UploadFileComplete) = "uploadFileComplete",
   /// a private message arrived, or the server delivered an unacknowledged one again
-  PrivateMessageReceived(PrivateMessageReceived),
+  PrivateMessageReceived(PrivateMessageReceived) = "privateMessageReceived",
   /// a message was said in a room we are in, our own included
-  RoomMessageReceived(RoomMessageReceivedEvent),
+  RoomMessageReceived(RoomMessageReceivedEvent) = "roomMessageReceived",
   /// a user was blocked
-  UserBlocked(UserBlocked),
+  UserBlocked(UserBlocked) = "userBlocked",
   /// a user's block was removed or expired
-  UserUnblocked(UserUnblocked),
+  UserUnblocked(UserUnblocked) = "userUnblocked",
   /// a buddy we asked to be told about came online, went away or went offline
-  BuddyPresenceChanged(BuddyPresenceChanged),
+  BuddyPresenceChanged(BuddyPresenceChanged) = "buddyPresenceChanged",
   /// an API token was created
-  TokenCreated(TokenChanged),
+  TokenCreated(TokenChanged) = "tokenCreated",
   /// an API token was revoked
-  TokenRevoked(TokenChanged),
+  TokenRevoked(TokenChanged) = "tokenRevoked",
   /// someone signed in and got a browser session
-  SessionCreated(SessionCreated),
+  SessionCreated(SessionCreated) = "sessionCreated",
   /// a browser session ended before it expired, or expired
-  SessionRevoked(SessionRevoked),
+  SessionRevoked(SessionRevoked) = "sessionRevoked",
   /// a sign-in was refused
-  LoginFailed(LoginFailed),
+  LoginFailed(LoginFailed) = "loginFailed",
   /// an audio analysis the user asked for finished
-  FileAnalysisComplete(FileAnalysisComplete),
+  FileAnalysisComplete(FileAnalysisComplete) = "fileAnalysisComplete",
   /// a download failed for good, or its file could not be moved into the downloads directory
-  DownloadFileFailed(DownloadFileFailed),
+  DownloadFileFailed(DownloadFileFailed) = "downloadFileFailed",
   /// a script ran for an event; never delivered to scripts
-  ScriptRunCompleted(ScriptRunCompleted),
+  ScriptRunCompleted(ScriptRunCompleted) = "scriptRunCompleted",
   /// the connection to the Soulseek server is up, before login
-  SoulseekClientConnected(NoFields),
+  SoulseekClientConnected(NoFields) = "soulseekClientConnected",
   /// the connection to the Soulseek server was lost or closed
-  SoulseekClientDisconnected(SoulseekClientDisconnected),
+  SoulseekClientDisconnected(SoulseekClientDisconnected) = "soulseekClientDisconnected",
   /// a relay agent logged in to this controller
-  RelayAgentConnected(RelayAgentConnected),
+  RelayAgentConnected(RelayAgentConnected) = "relayAgentConnected",
   /// a relay agent's socket closed
-  RelayAgentDisconnected(RelayAgentDisconnected),
+  RelayAgentDisconnected(RelayAgentDisconnected) = "relayAgentDisconnected",
   /// a relay agent's shares were loaded
-  RelayAgentSharesUpdated(RelayAgentSharesUpdated),
+  RelayAgentSharesUpdated(RelayAgentSharesUpdated) = "relayAgentSharesUpdated",
   /// a job ended: a download job, a share scan, an analysis or a maintenance run that is listed
-  JobFinished(JobFinished),
+  JobFinished(JobFinished) = "jobFinished",
   /// a test event with no fields, for trying scripts
-  Noop(NoFields),
+  Noop(NoFields) = "noop",
 }
 
 impl std::str::FromStr for EventType {
   type Err = String;
 
-  /// Reads a type name ignoring case.
+  /// Reads a type name.
   fn from_str(text: &str) -> Result<Self, String> {
     Self::ALL
       .iter()
       .copied()
-      .find(|kind| kind.name().eq_ignore_ascii_case(text))
+      .find(|kind| kind.name() == text)
       .ok_or_else(|| {
         let names = Self::ALL.iter().map(|kind| kind.name()).collect::<Vec<_>>();
         format!(
@@ -154,14 +155,14 @@ pub struct EventsQuery {
   #[serde(default = "crate::paging::default_limit")]
   #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
   pub limit: u32,
-  /// only events of these types: comma-separated names in any case; every type when left out
+  /// only events of these types: comma-separated names; every type when left out
   #[serde(
     default,
     rename = "type",
     deserialize_with = "event_types",
     serialize_with = "write_event_types"
   )]
-  #[param(value_type = Option<String>, example = "DownloadFileComplete,DownloadFileFailed")]
+  #[param(value_type = Option<String>, example = "downloadFileComplete,downloadFileFailed")]
   pub types: Vec<EventType>,
   /// only events whose data has this `username`
   #[serde(default)]
@@ -200,21 +201,28 @@ mod tests {
   use super::*;
 
   #[test]
-  fn event_type_names_are_read_ignoring_case_and_written_as_named() {
+  fn event_type_names_are_written_and_read_as_named() {
     for &kind in EventType::ALL {
       let json = serde_json::to_string(&kind).unwrap();
       assert_eq!(json, format!("\"{}\"", kind.name()));
-      let lower = format!("\"{}\"", kind.name().to_lowercase());
-      assert_eq!(serde_json::from_str::<EventType>(&lower).unwrap(), kind);
+      assert_eq!(serde_json::from_str::<EventType>(&json).unwrap(), kind);
     }
-    let error = serde_json::from_str::<EventType>("\"Any\"").unwrap_err();
-    assert!(error.to_string().contains("Unknown event type 'Any'"));
+    assert_eq!(
+      EventType::DownloadFileComplete.name(),
+      "downloadFileComplete"
+    );
+    let error = serde_json::from_str::<EventType>("\"DownloadFileComplete\"").unwrap_err();
+    assert!(
+      error
+        .to_string()
+        .contains("Unknown event type 'DownloadFileComplete'")
+    );
   }
 
   #[test]
   fn events_query_reads_a_comma_separated_type_list() {
     let query: EventsQuery =
-      serde_json::from_str(r#"{"type":"downloadfilecomplete, DownloadFileFailed,"}"#).unwrap();
+      serde_json::from_str(r#"{"type":"downloadFileComplete, downloadFileFailed,"}"#).unwrap();
     assert_eq!(
       query.types,
       [
@@ -225,10 +233,18 @@ mod tests {
     assert_eq!(query.limit, crate::paging::LIMIT);
     assert_eq!(
       serde_json::to_value(&query).unwrap()["type"],
-      "DownloadFileComplete,DownloadFileFailed"
+      "downloadFileComplete,downloadFileFailed"
     );
     assert!(serde_json::from_str::<EventsQuery>(r#"{"type":"Bogus"}"#).is_err());
     let all: EventsQuery = serde_json::from_str("{}").unwrap();
     assert!(all.types.is_empty());
+  }
+
+  #[test]
+  fn an_event_is_tagged_with_its_type_name() {
+    let event = Event::Noop(NoFields { version: 0 });
+    let json = serde_json::to_value(&event).unwrap();
+    assert_eq!(json["type"], EventType::Noop.name());
+    assert_eq!(serde_json::from_value::<Event>(json).unwrap(), event);
   }
 }

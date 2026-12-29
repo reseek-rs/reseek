@@ -12,6 +12,7 @@ use uuid::Uuid;
 #[derive(
   Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ToSchema,
 )]
+#[serde(rename_all = "camelCase")]
 pub enum Role {
   /// read anything, change nothing
   ReadOnly,

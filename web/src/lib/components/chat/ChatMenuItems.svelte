@@ -28,8 +28,8 @@
   // what can be done to a conversation or a room, for its row's menu and its pane's
   let { target }: { target: Target } = $props();
 
-  const write = $derived(session.can("ReadWrite"));
-  const admin = $derived(session.can("Administrator"));
+  const write = $derived(session.can("readWrite"));
+  const admin = $derived(session.can("administrator"));
   const user = $derived(target.kind === "user");
   const notices = $derived(isNotices(target));
   const row = $derived(user ? chat.conversations.get(target.name) : chat.rooms.get(target.name));

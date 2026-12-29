@@ -3701,7 +3701,7 @@ export interface components {
          * @description A finding reported alongside the verdict, independent of the cutoff.
          * @enum {string}
          */
-        AnalysisFlag: "upsampled" | "bit_padded" | "dual_mono";
+        AnalysisFlag: "upsampled" | "bitPadded" | "dualMono";
         /** @description A file waiting for or under analysis, an entry of `GET /analysis/jobs`. */
         AnalysisJob: {
             /**
@@ -3893,7 +3893,7 @@ export interface components {
          * @description The analyzer's reading of whether the audio matches the format the file claims.
          * @enum {string}
          */
-        AnalysisVerdict: "consistent" | "likely_transcode" | "mixed_sources" | "possibly_lossy" | "inconclusive";
+        AnalysisVerdict: "consistent" | "likelyTranscode" | "mixedSources" | "possiblyLossy" | "inconclusive";
         /** @description The measures of one analyzed window. */
         AnalysisWindow: {
             /**
@@ -4199,7 +4199,7 @@ export interface components {
             /** @description we are told when they come online, go away or go offline */
             notifyPresence?: boolean | null;
         };
-        /** @description The data of `BuddyPresenceChanged`, and of the `users.presence` frame. */
+        /** @description The data of `buddyPresenceChanged`, and of the `users.presence` frame. */
         BuddyPresenceChanged: {
             /** @description their presence now */
             presence: components["schemas"]["UserPresence"];
@@ -4784,7 +4784,7 @@ export interface components {
             /** @description our parent's username */
             parent?: string | null;
         };
-        /** @description The data of `DownloadDirectoryComplete`. */
+        /** @description The data of `downloadDirectoryComplete`. */
         DownloadDirectoryComplete: {
             /** @description the absolute local directory the files were moved into */
             localDirectoryName: string;
@@ -4806,7 +4806,7 @@ export interface components {
          * @enum {string}
          */
         DownloadFailureStage: "download" | "move";
-        /** @description The data of `DownloadFileComplete`. */
+        /** @description The data of `downloadFileComplete`. */
         DownloadFileComplete: {
             /** @description the absolute path the file was moved to */
             localFilename: string;
@@ -4820,7 +4820,7 @@ export interface components {
              */
             version: number;
         };
-        /** @description The data of `DownloadFileFailed`. */
+        /** @description The data of `downloadFileFailed`. */
         DownloadFileFailed: {
             /** @description the incomplete file holding the bytes that arrived, null when no file was created */
             localFilename?: string | null;
@@ -4843,7 +4843,7 @@ export interface components {
         };
         /**
          * @description A download job ended: every download queued in one go has succeeded, failed or been
-         *     canceled. Sent once per job, as the `transfers.job_finished` frame; a job left with no
+         *     canceled. Sent once per job, as the `transfers.jobFinished` frame; a job left with no
          *     download, every one removed, is not told of.
          */
         DownloadJobFinished: {
@@ -4959,7 +4959,7 @@ export interface components {
         /**
          * @description Downloads everything picked in one go as one download job, such as a file, an album whose
          *     discs go to folders of their own, or files from several users picked from one search. The
-         *     job is told of once, by a `transfers.job_finished` frame, when every one of its downloads
+         *     job is told of once, by a `transfers.jobFinished` frame, when every one of its downloads
          *     has ended.
          */
         EnqueueDownloadJobRequest: {
@@ -4972,7 +4972,7 @@ export interface components {
             groups: components["schemas"]["EnqueuedDownloadGroup"][];
             /**
              * Format: uuid
-             * @description the job's id, which its downloads and its `transfers.job_finished` frame carry
+             * @description the job's id, which its downloads and its `transfers.jobFinished` frame carry
              */
             id: string;
         };
@@ -5037,117 +5037,117 @@ export interface components {
             /** @description a download succeeded and its file was moved into the downloads directory */
             data: components["schemas"]["DownloadFileComplete"];
             /** @enum {string} */
-            type: "DownloadFileComplete";
+            type: "downloadFileComplete";
         } | {
             /** @description the last pending download from a user in one remote directory succeeded */
             data: components["schemas"]["DownloadDirectoryComplete"];
             /** @enum {string} */
-            type: "DownloadDirectoryComplete";
+            type: "downloadDirectoryComplete";
         } | {
             /** @description an upload succeeded */
             data: components["schemas"]["UploadFileComplete"];
             /** @enum {string} */
-            type: "UploadFileComplete";
+            type: "uploadFileComplete";
         } | {
             /** @description a private message arrived, or the server delivered an unacknowledged one again */
             data: components["schemas"]["PrivateMessageReceived"];
             /** @enum {string} */
-            type: "PrivateMessageReceived";
+            type: "privateMessageReceived";
         } | {
             /** @description a message was said in a room we are in, our own included */
             data: components["schemas"]["RoomMessageReceivedEvent"];
             /** @enum {string} */
-            type: "RoomMessageReceived";
+            type: "roomMessageReceived";
         } | {
             /** @description a user was blocked */
             data: components["schemas"]["UserBlocked"];
             /** @enum {string} */
-            type: "UserBlocked";
+            type: "userBlocked";
         } | {
             /** @description a user's block was removed or expired */
             data: components["schemas"]["UserUnblocked"];
             /** @enum {string} */
-            type: "UserUnblocked";
+            type: "userUnblocked";
         } | {
             /** @description a buddy we asked to be told about came online, went away or went offline */
             data: components["schemas"]["BuddyPresenceChanged"];
             /** @enum {string} */
-            type: "BuddyPresenceChanged";
+            type: "buddyPresenceChanged";
         } | {
             /** @description an API token was created */
             data: components["schemas"]["TokenChanged"];
             /** @enum {string} */
-            type: "TokenCreated";
+            type: "tokenCreated";
         } | {
             /** @description an API token was revoked */
             data: components["schemas"]["TokenChanged"];
             /** @enum {string} */
-            type: "TokenRevoked";
+            type: "tokenRevoked";
         } | {
             /** @description someone signed in and got a browser session */
             data: components["schemas"]["SessionCreated"];
             /** @enum {string} */
-            type: "SessionCreated";
+            type: "sessionCreated";
         } | {
             /** @description a browser session ended before it expired, or expired */
             data: components["schemas"]["SessionRevoked"];
             /** @enum {string} */
-            type: "SessionRevoked";
+            type: "sessionRevoked";
         } | {
             /** @description a sign-in was refused */
             data: components["schemas"]["LoginFailed"];
             /** @enum {string} */
-            type: "LoginFailed";
+            type: "loginFailed";
         } | {
             /** @description an audio analysis the user asked for finished */
             data: components["schemas"]["FileAnalysisComplete"];
             /** @enum {string} */
-            type: "FileAnalysisComplete";
+            type: "fileAnalysisComplete";
         } | {
             /** @description a download failed for good, or its file could not be moved into the downloads directory */
             data: components["schemas"]["DownloadFileFailed"];
             /** @enum {string} */
-            type: "DownloadFileFailed";
+            type: "downloadFileFailed";
         } | {
             /** @description a script ran for an event; never delivered to scripts */
             data: components["schemas"]["ScriptRunCompleted"];
             /** @enum {string} */
-            type: "ScriptRunCompleted";
+            type: "scriptRunCompleted";
         } | {
             /** @description the connection to the Soulseek server is up, before login */
             data: components["schemas"]["NoFields"];
             /** @enum {string} */
-            type: "SoulseekClientConnected";
+            type: "soulseekClientConnected";
         } | {
             /** @description the connection to the Soulseek server was lost or closed */
             data: components["schemas"]["SoulseekClientDisconnected"];
             /** @enum {string} */
-            type: "SoulseekClientDisconnected";
+            type: "soulseekClientDisconnected";
         } | {
             /** @description a relay agent logged in to this controller */
             data: components["schemas"]["RelayAgentConnected"];
             /** @enum {string} */
-            type: "RelayAgentConnected";
+            type: "relayAgentConnected";
         } | {
             /** @description a relay agent's socket closed */
             data: components["schemas"]["RelayAgentDisconnected"];
             /** @enum {string} */
-            type: "RelayAgentDisconnected";
+            type: "relayAgentDisconnected";
         } | {
             /** @description a relay agent's shares were loaded */
             data: components["schemas"]["RelayAgentSharesUpdated"];
             /** @enum {string} */
-            type: "RelayAgentSharesUpdated";
+            type: "relayAgentSharesUpdated";
         } | {
             /** @description a job ended: a download job, a share scan, an analysis or a maintenance run that is listed */
             data: components["schemas"]["JobFinished"];
             /** @enum {string} */
-            type: "JobFinished";
+            type: "jobFinished";
         } | {
             /** @description a test event with no fields, for trying scripts */
             data: components["schemas"]["NoFields"];
             /** @enum {string} */
-            type: "Noop";
+            type: "noop";
         };
         /** @description An error, as an event shows it. */
         EventError: {
@@ -5173,10 +5173,10 @@ export interface components {
             timestamp: string;
         };
         /**
-         * @description What kind of event something is, written as its name and read ignoring case.
+         * @description What kind of event something is, written and read as its name.
          * @enum {string}
          */
-        EventType: "DownloadFileComplete" | "DownloadDirectoryComplete" | "UploadFileComplete" | "PrivateMessageReceived" | "RoomMessageReceived" | "UserBlocked" | "UserUnblocked" | "BuddyPresenceChanged" | "TokenCreated" | "TokenRevoked" | "SessionCreated" | "SessionRevoked" | "LoginFailed" | "FileAnalysisComplete" | "DownloadFileFailed" | "ScriptRunCompleted" | "SoulseekClientConnected" | "SoulseekClientDisconnected" | "RelayAgentConnected" | "RelayAgentDisconnected" | "RelayAgentSharesUpdated" | "JobFinished" | "Noop";
+        EventType: "downloadFileComplete" | "downloadDirectoryComplete" | "uploadFileComplete" | "privateMessageReceived" | "roomMessageReceived" | "userBlocked" | "userUnblocked" | "buddyPresenceChanged" | "tokenCreated" | "tokenRevoked" | "sessionCreated" | "sessionRevoked" | "loginFailed" | "fileAnalysisComplete" | "downloadFileFailed" | "scriptRunCompleted" | "soulseekClientConnected" | "soulseekClientDisconnected" | "relayAgentConnected" | "relayAgentDisconnected" | "relayAgentSharesUpdated" | "jobFinished" | "noop";
         /**
          * @description How often one error message occurred, a row of
          *     `GET /telemetry/reports/transfers/exceptions/pareto` and of a user report.
@@ -5311,7 +5311,7 @@ export interface components {
              */
             suspect?: components["schemas"]["SuspectHint"] | null;
         };
-        /** @description The data of `FileAnalysisComplete`: the report without its per-window measures. */
+        /** @description The data of `fileAnalysisComplete`: the report without its per-window measures. */
         FileAnalysisComplete: components["schemas"]["AudioAnalysis"] & {
             /**
              * Format: int32
@@ -5330,7 +5330,7 @@ export interface components {
             value: number;
         };
         /** @description the attribute type's name, or its number when the type is not known */
-        FileAttributeType: ("BitRate" | "Length" | "VariableBitRate" | "SampleRate" | "BitDepth") | number;
+        FileAttributeType: ("bitRate" | "length" | "variableBitRate" | "sampleRate" | "bitDepth") | number;
         /**
          * Format: binary
          * @description the bytes of the file
@@ -5621,7 +5621,7 @@ export interface components {
          * @description What a guide line marks.
          * @enum {string}
          */
-        GuideKind: "encoder" | "file_limit" | "cutoff";
+        GuideKind: "encoder" | "fileLimit" | "cutoff";
         /** @description A horizontal line across the spectrogram at a frequency worth comparing the content with. */
         GuideLine: {
             /**
@@ -5844,8 +5844,8 @@ export interface components {
          * @description How a job ended.
          * @enum {string}
          */
-        JobEnding: "succeeded" | "finished_with_failures" | "failed" | "canceled";
-        /** @description The data of `JobFinished`. */
+        JobEnding: "succeeded" | "finishedWithFailures" | "failed" | "canceled";
+        /** @description The data of `jobFinished`. */
         JobFinished: {
             /** @description how many parts it had and how they ended */
             counts: components["schemas"]["JobCounts"];
@@ -6157,7 +6157,7 @@ export interface components {
          * @description The column a leaderboard is ordered by.
          * @enum {string}
          */
-        LeaderboardSort: "Count" | "TotalBytes" | "AverageSpeed";
+        LeaderboardSort: "count" | "totalBytes" | "averageSpeed";
         /**
          * @description What a per-user upload limit limits.
          * @enum {string}
@@ -6236,7 +6236,7 @@ export interface components {
             /** @description a message from the Soulseek server's administrators */
             data: components["schemas"]["ServerMessage"];
             /** @enum {string} */
-            type: "application.server_message";
+            type: "application.serverMessage";
         } | {
             /** @description the last log records, on open */
             data: components["schemas"]["LogRecord"][];
@@ -6279,7 +6279,7 @@ export interface components {
              */
             data: components["schemas"]["WishlistFound"];
             /** @enum {string} */
-            type: "search.wishlist_found";
+            type: "search.wishlistFound";
         } | {
             /** @description a response arrived for the search the topic names */
             data: components["schemas"]["SearchResponseReceived"];
@@ -6309,7 +6309,7 @@ export interface components {
             /** @description every download queued in one go has ended; sent once per job */
             data: components["schemas"]["DownloadJobFinished"];
             /** @enum {string} */
-            type: "transfers.job_finished";
+            type: "transfers.jobFinished";
         } | {
             /** @description a job was added or changed */
             data: components["schemas"]["Job"];
@@ -6329,7 +6329,7 @@ export interface components {
             /** @description a file was queued for audio analysis, by anyone */
             data: components["schemas"]["AnalysisJob"];
             /** @enum {string} */
-            type: "files.analysis_queued";
+            type: "files.analysisQueued";
         } | {
             /** @description a file's audio analysis finished */
             data: components["schemas"]["AnalysisCompleted"];
@@ -6369,27 +6369,27 @@ export interface components {
             /** @description a user joined a room we are in */
             data: components["schemas"]["RoomUserJoined"];
             /** @enum {string} */
-            type: "rooms.user_joined";
+            type: "rooms.userJoined";
         } | {
             /** @description a user left a room we are in */
             data: components["schemas"]["RoomUserLeft"];
             /** @enum {string} */
-            type: "rooms.user_left";
+            type: "rooms.userLeft";
         } | {
             /** @description a member of a room we are in went away or came back */
             data: components["schemas"]["RoomUserStatus"];
             /** @enum {string} */
-            type: "rooms.user_status";
+            type: "rooms.userStatus";
         } | {
             /** @description a room's history has a gap, from a time reseek was not connected */
             data: components["schemas"]["RoomHistoryGap"];
             /** @enum {string} */
             type: "rooms.gap";
         } | {
-            /** @description a message in any public room, while a stream follows the `public_rooms` topic; not stored */
+            /** @description a message in any public room, while a stream follows the `publicRooms` topic; not stored */
             data: components["schemas"]["PublicRoomMessage"];
             /** @enum {string} */
-            type: "rooms.public_message";
+            type: "rooms.publicMessage";
         } | {
             /**
              * @description how far a browse of a user's shares has come, at most every 250 ms per user and once
@@ -6397,7 +6397,7 @@ export interface components {
              */
             data: components["schemas"]["BrowseProgress"];
             /** @enum {string} */
-            type: "users.browse_progress";
+            type: "users.browseProgress";
         } | {
             /** @description a user in the directory changed */
             data: components["schemas"]["UserSummary"];
@@ -6453,10 +6453,10 @@ export interface components {
             enabled: boolean;
         };
         /**
-         * @description How severe a log record is.
+         * @description How severe a log record is, named as `logging.level` names it.
          * @enum {string}
          */
-        LogLevel: "Verbose" | "Debug" | "Information" | "Warning" | "Error" | "Fatal";
+        LogLevel: "trace" | "debug" | "info" | "warn" | "error";
         /** @description One log line. */
         LogRecord: {
             /**
@@ -6476,7 +6476,7 @@ export interface components {
              */
             timestamp: string;
         };
-        /** @description The data of `LoginFailed`. */
+        /** @description The data of `loginFailed`. */
         LoginFailed: {
             /** @description the client address the attempt came from */
             ip: string;
@@ -7237,7 +7237,7 @@ export interface components {
             wasReplayed: boolean;
         };
         /**
-         * @description The data of `PrivateMessageReceived`, raised again at each login until the message is read;
+         * @description The data of `privateMessageReceived`, raised again at each login until the message is read;
          *     a repeat carries the first one's `localId`.
          */
         PrivateMessageReceived: {
@@ -7430,7 +7430,7 @@ export interface components {
             enabled: boolean;
         };
         /**
-         * @description A message said in a public room, the data of a `rooms.public_message` frame. The server
+         * @description A message said in a public room, the data of a `rooms.publicMessage` frame. The server
          *     sends every public room's messages while the feed is on, whether we are in the room or not.
          */
         PublicRoomMessage: {
@@ -7518,7 +7518,7 @@ export interface components {
             /** @description recommended against, lowest score first */
             unrecommended: components["schemas"]["Recommendation"][];
         };
-        /** @description The data of `RelayAgentConnected`. */
+        /** @description The data of `relayAgentConnected`. */
         RelayAgentConnected: {
             /** @description the agent's instance name */
             agent: string;
@@ -7530,7 +7530,7 @@ export interface components {
              */
             version: number;
         };
-        /** @description The data of `RelayAgentDisconnected`. */
+        /** @description The data of `relayAgentDisconnected`. */
         RelayAgentDisconnected: {
             /** @description the agent's instance name */
             agent: string;
@@ -7545,7 +7545,7 @@ export interface components {
              */
             version: number;
         };
-        /** @description The data of `RelayAgentSharesUpdated`. */
+        /** @description The data of `relayAgentSharesUpdated`. */
         RelayAgentSharesUpdated: {
             /** @description the agent's instance name */
             agent: string;
@@ -7631,7 +7631,7 @@ export interface components {
          * @description How a relayed upload ended.
          * @enum {string}
          */
-        RelayUploadOutcome: "succeeded" | "cancelled" | "failed";
+        RelayUploadOutcome: "succeeded" | "canceled" | "failed";
         /** @description The latest release, as the last check of the release feed found it. */
         Release: {
             /** @description its notes, in Markdown; empty when it has none */
@@ -7656,7 +7656,7 @@ export interface components {
          * @description What a principal may do. Each role may do everything the one before it may.
          * @enum {string}
          */
-        Role: "ReadOnly" | "ReadWrite" | "Administrator";
+        Role: "readOnly" | "readWrite" | "administrator";
         /**
          * @description A room we are in, as `GET /rooms/joined/{roomName}` returns it and `rooms.update` frames
          *     carry it.
@@ -7776,7 +7776,7 @@ export interface components {
             /** @description the room */
             roomName: string;
         };
-        /** @description The data of `RoomMessageReceived`. */
+        /** @description The data of `roomMessageReceived`. */
         RoomMessageReceivedEvent: {
             /** @description the message as stored */
             message: components["schemas"]["RoomMessage"];
@@ -7831,14 +7831,14 @@ export interface components {
              */
             username: string;
         };
-        /** @description A user joined a room we are in, the data of a `rooms.user_joined` frame. */
+        /** @description A user joined a room we are in, the data of a `rooms.userJoined` frame. */
         RoomUserJoined: {
             /** @description the room */
             roomName: string;
             /** @description the user who joined */
             user: components["schemas"]["RoomUser"];
         };
-        /** @description A user left a room we are in, the data of a `rooms.user_left` frame. */
+        /** @description A user left a room we are in, the data of a `rooms.userLeft` frame. */
         RoomUserLeft: {
             /** @description the room */
             roomName: string;
@@ -7846,7 +7846,7 @@ export interface components {
             username: string;
         };
         /**
-         * @description A member of a room we are in went away or came back, the data of a `rooms.user_status`
+         * @description A member of a room we are in went away or came back, the data of a `rooms.userStatus`
          *     frame; sent once for each room they are in with us.
          */
         RoomUserStatus: {
@@ -7862,8 +7862,8 @@ export interface components {
          *     its kept last run know it by.
          * @enum {string}
          */
-        ScheduleName: "share-rescan" | "cleanup" | "vacuum" | "release-check" | "country-database" | "wishlist";
-        /** @description The data of `ScriptRunCompleted`: how one run of a script went. */
+        ScheduleName: "shareRescan" | "cleanup" | "vacuum" | "releaseCheck" | "countryDatabase" | "wishlist";
+        /** @description The data of `scriptRunCompleted`: how one run of a script went. */
         ScriptRunCompleted: {
             /**
              * Format: int64
@@ -8134,7 +8134,7 @@ export interface components {
         ServerConnectionState: "disconnected" | "connecting" | "connected" | "loggingIn" | "loggedIn" | "disconnecting";
         /**
          * @description A message from the Soulseek server itself, a broadcast to every user or a notice to us,
-         *     the data of an `application.server_message` frame.
+         *     the data of an `application.serverMessage` frame.
          */
         ServerMessage: {
             /** @description the text */
@@ -8194,7 +8194,7 @@ export interface components {
              */
             via: components["schemas"]["Via"];
         };
-        /** @description The data of `SessionCreated`. */
+        /** @description The data of `sessionCreated`. */
         SessionCreated: {
             /** @description the client address they signed in from, null when unknown */
             ip?: string | null;
@@ -8220,7 +8220,7 @@ export interface components {
          * @enum {string}
          */
         SessionRevokeReason: "logout" | "admin" | "backchannel" | "proxy" | "expired" | "configuration" | "password";
-        /** @description The data of `SessionRevoked`. */
+        /** @description The data of `sessionRevoked`. */
         SessionRevoked: {
             /**
              * @description the subject of the principal that ended it, null when it expired or the identity provider
@@ -8371,7 +8371,7 @@ export interface components {
          * @enum {string}
          */
         SortOrder: "asc" | "desc";
-        /** @description The data of `SoulseekClientDisconnected`. */
+        /** @description The data of `soulseekClientDisconnected`. */
         SoulseekClientDisconnected: {
             /** @description the error that ended it, null when it ended without one */
             exception?: components["schemas"]["EventError"] | null;
@@ -8745,7 +8745,7 @@ export interface components {
              */
             role?: components["schemas"]["Role"] | null;
         };
-        /** @description The data of `TokenCreated` and `TokenRevoked`. */
+        /** @description The data of `tokenCreated` and `tokenRevoked`. */
         TokenChanged: {
             /**
              * @description the subject of the principal that created or revoked it
@@ -9083,7 +9083,7 @@ export interface components {
              */
             name?: string | null;
         };
-        /** @description The data of `UploadFileComplete`. */
+        /** @description The data of `uploadFileComplete`. */
         UploadFileComplete: {
             /** @description the absolute local path of the file that was sent */
             localFilename: string;
@@ -9261,7 +9261,7 @@ export interface components {
              */
             total: number;
         };
-        /** @description The data of `UserBlocked`. */
+        /** @description The data of `userBlocked`. */
         UserBlocked: {
             /**
              * @description the subject of the principal that blocked the user
@@ -9542,7 +9542,7 @@ export interface components {
              */
             total: number;
         };
-        /** @description The data of `UserUnblocked`. */
+        /** @description The data of `userUnblocked`. */
         UserUnblocked: {
             /** @description the subject of the principal that removed the block, null when it expired */
             by?: string | null;
@@ -9733,7 +9733,7 @@ export interface components {
             t: number;
         };
         /**
-         * @description A wishlist search found files it had not found before, as a `search.wishlist_found` frame
+         * @description A wishlist search found files it had not found before, as a `search.wishlistFound` frame
          *     carries it.
          */
         WishlistFound: {
@@ -11430,8 +11430,8 @@ export interface operations {
                 /** @description how many events the page holds at most */
                 limit?: number;
                 /**
-                 * @description only events of these types: comma-separated names in any case; every type when left out
-                 * @example DownloadFileComplete,DownloadFileFailed
+                 * @description only events of these types: comma-separated names; every type when left out
+                 * @example downloadFileComplete,downloadFileFailed
                  */
                 type?: string;
                 /** @description only events whose data has this `username` */
@@ -11486,7 +11486,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description the event type, in any case */
+                /** @description the event type */
                 type: components["schemas"]["EventType"];
             };
             cookie?: never;
@@ -13846,7 +13846,7 @@ export interface operations {
             query?: {
                 /**
                  * @description the topics to follow, comma-separated: `application`, `logs`, `metrics`, `search`,
-                 *     `search:<id>`, `transfers`, `jobs`, `conversations`, `rooms`, `public_rooms`, `users`, `events`,
+                 *     `search:<id>`, `transfers`, `jobs`, `conversations`, `rooms`, `publicRooms`, `users`, `events`,
                  *     `activity`; `application` when left out
                  * @example application,transfers
                  */
@@ -18250,7 +18250,7 @@ export interface operations {
                 start?: string;
                 /** @description the end of the window, inclusive, now when left out */
                 end?: string;
-                /** @description the column to rank by, in any case; `Count` when left out */
+                /** @description the column to rank by, in any case; `count` when left out */
                 sortBy?: components["schemas"]["LeaderboardSort"];
                 /** @description `ASC` or `DESC` in any case, `DESC` when left out */
                 sortOrder?: components["schemas"]["SortOrder"];

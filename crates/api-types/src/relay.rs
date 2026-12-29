@@ -352,12 +352,12 @@ pub struct RelayFileUpload {
 
 /// How a relayed upload ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum RelayUploadOutcome {
   /// the peer received the whole file
   Succeeded,
   /// the upload was canceled here or by the peer
-  Cancelled,
+  Canceled,
   /// the transfer to the peer failed
   Failed,
 }

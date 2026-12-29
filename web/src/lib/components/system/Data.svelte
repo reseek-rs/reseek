@@ -34,8 +34,8 @@
   keepCurrent(() => void databases.load());
   void databases.load();
 
-  const write = $derived(session.can("ReadWrite"));
-  const admin = $derived(session.can("Administrator"));
+  const write = $derived(session.can("readWrite"));
+  const admin = $derived(session.can("administrator"));
   const busy = new Busy();
   const rows = $derived(databases.data ?? []);
 

@@ -140,7 +140,7 @@
     scroller?.scrollTo({ top: 0 });
   };
 
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const total = $derived(held ? hits.total : 0);
   const empty = $derived(!rooms.length && !users.length && !total && !hits.error);
   const row = "flex items-center gap-2 pick-row px-2 py-1.5";

@@ -23,7 +23,12 @@ pub use writes::*;
 /// `shares.<host>.db`: the scans, directories, files and the filename index.
 pub static SCHEMA: Schema = db::schema!(
   "shares",
-  ["0001_initial", "0002_scan_state", "0003_scan_end"]
+  [
+    "0001_initial",
+    "0002_scan_state",
+    "0003_scan_end",
+    "0004_attribute_names"
+  ]
 );
 
 /// Where a scan's row stands.
@@ -613,6 +618,39 @@ pub(super) mod tests {
       "a scan without an end did not complete"
     );
     assert_eq!(trusted, Some(10));
+  }
+
+  #[tokio::test]
+  async fn attributes_stored_with_the_old_type_names_are_kept_with_the_new_ones() {
+    let before: &'static Schema = Box::leak(Box::new(Schema {
+      migrations: &SCHEMA.migrations[..3],
+      ..SCHEMA
+    }));
+    let dir = tempfile::tempdir().unwrap();
+    let location = crate::db::Location::on_disk(dir.path());
+    let old = crate::db::Database::open(before, &location).await.unwrap();
+    old
+      .write(|conn| {
+        conn.execute(
+          "INSERT INTO files (maskedFilename, originalFilename, size, touchedAt, extension, \
+           attributeJson, timestamp) VALUES ('music\\a.mp3', x'00', 1, 1, 'mp3', \
+           '[{\"type\":\"BitRate\",\"value\":320},{\"type\":7,\"value\":1},\
+           {\"type\":\"VariableBitRate\",\"value\":0}]', 1)",
+          [],
+        )
+      })
+      .await
+      .unwrap();
+    drop(old);
+    let db = crate::db::Database::open(&SCHEMA, &location).await.unwrap();
+    let stored: String = db
+      .read(|conn| conn.query_row("SELECT attributeJson FROM files", [], |row| row.get(0)))
+      .await
+      .unwrap();
+    assert_eq!(
+      stored,
+      r#"[{"type":"bitRate","value":320},{"type":7,"value":1},{"type":"variableBitRate","value":0}]"#
+    );
   }
 
   #[tokio::test]

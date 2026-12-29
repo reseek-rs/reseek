@@ -25,7 +25,7 @@ const settled = async () => {
 const event = (id: string, minute: number) => ({
   id,
   timestamp: `2026-10-26T10:${String(minute).padStart(2, "0")}:00Z`,
-  type: "Noop",
+  type: "noop",
   data: {}
 });
 
@@ -78,7 +78,7 @@ describe("the event log", () => {
       page([
         {
           ...event("a", 1),
-          type: "RelayAgentConnected",
+          type: "relayAgentConnected",
           data: { version: 0, agent: "nas", ipAddress: "10.0.0.2" }
         }
       ])
@@ -178,7 +178,7 @@ describe("the event log", () => {
     component = mount(Events, {
       target: document.body,
       props: {
-        query: new URLSearchParams("type=Noop,RelayAgentConnected&page=2"),
+        query: new URLSearchParams("type=noop,relayAgentConnected&page=2"),
         onquery: (next: URLSearchParams) => written.push(next)
       }
     });

@@ -20,7 +20,7 @@
 
   const chosen = $derived(chosenGroups(groups));
   const addable = $derived(userGroups().filter((g) => !chosen.includes(g.name)));
-  const admin = $derived(session.can("Administrator"));
+  const admin = $derived(session.can("administrator"));
   let saving = $state(false);
 
   const save = async (next: string[]) => {

@@ -69,7 +69,7 @@ pub fn shell(shell: Option<OsString>) -> Option<Shell> {
 fn runs_on(on: &[String], kind: EventType) -> bool {
   kind != EventType::ScriptRunCompleted
     && on.iter().any(|name| {
-      name.eq_ignore_ascii_case(kind.name())
+      name == kind.name()
         || WILDCARDS
           .iter()
           .any(|wildcard| name.eq_ignore_ascii_case(wildcard))

@@ -79,7 +79,7 @@ pub fn probe(operation: &Operation) -> Request<Body> {
       "{root}" => "downloads".to_string(),
       "{path}" => "QWxidW0".to_string(),
       "{filename}" => "reseek.log".to_string(),
-      "{type}" => "Noop".to_string(),
+      "{type}" => "noop".to_string(),
       "{name}" if route.ends_with("/answers") || route.ends_with("/picture") => {
         "buddies".to_string()
       }
@@ -188,7 +188,7 @@ fn body(method: &Method, route: &str) -> Option<Payload> {
     ("PUT", "/api/v0/profile/picture" | "/api/v0/groups/{name}/picture") => Some(Payload::Picture),
     ("POST", "/api/v0/options/file/validate") => json(json!({ "text": "" })),
     ("POST", "/api/v0/session") => json(json!({ "username": "admin", "password": "x" })),
-    ("POST", "/api/v0/tokens") => json(json!({ "name": "script", "role": "ReadOnly" })),
+    ("POST", "/api/v0/tokens") => json(json!({ "name": "script", "role": "readOnly" })),
     ("PUT", "/api/v0/tokens/{id}") => json(json!({})),
     _ => None,
   }

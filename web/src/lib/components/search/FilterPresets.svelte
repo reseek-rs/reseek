@@ -31,7 +31,7 @@
   const write = pageWriter(view);
   // an administrator's come from the options a save is made from, which hold it once it is done
   const presets = $derived(presetsOf(view.data?.values ?? app.options));
-  const why = $derived(whyNotSaved(view.data, session.can("Administrator")));
+  const why = $derived(whyNotSaved(view.data, session.can("administrator")));
   /** removed presets whose undo still waits, off the row meanwhile */
   const waiting = new SvelteSet<string>();
   let saving = $state(false);

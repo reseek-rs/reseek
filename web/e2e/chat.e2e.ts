@@ -19,7 +19,7 @@ test("a room reads like a chat: names, actions, links, the wall and the activity
     const topics = (new URL(route.request().url()).searchParams.get("topics") ?? "").split(",");
     if (!topics.includes("rooms")) return route.continue();
     await opened;
-    const joined = frameText(2, "rooms.user_joined", {
+    const joined = frameText(2, "rooms.userJoined", {
       roomName: "indie",
       user: { username: "guest", status: "online", self: false }
     });

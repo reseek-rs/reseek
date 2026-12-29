@@ -48,7 +48,7 @@ async fn list(
 /// as a real one does.
 #[utoipa::path(
   post, path = "/events/{type}", tag = "events", request_body = Option<String>,
-  params(("type" = EventType, Path, description = "the event type, in any case")),
+  params(("type" = EventType, Path, description = "the event type")),
   responses(
     (status = 201, body = EventRecord), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),
@@ -72,7 +72,7 @@ async fn raise(
   Ok((StatusCode::CREATED, Json(record)).into_response())
 }
 
-/// The event type `name` names in any case, refused when it is unknown. The event log refuses
+/// The event type `name` names, refused when it is unknown. The event log refuses
 /// a type it makes no sample of.
 fn raisable(name: &str) -> Result<EventType, ServiceError> {
   name.parse().map_err(ServiceError::bad_request)
@@ -95,15 +95,15 @@ mod tests {
       .await;
     assert_eq!(raised.status, 201);
     let id = raised.json()["id"].clone();
-    assert_eq!(raised.json()["type"], "Noop");
+    assert_eq!(raised.json()["type"], "noop");
     let record = app
-      .send(request("POST", "/api/v0/events/ScriptRunCompleted", None))
+      .send(request("POST", "/api/v0/events/scriptRunCompleted", None))
       .await;
     assert_eq!(record.status, 400, "no sample is made of a script run");
     let mut listed = None;
     eventually("the sample logged", async || {
       let answer = app
-        .send(request("GET", "/api/v0/events?type=Noop,UserBlocked", None))
+        .send(request("GET", "/api/v0/events?type=noop,userBlocked", None))
         .await;
       assert_eq!(answer.status, 200);
       let logged = answer.json()["total"] == 1;
@@ -163,7 +163,7 @@ mod tests {
       .send(request(
         "POST",
         "/api/v0/tokens",
-        Some(serde_json::json!({ "name": "script", "role": "ReadOnly" })),
+        Some(serde_json::json!({ "name": "script", "role": "readOnly" })),
       ))
       .await
       .json();
@@ -184,13 +184,13 @@ mod tests {
     assert_eq!(
       types,
       [
-        "LoginFailed",
-        "SessionCreated",
-        "SessionRevoked",
-        "TokenCreated",
-        "TokenRevoked",
-        "UserBlocked",
-        "UserUnblocked"
+        "loginFailed",
+        "sessionCreated",
+        "sessionRevoked",
+        "tokenCreated",
+        "tokenRevoked",
+        "userBlocked",
+        "userUnblocked"
       ]
     );
   }

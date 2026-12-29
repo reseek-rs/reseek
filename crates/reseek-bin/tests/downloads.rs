@@ -116,7 +116,7 @@ async fn a_download_lands_at_its_destination_and_a_failed_move_keeps_it() {
     .await
     .unwrap();
   assert_eq!(served.len(), SIZE);
-  let data = events(&api, "DownloadFileComplete,DownloadDirectoryComplete", 2).await;
+  let data = events(&api, "downloadFileComplete,downloadDirectoryComplete", 2).await;
   assert!(
     data.iter().any(
       |d| d["localFilename"] == landed.to_str().unwrap() && d["transfer"]["id"] == id.to_string()
@@ -150,7 +150,7 @@ async fn a_download_lands_at_its_destination_and_a_failed_move_keeps_it() {
     "{kept:?}"
   );
   assert_eq!(kept.local_path, None);
-  let failed = events(&api, "DownloadFileFailed", 1).await;
+  let failed = events(&api, "downloadFileFailed", 1).await;
   assert_eq!(failed[0]["stage"], "move");
   let incomplete = std::path::PathBuf::from(failed[0]["localFilename"].as_str().unwrap());
   assert_eq!(
@@ -264,7 +264,7 @@ async fn a_cancel_removes_once_ended_and_a_block_cancels_with_its_reason() {
     .expect("a blocked user is refused");
   assert_eq!(error.error, "The user is blocked");
   assert!(
-    events(&api, "DownloadFileFailed", 0).await.is_empty(),
+    events(&api, "downloadFileFailed", 0).await.is_empty(),
     "a cancel raises nothing"
   );
 }

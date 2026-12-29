@@ -26,7 +26,7 @@
 
   // a change from anywhere (another tab, the file, an expiry) arrives as new options
   const view = adminView();
-  const admin = $derived(session.can("Administrator"));
+  const admin = $derived(session.can("administrator"));
 
   const all = $derived(view.data ? sections : []);
   /** the sections of the side list by their headings, in the order they come on the page */

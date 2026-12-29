@@ -622,7 +622,7 @@ mod tests {
     let who = me(&app, &cookie).await.json();
     assert_eq!(who["subject"], "oidc:home:u1");
     assert_eq!(who["name"], "alice");
-    assert_eq!(who["role"], "ReadWrite");
+    assert_eq!(who["role"], "readWrite");
     assert_eq!(who["provider"], "home");
 
     let logout = app
@@ -653,7 +653,7 @@ mod tests {
       json!({ "sub": "u1", "nonce": nonce, "sid": "s2", "groups": ["admins", "users"] }),
     );
     let cookie = set_cookie(&back(&app, &started, "c2").await.headers, "reseek_session").unwrap();
-    assert_eq!(me(&app, &cookie).await.json()["role"], "Administrator");
+    assert_eq!(me(&app, &cookie).await.json()["role"], "administrator");
     let now = chrono::Utc::now().timestamp();
     let logout = |claims: Value| {
       let token = issuer.sign(&claims);
@@ -928,7 +928,7 @@ mod tests {
     };
     let users = "\"users\"";
     let cookie = sign_in("c1", true).await;
-    assert_eq!(me(&app, &cookie).await.json()["role"], "ReadWrite");
+    assert_eq!(me(&app, &cookie).await.json()["role"], "readWrite");
     reload("", "").await;
     assert_eq!(
       me(&app, &cookie).await.status,
@@ -938,13 +938,13 @@ mod tests {
     reload("", users).await;
     assert_eq!(
       me(&app, &cookie).await.json()["role"],
-      "ReadWrite",
+      "readWrite",
       "a removal that did not stand ends nothing"
     );
 
     let cookie = sign_in("c2", true).await;
     reload("allowed_emails = [\"a@example.net\"]\n", users).await;
-    assert_eq!(me(&app, &cookie).await.json()["role"], "ReadWrite");
+    assert_eq!(me(&app, &cookie).await.json()["role"], "readWrite");
     reload("allowed_emails = [\"b@example.net\"]\n", users).await;
     assert_eq!(me(&app, &cookie).await.status, 403, "not an allowed email");
 
@@ -1034,7 +1034,7 @@ mod tests {
       json!({ "sub": "u3", "nonce": nonce }),
     );
     let cookie = set_cookie(&back(&app, &started, "c2").await.headers, "reseek_session").unwrap();
-    assert_eq!(me(&app, &cookie).await.json()["role"], "Administrator");
+    assert_eq!(me(&app, &cookie).await.json()["role"], "administrator");
 
     issuer.set_signed_userinfo(json!({ "sub": "u4", "groups": ["users"] }));
     let started = start(&app, "/").await;
@@ -1047,7 +1047,7 @@ mod tests {
     );
     let signed = set_cookie(&back(&app, &started, "c3").await.headers, "reseek_session")
       .expect("a signed userinfo answer is read");
-    assert_eq!(me(&app, &signed).await.json()["role"], "ReadWrite");
+    assert_eq!(me(&app, &signed).await.json()["role"], "readWrite");
 
     issuer.set_userinfo(json!({ "sub": "someone else", "groups": ["admins"] }));
     let started = start(&app, "/").await;

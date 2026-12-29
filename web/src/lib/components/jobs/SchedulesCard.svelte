@@ -18,14 +18,14 @@
   // now; an off schedule is greyed with a link to the setting that turns it on
   let { onshow }: { onshow: (id: string) => void } = $props();
 
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const busy = new Busy();
   const run = (s: Schedule) => void busy.run(() => jobs.runSchedule(s.name), `${s.title} started`);
   const settingHref = (option: string) => href(`/system/settings?q=${encodeURIComponent(option)}`);
   const tone = (s: Schedule) =>
     s.lastEnding === "succeeded"
       ? "success"
-      : s.lastEnding === "finished_with_failures"
+      : s.lastEnding === "finishedWithFailures"
         ? "warning"
         : s.lastEnding === "failed"
           ? "danger"

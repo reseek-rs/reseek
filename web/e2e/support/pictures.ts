@@ -49,7 +49,7 @@ export const layout = (
       { hz: 18600, label: "MP3 192k", kind: "encoder" },
       { hz: 19530, label: "MP3 224-256k", kind: "encoder" },
       { hz: 20000, label: "MP3 320k / AAC", kind: "encoder" },
-      { hz: MAX_HZ, label: "file limit", kind: "file_limit" }
+      { hz: MAX_HZ, label: "file limit", kind: "fileLimit" }
     ],
     bins: BINS,
     columnsPerSecond: COLUMNS_PER_SECOND,

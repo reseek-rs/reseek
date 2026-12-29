@@ -52,7 +52,7 @@
     if (last) jobsSeen.at = last;
   });
 
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const busy = new Busy();
 
   const address = new ListAddress(

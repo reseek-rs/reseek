@@ -52,7 +52,7 @@
   };
   const Icon = $derived(ICONS[job.kind]);
 
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const busy = new Busy();
   const ended = $derived(job.state === "ended");
   // a running scan's progress is in the state; its job carries none

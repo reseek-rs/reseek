@@ -91,10 +91,10 @@ impl<S: Subscriber> Layer<S> for BufferLayer {
 /// The record's level for a `tracing` level.
 pub fn level(level: Level) -> LogLevel {
   match level {
-    Level::TRACE => LogLevel::Verbose,
+    Level::TRACE => LogLevel::Trace,
     Level::DEBUG => LogLevel::Debug,
-    Level::INFO => LogLevel::Information,
-    Level::WARN => LogLevel::Warning,
+    Level::INFO => LogLevel::Info,
+    Level::WARN => LogLevel::Warn,
     Level::ERROR => LogLevel::Error,
   }
 }
@@ -143,7 +143,7 @@ mod tests {
     assert_eq!(records[0].message, "scanned n=6");
     let last = records.last().unwrap();
     assert_eq!(last.message, "share root unreadable error=boom");
-    assert_eq!(last.level, LogLevel::Warning);
+    assert_eq!(last.level, LogLevel::Warn);
     assert_eq!(last.sub_context, None);
     assert_eq!(records[0].sub_context.as_deref(), Some("local"));
     assert!(new.try_recv().is_ok());

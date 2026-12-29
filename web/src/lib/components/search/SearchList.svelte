@@ -61,7 +61,7 @@
 
   const working = new SvelteSet<string>();
 
-  const canWrite = $derived(session.can("ReadWrite"));
+  const canWrite = $derived(session.can("readWrite"));
   // newest first; a search's start never changes, so a row never moves once it is placed
   const newest = $derived(
     searches.list.rows

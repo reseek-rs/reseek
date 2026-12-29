@@ -14,7 +14,7 @@
   const user = $derived(query.get("user"));
 </script>
 
-{#if session.can("ReadWrite")}
+{#if session.can("readWrite")}
   {#key query.toString()}
     <SearchBar
       text={query.get("text") ?? ""}

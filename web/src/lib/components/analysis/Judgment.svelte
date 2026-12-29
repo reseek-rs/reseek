@@ -50,7 +50,7 @@
     saved = false;
   });
   const changed = $derived(choice !== keptChoice || note.trim() !== keptNote);
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
 
   const save = async () => {
     saving = true;

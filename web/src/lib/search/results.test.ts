@@ -27,7 +27,7 @@ const response = (username: string): Schemas["SearchResponse"] => ({
 
 /** The hello of a stream that follows the search */
 const following = {
-  principal: { name: "me", role: "ReadOnly" as const },
+  principal: { name: "me", role: "readOnly" as const },
   stream: 1,
   resumed: true,
   epoch: "first",

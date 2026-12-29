@@ -501,7 +501,7 @@ const theirActivity = (username: string, query: URLSearchParams): Schemas["UserA
       count: times.length
     })),
     ...blockEvents(username).map((e): Activity =>
-      e.type === "UserBlocked"
+      e.type === "userBlocked"
         ? { kind: "blocked", at: e.timestamp, id: e.id, by: e.data.by, reason: e.data.reason }
         : { kind: "unblocked", at: e.timestamp, id: e.id, by: e.data.by, reason: e.data.reason }
     )

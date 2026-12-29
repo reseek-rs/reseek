@@ -100,9 +100,9 @@ const leaderboard = (query: URLSearchParams): Schemas["LeaderboardEntry"][] => {
       ...outcome(count, up ? 21_000_000 : 34_000_000, 300_000 + ((i * 611_953) % 8_000_000))
     };
   });
-  const sort = query.get("sortBy") ?? "Count";
+  const sort = query.get("sortBy") ?? "count";
   const key = (r: Schemas["LeaderboardEntry"]) =>
-    sort === "TotalBytes" ? r.totalBytes : sort === "AverageSpeed" ? r.averageSpeed : r.count;
+    sort === "totalBytes" ? r.totalBytes : sort === "averageSpeed" ? r.averageSpeed : r.count;
   const offset = Number(query.get("offset") ?? 0);
   return rows
     .toSorted((a, b) => key(b) - key(a))

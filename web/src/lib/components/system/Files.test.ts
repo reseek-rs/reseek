@@ -38,7 +38,7 @@ describe("the file explorer", () => {
   });
 
   it("walks the listing by key, opens a directory with Enter and deletes the selection", async () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     app.options = { remote_file_management: true } as never;
     fakeNetwork(
       withoutAnalyses(() => ({

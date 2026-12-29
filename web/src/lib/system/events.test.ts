@@ -41,7 +41,7 @@ describe("eventSummary", () => {
       previous: "offline",
       presence: "online"
     } as const;
-    expect(eventSummary({ type: "BuddyPresenceChanged", data })).toEqual({
+    expect(eventSummary({ type: "buddyPresenceChanged", data })).toEqual({
       user: "alice",
       text: "Offline to Online"
     });

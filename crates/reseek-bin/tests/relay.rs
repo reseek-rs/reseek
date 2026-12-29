@@ -107,8 +107,8 @@ async fn an_agents_file_is_downloaded_through_its_controller() {
   assert_eq!(state.relay.agents[0].ip_address, "127.0.0.1");
   assert_eq!(state.relay.agents[0].version, env!("CARGO_PKG_VERSION"));
   agent.printed_line(READY).await;
-  support::events(&api, "RelayAgentConnected", 1).await;
-  support::events(&api, "RelayAgentSharesUpdated", 1).await;
+  support::events(&api, "relayAgentConnected", 1).await;
+  support::events(&api, "relayAgentSharesUpdated", 1).await;
 
   let options = Config::builder().listen_port(free_port());
   let other = server.login("other", options).await;
@@ -151,9 +151,9 @@ async fn an_agents_file_is_downloaded_through_its_controller() {
     tokio::time::sleep(Duration::from_millis(50)).await;
   }
   // one login, one share upload and no disconnect, counted after the relayed download
-  assert_eq!(count(&api, "RelayAgentConnected").await, 1);
-  assert_eq!(count(&api, "RelayAgentSharesUpdated").await, 1);
-  assert_eq!(count(&api, "RelayAgentDisconnected").await, 0);
+  assert_eq!(count(&api, "relayAgentConnected").await, 1);
+  assert_eq!(count(&api, "relayAgentSharesUpdated").await, 1);
+  assert_eq!(count(&api, "relayAgentDisconnected").await, 0);
 
   api.kick_agent("nas").await.unwrap();
   let dropped = until(&api, "the agent's shares dropped", |s| {
@@ -163,9 +163,9 @@ async fn an_agents_file_is_downloaded_through_its_controller() {
   assert_eq!(dropped.shares.hosts.unwrap(), ["local"]);
   until(&api, "serving the agent again", |s| serving(s, 1)).await;
   // the shares of the second login are raised after its connect, so both are counted by then
-  support::events(&api, "RelayAgentSharesUpdated", 2).await;
-  assert_eq!(count(&api, "RelayAgentDisconnected").await, 1);
-  assert_eq!(count(&api, "RelayAgentConnected").await, 2);
+  support::events(&api, "relayAgentSharesUpdated", 2).await;
+  assert_eq!(count(&api, "relayAgentDisconnected").await, 1);
+  assert_eq!(count(&api, "relayAgentConnected").await, 2);
 }
 
 #[tokio::test]

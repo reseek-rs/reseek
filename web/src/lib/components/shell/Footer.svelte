@@ -26,7 +26,7 @@
   const connected = $derived(app.isServerConnected);
   const username = $derived(app.state?.user.username);
   const away = $derived(app.state?.user.status === "away");
-  const canSet = $derived(session.can("ReadWrite"));
+  const canSet = $derived(session.can("readWrite"));
   const setting = new Busy();
   const setStatus = () =>
     setting.run(() =>

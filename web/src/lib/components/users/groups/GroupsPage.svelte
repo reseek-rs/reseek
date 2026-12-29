@@ -74,9 +74,9 @@
   void list.load();
   $effect(() => live.on("application.options", () => void list.load()));
 
-  const admin = $derived(session.can("Administrator"));
+  const admin = $derived(session.can("administrator"));
   const NOUN = ["group", "groups"] as const;
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const view = adminView();
   const shares = Loader.keyed("shares", () => call(() => api.GET("/api/v0/shares")));
   $effect(() => {

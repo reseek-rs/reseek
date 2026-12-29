@@ -58,14 +58,14 @@ export const file = (
     bitDepth: lossless ? (hiRes ? 24 : 16) : null,
     attributeCount: lossless ? 4 : 3,
     attributes: [
-      { type: "BitRate", value: bitRate },
-      { type: "Length", value: track.seconds },
+      { type: "bitRate", value: bitRate },
+      { type: "length", value: track.seconds },
       ...(lossless
         ? [
-            { type: "SampleRate" as const, value: hiRes ? 96_000 : 44_100 },
-            { type: "BitDepth" as const, value: hiRes ? 24 : 16 }
+            { type: "sampleRate" as const, value: hiRes ? 96_000 : 44_100 },
+            { type: "bitDepth" as const, value: hiRes ? 24 : 16 }
           ]
-        : [{ type: "VariableBitRate" as const, value: album.format === "MP3 320" ? 0 : 1 }])
+        : [{ type: "variableBitRate" as const, value: album.format === "MP3 320" ? 0 : 1 }])
     ],
     suspect: null
   };

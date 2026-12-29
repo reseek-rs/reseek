@@ -387,17 +387,26 @@ impl From<soulseek_proto::peer::FileAttribute> for FileAttribute {
 
 /// What a file attribute's value is, written as its name, or as the bare type number for a
 /// type this client does not know.
+///
+/// Reading also takes the PascalCase names: search responses kept in `search.db` hold them in
+/// compressed JSON, which no SQL migration can rewrite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum FileAttributeType {
   /// kbit/s
+  #[serde(alias = "BitRate")]
   BitRate,
   /// the duration in whole seconds
+  #[serde(alias = "Length")]
   Length,
   /// 1 when the bit rate varies, else 0
+  #[serde(alias = "VariableBitRate")]
   VariableBitRate,
   /// Hz
+  #[serde(alias = "SampleRate")]
   SampleRate,
   /// bits per sample
+  #[serde(alias = "BitDepth")]
   BitDepth,
   /// a type number this client does not know
   #[serde(untagged)]
@@ -429,11 +438,11 @@ impl utoipa::PartialSchema for FileAttributeType {
         ObjectBuilder::new()
           .schema_type(Type::String)
           .enum_values(Some([
-            "BitRate",
-            "Length",
-            "VariableBitRate",
-            "SampleRate",
-            "BitDepth",
+            "bitRate",
+            "length",
+            "variableBitRate",
+            "sampleRate",
+            "bitDepth",
           ])),
       )
       .item(
@@ -512,7 +521,7 @@ pub struct AddWishlistItem {
   pub search_text: String,
 }
 
-/// A wishlist search found files it had not found before, as a `search.wishlist_found` frame
+/// A wishlist search found files it had not found before, as a `search.wishlistFound` frame
 /// carries it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -545,13 +554,18 @@ mod tests {
         value: 7,
       },
     ];
-    let json = r#"[{"type":"Length","value":245},{"type":3,"value":7}]"#;
+    let json = r#"[{"type":"length","value":245},{"type":3,"value":7}]"#;
     assert_eq!(serde_json::to_string(&attributes).unwrap(), json);
     assert_eq!(
       serde_json::from_str::<[FileAttribute; 2]>(json).unwrap(),
       attributes
     );
     assert!(serde_json::from_str::<FileAttributeType>("\"Duration\"").is_err());
+    assert_eq!(
+      serde_json::from_str::<FileAttributeType>("\"VariableBitRate\"").unwrap(),
+      FileAttributeType::VariableBitRate,
+      "a kept search response reads back"
+    );
   }
 
   #[test]

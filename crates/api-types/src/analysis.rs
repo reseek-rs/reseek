@@ -13,7 +13,7 @@ use crate::files::FileRoot;
 
 /// The analyzer's reading of whether the audio matches the format the file claims.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum AnalysisVerdict {
   /// nearly every window reaches the top of the claimed band without an encoder's shelf
   Consistent,
@@ -34,7 +34,7 @@ pub enum AnalysisVerdict {
 
 /// A finding reported alongside the verdict, independent of the cutoff.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum AnalysisFlag {
   /// the content stops with a cliff at the top of a lower sample rate's band where no encoder
   /// cuts (22.05 or 24 kHz), so the audio was made at that rate and converted up
@@ -47,7 +47,7 @@ pub enum AnalysisFlag {
 
 /// The user's own judgment of a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum Judgment {
   /// the file is what it claims to be
   Legit,
@@ -210,7 +210,7 @@ pub struct AnalysisWindow {
 
 /// How a spectrogram's frequency axis runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum SpectrogramScale {
   /// octaves take the same height
   Log,
@@ -266,7 +266,7 @@ pub struct GuideLine {
 
 /// What a guide line marks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum GuideKind {
   /// where a common encoder setting cuts off by default; other encoders and settings cut
   /// elsewhere
@@ -482,7 +482,7 @@ pub struct AnalysisListQuery {
 
 /// Where an analysis job is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum AnalysisJobState {
   /// waiting for the worker
   Queued,

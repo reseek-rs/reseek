@@ -34,7 +34,7 @@
   type Props = { interest: string | null };
   let { interest }: Props = $props();
 
-  const admin = $derived(session.can("Administrator"));
+  const admin = $derived(session.can("administrator"));
   // the lists are options, so whether they can be changed from here is the configuration's
   const view = adminView();
   const edit = $derived(view.data ? interestsEditability(view.data) : null);

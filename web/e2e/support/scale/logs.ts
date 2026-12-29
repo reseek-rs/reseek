@@ -11,15 +11,7 @@ const BUFFER = 500;
 /** How often a new record comes */
 const RECORD_EVERY_MS = 20;
 
-const LEVELS = [
-  "Debug",
-  "Debug",
-  "Information",
-  "Information",
-  "Information",
-  "Warning",
-  "Error"
-] as const;
+const LEVELS = ["debug", "debug", "info", "info", "info", "warn", "error"] as const;
 const CONTEXTS = [
   "reseek_downloads::task",
   "reseek_uploads::queue",

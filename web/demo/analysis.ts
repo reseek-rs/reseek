@@ -35,7 +35,7 @@ const READINGS: {
     flags: []
   },
   {
-    verdict: "likely_transcode",
+    verdict: "likelyTranscode",
     cutoffHz: 16_774,
     confidence: 0.89,
     summary:
@@ -55,7 +55,7 @@ const READINGS: {
     flags: []
   },
   {
-    verdict: "possibly_lossy",
+    verdict: "possiblyLossy",
     cutoffHz: 19_600,
     confidence: 0.61,
     summary:
@@ -65,13 +65,13 @@ const READINGS: {
     flags: []
   },
   {
-    verdict: "mixed_sources",
+    verdict: "mixedSources",
     cutoffHz: 18_600,
     confidence: 0.72,
     summary: "The first half reaches 22 kHz and the rest stops at 18.6 kHz: two sources joined.",
     codec: "flac",
     guess: { profile: "MP3 ~192 kbps", confidence: 0.66 },
-    flags: ["dual_mono"]
+    flags: ["dualMono"]
   },
   {
     verdict: "inconclusive",
@@ -80,7 +80,7 @@ const READINGS: {
     summary: "Little content above 15 kHz from the start, as quiet or old recordings often have.",
     codec: "flac",
     guess: null,
-    flags: ["bit_padded"]
+    flags: ["bitPadded"]
   },
   {
     verdict: "consistent",
@@ -123,13 +123,13 @@ const report = (
     measures: {
       cutoffHzHistogram: [[Math.round(reading.cutoffHz / 500) * 500, Math.floor(DURATION)]],
       cutoffMedianHz: reading.cutoffHz,
-      shelfSharpnessDbP95: reading.verdict === "likely_transcode" ? 61.8 : 12.4,
+      shelfSharpnessDbP95: reading.verdict === "likelyTranscode" ? 61.8 : 12.4,
       topBandHoles: null,
-      frameArtifactScore: reading.verdict === "likely_transcode" ? 0.31 : 0.02,
+      frameArtifactScore: reading.verdict === "likelyTranscode" ? 0.31 : 0.02,
       upsampleRatio: null,
-      bitDepthEffective: reading.flags.includes("bit_padded") ? 12 : 16,
+      bitDepthEffective: reading.flags.includes("bitPadded") ? 12 : 16,
       noiseFloorDbfs: -88 + (n % 5) * 6,
-      stereoCorrelation: reading.flags.includes("dual_mono") ? 1 : 0.62,
+      stereoCorrelation: reading.flags.includes("dualMono") ? 1 : 0.62,
       sideEnergyDb: -9,
       dcOffset: 0,
       clippedSamplesPct: n % 4 === 3 ? 0.4 : 0,
@@ -138,7 +138,7 @@ const report = (
     windows: Array.from({ length: Math.floor(DURATION) }, (_, t) => ({
       t,
       cutoffHz: reading.cutoffHz,
-      shelfDb: reading.verdict === "likely_transcode" ? 61.8 : 12.4,
+      shelfDb: reading.verdict === "likelyTranscode" ? 61.8 : 12.4,
       rmsDbfs: -20 + 6 * Math.sin(t / 5)
     })),
     spectrogramUrl: `/api/v0/files/${file.root}/files/${Buffer.from(file.relativePath).toString("base64url")}/analysis/spectrogram`,
@@ -151,7 +151,7 @@ const report = (
             at: ago(n * 11),
             note: "vinyl rip, the top end is the cut"
           }
-        : reading.verdict === "likely_transcode" && n % 2 === 1
+        : reading.verdict === "likelyTranscode" && n % 2 === 1
           ? {
               verdict: "fake",
               by: "local:reseek",

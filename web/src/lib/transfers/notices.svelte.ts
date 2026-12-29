@@ -37,7 +37,7 @@ class TransferNotices {
   #queued = new Map<string, string[]>();
 
   constructor() {
-    live.on("transfers.job_finished", (job) => this.#finished(job));
+    live.on("transfers.jobFinished", (job) => this.#finished(job));
     live.on("transfers.added", (t) => this.#added(t));
   }
 

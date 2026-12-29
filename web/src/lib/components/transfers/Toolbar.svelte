@@ -73,7 +73,7 @@
     onmessage
   }: Props = $props();
 
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const metrics = $derived(app.metrics?.[direction === "download" ? "downloads" : "uploads"]);
 
   const noun = $derived<Noun>(

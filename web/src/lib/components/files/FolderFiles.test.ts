@@ -21,7 +21,7 @@ describe("every file in a search result's folder", () => {
   const open = (
     files = [sharedFile("@@a\\Album\\cover.jpg"), sharedFile("@@a\\Album\\CD1\\01.flac")]
   ) => {
-    session.principal = { name: "me", role: "Administrator" } as never;
+    session.principal = { name: "me", role: "administrator" } as never;
     const net = fakeNetwork((url) =>
       url.pathname.endsWith("/transfers/downloads/jobs") ? { id: "j", groups: [] } : undefined
     );

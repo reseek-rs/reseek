@@ -50,7 +50,7 @@
 
   let { explain = true, onadded }: Props = $props();
 
-  const admin = $derived(session.can("Administrator"));
+  const admin = $derived(session.can("administrator"));
   const view = adminView();
   const data = $derived(view.data);
   const remote = $derived(valueAt(data?.values, "remote_configuration") === true);

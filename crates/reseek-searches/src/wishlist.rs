@@ -1,7 +1,7 @@
 //! The wishlist: saved searches run again with the server's wishlist search, one item a turn,
 //! the item searched longest ago first, on the interval the server gives at login. Each item
 //! remembers the [`KEPT`] files it found most recently by user and filename, so a turn that
-//! finds new ones tells of them with a `search.wishlist_found` frame.
+//! finds new ones tells of them with a `search.wishlistFound` frame.
 
 use std::time::Duration;
 

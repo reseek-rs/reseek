@@ -14,7 +14,10 @@ use super::report::{no_measures, spectrogram_url, unknown_format};
 use reseek_shares::db::{self, Database, DbError, Schema};
 
 /// The analysis database's migrations.
-pub static SCHEMA: Schema = db::schema!("analysis", ["0001_initial", "0002_drop_uploads"]);
+pub static SCHEMA: Schema = db::schema!(
+  "analysis",
+  ["0001_initial", "0002_drop_uploads", "0003_value_names"]
+);
 
 /// The shape of the report JSON this version writes. Raise it with any change a stored report
 /// could not be read back through: a report stored in another shape reads as stale.
@@ -374,6 +377,9 @@ pub(super) async fn evict(db: &Database, limit: u64) -> Result<Vec<String>, DbEr
 #[cfg(test)]
 mod tests {
   use super::*;
+  use api_types::analysis::{
+    AnalysisFlag, GuideKind, GuideLine, SpectrogramLayout, SpectrogramScale,
+  };
 
   const PATH: &str = "/srv/downloads/a.flac";
 
@@ -386,7 +392,7 @@ mod tests {
         "INSERT INTO reports \
          (path, root, relative, size, modified, transfer_id, analyzed_at, verdict, spectra, \
          report, format) \
-         VALUES (?1, 'downloads', 'a.flac', 10, 'then', NULL, ?2, 'likely_transcode', 'img', \
+         VALUES (?1, 'downloads', 'a.flac', 10, 'then', NULL, ?2, 'likelyTranscode', 'img', \
          '{\"path\": \"/srv/downloads/a.flac\", \"summary\": \"no other field\"}', ?3)",
         params![PATH, at, REPORT_FORMAT],
       )
@@ -441,6 +447,87 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn reports_stored_with_the_old_value_names_read_back_with_the_new_ones() {
+    static BEFORE: Schema = Schema {
+      name: SCHEMA.name,
+      migrations: SCHEMA.migrations.split_at(2).0,
+      private: SCHEMA.private,
+    };
+    let file = reseek_files::LocalFile {
+      root: FileRoot::Downloads,
+      relative: "a.flac".to_string(),
+      path: PATH.into(),
+      resolved: PATH.into(),
+      transfer_id: None,
+      size: 10,
+      modified: std::time::SystemTime::UNIX_EPOCH,
+    };
+    let guide = |kind| GuideLine {
+      hz: 22050.0,
+      label: "limit".to_string(),
+      kind,
+    };
+    let report = AudioAnalysis {
+      verdict: AnalysisVerdict::LikelyTranscode,
+      flags: vec![AnalysisFlag::BitPadded, AnalysisFlag::DualMono],
+      spectrogram: Some(SpectrogramLayout {
+        scale: SpectrogramScale::Log,
+        max_hz: 22050.0,
+        duration_seconds: 1.0,
+        sampled: false,
+        guides: vec![guide(GuideKind::Encoder), guide(GuideKind::FileLimit)],
+        bins: 1,
+        columns_per_second: 1,
+        peaks_per_second: 1,
+        tile_seconds: 1,
+        tiles: 1,
+      }),
+      ..crate::report::unread(&file, "short".to_string(), Utc::now())
+    };
+    // the report in the spellings the database held before its third migration
+    let mut old = serde_json::to_value(&report).unwrap();
+    old["verdict"] = "likely_transcode".into();
+    old["flags"] = serde_json::json!(["bit_padded", "dual_mono"]);
+    old["spectrogram"]["guides"][1]["kind"] = "file_limit".into();
+    let at = db::timestamp(report.analyzed_at);
+
+    let dir = tempfile::tempdir().unwrap();
+    let location = db::Location::on_disk(dir.path());
+    let db = Database::open(&BEFORE, &location).await.unwrap();
+    db.write(move |conn| {
+      conn.execute(
+        "INSERT INTO reports \
+         (path, root, relative, size, modified, transfer_id, analyzed_at, verdict, spectra, \
+         report, format) \
+         VALUES (?1, 'downloads', 'a.flac', 10, 'then', NULL, ?2, 'likely_transcode', 'img', \
+         ?3, ?4)",
+        params![PATH, at, old.to_string(), REPORT_FORMAT],
+      )?;
+      Ok(())
+    })
+    .await
+    .unwrap();
+    db.close().await;
+    drop(db);
+
+    let db = Database::open(&SCHEMA, &location).await.unwrap();
+    let stored = find(&db, PATH).await.unwrap().unwrap();
+    assert_eq!(stored.unreadable, None);
+    assert_eq!(stored.report, report);
+    let query = AnalysisListQuery {
+      verdict: Some(AnalysisVerdict::LikelyTranscode),
+      since: None,
+      offset: 0,
+      limit: 10,
+    };
+    assert_eq!(
+      list(&db, &query).await.unwrap().total,
+      1,
+      "listed by its reading"
+    );
+  }
+
+  #[tokio::test]
   async fn only_reports_of_the_files_as_they_were_listed_are_forgotten() {
     let db = Database::memory(&SCHEMA).await;
     db.write(|conn| {
@@ -452,7 +539,7 @@ mod tests {
           "INSERT INTO reports \
            (path, root, relative, size, modified, transfer_id, analyzed_at, verdict, spectra, \
            report, format) \
-           VALUES (?1, 'downloads', 'x.flac', 10, ?2, NULL, 'then', 'likely_transcode', 'img', \
+           VALUES (?1, 'downloads', 'x.flac', 10, ?2, NULL, 'then', 'likelyTranscode', 'img', \
            '{}', ?3)",
           params![path, modified, REPORT_FORMAT],
         )?;

@@ -39,7 +39,7 @@ describe("the chat page", () => {
 
   it("moves between chats with Alt and the arrows on a narrow screen, the list closed", () => {
     installMedia();
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     fakeNetwork(() => undefined);
     chat.rooms.reconcile([
       joinedRoom("indie", { lastMessageAt: "2026-10-26T10:00:00Z" }),
@@ -68,7 +68,7 @@ describe("the chat page", () => {
 
   it("leaves Alt+Down to a username, which shows its card, and stays on the chat", () => {
     installMedia();
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     fakeNetwork(() => undefined);
     chat.rooms.reconcile([
       joinedRoom("indie", { lastMessageAt: "2026-10-26T10:00:00Z" }),
@@ -97,7 +97,7 @@ describe("the chat page", () => {
 
   it("keeps a chat opened from the results when their page has gone", async () => {
     installMedia();
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     fakeNetwork((url) =>
       url.pathname.endsWith("/messages/search") ? { items: [], total: 2 } : undefined
     );
@@ -121,7 +121,7 @@ describe("the chat page", () => {
 
   it("shows none of the last search's messages while a new one is read", async () => {
     installMedia();
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     fakeNetwork((url) => {
       if (url.pathname.endsWith("/messages/search")) {
         // the new search's messages are still on their way
@@ -152,7 +152,7 @@ describe("the chat page", () => {
 
   it("shows none of the last search's messages while a page past the end moves back", async () => {
     installMedia();
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     fakeNetwork((url) => {
       if (url.pathname.endsWith("/messages/search")) {
         if (url.searchParams.get("q")?.includes("line")) {

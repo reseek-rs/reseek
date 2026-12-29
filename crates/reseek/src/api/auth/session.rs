@@ -542,7 +542,7 @@ mod tests {
     assert_eq!(me.status, 200);
     let me = me.json();
     assert_eq!(me["subject"], "local:reseek");
-    assert_eq!(me["role"], "Administrator");
+    assert_eq!(me["role"], "administrator");
     assert_eq!(me["via"], json!({ "kind": "local" }));
     assert_eq!(me["provider"], "local");
     assert!(me["session"]["expiresAt"].is_string());
@@ -678,7 +678,7 @@ mod tests {
             request(
               "POST",
               "/api/v0/tokens",
-              Some(json!({ "name": "script", "role": "Administrator" })),
+              Some(json!({ "name": "script", "role": "administrator" })),
             ),
             "cookie",
             &cookie,
@@ -710,7 +710,7 @@ mod tests {
     }
     for credential in [credentials[0], credentials[2]] {
       let me = send("/api/v0/session", credential).await.json();
-      assert_eq!(me["role"], "ReadOnly", "{credential:?}");
+      assert_eq!(me["role"], "readOnly", "{credential:?}");
     }
     let listed = send("/api/v0/sessions", ("cookie", admin.as_str()))
       .await
@@ -721,7 +721,7 @@ mod tests {
       .iter()
       .map(|session| session["role"].as_str().unwrap())
       .collect();
-    assert_eq!(roles, ["ReadOnly", "Administrator"]);
+    assert_eq!(roles, ["readOnly", "administrator"]);
 
     reload(config(None)).await;
     for credential in &credentials[1..] {
@@ -740,7 +740,7 @@ mod tests {
 
     reload(config(Some("readonly"))).await;
     let me = send("/api/v0/session", credentials[2]).await.json();
-    assert_eq!(me["role"], "ReadOnly", "the token follows its owner again");
+    assert_eq!(me["role"], "readOnly", "the token follows its owner again");
   }
 
   #[tokio::test]
@@ -1175,6 +1175,6 @@ mod tests {
         with(request("GET", "/api/v0/session", None), "cookie", &cookie),
       )
       .await;
-    assert_eq!(me.json()["role"], "ReadOnly");
+    assert_eq!(me.json()["role"], "readOnly");
   }
 }

@@ -13,7 +13,7 @@ const record = (message: string, second: number) =>
     timestamp: `2026-10-26T10:00:${String(second).padStart(2, "0")}Z`,
     context: "reseek_shares",
     subContext: null,
-    level: "Information",
+    level: "info",
     message
   }) as const;
 
@@ -157,12 +157,12 @@ describe("the live log", () => {
 
   it("reads its filters from the address and writes them beside the tab", async () => {
     const net = fakeNetwork(() => [
-      { ...record("one", 1), level: "Debug" },
+      { ...record("one", 1), level: "debug" },
       record("two", 2),
       record("three", 3)
     ]);
     live.start();
-    const query = box(new URLSearchParams("tab=live&hide=Debug"));
+    const query = box(new URLSearchParams("tab=live&hide=debug"));
     component = mount(LiveLogs, {
       target: document.body,
       props: {
@@ -180,7 +180,7 @@ describe("the live log", () => {
     filter.dispatchEvent(new Event("input", { bubbles: true }));
     filter.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     flushSync();
-    expect(query.value.toString()).toBe("tab=live&hide=Debug&q=two");
+    expect(query.value.toString()).toBe("tab=live&hide=debug&q=two");
     expect(messages()).toEqual(["two"]);
 
     // a line arriving while the filter is on is matched as it comes
@@ -195,12 +195,12 @@ describe("the live log", () => {
     expect(query.value.toString()).toBe("tab=live&q=two");
     chip("DBG").click();
     flushSync();
-    expect(query.value.toString()).toBe("tab=live&q=two&hide=Debug");
+    expect(query.value.toString()).toBe("tab=live&q=two&hide=debug");
 
     // Alt shows only the level pressed
     chip("WRN").dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
     flushSync();
     expect(query.value.get("tab")).toBe("live");
-    expect(query.value.get("hide")).toBe("Verbose,Debug,Information,Error,Fatal");
+    expect(query.value.get("hide")).toBe("trace,debug,info,error");
   });
 });

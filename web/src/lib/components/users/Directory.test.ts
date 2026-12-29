@@ -61,7 +61,7 @@ describe("the users directory", () => {
   });
 
   it("offers no buddy or block on our own row, nor in a selection of only it", async () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     app.state = { user: { username: "me" } } as never;
     await start([userSummary("me"), userSummary("bob")]);
     const labels = (name: string) =>
@@ -77,7 +77,7 @@ describe("the users directory", () => {
   });
 
   it("mounts a row's tooltips for a mouse, not a tap, so the button a tap focused takes its click", async () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     app.state = { user: { username: "me" } } as never;
     await start([userSummary("bob")]);
     const buddy = () => line("bob").querySelector<HTMLElement>('button[aria-label="Add buddy"]')!;
@@ -95,7 +95,7 @@ describe("the users directory", () => {
   });
 
   it("offers no live Unblock for a block the configuration made", async () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     app.state = { user: { username: "me" } } as never;
     const block = { username: "bob", reason: "", scopes: [], expiresAt: null, source: "config" };
     const net = await start([userSummary("bob", { block } as never), userSummary("carol")]);

@@ -21,7 +21,7 @@ describe("importing blocks", () => {
     [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text)!;
 
   it("sends once however often Import is pressed, and opens again without the last error", async () => {
-    session.principal = { name: "me", role: "Administrator" } as never;
+    session.principal = { name: "me", role: "administrator" } as never;
     let release!: () => void;
     const held = new Promise<void>((done) => (release = done));
     const net = fakeNetwork(async (url, method) => {

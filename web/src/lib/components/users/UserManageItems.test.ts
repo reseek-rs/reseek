@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 it("puts a user by hand in a group a rule already puts them in", async () => {
-  session.principal = { name: "me", role: "ReadWrite" } as never;
+  session.principal = { name: "me", role: "readWrite" } as never;
   app.state = { user: { username: "me" } } as never;
   app.options = {
     transfers: { groups: { pals: { buddies: true }, jazz: {}, default: {} } }

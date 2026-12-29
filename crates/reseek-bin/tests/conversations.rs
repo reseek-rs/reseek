@@ -131,7 +131,7 @@ async fn a_message_from_while_we_were_away_is_stored_once_until_it_is_read() {
   );
 
   // every delivery is an event, the ones the server kept for us marked as replayed
-  let delivered = events(&api, "PrivateMessageReceived", 4).await;
+  let delivered = events(&api, "privateMessageReceived", 4).await;
   let seen: Vec<(String, bool)> = delivered
     .iter()
     .map(|data| {
@@ -151,8 +151,8 @@ async fn a_message_from_while_we_were_away_is_stored_once_until_it_is_read() {
       ("third".to_string(), false)
     ]
   );
-  assert_eq!(events(&api, "SoulseekClientConnected", 4).await.len(), 4);
-  let disconnects = events(&api, "SoulseekClientDisconnected", 3).await;
+  assert_eq!(events(&api, "soulseekClientConnected", 4).await.len(), 4);
+  let disconnects = events(&api, "soulseekClientDisconnected", 3).await;
   assert_eq!(disconnects.len(), 3);
   assert_eq!(disconnects[0]["message"], "away");
   assert_eq!(disconnects[0]["exception"]["type"], "IntentionalDisconnect");

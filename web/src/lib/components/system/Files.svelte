@@ -250,7 +250,7 @@
     });
     await analyzeBatch(candidates, `${e.name} has no files to analyze`);
   };
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const canDelete = $derived(managed && write);
 
   const go = (to: string[]) =>

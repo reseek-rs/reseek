@@ -20,7 +20,7 @@ const json = (body: unknown, status = 200) =>
 const principal = (expiresAt: string | null) => ({
   subject: "local:admin",
   name: "admin",
-  role: "ReadWrite",
+  role: "readWrite",
   via: { kind: "local" },
   provider: "local",
   session: expiresAt && { id: "s", createdAt: "2026-10-26T00:00:00Z", expiresAt }
@@ -42,9 +42,9 @@ describe("session", () => {
       "GET /api/v0/session": () => json(principal("2026-10-27T12:00:00Z"))
     });
     expect(await session.check()).toBe("in");
-    expect(session.can("ReadOnly")).toBe(true);
-    expect(session.can("ReadWrite")).toBe(true);
-    expect(session.can("Administrator")).toBe(false);
+    expect(session.can("readOnly")).toBe(true);
+    expect(session.can("readWrite")).toBe(true);
+    expect(session.can("administrator")).toBe(false);
     expect(session.canSignOut).toBe(true);
   });
 

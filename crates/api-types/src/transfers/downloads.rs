@@ -62,7 +62,7 @@ pub struct EnqueueDownloadGroup {
 
 /// Downloads everything picked in one go as one download job, such as a file, an album whose
 /// discs go to folders of their own, or files from several users picked from one search. The
-/// job is told of once, by a `transfers.job_finished` frame, when every one of its downloads
+/// job is told of once, by a `transfers.jobFinished` frame, when every one of its downloads
 /// has ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -75,7 +75,7 @@ pub struct EnqueueDownloadJobRequest {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EnqueueDownloadJobResponse {
-  /// the job's id, which its downloads and its `transfers.job_finished` frame carry
+  /// the job's id, which its downloads and its `transfers.jobFinished` frame carry
   pub id: Uuid,
   /// what came of each group, in the order of the request
   pub groups: Vec<EnqueuedDownloadGroup>,
@@ -97,7 +97,7 @@ pub struct EnqueuedDownloadGroup {
 }
 
 /// A download job ended: every download queued in one go has succeeded, failed or been
-/// canceled. Sent once per job, as the `transfers.job_finished` frame; a job left with no
+/// canceled. Sent once per job, as the `transfers.jobFinished` frame; a job left with no
 /// download, every one removed, is not told of.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

@@ -10,7 +10,7 @@
   // how far a file's analysis is in the queue, with a way to cancel it
   let { job }: { job: Job } = $props();
 
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const running = $derived(job.state === "running");
   const percent = $derived(Math.round((job.progress ?? 0) * 100));
 </script>

@@ -111,8 +111,8 @@
     typeahead: (b) => b.username
   });
   const chosen = $derived(entries.filter((b) => list.selected.has(b.username)));
-  const write = $derived(session.can("ReadWrite"));
-  const admin = $derived(session.can("Administrator"));
+  const write = $derived(session.can("readWrite"));
+  const admin = $derived(session.can("administrator"));
   const options = adminView();
 
   let importing = $state(false);

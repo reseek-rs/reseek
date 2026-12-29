@@ -142,7 +142,7 @@
   const online = $derived(
     shown.filter((u) => u.presence && u.presence !== "offline").map((u) => u.username)
   );
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const BUDDIES = ["buddy", "buddies"] as const;
 
   let headerHeight = $state(0);

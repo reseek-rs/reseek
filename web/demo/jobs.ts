@@ -61,14 +61,14 @@ const JOBS: Job[] = [
     state: "ended",
     ending: "succeeded",
     counts: counts(1, 1),
-    starter: { kind: "schedule", name: "share-rescan" },
+    starter: { kind: "schedule", name: "shareRescan" },
     summary: "18,406 files in 1,284 folders, 37 new"
   }),
   job(4, {
     kind: "download",
     name: `${ALBUMS[7].artist} - ${ALBUMS[7].title}`,
     state: "ended",
-    ending: "finished_with_failures",
+    ending: "finishedWithFailures",
     counts: counts(6, 3, 3),
     summary: "3 of 6 files, 3 failed"
   }),
@@ -121,13 +121,12 @@ const JOBS: Job[] = [
           ? "Share rescan"
           : `${ALBUMS[(i * 3) % ALBUMS.length].artist} - ${ALBUMS[(i * 3) % ALBUMS.length].title}`,
       state: "ended",
-      ending: i % 7 === 4 ? "finished_with_failures" : "succeeded",
+      ending: i % 7 === 4 ? "finishedWithFailures" : "succeeded",
       counts:
         i % 3 === 0
           ? counts(1, 1)
           : counts(9 + (i % 4), 9 + (i % 4) - (i % 7 === 4 ? 2 : 0), i % 7 === 4 ? 2 : 0),
-      starter:
-        i % 3 === 0 ? { kind: "schedule", name: "share-rescan" } : { kind: "you", name: null }
+      starter: i % 3 === 0 ? { kind: "schedule", name: "shareRescan" } : { kind: "you", name: null }
     })
   )
 ];
@@ -150,7 +149,7 @@ const detail = (j: Job): Schemas["JobDetail"] => ({
 /** The schedules, as the jobs topic sends them */
 export const schedules = (): Schemas["JobSchedule"][] => [
   {
-    name: "share-rescan",
+    name: "shareRescan",
     title: "Share rescan",
     description: "Finds changes in the shared folders",
     every: "12h",
@@ -197,7 +196,7 @@ export const schedules = (): Schemas["JobSchedule"][] => [
     running: false
   },
   {
-    name: "release-check",
+    name: "releaseCheck",
     title: "Release check",
     description: "Checks for a new version of reseek",
     every: "1d",
@@ -211,7 +210,7 @@ export const schedules = (): Schemas["JobSchedule"][] => [
     running: false
   },
   {
-    name: "country-database",
+    name: "countryDatabase",
     title: "Country database",
     description: "Updates the database of countries by address",
     every: "1month",

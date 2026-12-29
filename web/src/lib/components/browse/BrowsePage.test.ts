@@ -55,12 +55,12 @@ describe("browse progress", () => {
     expect(line().textContent).toContain("Loading shares... 0%");
     const before = line();
 
-    net.frame("users.browse_progress", progress(40));
+    net.frame("users.browseProgress", progress(40));
     await flushFaked();
     expect(line()).toBe(before);
     expect(line().textContent).toContain("Loading shares... 40%");
     // another user's browse doesn't move this one
-    net.frame("users.browse_progress", { ...progress(90), username: "bob" });
+    net.frame("users.browseProgress", { ...progress(90), username: "bob" });
     await flushFaked();
     expect(line().textContent).toContain("Loading shares... 40%");
 
@@ -100,7 +100,7 @@ describe("browse progress", () => {
           }
         : undefined
     );
-    session.principal = { name: "me", role: "Administrator" } as never;
+    session.principal = { name: "me", role: "administrator" } as never;
     app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
     component = mount(BrowsePage, {
       target: document.body,
@@ -174,7 +174,7 @@ describe("browse progress", () => {
         lockedDirectoryCount: 0
       };
     });
-    session.principal = { name: "me", role: "Administrator" } as never;
+    session.principal = { name: "me", role: "administrator" } as never;
     app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
     component = mount(BrowsePage, {
       target: document.body,
@@ -223,7 +223,7 @@ describe("browse progress", () => {
         lockedDirectoryCount: 0
       };
     });
-    session.principal = { name: "me", role: "Administrator" } as never;
+    session.principal = { name: "me", role: "administrator" } as never;
     app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
     component = mount(BrowsePage, {
       target: document.body,

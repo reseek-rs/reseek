@@ -199,7 +199,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     "no place once out of the peer's queue"
   );
   assert_eq!((errored.attempts, errored.next_attempt_at), (2, None));
-  let reasons: Vec<serde_json::Value> = events(&api, "DownloadFileFailed", 2)
+  let reasons: Vec<serde_json::Value> = events(&api, "downloadFileFailed", 2)
     .await
     .iter()
     .map(|data| data["reason"].clone())
@@ -414,7 +414,7 @@ async fn a_script_learns_how_each_download_ended_and_its_runs_are_recorded() {
   let dir = tempfile::tempdir().unwrap();
   let config = r#"
 [integrations.scripts.outcome]
-on = ["DownloadFileComplete", "DownloadFileFailed"]
+on = ["downloadFileComplete", "downloadFileFailed"]
 [integrations.scripts.outcome.run]
 executable = "/bin/sh"
 arglist = ["-c", 'echo "$RESEEK_SCRIPT_RESULT: $RESEEK_SCRIPT_REASON"; test "$RESEEK_SCRIPT_RESULT" = succeeded']
@@ -445,7 +445,7 @@ arglist = ["-c", 'echo "$RESEEK_SCRIPT_RESULT: $RESEEK_SCRIPT_REASON"; test "$RE
   })
   .await;
 
-  let mut runs = events(&api, "ScriptRunCompleted", 2).await;
+  let mut runs = events(&api, "scriptRunCompleted", 2).await;
   runs.sort_by_key(|run| run["eventType"].as_str().unwrap().to_string());
   let outcome = |run: &serde_json::Value| {
     (
@@ -458,7 +458,7 @@ arglist = ["-c", 'echo "$RESEEK_SCRIPT_RESULT: $RESEEK_SCRIPT_REASON"; test "$RE
   assert_eq!(
     outcome(&runs[0]),
     (
-      json!("DownloadFileComplete"),
+      json!("downloadFileComplete"),
       json!(true),
       json!(0),
       json!("succeeded: ")
@@ -467,16 +467,16 @@ arglist = ["-c", 'echo "$RESEEK_SCRIPT_RESULT: $RESEEK_SCRIPT_REASON"; test "$RE
   assert_eq!(
     outcome(&runs[1]),
     (
-      json!("DownloadFileFailed"),
+      json!("downloadFileFailed"),
       json!(false),
       json!(1),
       json!("failed: File not shared.")
     )
   );
   for kind in [
-    "DownloadFileComplete",
-    "DownloadDirectoryComplete",
-    "DownloadFileFailed",
+    "downloadFileComplete",
+    "downloadDirectoryComplete",
+    "downloadFileFailed",
   ] {
     assert_eq!(events(&api, kind, 1).await.len(), 1, "{kind} once");
   }

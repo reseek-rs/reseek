@@ -66,7 +66,7 @@ export const reach = (
 ) => {
   if (username === SERVER) return [];
   const to = links(username, folder);
-  const write = session.can("ReadWrite");
+  const write = session.can("readWrite");
   const open = {
     profile: to.profile,
     message: write && !!app.state && ownName() !== username ? to.message : null,
@@ -85,7 +85,7 @@ export const reach = (
  * before it nobody can tell whether `username` is ours
  */
 export const canManage = (username: string) =>
-  session.can("ReadWrite") && username !== SERVER && !!app.state && ownName() !== username;
+  session.can("readWrite") && username !== SERVER && !!app.state && ownName() !== username;
 
 /** Whether `block` comes from the configuration, which the API cannot lift */
 export const configBlocked = (block: Schemas["Block"] | null | undefined) =>

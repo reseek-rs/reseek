@@ -1,5 +1,6 @@
 import type { Schemas } from "#lib/api/client.js";
 import { getFileName, plural } from "#lib/format.js";
+import { ROLE_NAME } from "#lib/roleName.js";
 import { PRESENCE_NAME } from "#lib/users/presenceName.js";
 
 /** how long the events page waits after a raised event, so a burst of them is read once */
@@ -7,29 +8,29 @@ export const RAISED_SETTLE_MS = 250;
 
 // one entry per type the daemon raises; the record's type makes a missing or stale one an error
 const TYPES: Record<Schemas["EventType"], true> = {
-  DownloadFileComplete: true,
-  DownloadFileFailed: true,
-  DownloadDirectoryComplete: true,
-  UploadFileComplete: true,
-  PrivateMessageReceived: true,
-  RoomMessageReceived: true,
-  UserBlocked: true,
-  UserUnblocked: true,
-  BuddyPresenceChanged: true,
-  TokenCreated: true,
-  TokenRevoked: true,
-  SessionCreated: true,
-  SessionRevoked: true,
-  LoginFailed: true,
-  FileAnalysisComplete: true,
-  ScriptRunCompleted: true,
-  SoulseekClientConnected: true,
-  SoulseekClientDisconnected: true,
-  RelayAgentConnected: true,
-  RelayAgentDisconnected: true,
-  RelayAgentSharesUpdated: true,
-  JobFinished: true,
-  Noop: true
+  downloadFileComplete: true,
+  downloadFileFailed: true,
+  downloadDirectoryComplete: true,
+  uploadFileComplete: true,
+  privateMessageReceived: true,
+  roomMessageReceived: true,
+  userBlocked: true,
+  userUnblocked: true,
+  buddyPresenceChanged: true,
+  tokenCreated: true,
+  tokenRevoked: true,
+  sessionCreated: true,
+  sessionRevoked: true,
+  loginFailed: true,
+  fileAnalysisComplete: true,
+  scriptRunCompleted: true,
+  soulseekClientConnected: true,
+  soulseekClientDisconnected: true,
+  relayAgentConnected: true,
+  relayAgentDisconnected: true,
+  relayAgentSharesUpdated: true,
+  jobFinished: true,
+  noop: true
 };
 
 /** The event types the log can be filtered by */
@@ -50,7 +51,7 @@ const SESSION_ENDS: Record<Schemas["SessionRevokeReason"], string> = {
 
 const JOB_ENDINGS: Record<Schemas["JobEnding"], string> = {
   succeeded: "succeeded",
-  finished_with_failures: "finished with failures",
+  finishedWithFailures: "finished with failures",
   failed: "failed",
   canceled: "canceled"
 };
@@ -59,44 +60,46 @@ const JOB_ENDINGS: Record<Schemas["JobEnding"], string> = {
 export const eventSummary = (e: Schemas["Event"]): EventSummary => {
   const say = (text: string, user: string | null = null) => ({ user, text });
   switch (e.type) {
-    case "DownloadFileComplete":
-    case "UploadFileComplete":
+    case "downloadFileComplete":
+    case "uploadFileComplete":
       return say(getFileName(e.data.remoteFilename), e.data.transfer.username);
-    case "DownloadFileFailed":
+    case "downloadFileFailed":
       return say(
         `${getFileName(e.data.remoteFilename)}: ${e.data.reason}`,
         e.data.transfer.username
       );
-    case "DownloadDirectoryComplete":
+    case "downloadDirectoryComplete":
       return say(getFileName(e.data.localDirectoryName), e.data.username);
-    case "PrivateMessageReceived":
+    case "privateMessageReceived":
       return say(e.data.message.message, e.data.message.username);
-    case "RoomMessageReceived":
+    case "roomMessageReceived":
       return say(
         `in ${e.data.message.roomName}: ${e.data.message.message}`,
         e.data.message.username
       );
-    case "UserBlocked":
+    case "userBlocked":
       return say(e.data.reason || e.data.scopes.join(", "), e.data.username);
-    case "UserUnblocked":
+    case "userUnblocked":
       return say(e.data.reason === "expired" ? "block expired" : "unblocked", e.data.username);
-    case "BuddyPresenceChanged":
+    case "buddyPresenceChanged":
       return say(
         `${PRESENCE_NAME[e.data.previous]} to ${PRESENCE_NAME[e.data.presence]}`,
         e.data.username
       );
-    case "TokenCreated":
-    case "TokenRevoked":
-      return say(`${e.data.name}, ${e.data.role}`);
-    case "SessionCreated":
-      return say(`${e.data.name}, ${e.data.role}${e.data.ip ? `, from ${e.data.ip}` : ""}`);
-    case "SessionRevoked":
+    case "tokenCreated":
+    case "tokenRevoked":
+      return say(`${e.data.name}, ${ROLE_NAME[e.data.role]}`);
+    case "sessionCreated":
+      return say(
+        `${e.data.name}, ${ROLE_NAME[e.data.role]}${e.data.ip ? `, from ${e.data.ip}` : ""}`
+      );
+    case "sessionRevoked":
       return say(SESSION_ENDS[e.data.reason]);
-    case "LoginFailed":
+    case "loginFailed":
       return say(`${e.data.provider} from ${e.data.ip}: ${e.data.reason}`);
-    case "FileAnalysisComplete":
+    case "fileAnalysisComplete":
       return say(`${getFileName(e.data.path)}: ${e.data.summary}`);
-    case "ScriptRunCompleted": {
+    case "scriptRunCompleted": {
       const d = e.data;
       const outcome = d.succeeded
         ? "succeeded"
@@ -107,22 +110,22 @@ export const eventSummary = (e: Schemas["Event"]): EventSummary => {
             : `failed${d.error ? `: ${d.error}` : ""}`;
       return say(`${d.script} for ${d.eventType} ${outcome}`);
     }
-    case "SoulseekClientDisconnected":
+    case "soulseekClientDisconnected":
       return say(
         e.data.exception ? `${e.data.message}: ${e.data.exception.message}` : e.data.message
       );
-    case "RelayAgentConnected":
+    case "relayAgentConnected":
       return say(`${e.data.agent} from ${e.data.ipAddress}`);
-    case "RelayAgentDisconnected":
+    case "relayAgentDisconnected":
       return say(`${e.data.agent}: ${e.data.reason}`);
-    case "RelayAgentSharesUpdated":
+    case "relayAgentSharesUpdated":
       return say(
         `${e.data.agent}: ${plural(e.data.files, "file", "files")} in ${plural(e.data.directories, "folder", "folders")}`
       );
-    case "JobFinished":
+    case "jobFinished":
       return say(`${e.data.name}: ${e.data.summary || JOB_ENDINGS[e.data.ending]}`);
-    case "SoulseekClientConnected":
-    case "Noop":
+    case "soulseekClientConnected":
+    case "noop":
       return say("");
   }
 };

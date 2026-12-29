@@ -95,7 +95,7 @@ export class FileReport {
     if (outcome.data) marks.put(outcome.data);
     if (outcome.data === null && this.#starts && this.#started !== this.#key) {
       this.#started = this.#key;
-      if (session.can("ReadWrite")) void this.analyze(false);
+      if (session.can("readWrite")) void this.analyze(false);
     }
   }
 

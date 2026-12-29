@@ -593,7 +593,7 @@ describe("search results", () => {
   };
   /** A search page with write access, showing `responses` */
   const writable = async (responses: Schemas["SearchResponse"][]) => {
-    session.principal = { name: "a", role: "Administrator", session: null } as never;
+    session.principal = { name: "a", role: "administrator", session: null } as never;
     app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
     const net = await open(responses);
     for (const response of responses) net.frame("search.response", { searchId: ID, response });
@@ -649,7 +649,7 @@ describe("search results", () => {
   });
 
   it("keep every preset removed in a row off, and undo only the one undone", async () => {
-    session.principal = { name: "a", role: "Administrator", session: null } as never;
+    session.principal = { name: "a", role: "administrator", session: null } as never;
     const presets = ["Big", "No small files", "FLAC"].map((name) => ({ name, filter: name }));
     const options = fakeOptions({ "search.filter_presets": presets });
     const one = response("alice", 1);
@@ -679,7 +679,7 @@ describe("search results", () => {
   });
 
   it("show a removed preset again once it is added back elsewhere", async () => {
-    session.principal = { name: "a", role: "Administrator", session: null } as never;
+    session.principal = { name: "a", role: "administrator", session: null } as never;
     const big = { name: "Big", filter: "size:>100MB" };
     const flac = { name: "FLAC", filter: "type:flac" };
     const options = fakeOptions({ "search.filter_presets": [big, flac] });

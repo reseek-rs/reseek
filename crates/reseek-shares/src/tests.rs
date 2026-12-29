@@ -614,7 +614,7 @@ async fn attributes(shares: &Shares) -> String {
 }
 
 /// Attributes no read of `01.mp3` gives, so a row that still has them was reused.
-const MARKER: &str = r#"[{"type":"BitRate","value":12345}]"#;
+const MARKER: &str = r#"[{"type":"bitRate","value":12345}]"#;
 
 /// Puts [`MARKER`] in place of the attributes of `Music\Album\01.mp3`.
 async fn mark_attributes(shares: &Shares) {

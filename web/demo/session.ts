@@ -8,7 +8,7 @@ import { get, json, type Route } from "./router.ts";
 /** The built-in administrator, signed in with a browser session so every control shows */
 const principal: Schemas["CurrentPrincipal"] = {
   name: "reseek",
-  role: "Administrator",
+  role: "administrator",
   subject: "local:reseek",
   via: { kind: "local" },
   provider: null,
@@ -36,10 +36,10 @@ const token = (
 });
 
 const TOKENS: Schemas["Token"][] = [
-  token(1, "beets import", "ReadWrite"),
-  token(2, "home dashboard", "ReadOnly", { cidr: "192.0.2.0/24" }),
-  token(3, "backup script", "Administrator", { expiresAt: ahead(60 * 24 * 9) }),
-  token(4, "old phone", "ReadOnly", { lastUsedAt: ago(60 * 24 * 33), lastUsedIp: address(5) })
+  token(1, "beets import", "readWrite"),
+  token(2, "home dashboard", "readOnly", { cidr: "192.0.2.0/24" }),
+  token(3, "backup script", "administrator", { expiresAt: ahead(60 * 24 * 9) }),
+  token(4, "old phone", "readOnly", { lastUsedAt: ago(60 * 24 * 33), lastUsedIp: address(5) })
 ];
 
 const SESSIONS: Schemas["Session"][] = [
@@ -47,7 +47,7 @@ const SESSIONS: Schemas["Session"][] = [
     id: "demo-session",
     name: "reseek",
     subject: "local:reseek",
-    role: "Administrator",
+    role: "administrator",
     via: { kind: "local" },
     current: true,
     createdAt: ago(90),
@@ -59,7 +59,7 @@ const SESSIONS: Schemas["Session"][] = [
     id: "phone-session",
     name: "reseek",
     subject: "local:reseek",
-    role: "Administrator",
+    role: "administrator",
     via: { kind: "local" },
     current: false,
     createdAt: ago(60 * 26),
@@ -85,7 +85,7 @@ export const sessionRoutes: Route[] = [
     ...TOKENS.map((t) => ({ ...t, source: "api" as const })),
     {
       name: "prometheus",
-      role: "ReadOnly" as const,
+      role: "readOnly" as const,
       cidr: "198.51.100.0/24",
       source: "config" as const
     }

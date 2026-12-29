@@ -477,7 +477,7 @@ mod tests {
       .send(request(
         "POST",
         "/api/v0/tokens",
-        Some(json!({ "name": "viewer", "role": "ReadOnly" })),
+        Some(json!({ "name": "viewer", "role": "readOnly" })),
       ))
       .await
       .json()["secret"]
@@ -548,7 +548,7 @@ mod tests {
       .await;
     assert_eq!(failed.status, 401);
     let raised = stream.until("events.raised").await.pop().unwrap();
-    assert_eq!(raised.data["type"], "LoginFailed");
+    assert_eq!(raised.data["type"], "loginFailed");
     assert_eq!(raised.data["data"]["provider"], "local");
     app.state.shutdown.cancel();
     let bye = stream.until("bye").await.pop().unwrap();
@@ -564,7 +564,7 @@ mod tests {
       .send(request(
         "POST",
         "/api/v0/tokens",
-        Some(json!({ "name": "stream", "role": "ReadOnly" })),
+        Some(json!({ "name": "stream", "role": "readOnly" })),
       ))
       .await
       .json();

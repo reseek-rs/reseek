@@ -46,7 +46,7 @@ pub enum LiveFrame {
   #[serde(rename = "application.options")]
   ApplicationOptions(OptionsDocument),
   /// a message from the Soulseek server's administrators
-  #[serde(rename = "application.server_message")]
+  #[serde(rename = "application.serverMessage")]
   ApplicationServerMessage(ServerMessage),
   /// the last log records, on open
   #[serde(rename = "logs.buffer")]
@@ -71,7 +71,7 @@ pub enum LiveFrame {
   SearchDelete(Search),
   /// a wishlist search found files it had not found before; also on the `application` topic,
   /// so every open page can tell of it
-  #[serde(rename = "search.wishlist_found")]
+  #[serde(rename = "search.wishlistFound")]
   SearchWishlistFound(WishlistFound),
   /// a response arrived for the search the topic names
   #[serde(rename = "search.response")]
@@ -89,7 +89,7 @@ pub enum LiveFrame {
   #[serde(rename = "transfers.queue")]
   TransfersQueue(DownloadQueue),
   /// every download queued in one go has ended; sent once per job
-  #[serde(rename = "transfers.job_finished")]
+  #[serde(rename = "transfers.jobFinished")]
   TransfersJobFinished(DownloadJobFinished),
   /// a job was added or changed
   #[serde(rename = "jobs.updated")]
@@ -101,7 +101,7 @@ pub enum LiveFrame {
   #[serde(rename = "jobs.schedules")]
   JobsSchedules(Vec<JobSchedule>),
   /// a file was queued for audio analysis, by anyone
-  #[serde(rename = "files.analysis_queued")]
+  #[serde(rename = "files.analysisQueued")]
   FilesAnalysisQueued(AnalysisJob),
   /// a file's audio analysis finished
   #[serde(rename = "files.analysis")]
@@ -125,23 +125,23 @@ pub enum LiveFrame {
   #[serde(rename = "rooms.message")]
   RoomsMessage(RoomMessageReceived),
   /// a user joined a room we are in
-  #[serde(rename = "rooms.user_joined")]
+  #[serde(rename = "rooms.userJoined")]
   RoomsUserJoined(RoomUserJoined),
   /// a user left a room we are in
-  #[serde(rename = "rooms.user_left")]
+  #[serde(rename = "rooms.userLeft")]
   RoomsUserLeft(RoomUserLeft),
   /// a member of a room we are in went away or came back
-  #[serde(rename = "rooms.user_status")]
+  #[serde(rename = "rooms.userStatus")]
   RoomsUserStatus(RoomUserStatus),
   /// a room's history has a gap, from a time reseek was not connected
   #[serde(rename = "rooms.gap")]
   RoomsGap(RoomHistoryGap),
-  /// a message in any public room, while a stream follows the `public_rooms` topic; not stored
-  #[serde(rename = "rooms.public_message")]
+  /// a message in any public room, while a stream follows the `publicRooms` topic; not stored
+  #[serde(rename = "rooms.publicMessage")]
   RoomsPublicMessage(PublicRoomMessage),
   /// how far a browse of a user's shares has come, at most every 250 ms per user and once
   /// more at 100 %
-  #[serde(rename = "users.browse_progress")]
+  #[serde(rename = "users.browseProgress")]
   UsersBrowseProgress(BrowseProgress),
   /// a user in the directory changed
   #[serde(rename = "users.updated")]
@@ -175,7 +175,7 @@ pub enum LiveFrame {
 #[into_params(parameter_in = Query)]
 pub struct LiveQuery {
   /// the topics to follow, comma-separated: `application`, `logs`, `metrics`, `search`,
-  /// `search:<id>`, `transfers`, `jobs`, `conversations`, `rooms`, `public_rooms`, `users`, `events`,
+  /// `search:<id>`, `transfers`, `jobs`, `conversations`, `rooms`, `publicRooms`, `users`, `events`,
   /// `activity`; `application` when left out
   #[param(example = "application,transfers")]
   pub topics: Option<String>,

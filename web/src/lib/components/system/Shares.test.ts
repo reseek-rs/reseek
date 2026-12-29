@@ -31,7 +31,7 @@ describe("the shares page", () => {
   });
 
   it("takes a second change of who sees a share from the options the first left", async () => {
-    session.principal = { name: "me", role: "Administrator" } as never;
+    session.principal = { name: "me", role: "administrator" } as never;
     let options = structuredClone(fixture) as unknown as ConfigView;
     (options.values as { remote_configuration: boolean }).remote_configuration = true;
     (options.values as { transfers: { groups: object } }).transfers.groups = {

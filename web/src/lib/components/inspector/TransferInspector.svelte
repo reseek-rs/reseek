@@ -57,7 +57,7 @@
   const direction = $derived<Direction>(t.direction);
   const store = $derived(storeOf(t));
   const can = $derived(rowActions(t, direction));
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const chip = $derived(stateChip(t));
   const moving = $derived(isMoving(t.state));
   const offered = $derived(rowAnalysis(t, direction));

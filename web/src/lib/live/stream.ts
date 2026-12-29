@@ -19,7 +19,7 @@ export type Topic =
   | "jobs"
   | "conversations"
   | "rooms"
-  | "public_rooms"
+  | "publicRooms"
   | "users"
   | "events"
   | "activity";
@@ -34,7 +34,7 @@ const ORDER = [
   "jobs",
   "conversations",
   "rooms",
-  "public_rooms",
+  "publicRooms",
   "users",
   "events",
   "activity"

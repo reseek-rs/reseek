@@ -64,7 +64,7 @@ export class RoomMembers {
       })
     );
     $effect(() =>
-      live.on("rooms.user_joined", ({ roomName, user }) => {
+      live.on("rooms.userJoined", ({ roomName, user }) => {
         if (roomName !== this.name) return;
         // one marked gone while the list is held is back, and joined again all the same
         const known = this.users.get(user.username) && !this.users.removed.has(user.username);
@@ -73,7 +73,7 @@ export class RoomMembers {
       })
     );
     $effect(() =>
-      live.on("rooms.user_left", ({ roomName, username }) => {
+      live.on("rooms.userLeft", ({ roomName, username }) => {
         if (roomName !== this.name) return;
         // one not in the list held is not noted as leaving
         const known = this.users.get(username) && !this.users.removed.has(username);
@@ -82,7 +82,7 @@ export class RoomMembers {
       })
     );
     $effect(() =>
-      live.on("rooms.user_status", ({ roomName, username, status }) => {
+      live.on("rooms.userStatus", ({ roomName, username, status }) => {
         if (roomName !== this.name) return;
         const user = this.users.get(username);
         if (!user || user.status === status) return;

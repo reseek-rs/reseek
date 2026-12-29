@@ -5,7 +5,7 @@ import { fields, stored } from "#lib/stored.svelte.js";
 export type Role = Schemas["Role"];
 export type Principal = Schemas["CurrentPrincipal"];
 
-const RANK: Record<Role, number> = { ReadOnly: 0, ReadWrite: 1, Administrator: 2 };
+const RANK: Record<Role, number> = { readOnly: 0, readWrite: 1, administrator: 2 };
 
 /** After the tab was hidden this long, the session is checked again when it comes back */
 export const IDLE_CHECK_MS = 5 * 60_000;

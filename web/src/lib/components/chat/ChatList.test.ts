@@ -30,7 +30,7 @@ describe("the chat list", () => {
   });
 
   let network: ReturnType<typeof fakeNetwork>;
-  const start = (role = "ReadWrite") => {
+  const start = (role = "readWrite") => {
     session.principal = { name: "me", role } as never;
     network = fakeNetwork((url, _method, body) =>
       url.pathname.endsWith("/chat/pins") ? { revision: 1, pins: body } : undefined
@@ -277,7 +277,7 @@ describe("the chat list", () => {
     unmount(component!);
     component = null;
 
-    start("ReadOnly");
+    start("readOnly");
     pins.list = [
       { kind: "room", name: "jazz" },
       { kind: "user", name: "bob" }
@@ -290,7 +290,7 @@ describe("the chat list", () => {
   });
 
   it("says when the chats can't be read, and reads them again on Retry", async () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     let up = false;
     fakeNetwork((url) => {
       if (!up) return { status: 500, body: { error: "database is locked" } };

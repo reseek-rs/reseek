@@ -27,6 +27,7 @@
   import { Grid, keptIn } from "#lib/lists/table.svelte.js";
   import { Loader } from "#lib/loader.svelte.js";
   import { call } from "#lib/request.js";
+  import { ROLE_NAME } from "#lib/roleName.js";
   import { session } from "#lib/session.svelte.js";
   import { clock } from "#lib/ui/clock.svelte.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
@@ -42,7 +43,7 @@
 
   const busy = new Busy();
   let everywhere = $state(false);
-  const admin = $derived(session.can("Administrator"));
+  const admin = $derived(session.can("administrator"));
 
   const revoke = (id: string) =>
     busy.run(async () => {
@@ -68,7 +69,7 @@
   const grid = new Grid<Session>({
     columns: () => [
       { id: "who", label: "Who", width: "10rem", grow: true, value: (s) => s.name.toLowerCase() },
-      { id: "role", label: "Role", width: "7.5rem", value: (s) => s.role },
+      { id: "role", label: "Role", width: "7.5rem", value: (s) => ROLE_NAME[s.role] },
       {
         id: "created",
         label: "Logged in",
@@ -140,12 +141,12 @@
               </span>
               {#if viewport.phone}
                 <span class="truncate text-xs text-fg-muted">
-                  {s.role}, last used <Time at={s.lastSeenAt} />
+                  {ROLE_NAME[s.role]}, last used <Time at={s.lastSeenAt} />
                 </span>
               {/if}
             </span>
             {#if !viewport.phone}
-              <span role="gridcell" class="truncate px-2">{s.role}</span>
+              <span role="gridcell" class="truncate px-2">{ROLE_NAME[s.role]}</span>
               <span role="gridcell" class="truncate px-2">
                 <Time at={s.createdAt} as="dateTime" />
               </span>

@@ -32,7 +32,7 @@ async fn only_a_new_server_notice_is_announced() {
   messaging
     .take(Event::PrivateMessage(notice(2, "new", false)))
     .await;
-  let frames = stream.until("application.server_message").await;
+  let frames = stream.until("application.serverMessage").await;
   let announced = frames.last().unwrap();
   assert_eq!(
     announced.data["message"], "new",

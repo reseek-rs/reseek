@@ -43,7 +43,7 @@ const record = (n: number, level: Schemas["LogLevel"]): Schemas["LogRecord"] => 
 
 describe("the diagnostics to paste in a bug report", () => {
   it("leave out the account, the addresses and a record's stack", () => {
-    const text = diagnostics(state, "Chrome 140", [record(1, "Warning")]);
+    const text = diagnostics(state, "Chrome 140", [record(1, "warn")]);
     // the record is there, only its first line
     expect(text).toContain("line 1");
     expect(text).not.toContain("with a stack");
@@ -60,11 +60,11 @@ describe("the diagnostics to paste in a bug report", () => {
 
   it("carry the latest warnings and errors only", () => {
     const records = Array.from({ length: 50 }, (_, n) =>
-      record(n, n % 2 ? "Information" : n % 4 ? "Warning" : "Error")
+      record(n, n % 2 ? "info" : n % 4 ? "warn" : "error")
     );
     const picked = latestProblems(records);
     expect(picked).toHaveLength(PROBLEMS);
-    expect(picked.every((r) => r.level !== "Information")).toBe(true);
+    expect(picked.every((r) => r.level !== "info")).toBe(true);
     expect(picked.at(-1)).toBe(records[48]);
   });
 });

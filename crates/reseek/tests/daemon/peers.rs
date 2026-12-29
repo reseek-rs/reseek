@@ -312,7 +312,7 @@ fn directories(sent: &[u8]) -> Vec<String> {
 /// Whether `logs` hold a warning that a browse cache was missing.
 fn warned_missing(logs: &LogBuffer) -> bool {
   logs.snapshot().iter().any(|record| {
-    record.level == api_types::logs::LogLevel::Warning
+    record.level == api_types::logs::LogLevel::Warn
       && record.message.contains("Browse response not cached")
   })
 }

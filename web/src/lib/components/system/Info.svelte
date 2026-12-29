@@ -38,10 +38,10 @@
 
   // the daemon's state at a glance, its whole state document, and the process controls
   const s = $derived(app.state);
-  const write = $derived(session.can("ReadWrite"));
-  const control = $derived(session.can("Administrator") && session.canSignOut);
+  const write = $derived(session.can("readWrite"));
+  const control = $derived(session.can("administrator") && session.canSignOut);
   const busy = new Busy();
-  const admin = $derived(session.can("Administrator"));
+  const admin = $derived(session.can("administrator"));
 
   // the agent's socket closes and its shares go; it connects again unless its configuration went
   const disconnectAgent = (name: string) =>
@@ -97,7 +97,7 @@
   /** Copies what a bug report needs; an administrator's also carries the latest log problems */
   const copyDiagnostics = async () => {
     if (!s) return;
-    const log = session.can("Administrator")
+    const log = session.can("administrator")
       ? await call(() => api.GET("/api/v0/logs/live"))
       : null;
     const problems = log?.ok ? latestProblems(log.data) : [];

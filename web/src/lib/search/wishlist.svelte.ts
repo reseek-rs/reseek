@@ -17,7 +17,7 @@ class Wishlist {
   #pending = 0;
 
   constructor() {
-    live.on("search.wishlist_found", () => void this.load());
+    live.on("search.wishlistFound", () => void this.load());
   }
 
   async load() {

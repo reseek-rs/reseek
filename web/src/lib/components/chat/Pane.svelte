@@ -87,7 +87,7 @@
     if (target.kind === "user" && !notices) void users.load(target.name);
   });
 
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const room = $derived(target.kind === "room" ? chat.rooms.get(target.name) : undefined);
   const joined = $derived(target.kind === "room" ? chat.isJoined(target.name) : true);
   const summary = $derived(target.kind === "user" ? users.get(target.name) : undefined);

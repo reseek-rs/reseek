@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { chipOf, type Mark, passes } from "./marks";
 
 const reading: Mark = {
-  verdict: "likely_transcode",
+  verdict: "likelyTranscode",
   profile: "MP3 ~128 kbps",
   judgment: null,
   note: null,
@@ -24,14 +24,14 @@ describe("filtering files by their analysis", () => {
   });
 
   it("goes by the analyzer's reading even when the user judged the file", () => {
-    expect(passes("reading:likely_transcode", fake, true)).toBe(true);
+    expect(passes("reading:likelyTranscode", fake, true)).toBe(true);
     expect(passes("reading:consistent", fake, true)).toBe(false);
     expect(passes("reading:consistent", undefined, true)).toBe(false);
   });
 
   it("finds no reading in a report an older version made", () => {
     const stale = { ...reading, stale: true };
-    expect(passes("reading:likely_transcode", stale, true)).toBe(false);
+    expect(passes("reading:likelyTranscode", stale, true)).toBe(false);
     expect(passes("analyzed", stale, true)).toBe(true);
   });
 });

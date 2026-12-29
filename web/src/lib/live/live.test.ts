@@ -49,7 +49,7 @@ const hello = (seq: number, resumed = false) =>
   frameText(seq, "hello", {
     serverTime: "2026-10-26T12:00:00Z",
     version: {},
-    principal: { name: "admin", role: "Administrator" },
+    principal: { name: "admin", role: "administrator" },
     stream: STREAM,
     topics: [],
     resumed,
@@ -245,7 +245,7 @@ describe("Live", () => {
 
   it("reads the session again when a stream opens at another role than the tab took", async () => {
     const server = fakeServer();
-    const live = make(server.fetcher, { role: () => "Administrator" });
+    const live = make(server.fetcher, { role: () => "administrator" });
     live.start();
     server.opened[0].send(hello(1));
     await settle();
@@ -256,7 +256,7 @@ describe("Live", () => {
       frameText(1, "hello", {
         serverTime: "2026-10-26T12:00:00Z",
         version: {},
-        principal: { name: "admin", role: "ReadOnly" },
+        principal: { name: "admin", role: "readOnly" },
         topics: [],
         resumed: true,
         epoch: EPOCH

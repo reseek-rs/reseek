@@ -12,7 +12,7 @@ import { fakeNetwork } from "./network";
  */
 export const connected = (
   answer: Parameters<typeof fakeNetwork>[0],
-  role: Schemas["Role"] = "ReadOnly"
+  role: Schemas["Role"] = "readOnly"
 ) => {
   const net = fakeNetwork(answer);
   const greet = (epoch = EPOCH) =>

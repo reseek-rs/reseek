@@ -89,7 +89,7 @@ describe("the chat store", () => {
   });
 
   it("holds the server's notices apart from the conversations", async () => {
-    const net = connected(() => undefined, "Administrator");
+    const net = connected(() => undefined, "administrator");
     net.frame("conversations.message", { username: "server", message: notice });
     net.frame("conversations.update", {
       conversation: { ...conversation("server"), isServerNotice: true, lastMessage: notice }
@@ -119,7 +119,7 @@ describe("the chat store", () => {
         url.pathname.endsWith("/conversations/server")
           ? new Promise((resolve) => (answer = resolve))
           : undefined,
-      "Administrator"
+      "administrator"
     );
     net.frame("conversations.list", []);
     await flush();
@@ -138,7 +138,7 @@ describe("the chat store", () => {
         return new Promise((resolve) => (answer = resolve));
       }
       return url.pathname.endsWith("/rooms/joined") ? [] : undefined;
-    }, "Administrator");
+    }, "administrator");
     const reading = chat.load();
     await vi.waitFor(() => expect(answer).toBeDefined());
     // carol writes for the first time after the daemon read the list
@@ -164,7 +164,7 @@ describe("the chat store", () => {
     });
     vi.useFakeTimers();
     const greet = (resumed: boolean) =>
-      net.frame("hello", { principal: { name: "me", role: "Administrator" }, resumed } as never);
+      net.frame("hello", { principal: { name: "me", role: "administrator" }, resumed } as never);
     const release = live.retain("application");
     try {
       live.start();
@@ -175,7 +175,7 @@ describe("the chat store", () => {
       // the notice's frames go to the stream without the conversations, and the one that adds
       // them resumes past the notice's own frame
       stored = notice;
-      net.frame("application.server_message", {
+      net.frame("application.serverMessage", {
         message: notice.message,
         receivedAt: notice.timestamp
       });
@@ -214,7 +214,7 @@ describe("the chat store", () => {
   });
 
   it("leaves a joined room's row on its newest message when an older one comes", async () => {
-    const net = connected(() => undefined, "Administrator");
+    const net = connected(() => undefined, "administrator");
     chat.rooms.upsert(joinedRoom("indie"));
     net.frame("rooms.message", { roomName: "indie", message: roomMessage(901, false) });
     net.frame("rooms.message", { roomName: "indie", message: roomMessage(900, false) });

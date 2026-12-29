@@ -172,7 +172,7 @@
   const blockable = $derived(
     picked.filter((name) => canManage(name) && !configBlocked(known(name)?.block))
   );
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   /** the groups we put a selected user in, which the selection can be taken out of */
   const leavable = $derived(
     [...new Set(picked.flatMap((name) => chosenGroups(known(name)?.groups ?? [])))].toSorted()

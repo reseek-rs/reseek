@@ -25,9 +25,9 @@ type Chip = { label: string; tone: "danger" | "warning" | "success" | "neutral" 
 
 /** The chip of each reading of the analyzer, worst first */
 const READINGS = {
-  likely_transcode: { label: "Transcode", tone: "danger" },
-  mixed_sources: { label: "Mixed sources", tone: "danger" },
-  possibly_lossy: { label: "Possibly lossy", tone: "warning" },
+  likelyTranscode: { label: "Transcode", tone: "danger" },
+  mixedSources: { label: "Mixed sources", tone: "danger" },
+  possiblyLossy: { label: "Possibly lossy", tone: "warning" },
   consistent: { label: "Consistent", tone: "neutral" },
   inconclusive: { label: "Inconclusive", tone: "neutral" }
 } as const satisfies Record<Report["verdict"], Chip>;

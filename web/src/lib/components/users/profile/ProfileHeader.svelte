@@ -59,8 +59,8 @@
   let { profile: p, refreshing, onrefresh, onchanged }: Props = $props();
 
   const name = $derived(p.username);
-  const write = $derived(session.can("ReadWrite"));
-  const admin = $derived(session.can("Administrator"));
+  const write = $derived(session.can("readWrite"));
+  const admin = $derived(session.can("administrator"));
   const stats = $derived(p.statistics);
   const queue = $derived(queueOf(p));
   /** when the user was last online and when we first and last heard from them, as far as known */

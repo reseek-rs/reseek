@@ -23,7 +23,7 @@
 
   const us = $derived(app.state?.user.username ?? "");
   const mine = $derived(members.wall.find((l) => l.username === us)?.ticker ?? "");
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const hiddenCount = $derived(members.wall.length - members.shownWall.length);
   const list = new ListControl<WallLine>({
     lines: () => members.shownWall,

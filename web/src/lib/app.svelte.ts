@@ -78,7 +78,7 @@ class App {
     live.on("application.options", (document) => this.#tookOptions(document));
     live.on("metrics.update", (data) => (this.metrics = data));
     // a broadcast from the Soulseek server's administrators, or a notice to us
-    live.on("application.server_message", ({ message }) =>
+    live.on("application.serverMessage", ({ message }) =>
       toast(`Soulseek server: ${message}`, "info", { ms: 30_000 })
     );
     onUnauthorized(() => this.signedOut());

@@ -83,7 +83,7 @@ describe("the analysis queue", () => {
   it("shows a job queued while idle at once and reads the queue once for a batch", async () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(reads).toHaveBeenCalledTimes(1);
-    const queued = listeners.get("files.analysis_queued")!;
+    const queued = listeners.get("files.analysisQueued")!;
     for (const id of ["a", "b", "c"]) queued(job(id));
     expect(jobs.list.map((j) => j.id)).toEqual(["a", "b", "c"]);
     expect(reads).toHaveBeenCalledTimes(1);

@@ -23,7 +23,7 @@ pub struct NoFields {
   pub version: u32,
 }
 
-/// The data of `DownloadFileComplete`.
+/// The data of `downloadFileComplete`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadFileComplete {
@@ -37,7 +37,7 @@ pub struct DownloadFileComplete {
   pub transfer: Transfer,
 }
 
-/// The data of `DownloadDirectoryComplete`.
+/// The data of `downloadDirectoryComplete`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadDirectoryComplete {
@@ -62,7 +62,7 @@ pub enum DownloadFailureStage {
   Move,
 }
 
-/// The data of `DownloadFileFailed`.
+/// The data of `downloadFileFailed`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadFileFailed {
@@ -81,7 +81,7 @@ pub struct DownloadFileFailed {
   pub transfer: Transfer,
 }
 
-/// The data of `UploadFileComplete`.
+/// The data of `uploadFileComplete`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UploadFileComplete {
@@ -95,7 +95,7 @@ pub struct UploadFileComplete {
   pub transfer: Transfer,
 }
 
-/// The data of `PrivateMessageReceived`, raised again at each login until the message is read;
+/// The data of `privateMessageReceived`, raised again at each login until the message is read;
 /// a repeat carries the first one's `localId`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -106,7 +106,7 @@ pub struct PrivateMessageReceived {
   pub message: PrivateMessage,
 }
 
-/// The data of `RoomMessageReceived`.
+/// The data of `roomMessageReceived`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomMessageReceivedEvent {
@@ -116,7 +116,7 @@ pub struct RoomMessageReceivedEvent {
   pub message: RoomMessage,
 }
 
-/// The data of `UserBlocked`.
+/// The data of `userBlocked`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserBlocked {
@@ -145,7 +145,7 @@ pub enum UnblockReason {
   Expired,
 }
 
-/// The data of `UserUnblocked`.
+/// The data of `userUnblocked`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserUnblocked {
@@ -159,7 +159,7 @@ pub struct UserUnblocked {
   pub by: Option<String>,
 }
 
-/// The data of `TokenCreated` and `TokenRevoked`.
+/// The data of `tokenCreated` and `tokenRevoked`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenChanged {
@@ -176,7 +176,7 @@ pub struct TokenChanged {
   pub by: String,
 }
 
-/// The data of `SessionCreated`.
+/// The data of `sessionCreated`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionCreated {
@@ -215,7 +215,7 @@ pub enum SessionRevokeReason {
   Password,
 }
 
-/// The data of `SessionRevoked`.
+/// The data of `sessionRevoked`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionRevoked {
@@ -233,7 +233,7 @@ pub struct SessionRevoked {
   pub reason: SessionRevokeReason,
 }
 
-/// The data of `LoginFailed`.
+/// The data of `loginFailed`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LoginFailed {
@@ -248,7 +248,7 @@ pub struct LoginFailed {
   pub reason: String,
 }
 
-/// The data of `FileAnalysisComplete`: the report without its per-window measures.
+/// The data of `fileAnalysisComplete`: the report without its per-window measures.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FileAnalysisComplete {
@@ -259,7 +259,7 @@ pub struct FileAnalysisComplete {
   pub report: Box<AudioAnalysis>,
 }
 
-/// The data of `ScriptRunCompleted`: how one run of a script went.
+/// The data of `scriptRunCompleted`: how one run of a script went.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ScriptRunCompleted {
@@ -301,7 +301,7 @@ pub struct EventError {
   pub message: String,
 }
 
-/// The data of `SoulseekClientDisconnected`.
+/// The data of `soulseekClientDisconnected`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SoulseekClientDisconnected {
@@ -314,7 +314,7 @@ pub struct SoulseekClientDisconnected {
   pub exception: Option<EventError>,
 }
 
-/// The data of `RelayAgentConnected`.
+/// The data of `relayAgentConnected`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RelayAgentConnected {
@@ -326,7 +326,7 @@ pub struct RelayAgentConnected {
   pub ip_address: String,
 }
 
-/// The data of `RelayAgentDisconnected`.
+/// The data of `relayAgentDisconnected`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RelayAgentDisconnected {
@@ -339,7 +339,7 @@ pub struct RelayAgentDisconnected {
   pub reason: String,
 }
 
-/// The data of `RelayAgentSharesUpdated`.
+/// The data of `relayAgentSharesUpdated`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RelayAgentSharesUpdated {
@@ -353,7 +353,7 @@ pub struct RelayAgentSharesUpdated {
   pub directories: u32,
 }
 
-/// The data of `BuddyPresenceChanged`, and of the `users.presence` frame.
+/// The data of `buddyPresenceChanged`, and of the `users.presence` frame.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BuddyPresenceChanged {
@@ -367,7 +367,7 @@ pub struct BuddyPresenceChanged {
   pub previous: UserPresence,
 }
 
-/// The data of `JobFinished`.
+/// The data of `jobFinished`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct JobFinished {

@@ -85,7 +85,7 @@
   const user = $derived(users.get(name));
   const queue = $derived(user ? queueOf(user) : null);
   const to = $derived(links(name, folder));
-  const readWrite = $derived(session.can("ReadWrite"));
+  const readWrite = $derived(session.can("readWrite"));
 
   // another username's card or menu opening closes this one
   const active = $derived(open.owner === me ? shown : null);

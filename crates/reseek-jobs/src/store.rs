@@ -11,7 +11,10 @@ use uuid::Uuid;
 use reseek_shares::db::{self, Schema, enum_at, enum_text, read_timestamp, timestamp};
 
 /// `jobs.db`: jobs, their parts and the schedules' last runs.
-pub static SCHEMA: Schema = db::schema!("jobs", ["0001_initial", "0002_schedule_ended_at"]);
+pub static SCHEMA: Schema = db::schema!(
+  "jobs",
+  ["0001_initial", "0002_schedule_ended_at", "0003_value_names"]
+);
 
 /// The columns [`job`] reads, in its order.
 const COLUMNS: &str = "id, kind, name, starter, starter_name, state, ending, error, summary, \
@@ -425,7 +428,7 @@ pub fn summary(conn: &Connection) -> rusqlite::Result<api_types::jobs::JobsSumma
   conn.query_row(
     "SELECT COALESCE(SUM(state IN ('running', 'queued')), 0), \
      COALESCE(SUM(state = 'paused'), 0), \
-     MAX(CASE WHEN ending IN ('failed', 'finished_with_failures') THEN ended_at END) FROM jobs",
+     MAX(CASE WHEN ending IN ('failed', 'finishedWithFailures') THEN ended_at END) FROM jobs",
     [],
     |row| {
       Ok(api_types::jobs::JobsSummary {
@@ -514,4 +517,66 @@ pub fn set_last_run(conn: &Connection, name: &str, last: &LastRun) -> rusqlite::
     ],
   )?;
   Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+  use api_types::jobs::ScheduleName;
+  use reseek_shares::db::{Database, Location};
+
+  use super::*;
+
+  #[tokio::test]
+  async fn jobs_stored_with_the_old_value_names_read_back_with_the_new_ones() {
+    static BEFORE: Schema = Schema {
+      name: SCHEMA.name,
+      migrations: SCHEMA.migrations.split_at(2).0,
+      private: SCHEMA.private,
+    };
+    let id = Uuid::nil();
+    let dir = tempfile::tempdir().unwrap();
+    let location = Location::on_disk(dir.path());
+    let db = Database::open(&BEFORE, &location).await.unwrap();
+    let ended = timestamp(Utc::now());
+    db.write(move |conn| {
+      conn.execute(
+        "INSERT INTO jobs (id, kind, name, starter, starter_name, state, ending, created_at, \
+         ended_at) VALUES (?1, 'scan', 'Shares', 'schedule', 'share-rescan', 'ended', \
+         'finished_with_failures', ?2, ?2)",
+        params![id.to_string(), ended],
+      )?;
+      conn.execute(
+        "INSERT INTO schedules (name, run_at, ending) \
+         VALUES ('release-check', ?1, 'finished_with_failures')",
+        [&ended],
+      )?;
+      Ok(())
+    })
+    .await
+    .unwrap();
+    db.close().await;
+    drop(db);
+
+    let db = Database::open(&SCHEMA, &location).await.unwrap();
+    let (job, last, summary) = db
+      .read(move |conn| {
+        Ok((
+          get(conn, id)?.expect("the job is kept"),
+          last_run(conn, ScheduleName::ReleaseCheck.as_str())?,
+          summary(conn)?,
+        ))
+      })
+      .await
+      .unwrap();
+    assert_eq!(job.ending, Some(JobEnding::FinishedWithFailures));
+    assert_eq!(
+      job.starter,
+      JobStarter::schedule(ScheduleName::ShareRescan.as_str())
+    );
+    assert_eq!(
+      last.and_then(|last| last.ending),
+      Some(JobEnding::FinishedWithFailures)
+    );
+    assert!(summary.last_failed_at.is_some(), "counted as failed");
+  }
 }

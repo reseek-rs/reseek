@@ -61,7 +61,7 @@
   const all = $derived(members.users.rows);
   const online = $derived(all.filter((u) => u.status === "online").length);
   const us = $derived(app.state?.user.username ?? "");
-  const role = $derived(session.can("ReadWrite") ? members.roleOf(us) : null);
+  const role = $derived(session.can("readWrite") ? members.roleOf(us) : null);
   const room = $derived(members.room);
   // the list holds still while it is pressed, selected in or a name's card or menu is open from it
   // svelte-ignore state_referenced_locally
@@ -174,7 +174,7 @@
     <p class="text-xs text-fg-muted">
       {plural(all.length, "user", "users")} · {formatCount(online)} online
     </p>
-    {#if room?.isPrivate && session.can("ReadWrite")}
+    {#if room?.isPrivate && session.can("readWrite")}
       <Menu.Root>
         <Menu.Trigger>
           {#snippet child({ props })}

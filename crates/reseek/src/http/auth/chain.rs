@@ -699,7 +699,7 @@ mod tests {
       .send(request(
         "POST",
         "/api/v0/tokens",
-        Some(json!({ "name": "script", "role": "ReadOnly" })),
+        Some(json!({ "name": "script", "role": "readOnly" })),
       ))
       .await
       .json()["secret"]
@@ -893,7 +893,7 @@ mod tests {
 
     let cookie = started().await;
     let same = app.send(me(&cookie, Some(("alice", "users")))).await;
-    assert_eq!(same.json()["role"], "ReadWrite");
+    assert_eq!(same.json()["role"], "readWrite");
     assert!(set_cookie(&same.headers, "reseek_session").is_none());
     let alone = app.send(me(&cookie, None)).await;
     assert_eq!(
@@ -917,7 +917,7 @@ mod tests {
 
     let cookie = started().await;
     let demoted = app.send(me(&cookie, Some(("alice", "guests")))).await;
-    assert_eq!(demoted.json()["role"], "ReadOnly");
+    assert_eq!(demoted.json()["role"], "readOnly");
     assert_eq!(app.send(me(&cookie, None)).await.status, 401);
 
     let cookie = started().await;
@@ -956,13 +956,13 @@ mod tests {
         &cookie,
       ))
     };
-    assert_eq!(me().await.json()["role"], "ReadWrite");
+    assert_eq!(me().await.json()["role"], "readWrite");
     let reload = async |text: String| {
       std::fs::write(app.dir.path().join("config.toml"), text).unwrap();
       app.state.config.reload().await.unwrap();
     };
     reload(config("readonly = [\"users\"]\n")).await;
-    assert_eq!(me().await.json()["role"], "ReadOnly");
+    assert_eq!(me().await.json()["role"], "readOnly");
     reload(config("default = \"deny\"\n")).await;
     assert_eq!(me().await.status, 403, "withheld until the removal stands");
   }
@@ -994,7 +994,7 @@ mod tests {
         "users|ops",
       ))
       .await;
-    assert_eq!(joined.json()["role"], "ReadWrite");
+    assert_eq!(joined.json()["role"], "readWrite");
     assert!(set_cookie(&joined.headers, "reseek_session").is_none());
 
     std::fs::write(
@@ -1006,7 +1006,7 @@ mod tests {
     let alone = app.send(me(request("GET", "/api/v0/session", None))).await;
     assert_eq!(
       alone.json()["role"],
-      "Administrator",
+      "administrator",
       "the cookie alone acts with the groups forwarded last"
     );
   }

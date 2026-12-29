@@ -165,7 +165,7 @@ async fn a_download_is_analyzed_reported_drawn_and_announced_once() {
   let frames = stream.until("files.analysis").await;
   let queued = frames
     .iter()
-    .find(|frame| frame.event == "files.analysis_queued")
+    .find(|frame| frame.event == "files.analysisQueued")
     .unwrap_or_else(|| panic!("no frame said the file was queued: {frames:?}"));
   assert_eq!(queued.data["root"], "downloads");
   assert_eq!(queued.data["relativePath"], "Album/01.mp3");

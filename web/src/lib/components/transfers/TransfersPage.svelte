@@ -335,7 +335,7 @@
     new Set(chosen.map((t) => `${t.username}\u0000${getDirectoryName(t.filename)}`)).size === 1
   );
   const oneUser = $derived(new Set(chosen.map((t) => t.username)).size === 1);
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
 
   // with the inspector open, the breadcrumb names the transfer and closes it
   useCrumbs(() =>

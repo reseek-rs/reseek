@@ -110,7 +110,7 @@
   const Icon = $derived(icons[kindOf(t.filename)]);
   const chip = $derived(stateChip(t));
   const can = $derived(rowActions(t, direction));
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const user = $derived(users.get(t.username));
   const wait = $derived(direction === "upload" ? waits.get(t.id) : undefined);
   const retryIn = $derived(t.nextAttemptAt ? ago(t.nextAttemptAt, clock.now) : null);

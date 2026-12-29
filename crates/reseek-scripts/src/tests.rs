@@ -4,13 +4,20 @@ use super::*;
 fn a_script_runs_on_its_types_and_wildcards_but_never_on_its_own_record() {
   let on = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
   assert!(runs_on(
-    &on(&["downloadfilecomplete"]),
+    &on(&["downloadFileComplete"]),
     EventType::DownloadFileComplete
   ));
   assert!(!runs_on(
-    &on(&["DownloadFileComplete"]),
+    &on(&["downloadFileComplete"]),
     EventType::DownloadFileFailed
   ));
+  assert!(
+    !runs_on(
+      &on(&["DownloadFileComplete"]),
+      EventType::DownloadFileComplete
+    ),
+    "a type is named as it is written"
+  );
   for wildcard in ["any", "ALL", "*"] {
     assert!(runs_on(&on(&[wildcard]), EventType::Noop));
     assert!(!runs_on(&on(&[wildcard]), EventType::ScriptRunCompleted));

@@ -3,6 +3,7 @@
   import Card from "#lib/components/ui/Card.svelte";
   import Time from "#lib/components/ui/Time.svelte";
   import { dateTime } from "#lib/format.js";
+  import { ROLE_NAME } from "#lib/roleName.js";
   import { session } from "#lib/session.svelte.js";
 
   const principal = $derived(session.principal);
@@ -20,7 +21,7 @@
 
 <!-- who this browser is signed in as -->
 {#if principal}
-  <Card title={principal.name} description={`${principal.role}, via ${via}`}>
+  <Card title={principal.name} description={`${ROLE_NAME[principal.role]}, via ${via}`}>
     <InfoList>
       <dt>Subject</dt>
       <dd><code>{principal.subject}</code></dd>

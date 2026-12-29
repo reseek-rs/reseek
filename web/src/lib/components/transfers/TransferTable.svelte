@@ -148,7 +148,7 @@
     if (line.kind !== "item") return false;
     const t = line.item;
     const writes = [TRANSFERS.remove, TRANSFERS.retry, TRANSFERS.cancel];
-    if (!session.can("ReadWrite") && writes.some((b) => isPressed(b, e))) return false;
+    if (!session.can("readWrite") && writes.some((b) => isPressed(b, e))) return false;
     if (isPressed(TRANSFERS.remove, e)) {
       // the selection when the focused row is in it, else the focused row alone
       const picked = store.list.rows.filter((r) => selected.has(r.id));

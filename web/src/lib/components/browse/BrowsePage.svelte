@@ -77,7 +77,7 @@
   );
   let tree = $state<ReturnType<typeof FileTree<RemoteFile>> | null>(null);
 
-  const canWrite = $derived(session.can("ReadWrite"));
+  const canWrite = $derived(session.can("readWrite"));
   const connected = $derived(app.isServerConnected);
   const write = $derived(canWrite && connected);
   const filter = $derived(browseFilter(address.at.text));

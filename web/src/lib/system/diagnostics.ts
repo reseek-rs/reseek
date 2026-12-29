@@ -1,4 +1,5 @@
 import type { Schemas } from "#lib/api/client.js";
+import { levelLabel } from "#lib/system/logs.js";
 
 /**
  * What a bug report needs about this reseek, as plain text to paste: versions, the connection and
@@ -31,7 +32,7 @@ export const diagnostics = (
   if (problems.length) {
     lines.push("", "recent warnings and errors:");
     for (const r of problems) {
-      lines.push(`${r.timestamp} ${r.level} ${r.context}: ${r.message.split("\n")[0]}`);
+      lines.push(`${r.timestamp} ${levelLabel(r.level)} ${r.context}: ${r.message.split("\n")[0]}`);
     }
   }
   return lines.join("\n");
@@ -42,4 +43,4 @@ export const PROBLEMS = 20;
 
 /** The latest warnings and errors of a log, oldest first */
 export const latestProblems = (records: Schemas["LogRecord"][]) =>
-  records.filter((r) => ["Warning", "Error", "Fatal"].includes(r.level)).slice(-PROBLEMS);
+  records.filter((r) => r.level === "warn" || r.level === "error").slice(-PROBLEMS);

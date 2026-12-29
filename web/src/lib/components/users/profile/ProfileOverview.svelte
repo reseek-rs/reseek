@@ -18,7 +18,7 @@
   // what the user says about themselves, what we note about them, and what we did together
   let { profile: p }: { profile: Schemas["UserProfile"] } = $props();
 
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const endpoint = $derived(p.endpoint ? `${p.endpoint.address}:${p.endpoint.port}` : null);
   const f = $derived(p.figures);
   const tiles = $derived([

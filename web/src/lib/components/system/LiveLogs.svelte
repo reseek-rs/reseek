@@ -28,7 +28,16 @@
   import { live } from "#lib/live/live.svelte.js";
   import { call } from "#lib/request.js";
   import { settings } from "#lib/settings.svelte.js";
-  import { isShown, LEVELS, type Line, logLine, logTime, numbered } from "#lib/system/logs.js";
+  import {
+    isShown,
+    LEVEL,
+    LEVELS,
+    levelLabel,
+    type Line,
+    logLine,
+    logTime,
+    numbered
+  } from "#lib/system/logs.js";
   import { clock } from "#lib/ui/clock.svelte.js";
   import { rem } from "#lib/ui/viewport.svelte.js";
 
@@ -181,7 +190,8 @@
   const asText = (picked: Line[]) =>
     picked
       .map(
-        (l) => `${l.record.timestamp} ${l.record.level} ${l.record.context}: ${l.record.message}`
+        (l) =>
+          `${l.record.timestamp} ${levelLabel(l.record.level)} ${l.record.context}: ${l.record.message}`
       )
       .join("\n");
   const copyChosen = () => void copyText(asText(chosen));
@@ -217,7 +227,7 @@
   const filters = $derived<ActiveFilter[]>([
     ...hidden.map((level) => ({
       id: level,
-      label: `${level} hidden`,
+      label: `${levelLabel(level)} hidden`,
       clear: () => address.filter({ hidden: address.at.hidden.filter((l) => l !== level) })
     })),
     ...typedFilter(typed, () => address.filter({ text: "" }))
@@ -252,7 +262,7 @@
         {const on = $derived(levels.includes(l.level))}
         <Tooltip
           text={
-            on ? `Hide ${l.level} lines. Alt-click to show only these` : `Show ${l.level} lines`
+            on ? `Hide ${l.label} lines. Alt-click to show only these` : `Show ${l.label} lines`
           }>
           {#snippet child({ props })}
             <Filter.Chip
@@ -348,7 +358,7 @@
           {longestTime}
         </span>
         {#each view.drawn as { line: l, key, index } (key)}
-          {const level = $derived(LEVELS.find((x) => x.level === l.record.level))}
+          {const level = $derived(LEVEL[l.record.level])}
           {const whole = $derived(opened.has(l.seq))}
           <div
             role="row"
@@ -357,11 +367,11 @@
             data-index={index}
             {@attach view.measure}
             onpointerenter={woken.onenter(key)}
-            class={["col-span-3 grid grid-cols-subgrid list-row px-2 row-pad", level?.row]}>
+            class={["col-span-3 grid grid-cols-subgrid list-row px-2 row-pad", level.row]}>
             <span role="gridcell" class="whitespace-nowrap text-fg-muted">
               <Time at={l.record.timestamp} as="log" />
             </span>
-            <span role="gridcell">{level?.short ?? l.record.level}</span>
+            <span role="gridcell">{level.short}</span>
             <span role="gridcell" class="flex min-w-0 flex-col items-start">
               <span
                 class={["max-w-full wrap-anywhere whitespace-pre-wrap", !whole && "line-clamp-6"]}

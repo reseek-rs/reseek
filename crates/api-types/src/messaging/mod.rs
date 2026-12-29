@@ -186,7 +186,7 @@ pub struct ExportQuery {
 }
 
 /// A message from the Soulseek server itself, a broadcast to every user or a notice to us,
-/// the data of an `application.server_message` frame.
+/// the data of an `application.serverMessage` frame.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerMessage {

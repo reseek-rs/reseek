@@ -164,6 +164,7 @@ pub struct UserTransferStatistics {
 
 /// The column a leaderboard is ordered by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub enum LeaderboardSort {
   /// the number of transfers
   #[default]
@@ -178,15 +179,15 @@ impl<'de> Deserialize<'de> for LeaderboardSort {
   /// Reads the name ignoring case.
   fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
     let text = <Cow<'de, str>>::deserialize(deserializer)?;
-    if text.eq_ignore_ascii_case("Count") {
+    if text.eq_ignore_ascii_case("count") {
       Ok(Self::Count)
-    } else if text.eq_ignore_ascii_case("TotalBytes") {
+    } else if text.eq_ignore_ascii_case("totalBytes") {
       Ok(Self::TotalBytes)
-    } else if text.eq_ignore_ascii_case("AverageSpeed") {
+    } else if text.eq_ignore_ascii_case("averageSpeed") {
       Ok(Self::AverageSpeed)
     } else {
       Err(serde::de::Error::custom(
-        "invalid sortBy; expected one of: Count, TotalBytes, AverageSpeed",
+        "invalid sortBy; expected one of: count, totalBytes, averageSpeed",
       ))
     }
   }
@@ -293,7 +294,7 @@ pub struct LeaderboardQuery {
   /// the end of the window, inclusive, now when left out
   #[serde(default, deserialize_with = "report_time")]
   pub end: Option<DateTime<Utc>>,
-  /// the column to rank by, in any case; `Count` when left out
+  /// the column to rank by, in any case; `count` when left out
   #[serde(default)]
   pub sort_by: LeaderboardSort,
   /// `ASC` or `DESC` in any case, `DESC` when left out

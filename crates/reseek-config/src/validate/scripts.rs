@@ -23,17 +23,17 @@ fn check_script(name: &str, script: &Script, report: &mut Report) {
     );
   }
   // a script's own record runs no script, so naming it would never run one
-  let names: Vec<&str> = WILDCARDS
+  let types: Vec<&str> = EventType::ALL
     .iter()
-    .copied()
-    .chain(
-      EventType::ALL
-        .iter()
-        .filter(|&&kind| kind != EventType::ScriptRunCompleted)
-        .map(|kind| kind.name()),
-    )
+    .filter(|&&kind| kind != EventType::ScriptRunCompleted)
+    .map(|kind| kind.name())
     .collect();
-  let known = |event: &str| names.iter().any(|name| name.eq_ignore_ascii_case(event));
+  let known = |event: &str| {
+    types.contains(&event)
+      || WILDCARDS
+        .iter()
+        .any(|wildcard| wildcard.eq_ignore_ascii_case(event))
+  };
   if script
     .on
     .iter()
@@ -42,8 +42,10 @@ fn check_script(name: &str, script: &Script, report: &mut Report) {
     report.add(
       entry,
       format!(
-        "Each element of the field {on} must be one of the following, ignoring case: {}.",
-        names.join(", ")
+        "Each element of the field {on} must be one of the wildcards {} in any case, or one \
+         of the event types {}.",
+        WILDCARDS.join(", "),
+        types.join(", ")
       ),
     );
   }
@@ -95,17 +97,24 @@ mod tests {
   }
 
   #[test]
-  fn events_are_known_names_or_wildcards_in_any_case() {
-    assert!(problems(command(&["downloadfilecomplete", "All", "any", "*"])).is_empty());
+  fn events_are_type_names_as_written_or_wildcards_in_any_case() {
+    assert!(problems(command(&["downloadFileComplete", "All", "any", "*"])).is_empty());
     assert_eq!(problems(command(&["**"])).len(), 1);
     assert!(problems(command(&[])).is_empty(), "never runs");
     let found = problems(command(&["DownloadFinished", ""]));
     assert_eq!(found.len(), 2);
     assert!(found[0].ends_with("contains one or more null or empty values."));
-    assert!(found[1].contains("ignoring case: Any, All, *, DownloadFileComplete"));
+    assert!(found[1].contains(
+      "wildcards Any, All, * in any case, or one of the event types downloadFileComplete"
+    ));
+    assert_eq!(
+      problems(command(&["DownloadFileComplete"])).len(),
+      1,
+      "a type is named as it is written"
+    );
     assert_eq!(problems(command(&["None"])).len(), 1, "None never matches");
     assert_eq!(
-      problems(command(&["ScriptRunCompleted"])).len(),
+      problems(command(&["scriptRunCompleted"])).len(),
       1,
       "a run's record runs no script"
     );

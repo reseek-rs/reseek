@@ -2,7 +2,7 @@
   import { gridView } from "#lib/lists/table.svelte.js";
 
   /** the leaderboard's column widths, kept in this browser; its sort is the range's */
-  const view = gridView("reseek.dashboard.leaderboard", [], { id: "Count", dir: "desc" });
+  const view = gridView("reseek.dashboard.leaderboard", [], { id: "count", dir: "desc" });
 </script>
 
 <script lang="ts">
@@ -40,7 +40,7 @@
   /** the column last clicked, for the range it was clicked in */
   let picked = $state<{ range: RangeLabel; by: Sort } | null>(null);
   // a new range starts over at Count; a background reload of the same range keeps the column
-  const sortBy = $derived(picked?.range === range ? picked.by : "Count");
+  const sortBy = $derived(picked?.range === range ? picked.by : "count");
   /** null until the first answer, when a table with no lines is not yet an empty one */
   let rows = $state.raw<{ download: Entry[]; upload: Entry[] } | null>(null);
   let loading = $state(true);
@@ -71,11 +71,11 @@
   });
 
   /** the columns the header can sort by, as the daemon orders the board */
-  const FIGURES: Sort[] = ["Count", "TotalBytes", "AverageSpeed"];
+  const FIGURES: Sort[] = ["count", "totalBytes", "averageSpeed"];
   /** the figures a phone keeps, for the switch that sorts where the header can't show */
   const SORTS = [
-    { id: "Count" as const, label: "Files" },
-    { id: "TotalBytes" as const, label: "Size" }
+    { id: "count" as const, label: "Files" },
+    { id: "totalBytes" as const, label: "Size" }
   ];
   /**
    * a table narrower than this, about a name's room beside the figures, puts the figures under
@@ -90,7 +90,7 @@
     { id: "rank", label: "#", width: "2.5rem", end: true, fixed: true },
     { id: "user", label: "Username", width: "6rem", grow: true },
     {
-      id: "Count",
+      id: "count",
       label: "Files",
       width: columnWidth(WIDEST.count),
       end: true,
@@ -98,7 +98,7 @@
       descFirst: true
     },
     {
-      id: "TotalBytes",
+      id: "totalBytes",
       label: "Size",
       hint: "Total size",
       width: columnWidth(WIDEST.size),
@@ -107,7 +107,7 @@
       descFirst: true
     },
     {
-      id: "AverageSpeed",
+      id: "averageSpeed",
       label: "Speed",
       hint: "Average speed",
       width: columnWidth(WIDEST.speed),
@@ -139,7 +139,7 @@
   const columnsOf = (d: Direction) =>
     COLUMNS.flatMap((c) => {
       if (narrow(d) && FIGURES.includes(c.id as Sort)) return [];
-      if (viewport.phone && (c.id === "AverageSpeed" || c.id === "actions")) return [];
+      if (viewport.phone && (c.id === "averageSpeed" || c.id === "actions")) return [];
       return [c.id];
     });
   const grids = Object.fromEntries(
@@ -151,7 +151,7 @@
         ...keptIn(view),
         // the board only ranks from the most, so a header sorts by its column, largest first
         sort: () => ({ id: sortBy, dir: "desc" }),
-        setSort: (next) => (picked = { range, by: (next?.id as Sort | undefined) ?? "Count" }),
+        setSort: (next) => (picked = { range, by: (next?.id as Sort | undefined) ?? "count" }),
         shown: () => columnsOf(direction),
         presorted: true
       })

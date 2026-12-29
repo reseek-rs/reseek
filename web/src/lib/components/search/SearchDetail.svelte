@@ -122,7 +122,7 @@
 
   useCrumbs(() => (search ? [{ label: search.searchText }] : []));
 
-  const canWrite = $derived(session.can("ReadWrite"));
+  const canWrite = $derived(session.can("readWrite"));
   const connected = $derived(app.isServerConnected);
   const complete = $derived(!!search && isDone(search.state));
   const running = $derived(!!search && !complete);

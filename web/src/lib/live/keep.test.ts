@@ -8,7 +8,7 @@ import Keep from "#lib/testing/Keep.svelte";
 import { RECONCILE_MS } from "./keep.svelte";
 import { FALLBACK_MS, live } from "./live.svelte";
 
-const principal = { name: "a", role: "ReadOnly" };
+const principal = { name: "a", role: "readOnly" };
 /** a stream's greeting after the `seq`th frame of the run */
 const hello = (seq: number) => frameText(seq, "hello", { principal });
 const resumed = (seq: number) => frameText(seq, "hello", { principal, resumed: true });

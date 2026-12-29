@@ -100,7 +100,7 @@ fn reason(failed: &Failed) -> String {
 fn relayed(result: Result<&Snapshot, &ClientError>, record: &Record) -> (RelayUploadOutcome, u64) {
   match result {
     Ok(transfer) => (RelayUploadOutcome::Succeeded, transfer.bytes_transferred),
-    Err(error) if error.is_canceled() => (RelayUploadOutcome::Cancelled, record.bytes_transferred),
+    Err(error) if error.is_canceled() => (RelayUploadOutcome::Canceled, record.bytes_transferred),
     Err(_) => (RelayUploadOutcome::Failed, record.bytes_transferred),
   }
 }

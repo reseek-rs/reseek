@@ -56,13 +56,13 @@ echo diagnostics >&2
 test "$RESEEK_SCRIPT_RESULT" = succeeded || exit 3"#;
   let (app, mut runs) = with_scripts(&script(
     "outcome",
-    r#""DownloadFileComplete", "downloadfilefailed""#,
+    r#""downloadFileComplete", "downloadFileFailed""#,
     command,
     "",
   ))
   .await;
 
-  let id = raise(&app, "DownloadFileComplete", "a/").await;
+  let id = raise(&app, "downloadFileComplete", "a/").await;
   let succeeded = next(&mut runs).await;
   assert_eq!(
     (
@@ -75,18 +75,18 @@ test "$RESEEK_SCRIPT_RESULT" = succeeded || exit 3"#;
   assert!(succeeded.succeeded && !succeeded.timed_out);
   assert_eq!((succeeded.exit_code, succeeded.error), (Some(0), None));
   assert_eq!(
-    succeeded.output, "succeeded||a/remote.file|a/local.file|DownloadFileComplete\ndiagnostics",
+    succeeded.output, "succeeded||a/remote.file|a/local.file|downloadFileComplete\ndiagnostics",
     "stderr is output too, not a failure"
   );
 
-  raise(&app, "DownloadFileFailed", "b/").await;
+  raise(&app, "downloadFileFailed", "b/").await;
   let failed = next(&mut runs).await;
   assert!(!failed.succeeded);
   assert_eq!(failed.exit_code, Some(3));
   assert!(
     failed
       .output
-      .starts_with("failed|b/reason|b/remote.file|b/local.file|DownloadFileFailed"),
+      .starts_with("failed|b/reason|b/remote.file|b/local.file|downloadFileFailed"),
     "{}",
     failed.output
   );
@@ -98,8 +98,8 @@ test "$RESEEK_SCRIPT_RESULT" = succeeded || exit 3"#;
 async fn a_script_past_its_timeout_is_killed_with_what_it_started() {
   let command = r#"sleep 30 & echo $! > started.pid; echo waiting; sleep 30"#;
   let (app, mut runs) =
-    with_scripts(&script("slow", r#""Noop""#, command, "timeout = \"300ms\"")).await;
-  let id = raise(&app, "Noop", "").await;
+    with_scripts(&script("slow", r#""noop""#, command, "timeout = \"300ms\"")).await;
+  let id = raise(&app, "noop", "").await;
   let run = next(&mut runs).await;
   assert_eq!(run.event_id, id);
   assert!(run.timed_out && !run.succeeded);
@@ -130,19 +130,19 @@ async fn an_event_too_large_for_the_environment_is_handed_over_in_a_file() {
   let command = r#"test -f "$RESEEK_SCRIPT_DATA_FILE" && echo "$RESEEK_SCRIPT_DATA" && wc -c < "$RESEEK_SCRIPT_DATA_FILE""#;
   let (app, mut runs) = with_scripts(&script(
     "large",
-    r#""Noop", "DownloadFileFailed""#,
+    r#""noop", "downloadFileFailed""#,
     command,
     "",
   ))
   .await;
   let large = "x".repeat(60 * 1024);
-  let id = raise(&app, "DownloadFileFailed", &large).await;
+  let id = raise(&app, "downloadFileFailed", &large).await;
   let run = next(&mut runs).await;
   assert!(run.succeeded, "{run:?}");
   let mut lines = run.output.lines();
   let envelope: serde_json::Value = serde_json::from_str(lines.next().unwrap()).unwrap();
   assert_eq!(envelope["id"], id.to_string());
-  assert_eq!(envelope["type"], "DownloadFileFailed");
+  assert_eq!(envelope["type"], "downloadFileFailed");
   assert_eq!(
     (
       envelope["data"]["version"].clone(),
@@ -166,9 +166,9 @@ async fn an_event_too_large_for_the_environment_is_handed_over_in_a_file() {
 #[tokio::test]
 async fn a_download_value_the_environment_cannot_take_is_left_out_and_the_script_runs() {
   let command = r#"test -z "${RESEEK_SCRIPT_REASON+set}${RESEEK_SCRIPT_REMOTE_PATH+set}" && echo "$RESEEK_SCRIPT_RESULT""#;
-  let (app, mut runs) = with_scripts(&script("odd", r#""DownloadFileFailed""#, command, "")).await;
+  let (app, mut runs) = with_scripts(&script("odd", r#""downloadFileFailed""#, command, "")).await;
   for text in ["a\0b".to_string(), "x".repeat(140 * 1024)] {
-    raise(&app, "DownloadFileFailed", &text).await;
+    raise(&app, "downloadFileFailed", &text).await;
     let run = next(&mut runs).await;
     assert!(run.succeeded, "{run:?}");
     assert_eq!(run.output, "failed");
@@ -180,7 +180,7 @@ async fn a_script_that_cannot_start_is_recorded_with_why() {
   let config = "[integrations.scripts.missing]\non = [\"Any\"]\n\
                 [integrations.scripts.missing.run]\nexecutable = \"/nonexistent/program\"\n";
   let (app, mut runs) = with_scripts(config).await;
-  let id = raise(&app, "Noop", "").await;
+  let id = raise(&app, "noop", "").await;
   // the startup share scan's `JobFinished` runs the script too
   let run = loop {
     let run = next(&mut runs).await;
@@ -203,8 +203,8 @@ async fn a_script_that_cannot_start_is_recorded_with_why() {
 #[tokio::test]
 async fn a_run_the_shutdown_kills_is_in_the_event_log() {
   let command = "echo started; touch running; sleep 30";
-  let (app, _runs) = with_scripts(&script("slow", r#""Noop""#, command, "")).await;
-  let id = raise(&app, "Noop", "").await;
+  let (app, _runs) = with_scripts(&script("slow", r#""noop""#, command, "")).await;
+  let id = raise(&app, "noop", "").await;
   let running = app.state.paths.scripts.join("running");
   let started = std::time::Instant::now();
   while !running.exists() {
@@ -217,7 +217,7 @@ async fn a_run_the_shutdown_kills_is_in_the_event_log() {
   app.state.shutdown.cancel();
   app.state.stop().await;
   let query: api_types::events::EventsQuery =
-    serde_json::from_value(serde_json::json!({ "type": "ScriptRunCompleted" })).unwrap();
+    serde_json::from_value(serde_json::json!({ "type": "scriptRunCompleted" })).unwrap();
   let logged = app.state.services.events.list(query).await.unwrap().items;
   let [record] = &logged[..] else {
     panic!("one run recorded: {logged:?}");
@@ -233,8 +233,8 @@ async fn a_run_the_shutdown_kills_is_in_the_event_log() {
 
 #[tokio::test]
 async fn a_script_taken_out_of_the_options_lets_its_task_end_at_once() {
-  let (app, mut runs) = with_scripts(&script("gone", r#""Noop""#, "true", "")).await;
-  raise(&app, "Noop", "").await;
+  let (app, mut runs) = with_scripts(&script("gone", r#""noop""#, "true", "")).await;
+  raise(&app, "noop", "").await;
   next(&mut runs).await;
   std::fs::write(app.dir.path().join("config.toml"), TRUSTED).unwrap();
   app.state.config.reload().await.unwrap();

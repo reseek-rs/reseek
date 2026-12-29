@@ -38,7 +38,7 @@ class JobNotices {
 
   constructor() {
     live.on("jobs.updated", (job) => this.#updated(job));
-    live.on("search.wishlist_found", (found) => this.#wishlist(found));
+    live.on("search.wishlistFound", (found) => this.#wishlist(found));
   }
 
   #updated(job: Job) {

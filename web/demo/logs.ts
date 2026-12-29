@@ -11,23 +11,23 @@ type Level = Schemas["LogLevel"];
 
 /** What the daemon says while it runs, each line with the module that says it */
 const LINES: [Level, string, string, string?][] = [
-  ["Information", "reseek::app", `reseek ${VERSION.current} started`],
-  ["Information", "reseek_network::client", `logged in to the Soulseek server as ${ME}`],
-  ["Information", "reseek_network::mapping", "port 50300 mapped with NAT-PMP"],
-  ["Debug", "reseek_network::distributed", "distributed parent chosen", BRANCH.parent],
-  ["Information", "reseek_shares::scan", "share scan finished: 18406 files in 1284 folders"],
-  ["Debug", "reseek_downloads::task", "download started", USERS[0]],
-  ["Warning", "reseek_downloads::attempt", "the peer did not connect back within 30 s", USERS[10]],
-  ["Debug", "reseek_uploads::queue", "upload slot given", USERS[6]],
-  ["Information", "reseek_relay::controller", "agent attic-nas connected"],
-  ["Debug", "reseek_searches::running", "search answered by 41 users", "lantern"],
-  ["Warning", "reseek_network::peer", "peer connection refused", USERS[13]],
-  ["Error", "reseek_jobs::vacuum", "database vacuum failed: database is locked"],
-  ["Debug", "reseek_analysis::worker", "analysis finished", "02 - Distant Signal.flac"],
-  ["Information", "reseek::http", "listening on https://0.0.0.0:5030"],
-  ["Verbose", "reseek_network::distributed", "search request passed to 25 children"],
-  ["Debug", "reseek_messaging::rooms", "joined room", "post-rock"],
-  ["Warning", "reseek_users::pictures", "picture larger than the limit, not kept", USERS[22]]
+  ["info", "reseek::app", `reseek ${VERSION.current} started`],
+  ["info", "reseek_network::client", `logged in to the Soulseek server as ${ME}`],
+  ["info", "reseek_network::mapping", "port 50300 mapped with NAT-PMP"],
+  ["debug", "reseek_network::distributed", "distributed parent chosen", BRANCH.parent],
+  ["info", "reseek_shares::scan", "share scan finished: 18406 files in 1284 folders"],
+  ["debug", "reseek_downloads::task", "download started", USERS[0]],
+  ["warn", "reseek_downloads::attempt", "the peer did not connect back within 30 s", USERS[10]],
+  ["debug", "reseek_uploads::queue", "upload slot given", USERS[6]],
+  ["info", "reseek_relay::controller", "agent attic-nas connected"],
+  ["debug", "reseek_searches::running", "search answered by 41 users", "lantern"],
+  ["warn", "reseek_network::peer", "peer connection refused", USERS[13]],
+  ["error", "reseek_jobs::vacuum", "database vacuum failed: database is locked"],
+  ["debug", "reseek_analysis::worker", "analysis finished", "02 - Distant Signal.flac"],
+  ["info", "reseek::http", "listening on https://0.0.0.0:5030"],
+  ["trace", "reseek_network::distributed", "search request passed to 25 children"],
+  ["debug", "reseek_messaging::rooms", "joined room", "post-rock"],
+  ["warn", "reseek_users::pictures", "picture larger than the limit, not kept", USERS[22]]
 ];
 
 /**
@@ -67,7 +67,7 @@ const EVENTS: Event[] = (() => {
   const sent = uploads().filter((t) => t.state === "succeeded");
   const events: Omit<Event, "id" | "timestamp">[] = [
     ...done.map((transfer): Omit<Event, "id" | "timestamp"> => ({
-      type: "DownloadFileComplete",
+      type: "downloadFileComplete",
       data: {
         version: 1,
         transfer,
@@ -76,7 +76,7 @@ const EVENTS: Event[] = (() => {
       }
     })),
     ...failed.map((transfer): Omit<Event, "id" | "timestamp"> => ({
-      type: "DownloadFileFailed",
+      type: "downloadFileFailed",
       data: {
         version: 1,
         transfer,
@@ -87,7 +87,7 @@ const EVENTS: Event[] = (() => {
       }
     })),
     ...sent.map((transfer): Omit<Event, "id" | "timestamp"> => ({
-      type: "UploadFileComplete",
+      type: "uploadFileComplete",
       data: {
         version: 1,
         transfer,
@@ -96,7 +96,7 @@ const EVENTS: Event[] = (() => {
       }
     })),
     ...ALBUMS.slice(0, 6).map((album, i): Omit<Event, "id" | "timestamp"> => ({
-      type: "DownloadDirectoryComplete",
+      type: "downloadDirectoryComplete",
       data: {
         version: 1,
         username: USERS[i],
@@ -105,19 +105,19 @@ const EVENTS: Event[] = (() => {
       }
     })),
     {
-      type: "LoginFailed",
+      type: "loginFailed",
       data: { version: 1, ip: address(66), provider: "local", reason: "wrong password" }
     },
     {
-      type: "RelayAgentConnected",
+      type: "relayAgentConnected",
       data: { version: 1, agent: "attic-nas", ipAddress: address(11) }
     },
     {
-      type: "BuddyPresenceChanged",
+      type: "buddyPresenceChanged",
       data: { version: 1, username: USERS[3], presence: "online", previous: "offline" }
     },
     {
-      type: "UserBlocked",
+      type: "userBlocked",
       data: {
         version: 1,
         username: USERS[57],
@@ -128,7 +128,7 @@ const EVENTS: Event[] = (() => {
       }
     },
     {
-      type: "SoulseekClientDisconnected",
+      type: "soulseekClientDisconnected",
       data: { version: 1, message: "the server closed the connection", exception: null }
     }
   ];
@@ -146,7 +146,7 @@ const EVENTS: Event[] = (() => {
 /** The blocks and unblocks of `username`, newest first */
 export const blockEvents = (username: string) =>
   EVENTS.flatMap((e) =>
-    (e.type === "UserBlocked" || e.type === "UserUnblocked") && e.data.username === username
+    (e.type === "userBlocked" || e.type === "userUnblocked") && e.data.username === username
       ? [e]
       : []
   );

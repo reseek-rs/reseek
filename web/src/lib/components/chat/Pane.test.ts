@@ -66,7 +66,7 @@ describe("a chat pane", () => {
   let component: ReturnType<typeof mount> | null = null;
 
   beforeEach(() => {
-    session.principal = { name: "me", role: "Administrator" } as never;
+    session.principal = { name: "me", role: "administrator" } as never;
     app.state = { user: { username: "me" }, server: { state: "loggedIn" } } as never;
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
   });
@@ -98,7 +98,7 @@ describe("a chat pane", () => {
       privateMessage(localId, { username: "server", message: `notice ${localId}` });
     const net = connected(
       (url) => (url.pathname.endsWith("/conversations/server/messages") ? [notice(1)] : undefined),
-      "Administrator"
+      "administrator"
     );
     component = mount(Pane, {
       target: document.body,
@@ -130,7 +130,7 @@ describe("a chat pane", () => {
       if (method === "PUT") return { status: 200 };
       if (method === "POST") return { status: 201 };
       return undefined;
-    }, "Administrator");
+    }, "administrator");
     net.frame("chat.unread", {
       conversations: { alice: 1 },
       rooms: {},
@@ -208,7 +208,7 @@ describe("a chat pane", () => {
         return messages(Number(after) + 1, Math.min(stored, Number(after) + limit));
       const before = Number(url.searchParams.get("before") ?? stored + 1);
       return messages(Math.max(1, before - limit), before - 1);
-    }, "Administrator");
+    }, "administrator");
     component = mount(Pane, {
       target: document.body,
       props: { target: { kind: "user", name: "alice" }, at: 3 }
@@ -329,7 +329,7 @@ describe("a chat pane", () => {
     });
     await flush();
     const joined = (username: string) =>
-      net.frame("rooms.user_joined", {
+      net.frame("rooms.userJoined", {
         roomName: "indie",
         user: { username, status: "online" } as Schemas["RoomUser"]
       });
@@ -341,7 +341,7 @@ describe("a chat pane", () => {
     const first = grid().querySelector("[role=row]");
     // a second join soon after folds into the same row; a leave starts a new one above it
     joined("dave");
-    net.frame("rooms.user_left", { roomName: "indie", username: "carol" });
+    net.frame("rooms.userLeft", { roomName: "indie", username: "carol" });
     await flush();
     expect(lines()).toEqual(["carol left", "carol and dave joined"]);
     expect(grid().querySelectorAll("[role=row]")[1]).toBe(first);
@@ -520,7 +520,7 @@ describe("a chat pane", () => {
       if (url.pathname.endsWith("/users/alice")) return { username: "alice", known: false };
       if (method === "PUT") return { status: 200 };
       return undefined;
-    }, "Administrator");
+    }, "administrator");
     component = mount(Pane, {
       target: document.body,
       props: { target: { kind: "user", name: "alice" } }

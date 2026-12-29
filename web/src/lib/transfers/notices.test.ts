@@ -31,7 +31,7 @@ describe("transfer notifications", () => {
   it("tell of each finished job, a job of one file as a download", async () => {
     const told = vi.spyOn(notifier, "other").mockImplementation(() => {});
     const net = connected(() => undefined);
-    const finished = (fields: Partial<Job>) => net.frame("transfers.job_finished", job(fields));
+    const finished = (fields: Partial<Job>) => net.frame("transfers.jobFinished", job(fields));
     finished({});
     finished({ succeededCount: 0, failedCount: 1 });
     finished({ fileCount: 12, succeededCount: 9, failedCount: 2, canceledCount: 1 });

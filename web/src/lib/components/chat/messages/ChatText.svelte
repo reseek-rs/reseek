@@ -15,7 +15,7 @@
   let { text, watch }: { text: string; watch: string[] } = $props();
 
   const parts = $derived(richText(text, watch));
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
 
   const opens = (link: SlskLink) => (link.folder ? "Browse folder" : "Show file");
 

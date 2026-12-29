@@ -57,7 +57,7 @@
     );
 
   // connecting and disconnecting need ReadWrite; a ReadOnly user sees the state only
-  const allowed = $derived(session.can("ReadWrite"));
+  const allowed = $derived(session.can("readWrite"));
   const hint = $derived(
     [
       view.badge === "unreachable" ? UNREACHABLE_HINT : null,

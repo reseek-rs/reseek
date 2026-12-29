@@ -21,7 +21,7 @@ export const KIND_LABELS: Record<JobKind, string> = {
 /** How each ending reads */
 export const ENDING_LABELS: Record<JobEnding, string> = {
   succeeded: "Succeeded",
-  finished_with_failures: "Finished with failures",
+  finishedWithFailures: "Finished with failures",
   failed: "Failed",
   canceled: "Canceled"
 };
@@ -35,7 +35,7 @@ export const STATE_FILTERS = [
   { id: "paused", label: "Paused" },
   { id: "queued", label: "Queued" },
   { id: "succeeded", label: "Succeeded" },
-  { id: "finished_with_failures", label: "Finished with failures" },
+  { id: "finishedWithFailures", label: "Finished with failures" },
   { id: "failed", label: "Failed" },
   { id: "canceled", label: "Canceled" }
 ] as const;
@@ -83,14 +83,14 @@ export const inState = (job: Job, filter: StateFilter): boolean =>
 
 /** Whether a job ended in a way the user should look at */
 export const endedBadly = (job: Job) =>
-  job.ending === "failed" || job.ending === "finished_with_failures";
+  job.ending === "failed" || job.ending === "finishedWithFailures";
 
 /** The tone a job's state or ending is shown in */
 export const toneOf = (job: Job): "accent" | "success" | "warning" | "danger" | "neutral" => {
   if (job.state === "running") return "accent";
   if (job.state === "paused" || job.state === "queued") return "neutral";
   if (job.ending === "succeeded") return "success";
-  if (job.ending === "finished_with_failures") return "warning";
+  if (job.ending === "finishedWithFailures") return "warning";
   if (job.ending === "failed") return "danger";
   return "neutral";
 };

@@ -29,7 +29,9 @@ pub static SCHEMA: Schema = db::schema!(
   [
     "0001_initial",
     "0002_sample_transfer_state",
-    "0003_state_names"
+    "0003_state_names",
+    "0004_value_names",
+    "0005_type_names"
   ]
 );
 
@@ -341,9 +343,13 @@ fn record(
 #[cfg(test)]
 mod tests {
   use super::*;
-  use api_types::events::{NoFields, UserBlocked};
+  use api_types::analysis::{AnalysisFlag, AnalysisVerdict, GuideKind, GuideLine};
+  use api_types::auth::Role;
+  use api_types::events::{NoFields, ScriptRunCompleted, UserBlocked};
+  use api_types::jobs::{JobEnding, JobStarter, ScheduleName};
   use api_types::transfers::{TransferOutcome, TransferState};
   use api_types::users::blocking::BlockScope;
+  use uuid::Uuid;
 
   async fn log() -> (Arc<EventLog>, EventBus) {
     let bus = EventBus::new();
@@ -434,7 +440,7 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn events_logged_with_the_old_state_names_read_back_with_the_new_ones() {
+  async fn events_logged_with_the_old_value_names_read_back_with_the_new_ones() {
     static BEFORE: Schema = Schema {
       name: SCHEMA.name,
       migrations: SCHEMA.migrations.split_at(2).0,
@@ -445,15 +451,57 @@ mod tests {
       EventType::DownloadFileComplete,
       EventType::PrivateMessageReceived,
       EventType::BuddyPresenceChanged,
+      EventType::TokenCreated,
+      EventType::JobFinished,
+      EventType::FileAnalysisComplete,
     ]
     .into_iter()
     .map(|kind| samples::sample(kind, "x-", now).unwrap())
     .collect();
-    let Event::DownloadFileComplete(complete) = &mut events[0] else {
-      unreachable!("the sample is of the type asked for");
-    };
-    complete.transfer.state = TransferState::Completed(TransferOutcome::Succeeded);
-    // each event's data in the spellings the log held before its third migration
+    events.push(Event::ScriptRunCompleted(ScriptRunCompleted {
+      version: 0,
+      script: "notify".to_string(),
+      run_id: Uuid::nil(),
+      event_id: Uuid::nil(),
+      event_type: EventType::UserBlocked,
+      succeeded: true,
+      exit_code: Some(0),
+      timed_out: false,
+      error: None,
+      duration_ms: 1,
+      output: String::new(),
+    }));
+    for event in &mut events {
+      match event {
+        Event::DownloadFileComplete(complete) => {
+          complete.transfer.state = TransferState::Completed(TransferOutcome::Succeeded);
+        }
+        Event::TokenCreated(token) => token.role = Role::ReadWrite,
+        Event::JobFinished(job) => {
+          job.ending = JobEnding::FinishedWithFailures;
+          job.starter = JobStarter::schedule(ScheduleName::ShareRescan.as_str());
+        }
+        Event::FileAnalysisComplete(analysis) => {
+          let report = &mut analysis.report;
+          report.verdict = AnalysisVerdict::LikelyTranscode;
+          report.flags = vec![AnalysisFlag::BitPadded, AnalysisFlag::DualMono];
+          let layout = report
+            .spectrogram
+            .as_mut()
+            .expect("the sample has a spectrogram");
+          layout.guides = [GuideKind::Encoder, GuideKind::FileLimit]
+            .map(|kind| GuideLine {
+              hz: 22050.0,
+              label: "limit".to_string(),
+              kind,
+            })
+            .to_vec();
+        }
+        _ => {}
+      }
+    }
+    // each event's data in the spellings the log held before its third migration, under its
+    // type's old name, the variant's
     let old = |event: &Event| {
       let mut data = data_of(event);
       match event {
@@ -466,6 +514,17 @@ mod tests {
           data["presence"] = "Online".into();
           data["previous"] = "Offline".into();
         }
+        Event::TokenCreated(_) => data["role"] = "ReadWrite".into(),
+        Event::JobFinished(_) => {
+          data["ending"] = "finished_with_failures".into();
+          data["starter"]["name"] = "share-rescan".into();
+        }
+        Event::FileAnalysisComplete(_) => {
+          data["verdict"] = "likely_transcode".into();
+          data["flags"] = serde_json::json!(["bit_padded", "dual_mono"]);
+          data["spectrogram"]["guides"][1]["kind"] = "file_limit".into();
+        }
+        Event::ScriptRunCompleted(_) => data["eventType"] = "UserBlocked".into(),
         _ => unreachable!("only the events made above"),
       }
       data
@@ -473,13 +532,13 @@ mod tests {
     let dir = tempfile::tempdir().unwrap();
     let location = Location::on_disk(dir.path());
     let db = Database::open(&BEFORE, &location).await.unwrap();
-    let rows: Vec<(String, &'static str, String)> = events
+    let rows: Vec<(String, String, String)> = events
       .iter()
       .enumerate()
       .map(|(i, event)| {
         (
           format!("00000000-0000-0000-0000-00000000000{i}"),
-          event.event_type().name(),
+          format!("{:?}", event.event_type()),
           old(event).to_string(),
         )
       })

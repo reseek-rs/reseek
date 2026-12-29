@@ -1,6 +1,6 @@
 //! How far each browse of a user has received its reply. The latest progress is kept per user
 //! while the browse runs and for five seconds after it ended, so a poll just after still sees
-//! how it ended; it is pushed as `users.browse_progress` at most every 250 ms per user, and
+//! how it ended; it is pushed as `users.browseProgress` at most every 250 ms per user, and
 //! always once at 100 %. A new browse of the same user takes the place of the last.
 
 use std::collections::HashMap;

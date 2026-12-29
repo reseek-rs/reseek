@@ -1,5 +1,5 @@
 //! The public room feed: every message said in any public room. The server sends it only while
-//! asked to, so it is asked for while an event stream follows the `public_rooms` topic, stopped
+//! asked to, so it is asked for while an event stream follows the `publicRooms` topic, stopped
 //! when the last one closes, and asked for again at each login while one does. Its messages are
 //! pushed as they come and never stored.
 

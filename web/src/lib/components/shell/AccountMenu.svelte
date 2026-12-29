@@ -13,6 +13,7 @@
   import Avatar from "#lib/components/users/Avatar.svelte";
   import { toast } from "#lib/feedback/toast.svelte.js";
   import { href } from "#lib/nav.js";
+  import { ROLE_NAME } from "#lib/roleName.js";
   import { session } from "#lib/session.svelte.js";
   import { shortcuts } from "#lib/shell/shortcuts.svelte.js";
   import { sidebar } from "#lib/shell/sidebar.svelte.js";
@@ -20,7 +21,7 @@
   import { ownProfile } from "#lib/users/profile.svelte.js";
 
   const name = $derived(session.principal?.name ?? "");
-  const role = $derived(session.principal?.role ?? "");
+  const role = $derived(session.principal ? ROLE_NAME[session.principal.role] : "");
   let confirming = $state(false);
   /** the menu button, which focus goes back to after what the menu opened */
   let button = $state<HTMLButtonElement | null>(null);

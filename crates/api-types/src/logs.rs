@@ -4,21 +4,20 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-/// How severe a log record is.
+/// How severe a log record is, named as `logging.level` names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub enum LogLevel {
   /// per-item detail
-  Verbose,
+  Trace,
   /// the narrative that explains why something happened
   Debug,
   /// a lifecycle event
-  Information,
+  Info,
   /// degraded or misconfigured, still running
-  Warning,
+  Warn,
   /// something an operator must act on
   Error,
-  /// the process is ending because of it
-  Fatal,
 }
 
 /// One log line.

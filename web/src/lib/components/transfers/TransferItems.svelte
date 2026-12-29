@@ -52,8 +52,8 @@
   let { transfer: t, direction, onremove, onblock, ondetails, analysis }: Props = $props();
 
   const can = $derived(rowActions(t, direction));
-  const write = $derived(session.can("ReadWrite"));
-  const admin = $derived(session.can("Administrator"));
+  const write = $derived(session.can("readWrite"));
+  const admin = $derived(session.can("administrator"));
   const folder = $derived(remoteFolder(t.username, t.filename));
   /** the download waiting first in the local queue, which Start next goes before */
   const firstWaiting = () =>

@@ -43,7 +43,7 @@
   // everything about our own profile: what others are sent and the account behind it, with how
   // others see it always in view, beside the editors or above them on a phone
 
-  const admin = $derived(session.can("Administrator"));
+  const admin = $derived(session.can("administrator"));
   const view = adminView();
   ownProfile.need();
   const interests = new OwnInterests(view);

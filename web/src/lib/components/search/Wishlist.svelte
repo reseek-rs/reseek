@@ -23,7 +23,7 @@
   // again after each turn, which the wishlist's schedule card says ended, and as the screen
   // keeps current
   keepCurrent(() => void wishlist.load());
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const busy = new Busy();
   let text = $state("");
   const items = $derived(wishlist.rows.rows);

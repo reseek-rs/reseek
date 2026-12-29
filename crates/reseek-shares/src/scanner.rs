@@ -472,7 +472,7 @@ pub(super) mod tests {
     // a reused row keeps the attributes it had, so write ones a probe could never produce
     db.write(|conn| {
       conn.execute(
-        "UPDATE files SET attributeJson = '[{\"type\":\"BitRate\",\"value\":999}]' \
+        "UPDATE files SET attributeJson = '[{\"type\":\"bitRate\",\"value\":999}]' \
          WHERE maskedFilename LIKE '%01.mp3'",
         [],
       )

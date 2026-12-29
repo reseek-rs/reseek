@@ -6,15 +6,26 @@ export type LogRecord = Schemas["LogRecord"];
 /** A log record as the live log shows it, numbered in the order the page got it */
 export type Line = { seq: number; record: LogRecord };
 
-/** The levels, their short names and how their rows look */
-export const LEVELS: { level: Schemas["LogLevel"]; short: string; row: string }[] = [
-  { level: "Verbose", short: "VRB", row: "text-fg-muted" },
-  { level: "Debug", short: "DBG", row: "text-fg-muted" },
-  { level: "Information", short: "INF", row: "" },
-  { level: "Warning", short: "WRN", row: "bg-warning-soft/50" },
-  { level: "Error", short: "ERR", row: "bg-danger-soft/50" },
-  { level: "Fatal", short: "FTL", row: "bg-danger-soft/50" }
-];
+type LogLevel = Schemas["LogLevel"];
+
+/** Each level's name and short name, and how its rows look, from the quietest up */
+export const LEVEL: Record<LogLevel, { label: string; short: string; row: string }> = {
+  trace: { label: "Verbose", short: "VRB", row: "text-fg-muted" },
+  debug: { label: "Debug", short: "DBG", row: "text-fg-muted" },
+  info: { label: "Information", short: "INF", row: "" },
+  warn: { label: "Warning", short: "WRN", row: "bg-warning-soft/50" },
+  error: { label: "Error", short: "ERR", row: "bg-danger-soft/50" }
+};
+
+/** The levels in order, with how each is shown */
+export const LEVELS = Object.entries(LEVEL).map(([level, shown]) => ({
+  // the keys of a Record<LogLevel, _> literal are exactly the levels
+  level: level as LogLevel,
+  ...shown
+}));
+
+/** A level's name as the log view writes it: "Information" */
+export const levelLabel = (level: LogLevel) => LEVEL[level].label;
 
 let next = 0;
 

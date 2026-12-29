@@ -31,7 +31,7 @@ export const helloFrame = (
   stream = 1
 ) =>
   frameText(1, "hello", {
-    principal: { name: "reseek", role: "Administrator" },
+    principal: { name: "reseek", role: "administrator" },
     stream,
     resumed: false,
     epoch: EPOCH,
@@ -552,7 +552,7 @@ const report = (
     analyzedAt: "2026-10-28T12:00:00Z",
     durationSeconds: duration,
     claimed: { codec: "flac", sampleRate: 44100, bitDepth: 16, channels: 2, bitrateKbps: null },
-    verdict: "likely_transcode",
+    verdict: "likelyTranscode",
     confidence: 0.89,
     flags: [],
     grid: { codec: "MP3", encoder: "LAME" },

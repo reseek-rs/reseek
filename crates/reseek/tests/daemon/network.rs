@@ -92,7 +92,7 @@ async fn a_server_that_stays_down_is_one_info_line_per_attempt() {
     .collect();
   let first: Vec<&str> = records[..failed[0]]
     .iter()
-    .filter(|record| record.level == LogLevel::Information)
+    .filter(|record| record.level == LogLevel::Info)
     .map(|record| record.message.as_str())
     .filter(|line| line.starts_with("Attempting to connect") || line.starts_with("connecting"))
     .collect();
@@ -100,7 +100,7 @@ async fn a_server_that_stays_down_is_one_info_line_per_attempt() {
   let retries = &records[failed[0]..failed[2]];
   let told: Vec<&str> = retries
     .iter()
-    .filter(|record| record.level == LogLevel::Information)
+    .filter(|record| record.level == LogLevel::Info)
     .map(|record| record.message.as_str())
     .collect();
   assert_eq!(told.len(), 2, "{told:#?}");

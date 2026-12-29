@@ -75,7 +75,7 @@ describe("the groups page", () => {
   });
 
   const start = async () => {
-    session.principal = { name: "me", role: "Administrator" } as never;
+    session.principal = { name: "me", role: "administrator" } as never;
     const net = fakeNetwork((url, method) => {
       if (url.pathname.endsWith("/options/view")) return view();
       if (url.pathname.endsWith("/groups")) {
@@ -158,7 +158,7 @@ describe("the groups page", () => {
   describe("who is in a group, in its editor", () => {
     /** The page with alice in jazz by hand, bob in rock, and buddies in the group of their name */
     const openMembers = async () => {
-      session.principal = { name: "me", role: "Administrator" } as never;
+      session.principal = { name: "me", role: "administrator" } as never;
       app.state = { user: { username: "me" } } as never;
       const inGroups = (username: string, groups: string[]) =>
         userSummary(username, {
@@ -260,7 +260,7 @@ describe("the groups page", () => {
   });
 
   it("previews the profile for the user named, and says which group each value is from", async () => {
-    session.principal = { name: "me", role: "ReadOnly" } as never;
+    session.principal = { name: "me", role: "readOnly" } as never;
     const net = fakeNetwork((url) => {
       if (url.pathname.endsWith("/groups")) return { groups: [group("buddies")] };
       if (url.pathname.endsWith("/profile/preview/alice")) return previewOf("alice");
@@ -289,7 +289,7 @@ describe("the groups page", () => {
   });
 
   it("shows no other user's profile when the one named can't be loaded", async () => {
-    session.principal = { name: "me", role: "ReadOnly" } as never;
+    session.principal = { name: "me", role: "readOnly" } as never;
     fakeNetwork((url) => {
       if (url.pathname.endsWith("/groups")) return { groups: [group("buddies")] };
       if (url.pathname.endsWith("/profile/preview/bob"))
@@ -318,7 +318,7 @@ describe("the groups page", () => {
   });
 
   it("reads the preview again when the user in it changes, and for no other user", async () => {
-    session.principal = { name: "me", role: "ReadOnly" } as never;
+    session.principal = { name: "me", role: "readOnly" } as never;
     let description = "hi from jazz";
     const net = fakeNetwork((url) => {
       if (url.pathname.endsWith("/groups")) return { groups: [group("buddies")] };
@@ -350,7 +350,7 @@ describe("the groups page", () => {
   describe("previewing the profile for groups", () => {
     /** The page with the preview set to groups; `answer` is asked for the preview in given groups */
     const openGroups = async (answer: (groups: string[]) => unknown) => {
-      session.principal = { name: "me", role: "ReadOnly" } as never;
+      session.principal = { name: "me", role: "readOnly" } as never;
       const daemon = { groups: ["privileged", "jazz", "rock", "default"] };
       const net = fakeNetwork((url) => {
         if (url.pathname.endsWith("/groups")) return { groups: daemon.groups.map((n) => group(n)) };
@@ -496,7 +496,7 @@ describe("the groups page", () => {
 
   describe("with a daemon that refuses a write made against options it has changed since", () => {
     const openPage = async (groups: object[]) => {
-      session.principal = { name: "me", role: "Administrator" } as never;
+      session.principal = { name: "me", role: "administrator" } as never;
       let options = view();
       let changes = 0;
       const net = fakeNetwork((url, method, body) => {

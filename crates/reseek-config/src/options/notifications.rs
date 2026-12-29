@@ -64,7 +64,7 @@ pub struct Notifications {
   pub search: SearchNotifications,
 }
 
-/// Notifications of jobs other than download jobs, which `transfers.job_finished` covers. Each
+/// Notifications of jobs other than download jobs, which `transfers.jobFinished` covers. Each
 /// type is `off`, or announced by `sound`, by a `desktop` notification, or by `both`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Cascade)]
 #[serde(default)]

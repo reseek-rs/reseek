@@ -78,7 +78,7 @@ const ENCODER = ["#5ad2ff", "#7cffb2", "#c3a6ff", "#ffffff", "#ffb86b"];
 
 /** A guide line's color: the file limit red, the analyzer's cutoff yellow, encoders by turn */
 export const guideColor = (guide: Guide, guides: Guide[]) =>
-  guide.kind === "file_limit"
+  guide.kind === "fileLimit"
     ? "#ff7878"
     : guide.kind === "cutoff"
       ? "#ffd850"

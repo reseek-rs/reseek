@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 /// What a job does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum JobKind {
   /// files downloaded together: a file, a folder, an album or a pick from a search
   Download,
@@ -23,7 +23,7 @@ pub enum JobKind {
 
 /// Where a job is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum JobState {
   /// waiting for its turn
   Queued,
@@ -37,7 +37,7 @@ pub enum JobState {
 
 /// How a job ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum JobEnding {
   /// every part succeeded, or the parts that did not were canceled
   Succeeded,
@@ -51,7 +51,7 @@ pub enum JobEnding {
 
 /// Who or what started a job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum JobStarterKind {
   /// a user of this reseek, through the UI or the API
   You,
@@ -189,7 +189,7 @@ pub struct Job {
 
 /// Where a part of a job is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum JobPartState {
   /// waiting for its turn
   Waiting,
@@ -276,7 +276,7 @@ pub struct JobStarted {
 /// The recurring work the schedules card shows, by the name the API, the jobs it starts and
 /// its kept last run know it by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "kebab-case")]
+#[serde(rename_all = "camelCase")]
 pub enum ScheduleName {
   /// rescans the shared folders
   ShareRescan,
@@ -296,11 +296,11 @@ impl ScheduleName {
   /// The name as the API writes it.
   pub fn as_str(self) -> &'static str {
     match self {
-      Self::ShareRescan => "share-rescan",
+      Self::ShareRescan => "shareRescan",
       Self::Cleanup => "cleanup",
       Self::Vacuum => "vacuum",
-      Self::ReleaseCheck => "release-check",
-      Self::CountryDatabase => "country-database",
+      Self::ReleaseCheck => "releaseCheck",
+      Self::CountryDatabase => "countryDatabase",
       Self::Wishlist => "wishlist",
     }
   }

@@ -11,11 +11,12 @@
   import { Busy } from "#lib/feedback/busy.svelte.js";
   import { CopyButton } from "#lib/feedback/clipboard.svelte.js";
   import { call } from "#lib/request.js";
+  import { ROLE_NAME } from "#lib/roleName.js";
   import { type Role, session } from "#lib/session.svelte.js";
 
   let { open = $bindable(), oncreated }: { open: boolean; oncreated: () => void } = $props();
 
-  const ROLES: Role[] = ["ReadOnly", "ReadWrite", "Administrator"];
+  const ROLES: Role[] = ["readOnly", "readWrite", "administrator"];
   const EXPIRIES = [
     { value: "7d", label: "A week" },
     { value: "30d", label: "30 days" },
@@ -27,7 +28,7 @@
   // a token may do at most what its creator may
   const roles = $derived(ROLES.filter((r) => session.can(r)));
   let name = $state("");
-  let role = $state<Role>("ReadOnly");
+  let role = $state<Role>("readOnly");
   let expiresIn = $state<string | null>("90d");
   let cidr = $state("");
   let created = $state.raw<Schemas["CreatedToken"] | null>(null);
@@ -101,7 +102,7 @@
         <Select
           aria-label="Role"
           bind:value={role}
-          options={roles.map((r) => ({ value: r, label: r }))} />
+          options={roles.map((r) => ({ value: r, label: ROLE_NAME[r] }))} />
       </Field>
       <Field label="Expires">
         <Select aria-label="Expires" bind:value={expiresIn} options={EXPIRIES} />

@@ -72,8 +72,8 @@ const tick = (topics: string[], n: number): Frame[] => [
     : []),
   ...(topics.includes("metrics") ? [{ type: "metrics.update", data: metrics() } as Frame] : []),
   // the busy rooms say something every other second or so
-  ...(topics.includes("public_rooms") && n % 3 !== 0
-    ? [{ type: "rooms.public_message", data: publicMessage(n) } as Frame]
+  ...(topics.includes("publicRooms") && n % 3 !== 0
+    ? [{ type: "rooms.publicMessage", data: publicMessage(n) } as Frame]
     : [])
 ];
 

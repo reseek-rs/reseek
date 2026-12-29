@@ -30,6 +30,7 @@
   import { Grid, keptIn } from "#lib/lists/table.svelte.js";
   import { Loader } from "#lib/loader.svelte.js";
   import { call } from "#lib/request.js";
+  import { ROLE_NAME } from "#lib/roleName.js";
   import { clock } from "#lib/ui/clock.svelte.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
 
@@ -69,7 +70,7 @@
     return iso ? Date.parse(iso) : 0;
   };
   /** the role a token acts with now; one whose owner has no role now is refused */
-  const roleOf = (t: Listed) => t.role ?? "None";
+  const roleOf = (t: Listed) => (t.role ? ROLE_NAME[t.role] : "None");
 
   // a phone keeps the name and the revoke button, with the role and expiry under the name
   const grid = new Grid<Listed>({
@@ -189,7 +190,7 @@
                 <Tooltip
                   text={
                     t.role
-                      ? `Made as ${t.grantedRole}, held to its owner's role`
+                      ? `Made as ${ROLE_NAME[t.grantedRole]}, held to its owner's role`
                       : "Refused, its owner has no role now"
                   }
                   dense>

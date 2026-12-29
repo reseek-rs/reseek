@@ -47,7 +47,7 @@ export const finishedOf = (metrics: Schemas["TransferMetrics"] | null): number |
 const queries = {
   summary: (w: Window) => ({ start: w.start, end: w.end }),
   histogram: (w: Window, buckets: number) => ({ start: w.start, end: w.end, buckets }),
-  leaderboard: (w: Window, direction: Direction, sortBy: Schemas["LeaderboardSort"] = "Count") => ({
+  leaderboard: (w: Window, direction: Direction, sortBy: Schemas["LeaderboardSort"] = "count") => ({
     direction,
     start: w.start,
     end: w.end,

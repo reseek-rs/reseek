@@ -143,7 +143,7 @@
   });
   const shared = $derived(grid.rows);
   const excluded = $derived(rows.rows.filter((r) => r.isExcluded));
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const busy = new Busy();
   let open = $state<Row | null>(null);
   const opened = kept(() => open);
@@ -176,7 +176,7 @@
   });
 
   // who sees each share is an option, changed here when the options can be changed from a page
-  const admin = $derived(session.can("Administrator"));
+  const admin = $derived(session.can("administrator"));
   const view = adminView();
   $effect(() => live.on("application.options", () => void shares.load()));
   const visibleTo = $derived((valueAt(view.data?.values, VISIBLE_TO) ?? {}) as VisibleTo);

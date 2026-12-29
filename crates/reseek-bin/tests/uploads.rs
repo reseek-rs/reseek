@@ -283,7 +283,7 @@ async fn a_second_request_waits_its_place_and_starts_once_the_first_ends() {
     (big + small) as f64
   );
   assert_eq!(metric(&api, "reseek_enqueue_requests_accepted").await, 3.0);
-  let complete = events(&api, "UploadFileComplete", 2).await;
+  let complete = events(&api, "uploadFileComplete", 2).await;
   assert!(
     complete
       .iter()

@@ -27,7 +27,7 @@ const daemon = (read: () => unknown = () => undefined, revision = 0) => {
             answers.push(() => resolve({ revision: ++revision, pins: body }))
           )
         : read(),
-    "ReadWrite"
+    "readWrite"
   );
   const writes = () => network.requests.filter((r) => r.method === "PUT");
   return {

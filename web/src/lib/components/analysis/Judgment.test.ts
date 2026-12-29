@@ -19,7 +19,7 @@ describe("the judgment form", () => {
   });
 
   it("keeps an edit through a report read again and takes a judgment kept since", () => {
-    session.principal = { name: "me", role: "ReadWrite" } as never;
+    session.principal = { name: "me", role: "readWrite" } as never;
     const shown = box(report(null));
     component = mount(Judgment, {
       target: document.body,

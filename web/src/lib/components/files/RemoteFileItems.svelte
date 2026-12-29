@@ -24,7 +24,7 @@
 
   let { path, username, ondownload, ondetails }: Props = $props();
   // a file of the user's own shares can be sent to another user
-  const ours = $derived(username === app.state?.user.username && session.can("ReadWrite"));
+  const ours = $derived(username === app.state?.user.username && session.can("readWrite"));
 </script>
 
 <!-- a file in someone's share: download it, go to its folder, copy where it is, see its details -->

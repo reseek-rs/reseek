@@ -64,7 +64,7 @@
   const selected = new SvelteSet<string>();
   /** every folder opens, so the dialog shows every file */
   const expansion = new Expansion(true);
-  const write = $derived(session.can("ReadWrite") && connected);
+  const write = $derived(session.can("readWrite") && connected);
 
   const shown = $derived.by(() => {
     const filters = parseFilters(text);
@@ -206,7 +206,7 @@
       onclear={() => selected.clear()} />
   {/if}
   {#snippet footer()}
-    {#if session.can("ReadWrite")}
+    {#if session.can("readWrite")}
       <Button
         icon="start"
         disabled={!connected || !files.length}

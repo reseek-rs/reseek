@@ -337,7 +337,7 @@ mod tests {
   #[tokio::test]
   async fn a_token_is_created_used_listed_and_revoked() {
     let app = app(TRUSTED, &[]).await;
-    let created = create(&app, json!({ "name": "backup", "role": "ReadOnly" })).await;
+    let created = create(&app, json!({ "name": "backup", "role": "readOnly" })).await;
     let secret = created["secret"].as_str().unwrap().to_string();
     assert!(secret.starts_with("slsk_") && secret.len() == 45);
     assert_eq!(created["token"]["prefix"], &secret[5..13]);
@@ -411,7 +411,7 @@ mod tests {
   #[tokio::test]
   async fn a_token_can_not_mint_tokens_nor_exceed_its_creators_role() {
     let app = app(TRUSTED, &[]).await;
-    let admin = create(&app, json!({ "name": "admin", "role": "Administrator" })).await;
+    let admin = create(&app, json!({ "name": "admin", "role": "administrator" })).await;
     let secret = admin["secret"].as_str().unwrap();
     let minted = app
       .send_from(
@@ -420,7 +420,7 @@ mod tests {
           request(
             "POST",
             "/api/v0/tokens",
-            Some(json!({ "name": "x", "role": "ReadOnly" })),
+            Some(json!({ "name": "x", "role": "readOnly" })),
           ),
           secret,
         ),
@@ -443,26 +443,26 @@ mod tests {
       .await;
     assert_eq!(extended.status, 403, "nor can it put off its own expiry");
     for (body, status) in [
-      (json!({ "name": "", "role": "ReadOnly" }), 400),
-      (json!({ "name": "x".repeat(65), "role": "ReadOnly" }), 400),
+      (json!({ "name": "", "role": "readOnly" }), 400),
+      (json!({ "name": "x".repeat(65), "role": "readOnly" }), 400),
       (
-        json!({ "name": "x", "role": "ReadOnly", "expiresIn": "1d", "expiresAt": "2099-01-01T00:00:00Z" }),
+        json!({ "name": "x", "role": "readOnly", "expiresIn": "1d", "expiresAt": "2099-01-01T00:00:00Z" }),
         400,
       ),
       (
-        json!({ "name": "x", "role": "ReadOnly", "expiresIn": "soon" }),
+        json!({ "name": "x", "role": "readOnly", "expiresIn": "soon" }),
         400,
       ),
       (
-        json!({ "name": "x", "role": "ReadOnly", "expiresAt": "2000-01-01T00:00:00Z" }),
+        json!({ "name": "x", "role": "readOnly", "expiresAt": "2000-01-01T00:00:00Z" }),
         400,
       ),
       (
-        json!({ "name": "x", "role": "ReadOnly", "expiresAt": "+10000-01-01T00:00:00Z" }),
+        json!({ "name": "x", "role": "readOnly", "expiresAt": "+10000-01-01T00:00:00Z" }),
         400,
       ),
       (
-        json!({ "name": "x", "role": "ReadOnly", "cidr": "10.0.0.0/33" }),
+        json!({ "name": "x", "role": "readOnly", "cidr": "10.0.0.0/33" }),
         400,
       ),
     ] {
@@ -499,7 +499,7 @@ mod tests {
             request(
               "POST",
               "/api/v0/tokens",
-              Some(json!({ "name": "x", "role": "Administrator" })),
+              Some(json!({ "name": "x", "role": "administrator" })),
             ),
             "cookie",
             &cookie,
@@ -512,7 +512,7 @@ mod tests {
     assert_eq!(above.status, 403, "no role above the creator's own");
     let narrow = create(
       &app,
-      json!({ "name": "lan", "role": "ReadOnly", "cidr": "10.0.0.0/8", "expiresIn": "1h" }),
+      json!({ "name": "lan", "role": "readOnly", "cidr": "10.0.0.0/8", "expiresIn": "1h" }),
     )
     .await;
     let secret = narrow["secret"].as_str().unwrap().to_string();
@@ -573,7 +573,7 @@ mod tests {
       std::fs::write(app.dir.path().join("config.toml"), text).unwrap();
       app.state.config.reload().await.unwrap();
     };
-    let by_network = create(&app, json!({ "name": "lan", "role": "Administrator" })).await;
+    let by_network = create(&app, json!({ "name": "lan", "role": "administrator" })).await;
     let by_network = by_network["secret"].as_str().unwrap().to_string();
     let me = async |secret: &str| {
       app
@@ -583,10 +583,10 @@ mod tests {
         )
         .await
     };
-    assert_eq!(me(&by_network).await.json()["role"], "Administrator");
+    assert_eq!(me(&by_network).await.json()["role"], "administrator");
 
     reload(config("\"127.0.0.0/8\"", "readonly")).await;
-    assert_eq!(me(&by_network).await.json()["role"], "ReadOnly");
+    assert_eq!(me(&by_network).await.json()["role"], "readOnly");
     reload(config("\"10.0.0.0/8\"", "administrator")).await;
     let refused = me(&by_network).await;
     assert_eq!(refused.status, 401, "the network is trusted no more");
@@ -644,7 +644,7 @@ mod tests {
             request(
               "POST",
               "/api/v0/tokens",
-              Some(json!({ "name": "proxied", "role": "Administrator" })),
+              Some(json!({ "name": "proxied", "role": "administrator" })),
             ),
             "x-authentik-username",
             "alice",
@@ -656,15 +656,15 @@ mod tests {
       .await;
     assert_eq!(by_proxy.status, 201, "{:?}", by_proxy.body);
     let secret = by_proxy.json()["secret"].as_str().unwrap().to_string();
-    assert_eq!(me(&secret).await.json()["role"], "Administrator");
+    assert_eq!(me(&secret).await.json()["role"], "administrator");
     assert_eq!(
       me(&older).await.json()["role"],
-      "ReadOnly",
+      "readOnly",
       "resolves again"
     );
 
     reload(config("readonly = [\"admins\"]\n")).await;
-    assert_eq!(me(&secret).await.json()["role"], "ReadOnly");
+    assert_eq!(me(&secret).await.json()["role"], "readOnly");
     reload(config("readwrite = [\"staff\"]\n")).await;
     let refused = me(&secret).await;
     assert_eq!(refused.status, 401, "their groups give no role now");
@@ -699,7 +699,7 @@ mod tests {
             request(
               "POST",
               "/api/v0/tokens",
-              Some(json!({ "name": "script", "role": "ReadOnly" })),
+              Some(json!({ "name": "script", "role": "readOnly" })),
             ),
             "cookie",
             &cookie,
@@ -763,7 +763,7 @@ mod tests {
             request(
               "POST",
               "/api/v0/tokens",
-              Some(json!({ "name": "script", "role": "ReadWrite" })),
+              Some(json!({ "name": "script", "role": "readWrite" })),
             ),
             "cookie",
             &cookie,
@@ -774,7 +774,7 @@ mod tests {
       )
       .await;
     assert_eq!(made.status, 201, "{:?}", made.body);
-    assert_eq!(made.json()["token"]["role"], "ReadWrite");
+    assert_eq!(made.json()["token"]["role"], "readWrite");
     let listed = async || {
       let all = app
         .send(request("GET", "/api/v0/tokens", None))
@@ -789,13 +789,13 @@ mod tests {
         .clone();
       (token["role"].clone(), token["grantedRole"].clone())
     };
-    assert_eq!(listed().await, (json!("ReadWrite"), json!("ReadWrite")));
+    assert_eq!(listed().await, (json!("readWrite"), json!("readWrite")));
     reload(viewer("readonly")).await;
-    assert_eq!(listed().await, (json!("ReadOnly"), json!("ReadWrite")));
+    assert_eq!(listed().await, (json!("readOnly"), json!("readWrite")));
     reload(TRUSTED.to_string()).await;
     assert_eq!(
       listed().await,
-      (json!(null), json!("ReadWrite")),
+      (json!(null), json!("readWrite")),
       "refused while its owner has no role"
     );
   }

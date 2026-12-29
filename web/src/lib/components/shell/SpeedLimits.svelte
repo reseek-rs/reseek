@@ -21,7 +21,7 @@
   let { children }: Props = $props();
 
   const limits = $derived(speedLimitsOf(app.options, app.state));
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   /** how long a switch the daemon took waits for the state frame to say so */
   const FRAME_WAIT_MS = 5_000;
   /** the choice sent and not yet back in the state frame */
@@ -98,7 +98,7 @@
         {@render pair("Normal limits", limits.normal, !alternative)}
         {@render pair("Alternative limits", limits.alt, alternative)}
       </div>
-      {#if session.can("Administrator")}
+      {#if session.can("administrator")}
         <a
           class="text-xs text-accent hover:underline"
           href={href("/system/settings?section=transfers")}>

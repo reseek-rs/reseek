@@ -38,7 +38,7 @@ describe("your own profile page", () => {
 
   /** Signs in as an administrator who may edit the profile, and gives the options that hold it */
   const asAdmin = () => {
-    session.principal = { name: "me", role: "Administrator" } as never;
+    session.principal = { name: "me", role: "administrator" } as never;
     app.state = {
       user: {
         username: "me",

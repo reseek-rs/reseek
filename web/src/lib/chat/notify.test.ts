@@ -104,7 +104,7 @@ describe("what a mode delivers", () => {
     fakeNetwork(
       ({ pathname }) => {
         if (pathname.endsWith("/api/v0/session")) {
-          return { name: "admin", role: "Administrator", session: null };
+          return { name: "admin", role: "administrator", session: null };
         }
         if (pathname.endsWith("/api/v0/application")) return { user: {} };
         if (pathname.endsWith("/api/v0/options")) return { values: {}, revision: "1" };

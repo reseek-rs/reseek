@@ -96,7 +96,7 @@
     <span class="shrink-0 text-xs text-fg-muted">Queued</span>
   {:else if fill === "done"}
     <CheckIcon class="size-4 shrink-0 text-success-icon" aria-label="Downloaded" />
-  {:else if fill === "failed" && download && session.can("ReadWrite")}
+  {:else if fill === "failed" && download && session.can("readWrite")}
     <Tooltip text={download.exception ?? undefined} {dormant}>
       {#snippet child({ props })}
         <Button

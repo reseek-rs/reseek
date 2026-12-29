@@ -2109,12 +2109,12 @@
           {
             "name": "type",
             "in": "query",
-            "description": "only events of these types: comma-separated names in any case; every type when left out",
+            "description": "only events of these types: comma-separated names; every type when left out",
             "required": false,
             "schema": {
               "type": "string"
             },
-            "example": "DownloadFileComplete,DownloadFileFailed"
+            "example": "downloadFileComplete,downloadFileFailed"
           },
           {
             "name": "username",
@@ -2197,7 +2197,7 @@
           {
             "name": "type",
             "in": "path",
-            "description": "the event type, in any case",
+            "description": "the event type",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/EventType"
@@ -5153,7 +5153,7 @@
           {
             "name": "topics",
             "in": "query",
-            "description": "the topics to follow, comma-separated: `application`, `logs`, `metrics`, `search`,\n`search:<id>`, `transfers`, `jobs`, `conversations`, `rooms`, `public_rooms`, `users`, `events`,\n`activity`; `application` when left out",
+            "description": "the topics to follow, comma-separated: `application`, `logs`, `metrics`, `search`,\n`search:<id>`, `transfers`, `jobs`, `conversations`, `rooms`, `publicRooms`, `users`, `events`,\n`activity`; `application` when left out",
             "required": false,
             "schema": {
               "type": "string"
@@ -10853,7 +10853,7 @@
           {
             "name": "sortBy",
             "in": "query",
-            "description": "the column to rank by, in any case; `Count` when left out",
+            "description": "the column to rank by, in any case; `count` when left out",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/LeaderboardSort"
@@ -17066,8 +17066,8 @@
         "description": "A finding reported alongside the verdict, independent of the cutoff.",
         "enum": [
           "upsampled",
-          "bit_padded",
-          "dual_mono"
+          "bitPadded",
+          "dualMono"
         ]
       },
       "AnalysisJob": {
@@ -17404,9 +17404,9 @@
         "description": "The analyzer's reading of whether the audio matches the format the file claims.",
         "enum": [
           "consistent",
-          "likely_transcode",
-          "mixed_sources",
-          "possibly_lossy",
+          "likelyTranscode",
+          "mixedSources",
+          "possiblyLossy",
           "inconclusive"
         ]
       },
@@ -17989,7 +17989,7 @@
       },
       "BuddyPresenceChanged": {
         "type": "object",
-        "description": "The data of `BuddyPresenceChanged`, and of the `users.presence` frame.",
+        "description": "The data of `buddyPresenceChanged`, and of the `users.presence` frame.",
         "required": [
           "version",
           "username",
@@ -19130,7 +19130,7 @@
       },
       "DownloadDirectoryComplete": {
         "type": "object",
-        "description": "The data of `DownloadDirectoryComplete`.",
+        "description": "The data of `downloadDirectoryComplete`.",
         "required": [
           "version",
           "localDirectoryName",
@@ -19168,7 +19168,7 @@
       },
       "DownloadFileComplete": {
         "type": "object",
-        "description": "The data of `DownloadFileComplete`.",
+        "description": "The data of `downloadFileComplete`.",
         "required": [
           "version",
           "localFilename",
@@ -19198,7 +19198,7 @@
       },
       "DownloadFileFailed": {
         "type": "object",
-        "description": "The data of `DownloadFileFailed`.",
+        "description": "The data of `downloadFileFailed`.",
         "required": [
           "version",
           "stage",
@@ -19241,7 +19241,7 @@
       },
       "DownloadJobFinished": {
         "type": "object",
-        "description": "A download job ended: every download queued in one go has succeeded, failed or been\ncanceled. Sent once per job, as the `transfers.job_finished` frame; a job left with no\ndownload, every one removed, is not told of.",
+        "description": "A download job ended: every download queued in one go has succeeded, failed or been\ncanceled. Sent once per job, as the `transfers.jobFinished` frame; a job left with no\ndownload, every one removed, is not told of.",
         "required": [
           "id",
           "usernames",
@@ -19406,7 +19406,7 @@
       },
       "EnqueueDownloadJobRequest": {
         "type": "object",
-        "description": "Downloads everything picked in one go as one download job, such as a file, an album whose\ndiscs go to folders of their own, or files from several users picked from one search. The\njob is told of once, by a `transfers.job_finished` frame, when every one of its downloads\nhas ended.",
+        "description": "Downloads everything picked in one go as one download job, such as a file, an album whose\ndiscs go to folders of their own, or files from several users picked from one search. The\njob is told of once, by a `transfers.jobFinished` frame, when every one of its downloads\nhas ended.",
         "required": [
           "groups"
         ],
@@ -19438,7 +19438,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "the job's id, which its downloads and its `transfers.job_finished` frame carry"
+            "description": "the job's id, which its downloads and its `transfers.jobFinished` frame carry"
           }
         }
       },
@@ -19582,7 +19582,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "DownloadFileComplete"
+                  "downloadFileComplete"
                 ]
               }
             }
@@ -19602,7 +19602,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "DownloadDirectoryComplete"
+                  "downloadDirectoryComplete"
                 ]
               }
             }
@@ -19622,7 +19622,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "UploadFileComplete"
+                  "uploadFileComplete"
                 ]
               }
             }
@@ -19642,7 +19642,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "PrivateMessageReceived"
+                  "privateMessageReceived"
                 ]
               }
             }
@@ -19662,7 +19662,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "RoomMessageReceived"
+                  "roomMessageReceived"
                 ]
               }
             }
@@ -19682,7 +19682,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "UserBlocked"
+                  "userBlocked"
                 ]
               }
             }
@@ -19702,7 +19702,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "UserUnblocked"
+                  "userUnblocked"
                 ]
               }
             }
@@ -19722,7 +19722,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "BuddyPresenceChanged"
+                  "buddyPresenceChanged"
                 ]
               }
             }
@@ -19742,7 +19742,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "TokenCreated"
+                  "tokenCreated"
                 ]
               }
             }
@@ -19762,7 +19762,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "TokenRevoked"
+                  "tokenRevoked"
                 ]
               }
             }
@@ -19782,7 +19782,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "SessionCreated"
+                  "sessionCreated"
                 ]
               }
             }
@@ -19802,7 +19802,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "SessionRevoked"
+                  "sessionRevoked"
                 ]
               }
             }
@@ -19822,7 +19822,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "LoginFailed"
+                  "loginFailed"
                 ]
               }
             }
@@ -19842,7 +19842,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "FileAnalysisComplete"
+                  "fileAnalysisComplete"
                 ]
               }
             }
@@ -19862,7 +19862,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "DownloadFileFailed"
+                  "downloadFileFailed"
                 ]
               }
             }
@@ -19882,7 +19882,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "ScriptRunCompleted"
+                  "scriptRunCompleted"
                 ]
               }
             }
@@ -19902,7 +19902,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "SoulseekClientConnected"
+                  "soulseekClientConnected"
                 ]
               }
             }
@@ -19922,7 +19922,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "SoulseekClientDisconnected"
+                  "soulseekClientDisconnected"
                 ]
               }
             }
@@ -19942,7 +19942,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "RelayAgentConnected"
+                  "relayAgentConnected"
                 ]
               }
             }
@@ -19962,7 +19962,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "RelayAgentDisconnected"
+                  "relayAgentDisconnected"
                 ]
               }
             }
@@ -19982,7 +19982,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "RelayAgentSharesUpdated"
+                  "relayAgentSharesUpdated"
                 ]
               }
             }
@@ -20002,7 +20002,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "JobFinished"
+                  "jobFinished"
                 ]
               }
             }
@@ -20022,7 +20022,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "Noop"
+                  "noop"
                 ]
               }
             }
@@ -20079,31 +20079,31 @@
       },
       "EventType": {
         "type": "string",
-        "description": "What kind of event something is, written as its name and read ignoring case.",
+        "description": "What kind of event something is, written and read as its name.",
         "enum": [
-          "DownloadFileComplete",
-          "DownloadDirectoryComplete",
-          "UploadFileComplete",
-          "PrivateMessageReceived",
-          "RoomMessageReceived",
-          "UserBlocked",
-          "UserUnblocked",
-          "BuddyPresenceChanged",
-          "TokenCreated",
-          "TokenRevoked",
-          "SessionCreated",
-          "SessionRevoked",
-          "LoginFailed",
-          "FileAnalysisComplete",
-          "DownloadFileFailed",
-          "ScriptRunCompleted",
-          "SoulseekClientConnected",
-          "SoulseekClientDisconnected",
-          "RelayAgentConnected",
-          "RelayAgentDisconnected",
-          "RelayAgentSharesUpdated",
-          "JobFinished",
-          "Noop"
+          "downloadFileComplete",
+          "downloadDirectoryComplete",
+          "uploadFileComplete",
+          "privateMessageReceived",
+          "roomMessageReceived",
+          "userBlocked",
+          "userUnblocked",
+          "buddyPresenceChanged",
+          "tokenCreated",
+          "tokenRevoked",
+          "sessionCreated",
+          "sessionRevoked",
+          "loginFailed",
+          "fileAnalysisComplete",
+          "downloadFileFailed",
+          "scriptRunCompleted",
+          "soulseekClientConnected",
+          "soulseekClientDisconnected",
+          "relayAgentConnected",
+          "relayAgentDisconnected",
+          "relayAgentSharesUpdated",
+          "jobFinished",
+          "noop"
         ]
       },
       "ExceptionCount": {
@@ -20384,7 +20384,7 @@
             }
           }
         ],
-        "description": "The data of `FileAnalysisComplete`: the report without its per-window measures."
+        "description": "The data of `fileAnalysisComplete`: the report without its per-window measures."
       },
       "FileAttribute": {
         "type": "object",
@@ -20411,11 +20411,11 @@
           {
             "type": "string",
             "enum": [
-              "BitRate",
-              "Length",
-              "VariableBitRate",
-              "SampleRate",
-              "BitDepth"
+              "bitRate",
+              "length",
+              "variableBitRate",
+              "sampleRate",
+              "bitDepth"
             ]
           },
           {
@@ -21028,7 +21028,7 @@
         "description": "What a guide line marks.",
         "enum": [
           "encoder",
-          "file_limit",
+          "fileLimit",
           "cutoff"
         ]
       },
@@ -21426,14 +21426,14 @@
         "description": "How a job ended.",
         "enum": [
           "succeeded",
-          "finished_with_failures",
+          "finishedWithFailures",
           "failed",
           "canceled"
         ]
       },
       "JobFinished": {
         "type": "object",
-        "description": "The data of `JobFinished`.",
+        "description": "The data of `jobFinished`.",
         "required": [
           "version",
           "id",
@@ -22054,9 +22054,9 @@
         "type": "string",
         "description": "The column a leaderboard is ordered by.",
         "enum": [
-          "Count",
-          "TotalBytes",
-          "AverageSpeed"
+          "count",
+          "totalBytes",
+          "averageSpeed"
         ]
       },
       "LimitMeasure": {
@@ -22286,7 +22286,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "application.server_message"
+                  "application.serverMessage"
                 ]
               }
             }
@@ -22452,7 +22452,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "search.wishlist_found"
+                  "search.wishlistFound"
                 ]
               }
             }
@@ -22572,7 +22572,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "transfers.job_finished"
+                  "transfers.jobFinished"
                 ]
               }
             }
@@ -22655,7 +22655,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "files.analysis_queued"
+                  "files.analysisQueued"
                 ]
               }
             }
@@ -22821,7 +22821,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "rooms.user_joined"
+                  "rooms.userJoined"
                 ]
               }
             }
@@ -22841,7 +22841,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "rooms.user_left"
+                  "rooms.userLeft"
                 ]
               }
             }
@@ -22861,7 +22861,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "rooms.user_status"
+                  "rooms.userStatus"
                 ]
               }
             }
@@ -22888,7 +22888,7 @@
           },
           {
             "type": "object",
-            "description": "a message in any public room, while a stream follows the `public_rooms` topic; not stored",
+            "description": "a message in any public room, while a stream follows the `publicRooms` topic; not stored",
             "required": [
               "data",
               "type"
@@ -22896,12 +22896,12 @@
             "properties": {
               "data": {
                 "$ref": "#/components/schemas/PublicRoomMessage",
-                "description": "a message in any public room, while a stream follows the `public_rooms` topic; not stored"
+                "description": "a message in any public room, while a stream follows the `publicRooms` topic; not stored"
               },
               "type": {
                 "type": "string",
                 "enum": [
-                  "rooms.public_message"
+                  "rooms.publicMessage"
                 ]
               }
             }
@@ -22921,7 +22921,7 @@
               "type": {
                 "type": "string",
                 "enum": [
-                  "users.browse_progress"
+                  "users.browseProgress"
                 ]
               }
             }
@@ -23123,14 +23123,13 @@
       },
       "LogLevel": {
         "type": "string",
-        "description": "How severe a log record is.",
+        "description": "How severe a log record is, named as `logging.level` names it.",
         "enum": [
-          "Verbose",
-          "Debug",
-          "Information",
-          "Warning",
-          "Error",
-          "Fatal"
+          "trace",
+          "debug",
+          "info",
+          "warn",
+          "error"
         ]
       },
       "LogRecord": {
@@ -23172,7 +23171,7 @@
       },
       "LoginFailed": {
         "type": "object",
-        "description": "The data of `LoginFailed`.",
+        "description": "The data of `loginFailed`.",
         "required": [
           "version",
           "provider",
@@ -24737,7 +24736,7 @@
       },
       "PrivateMessageReceived": {
         "type": "object",
-        "description": "The data of `PrivateMessageReceived`, raised again at each login until the message is read;\na repeat carries the first one's `localId`.",
+        "description": "The data of `privateMessageReceived`, raised again at each login until the message is read;\na repeat carries the first one's `localId`.",
         "required": [
           "version",
           "message"
@@ -25078,7 +25077,7 @@
       },
       "PublicRoomMessage": {
         "type": "object",
-        "description": "A message said in a public room, the data of a `rooms.public_message` frame. The server\nsends every public room's messages while the feed is on, whether we are in the room or not.",
+        "description": "A message said in a public room, the data of a `rooms.publicMessage` frame. The server\nsends every public room's messages while the feed is on, whether we are in the room or not.",
         "required": [
           "roomName",
           "username",
@@ -25212,7 +25211,7 @@
       },
       "RelayAgentConnected": {
         "type": "object",
-        "description": "The data of `RelayAgentConnected`.",
+        "description": "The data of `relayAgentConnected`.",
         "required": [
           "version",
           "agent",
@@ -25237,7 +25236,7 @@
       },
       "RelayAgentDisconnected": {
         "type": "object",
-        "description": "The data of `RelayAgentDisconnected`.",
+        "description": "The data of `relayAgentDisconnected`.",
         "required": [
           "version",
           "agent",
@@ -25263,7 +25262,7 @@
       },
       "RelayAgentSharesUpdated": {
         "type": "object",
-        "description": "The data of `RelayAgentSharesUpdated`.",
+        "description": "The data of `relayAgentSharesUpdated`.",
         "required": [
           "version",
           "agent",
@@ -25427,7 +25426,7 @@
         "description": "How a relayed upload ended.",
         "enum": [
           "succeeded",
-          "cancelled",
+          "canceled",
           "failed"
         ]
       },
@@ -25470,9 +25469,9 @@
         "type": "string",
         "description": "What a principal may do. Each role may do everything the one before it may.",
         "enum": [
-          "ReadOnly",
-          "ReadWrite",
-          "Administrator"
+          "readOnly",
+          "readWrite",
+          "administrator"
         ]
       },
       "Room": {
@@ -25735,7 +25734,7 @@
       },
       "RoomMessageReceivedEvent": {
         "type": "object",
-        "description": "The data of `RoomMessageReceived`.",
+        "description": "The data of `roomMessageReceived`.",
         "required": [
           "version",
           "message"
@@ -25847,7 +25846,7 @@
       },
       "RoomUserJoined": {
         "type": "object",
-        "description": "A user joined a room we are in, the data of a `rooms.user_joined` frame.",
+        "description": "A user joined a room we are in, the data of a `rooms.userJoined` frame.",
         "required": [
           "roomName",
           "user"
@@ -25865,7 +25864,7 @@
       },
       "RoomUserLeft": {
         "type": "object",
-        "description": "A user left a room we are in, the data of a `rooms.user_left` frame.",
+        "description": "A user left a room we are in, the data of a `rooms.userLeft` frame.",
         "required": [
           "roomName",
           "username"
@@ -25883,7 +25882,7 @@
       },
       "RoomUserStatus": {
         "type": "object",
-        "description": "A member of a room we are in went away or came back, the data of a `rooms.user_status`\nframe; sent once for each room they are in with us.",
+        "description": "A member of a room we are in went away or came back, the data of a `rooms.userStatus`\nframe; sent once for each room they are in with us.",
         "required": [
           "roomName",
           "username",
@@ -25908,17 +25907,17 @@
         "type": "string",
         "description": "The recurring work the schedules card shows, by the name the API, the jobs it starts and\nits kept last run know it by.",
         "enum": [
-          "share-rescan",
+          "shareRescan",
           "cleanup",
           "vacuum",
-          "release-check",
-          "country-database",
+          "releaseCheck",
+          "countryDatabase",
           "wishlist"
         ]
       },
       "ScriptRunCompleted": {
         "type": "object",
-        "description": "The data of `ScriptRunCompleted`: how one run of a script went.",
+        "description": "The data of `scriptRunCompleted`: how one run of a script went.",
         "required": [
           "version",
           "script",
@@ -26388,7 +26387,7 @@
       },
       "ServerMessage": {
         "type": "object",
-        "description": "A message from the Soulseek server itself, a broadcast to every user or a notice to us,\nthe data of an `application.server_message` frame.",
+        "description": "A message from the Soulseek server itself, a broadcast to every user or a notice to us,\nthe data of an `application.serverMessage` frame.",
         "required": [
           "message",
           "receivedAt"
@@ -26505,7 +26504,7 @@
       },
       "SessionCreated": {
         "type": "object",
-        "description": "The data of `SessionCreated`.",
+        "description": "The data of `sessionCreated`.",
         "required": [
           "version",
           "subject",
@@ -26561,7 +26560,7 @@
       },
       "SessionRevoked": {
         "type": "object",
-        "description": "The data of `SessionRevoked`.",
+        "description": "The data of `sessionRevoked`.",
         "required": [
           "version",
           "sessionId",
@@ -26849,7 +26848,7 @@
       },
       "SoulseekClientDisconnected": {
         "type": "object",
-        "description": "The data of `SoulseekClientDisconnected`.",
+        "description": "The data of `soulseekClientDisconnected`.",
         "required": [
           "version",
           "message"
@@ -27531,7 +27530,7 @@
       },
       "TokenChanged": {
         "type": "object",
-        "description": "The data of `TokenCreated` and `TokenRevoked`.",
+        "description": "The data of `tokenCreated` and `tokenRevoked`.",
         "required": [
           "version",
           "tokenId",
@@ -28099,7 +28098,7 @@
       },
       "UploadFileComplete": {
         "type": "object",
-        "description": "The data of `UploadFileComplete`.",
+        "description": "The data of `uploadFileComplete`.",
         "required": [
           "version",
           "localFilename",
@@ -28464,7 +28463,7 @@
       },
       "UserBlocked": {
         "type": "object",
-        "description": "The data of `UserBlocked`.",
+        "description": "The data of `userBlocked`.",
         "required": [
           "version",
           "username",
@@ -29052,7 +29051,7 @@
       },
       "UserUnblocked": {
         "type": "object",
-        "description": "The data of `UserUnblocked`.",
+        "description": "The data of `userUnblocked`.",
         "required": [
           "version",
           "username",
@@ -29451,7 +29450,7 @@
       },
       "WishlistFound": {
         "type": "object",
-        "description": "A wishlist search found files it had not found before, as a `search.wishlist_found` frame\ncarries it.",
+        "description": "A wishlist search found files it had not found before, as a `search.wishlistFound` frame\ncarries it.",
         "required": [
           "itemId",
           "searchText",

@@ -44,7 +44,7 @@ describe("the app's bootstrap", () => {
     fakeNetwork(
       (url) =>
         url.pathname.endsWith("/api/v0/session")
-          ? { name: "admin", role: "Administrator", session: null }
+          ? { name: "admin", role: "administrator", session: null }
           : // the session ran out between the check and the stream
             { status: 401 },
       { stream: false }
@@ -58,7 +58,7 @@ describe("the app's bootstrap", () => {
     fakeNetwork(
       ({ pathname }) => {
         if (pathname.endsWith("/api/v0/session")) {
-          return { name: "editor", role: "ReadWrite", session: null };
+          return { name: "editor", role: "readWrite", session: null };
         }
         if (pathname.endsWith("/api/v0/application")) return { user: {} };
         if (pathname.endsWith("/api/v0/options")) {
@@ -77,14 +77,14 @@ describe("the app's bootstrap", () => {
   it("shows the app once the stream brought both the state and the options", async () => {
     const net = fakeNetwork((url) =>
       url.pathname.endsWith("/api/v0/session")
-        ? { name: "admin", role: "Administrator", session: null }
+        ? { name: "admin", role: "administrator", session: null }
         : undefined
     );
     const booting = app.bootstrap();
     // the stream waits on the session check alone
     await vi.advanceTimersByTimeAsync(0);
     expect(live.status).toBe("connecting");
-    net.frame("hello", { principal: { name: "admin", role: "Administrator" } } as never);
+    net.frame("hello", { principal: { name: "admin", role: "administrator" } } as never);
     net.frame("application.state", { user: {} } as never);
     await vi.advanceTimersByTimeAsync(20);
     expect(app.phase).toBe("initializing");
@@ -99,7 +99,7 @@ describe("the app's bootstrap", () => {
     fakeNetwork(
       ({ pathname }) => {
         if (pathname.endsWith("/api/v0/session")) {
-          return { name: "admin", role: "Administrator", session: null };
+          return { name: "admin", role: "administrator", session: null };
         }
         if (pathname.endsWith("/api/v0/application")) return { user: {} };
         if (pathname.endsWith("/api/v0/options")) return options;
@@ -139,7 +139,7 @@ describe("the app's bootstrap", () => {
     await vi.advanceTimersByTimeAsync(WITHHELD_CHECK_MS);
     expect(app.phase).toBe("withheld");
 
-    sessionAnswer = { name: "viewer", role: "ReadOnly", session: null };
+    sessionAnswer = { name: "viewer", role: "readOnly", session: null };
     await vi.advanceTimersByTimeAsync(WITHHELD_CHECK_MS);
     expect(app.phase).toBe("app");
 
@@ -172,16 +172,16 @@ describe("the app's bootstrap", () => {
     net.requests.filter((r) => r.url.pathname.endsWith("/api/v0/session")).length;
 
   it("reads the session again when the role changes, and stays in the app", async () => {
-    let role = "Administrator";
+    let role = "administrator";
     const net = fakeNetwork((url) =>
       url.pathname.endsWith("/api/v0/session") ? { name: "alice", role, session: null } : undefined
     );
     await booted(net, role);
-    expect(session.role).toBe("Administrator");
-    role = "ReadOnly";
+    expect(session.role).toBe("administrator");
+    role = "readOnly";
     net.frame("bye", { reason: "roleChanged" } as never);
     await vi.advanceTimersByTimeAsync(0);
-    expect(session.role).toBe("ReadOnly");
+    expect(session.role).toBe("readOnly");
     expect(app.phase).toBe("app");
     // the stream opened again, at the new role
     const opened = vi
@@ -193,40 +193,40 @@ describe("the app's bootstrap", () => {
   });
 
   it("takes a role changed while the stream was down from the stream that opens after", async () => {
-    let role = "Administrator";
+    let role = "administrator";
     const net = fakeNetwork((url) =>
       url.pathname.endsWith("/api/v0/session") ? { name: "alice", role, session: null } : undefined
     );
     await booted(net, role);
     net.drop();
-    role = "ReadOnly";
+    role = "readOnly";
     // the stream opens again after its wait
     await vi.advanceTimersByTimeAsync(RETRY_MS);
-    expect(session.role).toBe("Administrator");
+    expect(session.role).toBe("administrator");
     net.frame("hello", { principal: { name: "alice", role } } as never);
     await vi.advanceTimersByTimeAsync(0);
-    expect(session.role).toBe("ReadOnly");
+    expect(session.role).toBe("readOnly");
     expect(app.phase).toBe("app");
   });
 
   it("follows what reading the session after a role change finds, unless it was left meanwhile", async () => {
-    let answer: unknown = { name: "alice", role: "Administrator", session: null };
+    let answer: unknown = { name: "alice", role: "administrator", session: null };
     const net = fakeNetwork((url) =>
       url.pathname.endsWith("/api/v0/session") ? answer : undefined
     );
-    await booted(net, "Administrator");
+    await booted(net, "administrator");
     answer = { status: 401, body: { error: "Authentication required" } };
     await app.roleChanged();
     expect(app.phase).toBe("login");
 
-    answer = { name: "alice", role: "Administrator", session: null };
-    await booted(net, "Administrator");
+    answer = { name: "alice", role: "administrator", session: null };
+    await booted(net, "administrator");
     answer = { status: 403, body: { error: "access_withheld" } };
     await app.roleChanged();
     expect(app.phase).toBe("withheld");
 
-    answer = { name: "alice", role: "Administrator", session: null };
-    await booted(net, "Administrator");
+    answer = { name: "alice", role: "administrator", session: null };
+    await booted(net, "administrator");
     let reply!: () => void;
     answer = new Promise(
       (done) => (reply = () => done({ status: 403, body: { error: "access_withheld" } }))
@@ -240,11 +240,11 @@ describe("the app's bootstrap", () => {
 
   it("checks a session with no role on one timer, stops its stream, and drops the timer when it leaves", async () => {
     const withheld = { status: 403, body: { error: "access_withheld" } };
-    let answer: unknown = { name: "alice", role: "ReadOnly", session: null };
+    let answer: unknown = { name: "alice", role: "readOnly", session: null };
     const net = fakeNetwork((url) =>
       url.pathname.endsWith("/api/v0/session") ? answer : undefined
     );
-    await booted(net, "ReadOnly");
+    await booted(net, "readOnly");
     expect(live.status).toBe("connected");
     answer = withheld;
     // two requests refused at once

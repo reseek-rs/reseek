@@ -98,7 +98,7 @@ describe("the transfers table", () => {
   const signIn = () =>
     (session.principal = {
       name: "a",
-      role: "Administrator",
+      role: "administrator",
       session: null
     } as unknown as typeof session.principal);
   const pane = () => document.querySelector('aside[aria-label="Details"]');

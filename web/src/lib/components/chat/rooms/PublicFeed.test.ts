@@ -27,14 +27,14 @@ describe("the public room feed", () => {
 
   it("follows the feed only while it is open, and filters what came", async () => {
     app.state = { server: { state: "loggedIn" } } as never;
-    const net = connected(() => undefined, "Administrator");
+    const net = connected(() => undefined, "administrator");
     const feed = mount(PublicFeed, { target: document.body, props: {} });
     await flush();
-    expect(live.topics).toContain("public_rooms");
+    expect(live.topics).toContain("publicRooms");
     expect(document.body.textContent).toContain("Waiting for messages");
 
     const said = (roomName: string, username: string, message: string) =>
-      net.frame("rooms.public_message", {
+      net.frame("rooms.publicMessage", {
         roomName,
         username,
         message,
@@ -54,18 +54,18 @@ describe("the public room feed", () => {
     expect(lines()[0]).toContain("coltrane");
 
     unmount(feed);
-    expect(live.topics).not.toContain("public_rooms");
+    expect(live.topics).not.toContain("publicRooms");
   });
 
   it("stays where it is while a name's card in it is open, and follows the newest after", async () => {
     app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
-    const net = connected(() => undefined, "Administrator");
+    const net = connected(() => undefined, "administrator");
     const feed = mount(PublicFeed, { target: document.body, props: {} });
     await flush();
     let said = 0;
     const say = async () => {
       said += 1;
-      net.frame("rooms.public_message", {
+      net.frame("rooms.publicMessage", {
         roomName: "indie",
         username: "alice",
         message: `message ${said}`,
@@ -97,11 +97,11 @@ describe("the public room feed", () => {
 
   it("counts the messages that come while scrolled up, and no change of the filter", async () => {
     app.state = { server: { state: "loggedIn" } } as never;
-    const net = connected(() => undefined, "Administrator");
+    const net = connected(() => undefined, "administrator");
     const feed = mount(PublicFeed, { target: document.body, props: {} });
     await flush();
     const say = async (message: string) => {
-      net.frame("rooms.public_message", {
+      net.frame("rooms.publicMessage", {
         roomName: "indie",
         username: "alice",
         message,

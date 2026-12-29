@@ -86,7 +86,7 @@ async fn a_configured_room_keeps_its_history_and_its_gaps_across_a_restart() {
   let mention = &first.messages[0];
   assert_eq!(mention.username, peer.username);
   assert!(mention.is_mention && !mention.is_self);
-  let said = events(&api, "RoomMessageReceived", 1).await;
+  let said = events(&api, "roomMessageReceived", 1).await;
   assert_eq!(said.len(), 1);
   assert_eq!(said[0]["message"]["roomName"], room.as_str());
   assert_eq!(said[0]["message"]["username"], peer.username.as_str());

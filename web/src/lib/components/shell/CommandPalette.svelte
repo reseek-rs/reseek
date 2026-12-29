@@ -93,7 +93,7 @@
         run: go(`/system/${t.tab}`)
       }))
     ];
-    if (session.can("Administrator")) {
+    if (session.can("administrator")) {
       for (const section of sections) {
         entries.push({
           id: `setting:${section.id}`,
@@ -162,7 +162,7 @@
   const typed = $derived.by((): PaletteEntry[] => {
     const text = query.trim();
     if (!text) return [];
-    const write = session.can("ReadWrite");
+    const write = session.can("readWrite");
     return [
       ...(write && app.isServerConnected
         ? [{ id: "do:network", group: "Actions", label: searchFor(text), run: search(text) }]

@@ -65,7 +65,7 @@ export const groupActions = (
   direction: Direction,
   { onremove, oncancel, onblock }: GroupHandlers
 ): GroupAction[] => {
-  const write = session.can("ReadWrite");
+  const write = session.can("readWrite");
   const list = group.transfers;
   const local = direction === "download" ? folderOf(list) : null;
   const folderActions = direction === "download" && group.kind === "folder";

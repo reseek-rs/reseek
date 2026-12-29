@@ -37,7 +37,7 @@
   const scope = $derived(analyzed.scope);
   const plotted = $derived(!!scope && !analyzed.error);
   const job = $derived(analyzed.job);
-  const write = $derived(session.can("ReadWrite"));
+  const write = $derived(session.can("readWrite"));
   const path = $derived(
     report?.relativePath ??
       job?.relativePath ??

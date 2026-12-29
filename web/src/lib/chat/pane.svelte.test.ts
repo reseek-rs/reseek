@@ -52,7 +52,7 @@ const stored = (total: number) => {
 const following = (pane: MessagePane, frame: ReturnType<typeof stored>["frame"]) => {
   const stop = $effect.root(() => pane.follow());
   live.start();
-  frame("hello", { principal: { name: "me", role: "Administrator" } } as never);
+  frame("hello", { principal: { name: "me", role: "administrator" } } as never);
   return stop;
 };
 /**
@@ -447,7 +447,7 @@ describe("a conversation's pane", () => {
     const pane = new MessagePane({ kind: "user", name: "alice" }, () => "me");
     const stop = $effect.root(() => pane.follow());
     live.start();
-    net.frame("hello", { principal: { name: "me", role: "Administrator" } } as never);
+    net.frame("hello", { principal: { name: "me", role: "administrator" } } as never);
     await pane.load();
     expect(pane.ordered.map((m) => m.unread)).toEqual([false, false]);
     // the conversation is read beside the first page, which the load does not wait for
@@ -481,7 +481,7 @@ describe("a conversation's pane", () => {
     const pane = new MessagePane({ kind: "user", name: "alice" }, () => "me");
     const stop = $effect.root(() => pane.follow());
     live.start();
-    net.frame("hello", { principal: { name: "me", role: "Administrator" } } as never);
+    net.frame("hello", { principal: { name: "me", role: "administrator" } } as never);
     await pane.load();
     const reading = pane.markRead();
     await vi.waitFor(() => expect(acknowledged).toBe(1));

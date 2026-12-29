@@ -101,19 +101,19 @@ describe("the dashboard", () => {
       )!;
     button("Size").click();
     await flush();
-    expect(sorts().slice(-2)).toEqual(["TotalBytes", "TotalBytes"]);
+    expect(sorts().slice(-2)).toEqual(["totalBytes", "totalBytes"]);
     // a background reload a moment later reads the same range again
     const asked = sorts().length;
     later();
     document.dispatchEvent(new Event("visibilitychange"));
     await flush();
     expect(sorts().length).toBe(asked + 2);
-    expect(sorts().slice(-2)).toEqual(["TotalBytes", "TotalBytes"]);
+    expect(sorts().slice(-2)).toEqual(["totalBytes", "totalBytes"]);
     document
       .querySelector<HTMLElement>('[aria-label="Time range"] [role=radio]:nth-child(2)')!
       .click();
     await flush();
-    expect(sorts().slice(-2)).toEqual(["Count", "Count"]);
+    expect(sorts().slice(-2)).toEqual(["count", "count"]);
   });
 
   it("counts what moves now from the live figures and reloads the reports as transfers finish", async () => {
