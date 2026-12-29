@@ -111,7 +111,7 @@ async fn get_version(State(app): State<AppState>, _caller: Authorized<AnyRole>) 
   Json(app.state.current().version.current.clone())
 }
 
-/// The running version and the newest release the last check found. `forceCheck` checks now,
+/// The running version and the newest release the last check found. `refresh` checks now,
 /// which takes the ReadWrite role.
 #[utoipa::path(
   get, path = "/application/version/latest", tag = "application", params(VersionLatestQuery),
@@ -125,7 +125,7 @@ async fn get_latest_version(
   caller: Authorized<AnyRole>,
   Query(query): Query<VersionLatestQuery>,
 ) -> Result<Json<VersionInfo>, ApiError> {
-  if !query.force_check {
+  if !query.refresh {
     return Ok(Json(app.state.current().version.clone()));
   }
   if caller.principal.role < Role::ReadWrite {

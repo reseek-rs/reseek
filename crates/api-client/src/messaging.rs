@@ -2,8 +2,8 @@
 
 use api_types::Page;
 use api_types::messaging::conversations::{
-  CloseConversationQuery, Conversation, ConversationDraft, ConversationListQuery,
-  ConversationMessagesQuery, ConversationQuery, PrivateMessage,
+  CloseConversationQuery, Conversation, ConversationDraft, ConversationHistory,
+  ConversationListQuery, ConversationMessagesQuery, ConversationQuery,
 };
 use api_types::messaging::rooms::{
   JoinRoom, JoinedRoom, ReadMarker, Room, RoomHistory, RoomHistoryList, RoomHistoryListQuery,
@@ -46,7 +46,7 @@ impl Client {
     &self,
     username: &str,
     query: &ConversationMessagesQuery,
-  ) -> Result<Vec<PrivateMessage>> {
+  ) -> Result<ConversationHistory> {
     json(self.get(conversation(username).then("messages").query(query)?)).await
   }
 

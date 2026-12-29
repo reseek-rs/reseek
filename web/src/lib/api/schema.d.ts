@@ -263,7 +263,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The running version and the newest release the last check found. `forceCheck` checks now,
+         * The running version and the newest release the last check found. `refresh` checks now,
          *     which takes the ReadWrite role.
          */
         get: operations["get_latest_version"];
@@ -471,7 +471,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A page of one conversation's messages, oldest first; `before` pages back from a message. */
+        /**
+         * A page of one conversation's messages, oldest first; `beforeLocalId` pages back from a
+         *     message, `afterLocalId` forward.
+         */
         get: operations["conversation_messages"];
         put?: never;
         post?: never;
@@ -522,7 +525,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A page of the event log, newest first, or oldest first after `since`. */
+        /** A page of the event log, newest first, or oldest first from `since`. */
         get: operations["list_events"];
         put?: never;
         post?: never;
@@ -1785,7 +1788,7 @@ export interface paths {
         };
         /**
          * A page of what was said in a room we are in, oldest first, with the gaps where we were not
-         *     there to hear it; `before` pages back from a message.
+         *     there to hear it; `beforeLocalId` pages back from a message, `afterLocalId` forward.
          */
         get: operations["room_messages"];
         put?: never;
@@ -2887,7 +2890,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every upload, grouped by user and remote directory; `since`, `until` and `limit` bound it. */
+        /** Every upload, grouped by user and remote directory; `since` and `before` bound it. */
         get: operations["list_uploads"];
         put?: never;
         post?: never;
@@ -3186,7 +3189,7 @@ export interface paths {
         /**
          * A page of what happened with a user, newest first: their transfers, removed ones included,
          *     our private messages with them by day, and their blocks and unblocks. A page's `next` given
-         *     as `before` reads on from its end.
+         *     as `cursor` reads on from its end.
          */
         get: operations["user_activity"];
         put?: never;
@@ -4510,6 +4513,13 @@ export interface components {
         ConversationDraft: {
             /** @description the text, at most 4 KiB */
             draft: string;
+        };
+        /** @description One page of a conversation's messages, the reply of `GET /conversations/{username}/messages`. */
+        ConversationHistory: {
+            /** @description older messages exist, or with `afterLocalId` newer ones */
+            hasMore: boolean;
+            /** @description the messages, oldest first */
+            messages: components["schemas"]["PrivateMessage"][];
         };
         /**
          * @description A private message was stored, inbound or sent, the data of a `conversations.message`
@@ -6903,6 +6913,33 @@ export interface components {
             total: number;
         };
         /** @description One page of a list, with how many items the whole list has. */
+        Page_DirectoryCount: {
+            /** @description the items on this page, in the order asked for */
+            items: {
+                /**
+                 * Format: int64
+                 * @description how many successful uploads came from it
+                 */
+                count: number;
+                /**
+                 * @description the remote directory, the filename without its last segment; empty for a file without
+                 *     a directory
+                 * @example @@share\Artist\Album
+                 */
+                directory: string;
+                /**
+                 * Format: int64
+                 * @description how many distinct users they went to
+                 */
+                distinctUsers: number;
+            }[];
+            /**
+             * Format: int64
+             * @description how many items match, on every page together
+             */
+            total: number;
+        };
+        /** @description One page of a list, with how many items the whole list has. */
         Page_EventRecord: {
             /** @description the items on this page, in the order asked for */
             items: (components["schemas"]["Event"] & {
@@ -6916,6 +6953,45 @@ export interface components {
                  * @description when it happened, which for a finished transfer is when the transfer ended
                  */
                 timestamp: string;
+            })[];
+            /**
+             * Format: int64
+             * @description how many items match, on every page together
+             */
+            total: number;
+        };
+        /** @description One page of a list, with how many items the whole list has. */
+        Page_ExceptionCount: {
+            /** @description the items on this page, in the order asked for */
+            items: {
+                /**
+                 * Format: int64
+                 * @description how many failed transfers had it
+                 */
+                count: number;
+                /**
+                 * Format: int64
+                 * @description how many distinct users they were with
+                 */
+                distinctUsers: number;
+                /**
+                 * @description the error message without its error type, null for failures without one
+                 * @example File not shared.
+                 */
+                exception?: string | null;
+            }[];
+            /**
+             * Format: int64
+             * @description how many items match, on every page together
+             */
+            total: number;
+        };
+        /** @description One page of a list, with how many items the whole list has. */
+        Page_LeaderboardEntry: {
+            /** @description the items on this page, in the order asked for */
+            items: (components["schemas"]["TransferSummary"] & {
+                /** @description the user */
+                username: string;
             })[];
             /**
              * Format: int64
@@ -7077,6 +7153,70 @@ export interface components {
                  *     and the tries it made while they were away do not count
                  */
                 waitingForUser: boolean;
+            }[];
+            /**
+             * Format: int64
+             * @description how many items match, on every page together
+             */
+            total: number;
+        };
+        /** @description One page of a list, with how many items the whole list has. */
+        Page_TransferExceptionDetail: {
+            /** @description the items on this page, in the order asked for */
+            items: {
+                /**
+                 * Format: double
+                 * @description its average speed in bytes per second
+                 */
+                averageSpeed: number;
+                /**
+                 * Format: int64
+                 * @description how many bytes were moved
+                 */
+                bytesTransferred: number;
+                /** @description which way it went */
+                direction: components["schemas"]["TransferDirection"];
+                /**
+                 * Format: date-time
+                 * @description when it ended
+                 */
+                endedAt: string;
+                /**
+                 * Format: date-time
+                 * @description when it was queued, null when it never was
+                 */
+                enqueuedAt?: string | null;
+                /**
+                 * @description the error message without its error type, null when none was recorded
+                 * @example File not shared.
+                 */
+                exception?: string | null;
+                /** @description the remote filename */
+                filename: string;
+                /**
+                 * Format: uuid
+                 * @description the transfer's id
+                 */
+                id: string;
+                /**
+                 * Format: date-time
+                 * @description when it was requested
+                 */
+                requestedAt: string;
+                /**
+                 * Format: int64
+                 * @description the file's size in bytes
+                 */
+                size: number;
+                /**
+                 * Format: date-time
+                 * @description when bytes started to flow, null when they never did
+                 */
+                startedAt?: string | null;
+                /** @description the final state */
+                state: components["schemas"]["TransferState"];
+                /** @description the user it was with */
+                username: string;
             }[];
             /**
              * Format: int64
@@ -7695,7 +7835,7 @@ export interface components {
              *     left it. Oldest first
              */
             gaps: components["schemas"]["HistoryGap"][];
-            /** @description older messages exist, or with `after` newer ones */
+            /** @description older messages exist, or with `afterLocalId` newer ones */
             hasMore: boolean;
             /** @description the messages, oldest first */
             messages: components["schemas"]["RoomMessage"][];
@@ -9253,7 +9393,7 @@ export interface components {
         UserActivityPage: {
             /** @description the entries of the page */
             items: components["schemas"]["UserActivity"][];
-            /** @description what to give as `before` for the entries after this page, null when it holds the last */
+            /** @description what to give as `cursor` for the entries after this page, null when it holds the last */
             next?: string | null;
             /**
              * Format: int64
@@ -9839,7 +9979,7 @@ export interface operations {
             query?: {
                 /** @description only reports with this verdict */
                 verdict?: components["schemas"]["AnalysisVerdict"];
-                /** @description only reports that finished after this time */
+                /** @description only reports that finished at or after this time */
                 since?: string;
                 /** @description how many matching reports to skip, 0 when left out */
                 offset?: number;
@@ -10474,7 +10614,7 @@ export interface operations {
                  * @description read the release feed now instead of returning what the last check found; needs
                  *     ReadWrite or above
                  */
-                forceCheck?: boolean;
+                refresh?: boolean;
             };
             header?: never;
             path?: never;
@@ -10823,7 +10963,7 @@ export interface operations {
                 /** @description also list closed conversations */
                 includeInactive?: boolean;
                 /** @description list only conversations with unacknowledged messages */
-                unAcknowledgedOnly?: boolean;
+                unacknowledgedOnly?: boolean;
                 /** @description also list the conversation holding the server's notices */
                 includeServer?: boolean;
             };
@@ -10862,7 +11002,10 @@ export interface operations {
     conversation: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description include the newest 100 messages */
                 includeMessages?: boolean;
@@ -10913,7 +11056,10 @@ export interface operations {
     acknowledge_all: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -10977,7 +11123,10 @@ export interface operations {
     send: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -11045,7 +11194,10 @@ export interface operations {
     close: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description also delete the stored messages */
                 purge?: boolean;
@@ -11103,7 +11255,10 @@ export interface operations {
     set_draft: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -11163,7 +11318,10 @@ export interface operations {
     export_conversation: {
         parameters: {
             query: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description the form to write */
                 format: components["schemas"]["ExportFormat"];
@@ -11223,18 +11381,21 @@ export interface operations {
     conversation_messages: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description only unacknowledged messages */
-                unAcknowledgedOnly?: boolean;
+                unacknowledgedOnly?: boolean;
                 /** @description only messages stored before the one with this `localId`, the newest when left out */
-                before?: number;
+                beforeLocalId?: number;
                 /**
                  * @description only messages stored after the one with this `localId`, the page then holding the oldest
                  *     of them
                  */
-                after?: number;
-                /** @description how many messages to return, at most 1000 */
+                afterLocalId?: number;
+                /** @description how many messages the page holds at most */
                 limit?: number;
             };
             header?: never;
@@ -11251,7 +11412,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PrivateMessage"][];
+                    "application/json": components["schemas"]["ConversationHistory"];
                 };
             };
             400: {
@@ -11291,7 +11452,10 @@ export interface operations {
     set_conversation_notify: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -11351,7 +11515,10 @@ export interface operations {
     acknowledge: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -11436,7 +11603,7 @@ export interface operations {
                 type?: string;
                 /** @description only events whose data has this `username` */
                 username?: string;
-                /** @description only events after this time, oldest first */
+                /** @description only events at or after this time, oldest first */
                 since?: string;
                 /** @description only events before this time, newest first */
                 before?: string;
@@ -14882,7 +15049,10 @@ export interface operations {
     get_preview: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -15427,7 +15597,10 @@ export interface operations {
     delete_room_history: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -15483,7 +15656,10 @@ export interface operations {
     export_room_history: {
         parameters: {
             query: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
                 /** @description the form to write */
                 format: components["schemas"]["ExportFormat"];
@@ -15543,13 +15719,16 @@ export interface operations {
     room_history_messages: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
                 /** @description only messages before the one with this `localId`, the newest when left out */
-                before?: number;
+                beforeLocalId?: number;
                 /** @description only messages after the one with this `localId`, the page then holding the oldest of them */
-                after?: number;
-                /** @description how many messages to return, at most 500 */
+                afterLocalId?: number;
+                /** @description how many messages the page holds at most */
                 limit?: number;
                 /** @description also return the messages of users blocked for rooms */
                 includeHidden?: boolean;
@@ -15713,7 +15892,10 @@ export interface operations {
     room: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -15762,7 +15944,10 @@ export interface operations {
     leave: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -15818,7 +16003,10 @@ export interface operations {
     add_member: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -15894,9 +16082,15 @@ export interface operations {
     remove_member: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -15962,13 +16156,16 @@ export interface operations {
     room_messages: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
                 /** @description only messages before the one with this `localId`, the newest when left out */
-                before?: number;
+                beforeLocalId?: number;
                 /** @description only messages after the one with this `localId`, the page then holding the oldest of them */
-                after?: number;
-                /** @description how many messages to return, at most 500 */
+                afterLocalId?: number;
+                /** @description how many messages the page holds at most */
                 limit?: number;
                 /** @description also return the messages of users blocked for rooms */
                 includeHidden?: boolean;
@@ -16027,7 +16224,10 @@ export interface operations {
     say: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -16103,7 +16303,10 @@ export interface operations {
     set_room_notify: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -16171,7 +16374,10 @@ export interface operations {
     add_operator: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -16247,9 +16453,15 @@ export interface operations {
     remove_operator: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -16315,7 +16527,10 @@ export interface operations {
     mark_read: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -16383,7 +16598,10 @@ export interface operations {
     set_ticker: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -16459,7 +16677,10 @@ export interface operations {
     tickers: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -16508,7 +16729,10 @@ export interface operations {
     users: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -16557,7 +16781,10 @@ export interface operations {
     drop_membership: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -16621,7 +16848,10 @@ export interface operations {
     drop_ownership: {
         parameters: {
             query?: {
-                /** @description the room's name, exactly */
+                /**
+                 * @description the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+                 *     the path's, which can then be any placeholder
+                 */
                 roomName?: string;
             };
             header?: never;
@@ -16677,10 +16907,6 @@ export interface operations {
     list_searches: {
         parameters: {
             query?: {
-                /** @description how many searches to return at most, all when left out */
-                limit?: number;
-                /** @description how many searches to skip */
-                offset?: number;
                 /** @description the order by `startedAt`, oldest first when left out */
                 order?: components["schemas"]["SortOrder"];
             };
@@ -18007,16 +18233,16 @@ export interface operations {
     directories: {
         parameters: {
             query?: {
-                /** @description the start of the window, the first release when left out */
-                start?: string;
-                /** @description the end of the window, inclusive, unbounded when left out */
-                end?: string;
+                /** @description the start of the window, included, the first release when left out */
+                since?: string;
+                /** @description the end of the window, excluded, unbounded when left out */
+                before?: string;
                 /** @description only uploads to this user */
                 username?: string;
-                /** @description how many rows to return, at least 1; 25 when left out */
-                limit?: number;
                 /** @description how many rows to skip, 0 when left out */
                 offset?: number;
+                /** @description how many rows the page holds at most */
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -18029,7 +18255,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DirectoryCount"][];
+                    "application/json": components["schemas"]["Page_DirectoryCount"];
                 };
             };
             400: {
@@ -18063,20 +18289,20 @@ export interface operations {
             query: {
                 /** @description the direction to list */
                 direction: components["schemas"]["TransferDirection"];
-                /** @description the start of the window, unbounded when left out */
-                start?: string;
-                /** @description the end of the window, inclusive, unbounded when left out */
-                end?: string;
+                /** @description the start of the window, included, unbounded when left out */
+                since?: string;
+                /** @description the end of the window, excluded, unbounded when left out */
+                before?: string;
                 /** @description only transfers with this user */
                 username?: string;
                 /** @description only transfers that failed with exactly this error message */
                 exception?: string;
-                /** @description `ASC` or `DESC` by end time, in any case; `DESC` when left out */
-                sortOrder?: components["schemas"]["SortOrder"];
-                /** @description how many rows to return, at least 1; 25 when left out */
-                limit?: number;
+                /** @description which way they are listed by end time, `desc` when left out */
+                order?: components["schemas"]["SortOrder"];
                 /** @description how many rows to skip, 0 when left out */
                 offset?: number;
+                /** @description how many rows the page holds at most */
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -18089,7 +18315,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TransferExceptionDetail"][];
+                    "application/json": components["schemas"]["Page_TransferExceptionDetail"];
                 };
             };
             400: {
@@ -18123,16 +18349,16 @@ export interface operations {
             query: {
                 /** @description the direction to count */
                 direction: components["schemas"]["TransferDirection"];
-                /** @description the start of the window, unbounded when left out */
-                start?: string;
-                /** @description the end of the window, inclusive, unbounded when left out */
-                end?: string;
+                /** @description the start of the window, included, unbounded when left out */
+                since?: string;
+                /** @description the end of the window, excluded, unbounded when left out */
+                before?: string;
                 /** @description only transfers with this user */
                 username?: string;
-                /** @description how many rows to return, at least 1; 25 when left out */
-                limit?: number;
                 /** @description how many rows to skip, 0 when left out */
                 offset?: number;
+                /** @description how many rows the page holds at most */
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -18145,7 +18371,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ExceptionCount"][];
+                    "application/json": components["schemas"]["Page_ExceptionCount"];
                 };
             };
             400: {
@@ -18178,12 +18404,12 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description the start of the window, seven days ago when left out; a start before the first release
-                 *     means the oldest transfer
+                 * @description the start of the window, included, seven days ago when left out; a start before the first
+                 *     release means the oldest transfer
                  */
-                start?: string;
-                /** @description the end of the window, exclusive, now when left out */
-                end?: string;
+                since?: string;
+                /** @description the end of the window, excluded, now when left out */
+                before?: string;
                 /**
                  * @description how many buckets to divide the window into, from 1 to 1000; 100 when neither this nor
                  *     `interval` is given
@@ -18246,18 +18472,18 @@ export interface operations {
             query: {
                 /** @description the direction to rank */
                 direction: components["schemas"]["TransferDirection"];
-                /** @description the start of the window, the first release when left out */
-                start?: string;
-                /** @description the end of the window, inclusive, now when left out */
-                end?: string;
-                /** @description the column to rank by, in any case; `count` when left out */
-                sortBy?: components["schemas"]["LeaderboardSort"];
-                /** @description `ASC` or `DESC` in any case, `DESC` when left out */
-                sortOrder?: components["schemas"]["SortOrder"];
-                /** @description how many rows to return, at least 1; 25 when left out */
-                limit?: number;
+                /** @description the start of the window, included, the first release when left out */
+                since?: string;
+                /** @description the end of the window, excluded, now when left out */
+                before?: string;
+                /** @description the column to rank by, `count` when left out */
+                sort?: components["schemas"]["LeaderboardSort"];
+                /** @description which way it is ranked, `desc` when left out */
+                order?: components["schemas"]["SortOrder"];
                 /** @description how many rows to skip, 0 when left out */
                 offset?: number;
+                /** @description how many rows the page holds at most */
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -18270,7 +18496,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LeaderboardEntry"][];
+                    "application/json": components["schemas"]["Page_LeaderboardEntry"];
                 };
             };
             400: {
@@ -18302,10 +18528,10 @@ export interface operations {
     transfer_summary_report: {
         parameters: {
             query?: {
-                /** @description the start of the window, seven days ago when left out */
-                start?: string;
-                /** @description the end of the window, inclusive, now when left out */
-                end?: string;
+                /** @description the start of the window, included, seven days ago when left out */
+                since?: string;
+                /** @description the end of the window, excluded, now when left out */
+                before?: string;
                 /** @description only this direction, both when left out */
                 direction?: components["schemas"]["TransferDirection"];
                 /** @description only transfers with this user */
@@ -18354,12 +18580,15 @@ export interface operations {
     user: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
-                /** @description the start of the window, the first release when left out */
-                start?: string;
-                /** @description the end of the window, inclusive, now when left out */
-                end?: string;
+                /** @description the start of the window, included, the first release when left out */
+                since?: string;
+                /** @description the end of the window, excluded, now when left out */
+                before?: string;
             };
             header?: never;
             path: {
@@ -18835,7 +19064,7 @@ export interface operations {
                 order?: components["schemas"]["SortOrder"];
                 /** @description how many matching transfers to skip */
                 offset?: number;
-                /** @description how many transfers the page holds at most, up to 1000 */
+                /** @description how many transfers the page holds at most */
                 limit?: number;
             };
             header?: never;
@@ -18947,7 +19176,10 @@ export interface operations {
     user_downloads: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -18996,7 +19228,10 @@ export interface operations {
     download: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description fill `stateHistory` */
                 includeHistory?: boolean;
@@ -19057,7 +19292,10 @@ export interface operations {
     cancel_download: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description also remove the transfer from the listings, once it has completed when it is still running */
                 remove?: boolean;
@@ -19125,7 +19363,10 @@ export interface operations {
     report_download: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description include the per-window measures, true when left out */
                 windows?: boolean;
@@ -19186,7 +19427,10 @@ export interface operations {
     run_download: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description analyze again even when a report for the file as it is now exists */
                 force?: boolean;
@@ -19263,7 +19507,10 @@ export interface operations {
     set_download_override: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -19333,7 +19580,10 @@ export interface operations {
     clear_download_override: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -19399,7 +19649,10 @@ export interface operations {
     spectra_download: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -19466,7 +19719,10 @@ export interface operations {
     spectrogram_download: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description the tile at full detail, from 0; the overview of the whole file when left out */
                 tile?: number;
@@ -19535,7 +19791,10 @@ export interface operations {
     waveform_download: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description the tile at full detail, from 0; the overview of the whole file when left out */
                 tile?: number;
@@ -19604,7 +19863,10 @@ export interface operations {
     window_download: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -19665,7 +19927,10 @@ export interface operations {
     download_content: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
@@ -19761,7 +20026,10 @@ export interface operations {
     download_content_head: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
@@ -19843,7 +20111,10 @@ export interface operations {
     place_in_queue: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -19926,7 +20197,10 @@ export interface operations {
     download_wav: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
@@ -20030,7 +20304,10 @@ export interface operations {
     download_wav_head: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
@@ -20161,9 +20438,7 @@ export interface operations {
                 /** @description only uploads requested at or after this time, null for no lower bound */
                 since?: string;
                 /** @description only uploads requested before this time, null for no upper bound */
-                until?: string;
-                /** @description at most this many uploads, null for every one */
-                limit?: number;
+                before?: string;
             };
             header?: never;
             path?: never;
@@ -20323,7 +20598,7 @@ export interface operations {
                 order?: components["schemas"]["SortOrder"];
                 /** @description how many matching transfers to skip */
                 offset?: number;
-                /** @description how many transfers the page holds at most, up to 1000 */
+                /** @description how many transfers the page holds at most */
                 limit?: number;
             };
             header?: never;
@@ -20369,7 +20644,10 @@ export interface operations {
     user_uploads: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -20410,7 +20688,10 @@ export interface operations {
     send_files: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -20463,7 +20744,10 @@ export interface operations {
     upload: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description fill `stateHistory` */
                 includeHistory?: boolean;
@@ -20524,7 +20808,10 @@ export interface operations {
     cancel_upload: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description also remove the transfer from the listings, once it has completed when it is still running */
                 remove?: boolean;
@@ -20592,7 +20879,10 @@ export interface operations {
     bump: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -20666,7 +20956,10 @@ export interface operations {
     why: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21035,7 +21328,10 @@ export interface operations {
     remove: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /**
                  * @description also cancel the user's unfinished transfers and remove their transfers, close the
@@ -21097,14 +21393,17 @@ export interface operations {
     user_activity: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /**
                  * @description only what comes after the entry an earlier page ended on: that page's `next`; from the
                  *     newest when left out
                  */
-                before?: string;
-                /** @description how many entries to skip, counted from `before` */
+                cursor?: string;
+                /** @description how many entries to skip, counted from `cursor` */
                 offset?: number;
                 /** @description how many entries the page holds at most */
                 limit?: number;
@@ -21160,7 +21459,10 @@ export interface operations {
     block: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21229,7 +21531,10 @@ export interface operations {
     unblock: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21294,7 +21599,10 @@ export interface operations {
     browse: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21351,7 +21659,10 @@ export interface operations {
     browse_status: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21400,7 +21711,10 @@ export interface operations {
     set_buddy: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21468,7 +21782,10 @@ export interface operations {
     remove_buddy: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21516,7 +21833,10 @@ export interface operations {
     directory: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21585,7 +21905,10 @@ export interface operations {
     endpoint: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21634,7 +21957,10 @@ export interface operations {
     set_groups: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21694,7 +22020,10 @@ export interface operations {
     info: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21751,7 +22080,10 @@ export interface operations {
     interests: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21808,7 +22140,10 @@ export interface operations {
     mute: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21856,7 +22191,10 @@ export interface operations {
     unmute: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21904,7 +22242,10 @@ export interface operations {
     set_notes: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -21964,7 +22305,10 @@ export interface operations {
     picture: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /**
                  * @description the picture's tag, so the URL changes whenever the picture does and a cached copy is never
@@ -22018,7 +22362,10 @@ export interface operations {
     give_privileges: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -22094,7 +22441,10 @@ export interface operations {
     profile: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description fetch the status, statistics and info from the network first, waiting 5 s at most */
                 refresh?: boolean;
@@ -22145,7 +22495,10 @@ export interface operations {
     statistics: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -22202,7 +22555,10 @@ export interface operations {
     status: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -22259,7 +22615,10 @@ export interface operations {
     user_summary: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -22300,7 +22659,10 @@ export interface operations {
     transfers: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
                 /** @description only transfers in this direction, both when left out */
                 direction?: components["schemas"]["TransferDirection"];
@@ -22364,7 +22726,10 @@ export interface operations {
     watch: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;
@@ -22412,7 +22777,10 @@ export interface operations {
     unwatch: {
         parameters: {
             query?: {
-                /** @description the username, exactly */
+                /**
+                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+                 *     path's, which can then be any placeholder
+                 */
                 username?: string;
             };
             header?: never;

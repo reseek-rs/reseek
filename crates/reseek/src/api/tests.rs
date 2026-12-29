@@ -204,7 +204,7 @@ async fn each_route_takes_its_least_role() {
     with(
       request(
         "GET",
-        "/api/v0/application/version/latest?forceCheck=true",
+        "/api/v0/application/version/latest?refresh=true",
         None,
       ),
       "x-api-key",
@@ -255,7 +255,6 @@ async fn requests_are_checked_before_any_service_is_asked() {
       None,
       404,
     ),
-    ("GET", "/api/v0/searches?limit=0".into(), None, 400),
     (
       "POST",
       "/api/v0/searches".into(),
@@ -294,12 +293,6 @@ async fn requests_are_checked_before_any_service_is_asked() {
     ),
     (
       "GET",
-      "/api/v0/transfers/downloads/list?limit=1001".into(),
-      None,
-      400,
-    ),
-    (
-      "GET",
       "/api/v0/transfers/downloads/list?state=Failed".into(),
       None,
       400,
@@ -309,13 +302,6 @@ async fn requests_are_checked_before_any_service_is_asked() {
       "/api/v0/transfers/downloads/list?state=failed&state=queuedRemotely".into(),
       None,
       200,
-    ),
-    ("GET", "/api/v0/users?limit=501".into(), None, 400),
-    (
-      "GET",
-      "/api/v0/users/alice/transfers?limit=501".into(),
-      None,
-      400,
     ),
     ("GET", "/api/v0/users?presence=Online".into(), None, 400),
     (
@@ -400,12 +386,6 @@ async fn requests_are_checked_before_any_service_is_asked() {
     ("PUT", "/api/v0/conversations/alice/seven".into(), None, 400),
     (
       "GET",
-      "/api/v0/conversations/alice/messages?limit=1001".into(),
-      None,
-      400,
-    ),
-    (
-      "GET",
       "/api/v0/files/elsewhere/directories".into(),
       None,
       404,
@@ -416,27 +396,24 @@ async fn requests_are_checked_before_any_service_is_asked() {
       None,
       400,
     ),
-    ("GET", "/api/v0/events?limit=0".into(), None, 400),
-    ("GET", "/api/v0/events?limit=501".into(), None, 400),
-    ("GET", "/api/v0/analysis?limit=501".into(), None, 400),
-    (
-      "GET",
-      "/api/v0/messages/search?q=x&limit=501".into(),
-      None,
-      400,
-    ),
     ("GET", "/api/v0/events?type=Bogus".into(), None, 400),
     ("POST", "/api/v0/events/Any".into(), None, 400),
     ("GET", "/api/v0/live?reopen=maybe".into(), None, 400),
     (
       "GET",
-      format!("{leaderboard}?direction=download&sortBy=totalbytes&sortOrder=asc"),
+      format!("{leaderboard}?direction=download&sort=totalBytes&order=asc"),
       None,
       200,
     ),
     (
       "GET",
-      format!("{leaderboard}?direction=download&sortBy=bogus"),
+      format!("{leaderboard}?direction=download&sort=totalbytes"),
+      None,
+      400,
+    ),
+    (
+      "GET",
+      format!("{leaderboard}?direction=download&order=ASC"),
       None,
       400,
     ),
@@ -519,12 +496,17 @@ async fn a_transfer_listing_takes_every_state_and_refuses_one_it_does_not_know()
 }
 
 /// The paged lists, which answer a page and its total and share the page sizes.
-const PAGED: [&str; 5] = [
+const PAGED: [&str; 10] = [
   "/api/v0/events",
   "/api/v0/users",
   "/api/v0/users/{username}/transfers",
+  "/api/v0/users/{username}/activity",
   "/api/v0/messages/search",
   "/api/v0/analysis",
+  "/api/v0/telemetry/reports/transfers/directories",
+  "/api/v0/telemetry/reports/transfers/exceptions",
+  "/api/v0/telemetry/reports/transfers/exceptions/pareto",
+  "/api/v0/telemetry/reports/transfers/leaderboard",
 ];
 
 #[test]
@@ -544,12 +526,84 @@ fn every_paged_list_documents_the_page_sizes_it_takes() {
   }
 }
 
+/// Every `GET` that takes a `limit`, with the bounds its parameter declares and the other
+/// parameters it requires filled in.
+fn limited(document: &Value) -> Vec<(String, u64, u64)> {
+  let mut found = Vec::new();
+  for (path, operations) in document["paths"].as_object().unwrap() {
+    let Some(parameters) = operations["get"]["parameters"].as_array() else {
+      continue;
+    };
+    let Some(limit) = parameters.iter().find(|p| p["name"] == "limit") else {
+      continue;
+    };
+    let schema = &limit["schema"];
+    assert!(
+      schema["default"].is_u64(),
+      "{path} declares no default limit"
+    );
+    let (Some(minimum), Some(maximum)) = (schema["minimum"].as_u64(), schema["maximum"].as_u64())
+    else {
+      panic!("{path} declares no bounds of its limit: {schema}");
+    };
+    let required: Vec<String> = parameters
+      .iter()
+      .filter(|p| p["in"] == "query" && p["required"] == true)
+      .map(|p| match p["name"].as_str().unwrap() {
+        "direction" => "direction=upload".to_string(),
+        "q" => "q=x".to_string(),
+        other => panic!("{path} requires {other}, which the test has no value for"),
+      })
+      .collect();
+    let uri = path
+      .replace("{username}", "alice")
+      .replace("{roomName}", "indie");
+    let query = required.join("&");
+    found.push((format!("{uri}?{query}"), minimum, maximum));
+  }
+  found
+}
+
+#[test]
+fn every_limit_declares_its_default_and_bounds() {
+  let document = serde_json::to_value(crate::api::openapi()).unwrap();
+  let limited = limited(&document);
+  assert!(limited.len() > 10, "{limited:?}");
+  for (uri, minimum, _) in &limited {
+    assert_eq!(*minimum, 1, "{uri}");
+  }
+}
+
+#[tokio::test]
+async fn every_limit_refuses_what_it_declares_out_of_bounds() {
+  let app = app(CONFIG, &[]).await;
+  let document = serde_json::to_value(crate::api::openapi()).unwrap();
+  for (uri, minimum, maximum) in limited(&document) {
+    for (limit, refused) in [
+      (minimum - 1, true),
+      (minimum, false),
+      (maximum, false),
+      (maximum + 1, true),
+    ] {
+      let uri = format!("{uri}&limit={limit}");
+      let status = app.send(request("GET", &uri, None)).await.status;
+      assert_eq!(status == 400, refused, "{uri} answered {status}");
+    }
+  }
+}
+
 #[tokio::test]
 async fn a_paged_list_answers_its_items_and_their_total() {
   let app = app(CONFIG, &[]).await;
+  let document = serde_json::to_value(crate::api::openapi()).unwrap();
+  let limited = limited(&document);
   for path in PAGED {
-    let uri = path.replace("{username}", "alice") + "?q=x";
-    let answer = app.send(request("GET", &uri, None)).await;
+    let path = path.replace("{username}", "alice");
+    let (uri, ..) = limited
+      .iter()
+      .find(|(uri, ..)| uri.split_once('?').is_some_and(|(at, _)| at == path))
+      .unwrap_or_else(|| panic!("{path} takes no limit"));
+    let answer = app.send(request("GET", uri, None)).await;
     assert_eq!(answer.status, 200, "{uri}: {:?}", answer.body);
     let body = answer.json();
     assert!(body["items"].is_array(), "{uri}: {body}");

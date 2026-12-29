@@ -865,8 +865,8 @@ impl Messaging {
       .map(|room| self.marked(room))
       .ok_or_else(|| not_in(name))?;
     let query = RoomMessagesQuery {
-      before: None,
-      after: None,
+      before_local_id: None,
+      after_local_id: None,
       limit: LATEST,
       include_hidden: false,
     };
@@ -1013,8 +1013,8 @@ mod tests {
   /// Whether `room`'s history can be read.
   async fn readable(harness: &Harness, room: &str) -> bool {
     let query = RoomMessagesQuery {
-      before: None,
-      after: None,
+      before_local_id: None,
+      after_local_id: None,
       limit: 100,
       include_hidden: false,
     };

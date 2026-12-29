@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use api_types::Page;
 use api_types::reports::{
   DirectionSummaries, DirectoriesQuery, DirectoryCount, ExceptionCount, ExceptionsQuery,
   HistogramQuery, LeaderboardEntry, LeaderboardQuery, ParetoQuery, SummaryQuery, SummaryReport,
@@ -117,11 +118,11 @@ fn is_kpi(name: &str) -> bool {
 
 /// The window the API filled into a query.
 fn window(
-  start: Option<DateTime<Utc>>,
-  end: Option<DateTime<Utc>>,
+  since: Option<DateTime<Utc>>,
+  before: Option<DateTime<Utc>>,
 ) -> Result<Window, ServiceError> {
-  match (start, end) {
-    (Some(start), Some(end)) => Ok(Window { start, end }),
+  match (since, before) {
+    (Some(since), Some(before)) => Ok(Window { since, before }),
     _ => Err(ServiceError::internal(
       "a report was asked for with its window left open",
     )),
@@ -131,14 +132,14 @@ fn window(
 /// A failed report as the API answers it, logged with the report and its window.
 fn failed(
   report: &str,
-  start: Option<DateTime<Utc>>,
-  end: Option<DateTime<Utc>>,
+  since: Option<DateTime<Utc>>,
+  before: Option<DateTime<Utc>>,
   e: impl std::fmt::Display,
 ) -> ServiceError {
   error!(
     report,
-    start = ?start,
-    end = ?end,
+    since = ?since,
+    before = ?before,
     error = %e,
     "Error fetching report"
   );
@@ -163,12 +164,12 @@ impl ReportService for Telemetry {
   }
 
   async fn summary(&self, query: SummaryQuery) -> Result<SummaryReport, ServiceError> {
-    let (start, end) = (query.start, query.end);
+    let (since, before) = (query.since, query.before);
     self
       .reports
-      .summary(window(start, end)?, query)
+      .summary(window(since, before)?, query)
       .await
-      .map_err(|e| failed("summary", start, end, e))
+      .map_err(|e| failed("summary", since, before, e))
   }
 
   async fn histogram(
@@ -176,70 +177,70 @@ impl ReportService for Telemetry {
     query: HistogramQuery,
     width: Width,
   ) -> Result<BTreeMap<String, DirectionSummaries>, ServiceError> {
-    let (start, end) = (query.start, query.end);
+    let (since, before) = (query.since, query.before);
     match self
       .reports
-      .histogram(window(start, end)?, width, query)
+      .histogram(window(since, before)?, width, query)
       .await
     {
       Ok(histogram) => Ok(histogram),
       Err(e @ HistogramError::TooManyBuckets(_)) => Err(ServiceError::bad_request(e.to_string())),
-      Err(HistogramError::Db(e)) => Err(failed("histogram", start, end, e)),
+      Err(HistogramError::Db(e)) => Err(failed("histogram", since, before, e)),
     }
   }
 
   async fn leaderboard(
     &self,
     query: LeaderboardQuery,
-  ) -> Result<Vec<LeaderboardEntry>, ServiceError> {
-    let (start, end) = (query.start, query.end);
+  ) -> Result<Page<LeaderboardEntry>, ServiceError> {
+    let (since, before) = (query.since, query.before);
     self
       .reports
-      .leaderboard(window(start, end)?, query)
+      .leaderboard(window(since, before)?, query)
       .await
-      .map_err(|e| failed("leaderboard", start, end, e))
+      .map_err(|e| failed("leaderboard", since, before, e))
   }
 
   async fn exceptions(
     &self,
     query: ExceptionsQuery,
-  ) -> Result<Vec<TransferExceptionDetail>, ServiceError> {
-    let (start, end) = (query.start, query.end);
+  ) -> Result<Page<TransferExceptionDetail>, ServiceError> {
+    let (since, before) = (query.since, query.before);
     self
       .reports
-      .exceptions(window(start, end)?, query)
+      .exceptions(window(since, before)?, query)
       .await
-      .map_err(|e| failed("exceptions", start, end, e))
+      .map_err(|e| failed("exceptions", since, before, e))
   }
 
-  async fn pareto(&self, query: ParetoQuery) -> Result<Vec<ExceptionCount>, ServiceError> {
-    let (start, end) = (query.start, query.end);
+  async fn pareto(&self, query: ParetoQuery) -> Result<Page<ExceptionCount>, ServiceError> {
+    let (since, before) = (query.since, query.before);
     self
       .reports
-      .pareto(window(start, end)?, query)
+      .pareto(window(since, before)?, query)
       .await
-      .map_err(|e| failed("exceptions pareto", start, end, e))
+      .map_err(|e| failed("exceptions pareto", since, before, e))
   }
 
   async fn directories(
     &self,
     query: DirectoriesQuery,
-  ) -> Result<Vec<DirectoryCount>, ServiceError> {
-    let (start, end) = (query.start, query.end);
+  ) -> Result<Page<DirectoryCount>, ServiceError> {
+    let (since, before) = (query.since, query.before);
     self
       .reports
-      .directories(window(start, end)?, query)
+      .directories(window(since, before)?, query)
       .await
-      .map_err(|e| failed("directories", start, end, e))
+      .map_err(|e| failed("directories", since, before, e))
   }
 
   async fn user(&self, username: &str, query: UserReportQuery) -> Result<UserReport, ServiceError> {
-    let (start, end) = (query.start, query.end);
+    let (since, before) = (query.since, query.before);
     self
       .reports
-      .user(username, window(start, end)?)
+      .user(username, window(since, before)?)
       .await
-      .map_err(|e| failed("user", start, end, e))
+      .map_err(|e| failed("user", since, before, e))
   }
 }
 

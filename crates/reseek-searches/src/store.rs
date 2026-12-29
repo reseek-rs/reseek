@@ -254,14 +254,11 @@ pub fn list(
     SortOrder::Asc => "ASC",
     SortOrder::Desc => "DESC",
   };
-  // -1 is no limit to SQLite
-  let limit = query.limit.map_or(-1, i64::from);
   let (mut listed, mut unreadable) = (Vec::new(), Vec::new());
   let mut statement = conn.prepare(&format!(
-    "SELECT {COLUMNS} FROM searches ORDER BY started_at {order}, rowid {order} \
-     LIMIT ?1 OFFSET ?2"
+    "SELECT {COLUMNS} FROM searches ORDER BY started_at {order}, rowid {order}"
   ))?;
-  for row in statement.query_map(params![limit, query.offset], readable)? {
+  for row in statement.query_map([], readable)? {
     match row? {
       Ok(search) => listed.push(search),
       Err(row) => unreadable.push(row),

@@ -29,9 +29,9 @@ impl Messaging {
       .db
       .read(move |conn| {
         let (messages, has_more) = history::page(conn, &room_name, &query)?;
-        let next_page = match query.after {
+        let next_page = match query.after_local_id {
           Some(_) => messages.last().map(|last| last.local_id + 1),
-          None => query.before,
+          None => query.before_local_id,
         };
         let cursor = match next_page {
           Some(id) => history::arrived_from(conn, &room_name, id)?,
@@ -79,7 +79,7 @@ impl Messaging {
     query: RoomMessagesQuery,
   ) -> Result<RoomHistory, ServiceError> {
     let page = self.history_page(room, query).await?;
-    let from_newest = query.before.is_none() && query.after.is_none();
+    let from_newest = query.before_local_id.is_none() && query.after_local_id.is_none();
     if page.messages.is_empty() && from_newest && self.tracks(room).is_err() {
       return Err(ServiceError::not_found(format!(
         "No messages of the room {room} are stored"
@@ -191,8 +191,8 @@ mod tests {
   /// One message of `indie`'s history before `before`, or the newest.
   async fn page(messaging: &Messaging, before: Option<i64>) -> RoomHistory {
     let query = RoomMessagesQuery {
-      before,
-      after: None,
+      before_local_id: before,
+      after_local_id: None,
       limit: 1,
       include_hidden: false,
     };
@@ -244,8 +244,8 @@ mod tests {
     )
     .await;
     let after = |id| RoomMessagesQuery {
-      before: None,
-      after: Some(id),
+      before_local_id: None,
+      after_local_id: Some(id),
       limit: 1,
       include_hidden: false,
     };

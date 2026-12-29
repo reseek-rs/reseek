@@ -54,12 +54,21 @@ const between = (from: number, to: number, direction: Direction): Summaries["upl
 
 /** The window a query names: its start, no earlier than a year back, and its end */
 const window = (query: URLSearchParams) => {
-  const end = Date.parse(query.get("end") ?? new Date().toISOString());
+  const end = Date.parse(query.get("before") ?? new Date().toISOString());
   const start = Math.max(
-    Date.parse(query.get("start") ?? "1970-01-01T00:00:00Z"),
+    Date.parse(query.get("since") ?? "1970-01-01T00:00:00Z"),
     end - 365 * 24 * HOUR
   );
   return { start, end };
+};
+
+/** The page of `rows` a query's `offset` and `limit` ask for, with how many there are */
+const page = <T>(rows: T[], query: URLSearchParams) => {
+  const offset = Number(query.get("offset") ?? 0);
+  return {
+    items: rows.slice(offset, offset + Number(query.get("limit") ?? 50)),
+    total: rows.length
+  };
 };
 
 const summary = (query: URLSearchParams): Schemas["SummaryReport"] => {
@@ -89,7 +98,7 @@ const histogram = (query: URLSearchParams): Record<string, Summaries> => {
   );
 };
 
-const leaderboard = (query: URLSearchParams): Schemas["LeaderboardEntry"][] => {
+const leaderboard = (query: URLSearchParams): Schemas["Page_LeaderboardEntry"] => {
   const { start, end } = window(query);
   const days = Math.max(1, (end - start) / (HOUR * 24));
   const up = query.get("direction") === "upload";
@@ -100,32 +109,33 @@ const leaderboard = (query: URLSearchParams): Schemas["LeaderboardEntry"][] => {
       ...outcome(count, up ? 21_000_000 : 34_000_000, 300_000 + ((i * 611_953) % 8_000_000))
     };
   });
-  const sort = query.get("sortBy") ?? "count";
+  const sort = query.get("sort") ?? "count";
   const key = (r: Schemas["LeaderboardEntry"]) =>
     sort === "totalBytes" ? r.totalBytes : sort === "averageSpeed" ? r.averageSpeed : r.count;
-  const offset = Number(query.get("offset") ?? 0);
-  return rows
-    .toSorted((a, b) => key(b) - key(a))
-    .slice(offset, offset + Number(query.get("limit") ?? 10));
+  return page(
+    rows.toSorted((a, b) => key(b) - key(a)),
+    query
+  );
 };
 
-const directories = (query: URLSearchParams): Schemas["DirectoryCount"][] => {
-  const offset = Number(query.get("offset") ?? 0);
-  return ALBUMS.map((album, i) => ({
-    directory: remotePath(USERS[i], album),
-    count: 60 - i * 3,
-    distinctUsers: 14 - (i % 9)
-  })).slice(offset, offset + Number(query.get("limit") ?? 10));
-};
+const directories = (query: URLSearchParams): Schemas["Page_DirectoryCount"] =>
+  page(
+    ALBUMS.map((album, i) => ({
+      directory: remotePath(USERS[i], album),
+      count: 60 - i * 3,
+      distinctUsers: 14 - (i % 9)
+    })),
+    query
+  );
 
 const failed = (direction: string | null) =>
   (direction === "upload" ? uploads() : downloads()).filter(
     (t) => isEnded(t.state) && t.state !== "succeeded"
   );
 
-const exceptions = (query: URLSearchParams): Schemas["TransferExceptionDetail"][] => {
+const exceptions = (query: URLSearchParams): Schemas["Page_TransferExceptionDetail"] => {
   const asked = query.get("exception");
-  return failed(query.get("direction"))
+  const rows = failed(query.get("direction"))
     .filter((t) => !asked || t.exception === asked)
     .map((t) => ({
       id: t.id,
@@ -141,8 +151,8 @@ const exceptions = (query: URLSearchParams): Schemas["TransferExceptionDetail"][
       enqueuedAt: t.enqueuedAt,
       startedAt: t.startedAt,
       endedAt: t.endedAt ?? t.requestedAt
-    }))
-    .slice(0, Number(query.get("limit") ?? 10));
+    }));
+  return page(rows, query);
 };
 
 const pareto = (direction: string | null): Schemas["ExceptionCount"][] => {
@@ -186,7 +196,7 @@ export const telemetryRoutes: Route[] = [
   get("/api/v0/telemetry/reports/transfers/directories", ({ query }) => directories(query)),
   get("/api/v0/telemetry/reports/transfers/exceptions", ({ query }) => exceptions(query)),
   get("/api/v0/telemetry/reports/transfers/exceptions/pareto", ({ query }) =>
-    pareto(query.get("direction"))
+    page(pareto(query.get("direction")), query)
   ),
   get("/api/v0/telemetry/reports/transfers/users/{username}", ({ path }) =>
     userReport(path.username)

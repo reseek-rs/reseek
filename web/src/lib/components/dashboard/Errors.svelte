@@ -66,7 +66,7 @@
       const failed = answers.find((o) => !o.ok);
       if (failed && !failed.ok) return void (paretoError = failed.error);
       paretoError = "";
-      const [first, second] = answers.map((o) => (o.ok ? o.data : []));
+      const [first, second] = answers.map((o) => (o.ok ? o.data.items : []));
       pareto =
         which === "All"
           ? merged(first, second, (a, b) => b.count - a.count)
@@ -89,7 +89,7 @@
       if (failed && !failed.ok) return void (recentError = failed.error);
       recentError = "";
       recent = answers
-        .flatMap((o) => (o.ok ? o.data : []))
+        .flatMap((o) => (o.ok ? o.data.items : []))
         .toSorted((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt))
         .slice(0, TOP);
     });

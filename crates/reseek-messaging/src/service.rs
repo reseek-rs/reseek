@@ -2,7 +2,7 @@
 
 use api_types::Page;
 use api_types::messaging::conversations::{
-  Conversation, ConversationListQuery, ConversationMessagesQuery, PrivateMessage,
+  Conversation, ConversationHistory, ConversationListQuery, ConversationMessagesQuery,
 };
 use api_types::messaging::rooms::{
   JoinRoom, JoinedRoom, Room, RoomHistory, RoomHistoryList, RoomInfo, RoomMessagesQuery,
@@ -41,7 +41,7 @@ impl MessagingService for Messaging {
     &self,
     username: &str,
     query: ConversationMessagesQuery,
-  ) -> Result<Vec<PrivateMessage>, ServiceError> {
+  ) -> Result<ConversationHistory, ServiceError> {
     Messaging::conversation_messages(self, username, query).await
   }
 

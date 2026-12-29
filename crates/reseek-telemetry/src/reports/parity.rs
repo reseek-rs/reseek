@@ -69,8 +69,8 @@ fn base() -> DateTime<Utc> {
 /// The window most reports are asked about, its ends in the middle of seconds.
 fn window() -> Window {
   Window {
-    start: base() + Duration::days(2) + Duration::microseconds(123_456),
-    end: base() + Duration::days(8) + Duration::microseconds(654_321),
+    since: base() + Duration::days(2) + Duration::microseconds(123_456),
+    before: base() + Duration::days(8) + Duration::microseconds(654_321),
   }
 }
 
@@ -113,7 +113,7 @@ fn history() -> Vec<Record> {
     record.removed = dice.below(5) == 0;
     records.push(record);
   }
-  for ended in [window().start, window().end] {
+  for ended in [window().since, window().before] {
     let mut record = Record::upload("alice", "music/edge/x.mp3", 10);
     record.state = State::Completed(TransferOutcome::Succeeded);
     record.requested_at = ended - Duration::minutes(5);
@@ -156,7 +156,7 @@ fn failed(record: &Record) -> bool {
 fn ended_in(record: &Record, window: Window) -> bool {
   record
     .ended_at
-    .is_some_and(|ended| window.start <= ended && ended <= window.end)
+    .is_some_and(|ended| window.since <= ended && ended < window.before)
 }
 
 /// Whole seconds since the epoch, the fraction cut off.
@@ -332,16 +332,16 @@ async fn the_histogram_buckets_by_epoch_aligned_ends_without_its_window_s_end() 
       "{width:?}"
     );
     assert_eq!(keys[0] % step, 0, "aligned to the epoch");
-    assert!(keys[0] <= unix(window.start) && unix(window.start) < keys[0] + step);
+    assert!(keys[0] <= unix(window.since) && unix(window.since) < keys[0] + step);
     let last = *keys.last().unwrap();
-    assert!(last < window.end.timestamp() + 1 && window.end.timestamp() < last + step);
+    assert!(last < window.before.timestamp() + 1 && window.before.timestamp() < last + step);
     let mut expected: BTreeMap<(i64, &str), Vec<&Record>> = BTreeMap::new();
     let mut counted = 0;
     for record in &records {
       let Some(ended) = record.ended_at else {
         continue;
       };
-      if !record.is_completed() || ended < window.start || ended >= window.end {
+      if !record.is_completed() || !ended_in(record, window) {
         continue;
       }
       let key = unix(ended).div_euclid(step) * step;
@@ -397,22 +397,24 @@ async fn the_rankings_order_users_and_directories_as_they_say() {
     for record in going(&records, direction).filter(|r| succeeded(r) && ended_in(r, window)) {
       by_user.entry(&record.username).or_default().push(record);
     }
-    for sort_by in [
+    for sort in [
       LeaderboardSort::Count,
       LeaderboardSort::TotalBytes,
       LeaderboardSort::AverageSpeed,
     ] {
-      for sort_order in [SortOrder::Asc, SortOrder::Desc] {
+      for order in [SortOrder::Asc, SortOrder::Desc] {
         let query = LeaderboardQuery {
           direction,
-          start: None,
-          end: None,
-          sort_by,
-          sort_order,
-          limit: 3,
+          since: None,
+          before: None,
+          sort,
+          order,
           offset: 1,
+          limit: 3,
         };
-        let found = reports.leaderboard(window, query).await.unwrap();
+        let page = reports.leaderboard(window, query).await.unwrap();
+        assert_eq!(page.total, by_user.len() as u64, "every user ranked");
+        let found = page.items;
         let mut expected: Vec<(&str, TransferSummary)> = by_user
           .iter()
           .map(|(user, rows)| {
@@ -425,14 +427,14 @@ async fn the_rankings_order_users_and_directories_as_they_say() {
             )
           })
           .collect();
-        let key = |s: &TransferSummary| match sort_by {
+        let key = |s: &TransferSummary| match sort {
           LeaderboardSort::Count => s.count as f64,
           LeaderboardSort::TotalBytes => s.total_bytes as f64,
           LeaderboardSort::AverageSpeed => s.average_speed,
         };
         expected.sort_by(|a, b| {
           let ordered = key(&a.1).total_cmp(&key(&b.1));
-          let ordered = if sort_order == SortOrder::Desc {
+          let ordered = if order == SortOrder::Desc {
             ordered.reverse()
           } else {
             ordered
@@ -442,7 +444,7 @@ async fn the_rankings_order_users_and_directories_as_they_say() {
         let expected: Vec<_> = expected.into_iter().skip(1).take(3).collect();
         let names: Vec<&str> = found.iter().map(|e| e.username.as_str()).collect();
         let wanted: Vec<&str> = expected.iter().map(|(user, _)| *user).collect();
-        assert_eq!(names, wanted, "{direction:?} {sort_by:?} {sort_order:?}");
+        assert_eq!(names, wanted, "{direction:?} {sort:?} {order:?}");
         assert_eq!(names.len(), 3, "a full page");
         for (entry, (_, summary)) in found.iter().zip(&expected) {
           same(&entry.summary, summary, &entry.username);
@@ -450,15 +452,15 @@ async fn the_rankings_order_users_and_directories_as_they_say() {
       }
     }
   }
-  let found = reports
+  let page = reports
     .directories(
       window,
       DirectoriesQuery {
-        start: None,
-        end: None,
+        since: None,
+        before: None,
         username: None,
-        limit: 100,
         offset: 0,
+        limit: 100,
       },
     )
     .await
@@ -482,7 +484,9 @@ async fn the_rankings_order_users_and_directories_as_they_say() {
     })
     .collect();
   expected.sort_by(|a, b| b.2.cmp(&a.2).then(b.1.cmp(&a.1)).then(a.0.cmp(&b.0)));
-  let found: Vec<(String, u64, u64)> = found
+  assert_eq!(page.total, expected.len() as u64);
+  let found: Vec<(String, u64, u64)> = page
+    .items
     .into_iter()
     .map(|d| (d.directory, d.count, d.distinct_users))
     .collect();
@@ -498,26 +502,28 @@ async fn the_failures_list_and_count_only_failed_transfers() {
     let failed: Vec<&Record> = going(&records, direction)
       .filter(|r| failed(r) && ended_in(r, window))
       .collect();
-    for sort_order in [SortOrder::Asc, SortOrder::Desc] {
+    for order in [SortOrder::Asc, SortOrder::Desc] {
       let query = ExceptionsQuery {
         direction,
-        start: None,
-        end: None,
+        since: None,
+        before: None,
         username: None,
         exception: None,
-        sort_order,
-        limit: 7,
+        order,
         offset: 2,
+        limit: 7,
       };
-      let found = reports.exceptions(window, query).await.unwrap();
+      let page = reports.exceptions(window, query).await.unwrap();
+      assert_eq!(page.total, failed.len() as u64, "every failure counted");
+      let found = page.items;
       let mut expected = failed.clone();
       expected.sort_by_key(|r| (r.ended_at, r.id.to_string()));
-      if sort_order == SortOrder::Desc {
+      if order == SortOrder::Desc {
         expected.reverse();
       }
       let wanted: Vec<_> = expected.iter().skip(2).take(7).map(|r| r.id).collect();
       let ids: Vec<_> = found.iter().map(|d| d.id).collect();
-      assert_eq!(ids, wanted, "{direction:?} {sort_order:?}");
+      assert_eq!(ids, wanted, "{direction:?} {order:?}");
       assert_eq!(ids.len(), 7, "a full page");
     }
     let mut counts: BTreeMap<Option<&str>, Vec<&Record>> = BTreeMap::new();
@@ -541,16 +547,16 @@ async fn the_failures_list_and_count_only_failed_transfers() {
     expected.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     let query = ParetoQuery {
       direction,
-      start: None,
-      end: None,
+      since: None,
+      before: None,
       username: None,
-      limit: 25,
       offset: 0,
+      limit: 25,
     };
-    let found: Vec<(Option<String>, u64, u64)> = reports
-      .pareto(window, query)
-      .await
-      .unwrap()
+    let page = reports.pareto(window, query).await.unwrap();
+    assert_eq!(page.total, expected.len() as u64, "every message counted");
+    let found: Vec<(Option<String>, u64, u64)> = page
+      .items
       .into_iter()
       .map(|c| (c.exception, c.count, c.distinct_users))
       .collect();

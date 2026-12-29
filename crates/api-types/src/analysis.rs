@@ -468,7 +468,7 @@ pub struct AnalysisListQuery {
   /// only reports with this verdict
   #[serde(default)]
   pub verdict: Option<AnalysisVerdict>,
-  /// only reports that finished after this time
+  /// only reports that finished at or after this time
   #[serde(default)]
   pub since: Option<DateTime<Utc>>,
   /// how many matching reports to skip, 0 when left out

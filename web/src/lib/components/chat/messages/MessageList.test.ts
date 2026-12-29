@@ -33,10 +33,11 @@ const history = (total: number) => {
   const pages: (number | null)[] = [];
   const net = fakeNetwork((url) => {
     if (!url.pathname.endsWith("/messages")) return undefined;
-    const before = Number(url.searchParams.get("before") ?? total + 1);
-    pages.push(url.searchParams.has("before") ? before : null);
+    const before = Number(url.searchParams.get("beforeLocalId") ?? total + 1);
+    pages.push(url.searchParams.has("beforeLocalId") ? before : null);
     const first = Math.max(1, before - PAGE);
-    return Array.from({ length: before - first }, (_, n) => stored(before - 1 - n));
+    const messages = Array.from({ length: before - first }, (_, n) => stored(before - 1 - n));
+    return { messages, hasMore: first > 1 };
   });
   return { net, pages };
 };
@@ -115,16 +116,12 @@ describe("the message list", () => {
     fakeNetwork((url) => {
       if (!url.pathname.endsWith("/messages")) return undefined;
       const ids = Array.from({ length: 300 }, (_, n) => n + 1).filter((id) => id !== 150);
-      const after = url.searchParams.get("after");
-      const before = Number(url.searchParams.get("before") ?? 301);
-      const page =
-        after === null
-          ? ids
-              .filter((id) => id < before)
-              .slice(-PAGE)
-              .toReversed()
-          : ids.filter((id) => id > Number(after)).slice(0, PAGE);
-      return page.map(stored);
+      const after = url.searchParams.get("afterLocalId");
+      const before = Number(url.searchParams.get("beforeLocalId") ?? 301);
+      const past =
+        after === null ? ids.filter((id) => id < before) : ids.filter((id) => id > Number(after));
+      const page = after === null ? past.slice(-PAGE).toReversed() : past.slice(0, PAGE);
+      return { messages: page.map(stored), hasMore: past.length > PAGE };
     });
     // jsdom scrolls nothing, so where the list goes is read from what it was asked; and it
     // measures every line as 0 high, which draws them all

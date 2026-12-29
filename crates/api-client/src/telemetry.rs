@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use api_types::Page;
 use api_types::reports::{
   DirectionSummaries, DirectoriesQuery, DirectoryCount, ExceptionCount, ExceptionsQuery,
   HistogramQuery, LeaderboardEntry, LeaderboardQuery, ParetoQuery, SummaryQuery, SummaryReport,
@@ -54,7 +55,7 @@ impl Client {
   pub async fn leaderboard_report(
     &self,
     query: &LeaderboardQuery,
-  ) -> Result<Vec<LeaderboardEntry>> {
+  ) -> Result<Page<LeaderboardEntry>> {
     json(self.get(reports("leaderboard").query(query)?)).await
   }
 
@@ -62,17 +63,17 @@ impl Client {
   pub async fn exceptions_report(
     &self,
     query: &ExceptionsQuery,
-  ) -> Result<Vec<TransferExceptionDetail>> {
+  ) -> Result<Page<TransferExceptionDetail>> {
     json(self.get(reports("exceptions").query(query)?)).await
   }
 
   /// `GET /telemetry/reports/transfers/exceptions/pareto`.
-  pub async fn pareto_report(&self, query: &ParetoQuery) -> Result<Vec<ExceptionCount>> {
+  pub async fn pareto_report(&self, query: &ParetoQuery) -> Result<Page<ExceptionCount>> {
     json(self.get(reports("exceptions/pareto").query(query)?)).await
   }
 
   /// `GET /telemetry/reports/transfers/directories`.
-  pub async fn directories_report(&self, query: &DirectoriesQuery) -> Result<Vec<DirectoryCount>> {
+  pub async fn directories_report(&self, query: &DirectoriesQuery) -> Result<Page<DirectoryCount>> {
     json(self.get(reports("directories").query(query)?)).await
   }
 

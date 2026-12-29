@@ -17,7 +17,6 @@ use uuid::Uuid;
 use super::list_query;
 use crate::api::error::ApiError;
 use crate::api::extract::{Id, Json, NamedUser, Query};
-use crate::api::validate;
 use crate::app::AppState;
 use crate::http::auth::{Administrator, AnyRole, Authorized, ReadWrite};
 use reseek_core::error::ServiceError;
@@ -35,7 +34,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(bulk))
 }
 
-/// Every upload, grouped by user and remote directory; `since`, `until` and `limit` bound it.
+/// Every upload, grouped by user and remote directory; `since` and `before` bound it.
 #[utoipa::path(
   operation_id = "list_uploads",
   get, path = "/transfers/uploads", tag = "transfers", params(UploadsQuery),
@@ -49,9 +48,6 @@ async fn list(
   _caller: Authorized<AnyRole>,
   Query(query): Query<UploadsQuery>,
 ) -> Result<Json<Vec<UserResponse>>, ApiError> {
-  if let Some(limit) = query.limit {
-    validate::positive("limit", limit)?;
-  }
   Ok(Json(app.services.transfers.uploads(query).await?))
 }
 

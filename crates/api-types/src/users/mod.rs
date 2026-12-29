@@ -200,7 +200,8 @@ pub struct CachedUser {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct UsernameQuery {
-  /// the username, exactly
+  /// the username, exactly, for one a path segment cannot carry such as `..`; wins over the
+  /// path's, which can then be any placeholder
   pub username: Option<String>,
 }
 

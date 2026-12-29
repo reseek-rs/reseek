@@ -144,7 +144,7 @@ async fn users(
 }
 
 /// A page of what was said in a room we are in, oldest first, with the gaps where we were not
-/// there to hear it; `before` pages back from a message.
+/// there to hear it; `beforeLocalId` pages back from a message, `afterLocalId` forward.
 #[utoipa::path(
   operation_id = "room_messages",
   get, path = "/rooms/joined/{roomName}/messages", tag = "rooms",

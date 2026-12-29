@@ -64,7 +64,7 @@
       if (!down.ok) error = down.error;
       else if (!up.ok) error = up.error;
       else {
-        rows = { download: down.data, upload: up.data };
+        rows = { download: down.data.items, upload: up.data.items };
         error = "";
       }
     });

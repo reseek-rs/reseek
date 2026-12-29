@@ -228,14 +228,16 @@ export const fakeChat = async (page: Page, stream?: FakeStream) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/api/v0/conversations")) return route.fulfill({ json: [alice] });
     if (url.pathname.endsWith("/conversations/server/messages")) {
-      return route.fulfill({ json: notices });
+      return route.fulfill({ json: { messages: notices, hasMore: false } });
     }
     if (url.pathname.endsWith("/conversations/server")) {
       return route.fulfill({
         json: conversation("server", { isServerNotice: true, lastMessage: notices.at(-1) })
       });
     }
-    if (url.pathname.endsWith("/messages")) return route.fulfill({ json: messages });
+    if (url.pathname.endsWith("/messages")) {
+      return route.fulfill({ json: { messages, hasMore: false } });
+    }
     return route.fulfill({ json: alice });
   });
   stream?.snapshot("rooms", () => [{ type: "rooms.list", data: joined }]);

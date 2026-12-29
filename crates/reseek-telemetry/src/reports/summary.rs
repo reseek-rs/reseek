@@ -32,7 +32,7 @@ impl Reports {
       .read(move |conn| {
         let filter = || {
           Filter::default()
-            .ended_between(window)
+            .ended_in(window)
             .direction(query.direction)
             .username(query.username.as_deref())
         };
@@ -65,7 +65,7 @@ impl Reports {
         let direction = |direction| -> rusqlite::Result<UserDirectionReport> {
           let filter = || {
             Filter::default()
-              .ended_between(window)
+              .ended_in(window)
               .direction(Some(direction))
               .username(Some(&username))
           };

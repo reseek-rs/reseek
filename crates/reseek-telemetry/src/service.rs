@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use api_types::Page;
 use api_types::reports::{
   DirectionSummaries, DirectoriesQuery, DirectoryCount, ExceptionCount, ExceptionsQuery,
   HistogramQuery, LeaderboardEntry, LeaderboardQuery, ParetoQuery, SummaryQuery, SummaryReport,
@@ -15,7 +16,7 @@ use crate::reports::Width;
 
 const DOMAIN: &str = "reports";
 
-/// The metrics and the transfer reports. Every query's `start` and `end` are filled in and
+/// The metrics and the transfer reports. Every query's `since` and `before` are filled in and
 /// checked by the API.
 #[async_trait]
 // the default bodies answer 503 without looking at their arguments
@@ -54,7 +55,7 @@ pub trait ReportService: Send + Sync {
   async fn leaderboard(
     &self,
     query: LeaderboardQuery,
-  ) -> Result<Vec<LeaderboardEntry>, ServiceError> {
+  ) -> Result<Page<LeaderboardEntry>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
@@ -62,12 +63,12 @@ pub trait ReportService: Send + Sync {
   async fn exceptions(
     &self,
     query: ExceptionsQuery,
-  ) -> Result<Vec<TransferExceptionDetail>, ServiceError> {
+  ) -> Result<Page<TransferExceptionDetail>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Failed transfers counted by why, most frequent first.
-  async fn pareto(&self, query: ParetoQuery) -> Result<Vec<ExceptionCount>, ServiceError> {
+  async fn pareto(&self, query: ParetoQuery) -> Result<Page<ExceptionCount>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
@@ -75,7 +76,7 @@ pub trait ReportService: Send + Sync {
   async fn directories(
     &self,
     query: DirectoriesQuery,
-  ) -> Result<Vec<DirectoryCount>, ServiceError> {
+  ) -> Result<Page<DirectoryCount>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 

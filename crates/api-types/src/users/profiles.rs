@@ -493,8 +493,8 @@ pub struct UserTransfersQuery {
 pub struct UserActivityQuery {
   /// only what comes after the entry an earlier page ended on: that page's `next`; from the
   /// newest when left out
-  pub before: Option<String>,
-  /// how many entries to skip, counted from `before`
+  pub cursor: Option<String>,
+  /// how many entries to skip, counted from `cursor`
   #[serde(default)]
   pub offset: u64,
   /// how many entries the page holds at most
@@ -576,7 +576,7 @@ pub struct UserActivityPage {
   pub items: Vec<UserActivity>,
   /// how many entries there are on every page together
   pub total: u64,
-  /// what to give as `before` for the entries after this page, null when it holds the last
+  /// what to give as `cursor` for the entries after this page, null when it holds the last
   pub next: Option<String>,
 }
 

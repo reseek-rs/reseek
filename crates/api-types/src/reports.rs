@@ -163,7 +163,7 @@ pub struct UserTransferStatistics {
 }
 
 /// The column a leaderboard is ordered by.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum LeaderboardSort {
   /// the number of transfers
@@ -173,38 +173,6 @@ pub enum LeaderboardSort {
   TotalBytes,
   /// the mean speed
   AverageSpeed,
-}
-
-impl<'de> Deserialize<'de> for LeaderboardSort {
-  /// Reads the name ignoring case.
-  fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-    let text = <Cow<'de, str>>::deserialize(deserializer)?;
-    if text.eq_ignore_ascii_case("count") {
-      Ok(Self::Count)
-    } else if text.eq_ignore_ascii_case("totalBytes") {
-      Ok(Self::TotalBytes)
-    } else if text.eq_ignore_ascii_case("averageSpeed") {
-      Ok(Self::AverageSpeed)
-    } else {
-      Err(serde::de::Error::custom(
-        "invalid sortBy; expected one of: count, totalBytes, averageSpeed",
-      ))
-    }
-  }
-}
-
-/// Reads `ASC` or `DESC` ignoring case.
-fn sort_order<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SortOrder, D::Error> {
-  let text = <Cow<'de, str>>::deserialize(deserializer)?;
-  if text.eq_ignore_ascii_case("ASC") {
-    Ok(SortOrder::Asc)
-  } else if text.eq_ignore_ascii_case("DESC") {
-    Ok(SortOrder::Desc)
-  } else {
-    Err(serde::de::Error::custom(
-      "invalid sortOrder; expected one of: ASC, DESC",
-    ))
-  }
 }
 
 /// Reads an RFC 3339 time and converts it to UTC; a time written without an offset is taken
@@ -225,21 +193,17 @@ fn descending() -> SortOrder {
   SortOrder::Desc
 }
 
-fn default_limit() -> u32 {
-  25
-}
-
 /// The query of `GET /telemetry/reports/transfers/summary`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct SummaryQuery {
-  /// the start of the window, seven days ago when left out
+  /// the start of the window, included, seven days ago when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub start: Option<DateTime<Utc>>,
-  /// the end of the window, inclusive, now when left out
+  pub since: Option<DateTime<Utc>>,
+  /// the end of the window, excluded, now when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub end: Option<DateTime<Utc>>,
+  pub before: Option<DateTime<Utc>>,
   /// only this direction, both when left out
   #[serde(default)]
   pub direction: Option<TransferDirection>,
@@ -255,13 +219,13 @@ pub struct SummaryQuery {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct HistogramQuery {
-  /// the start of the window, seven days ago when left out; a start before the first release
-  /// means the oldest transfer
+  /// the start of the window, included, seven days ago when left out; a start before the first
+  /// release means the oldest transfer
   #[serde(default, deserialize_with = "report_time")]
-  pub start: Option<DateTime<Utc>>,
-  /// the end of the window, exclusive, now when left out
+  pub since: Option<DateTime<Utc>>,
+  /// the end of the window, excluded, now when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub end: Option<DateTime<Utc>>,
+  pub before: Option<DateTime<Utc>>,
   /// how many buckets to divide the window into, from 1 to 1000; 100 when neither this nor
   /// `interval` is given
   #[serde(default)]
@@ -288,25 +252,25 @@ pub struct HistogramQuery {
 pub struct LeaderboardQuery {
   /// the direction to rank
   pub direction: TransferDirection,
-  /// the start of the window, the first release when left out
+  /// the start of the window, included, the first release when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub start: Option<DateTime<Utc>>,
-  /// the end of the window, inclusive, now when left out
+  pub since: Option<DateTime<Utc>>,
+  /// the end of the window, excluded, now when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub end: Option<DateTime<Utc>>,
-  /// the column to rank by, in any case; `count` when left out
+  pub before: Option<DateTime<Utc>>,
+  /// the column to rank by, `count` when left out
   #[serde(default)]
-  pub sort_by: LeaderboardSort,
-  /// `ASC` or `DESC` in any case, `DESC` when left out
-  #[serde(default = "descending", deserialize_with = "sort_order")]
-  pub sort_order: SortOrder,
-  /// how many rows to return, at least 1; 25 when left out
-  #[serde(default = "default_limit")]
-  #[param(minimum = 1)]
-  pub limit: u32,
+  pub sort: LeaderboardSort,
+  /// which way it is ranked, `desc` when left out
+  #[serde(default = "descending")]
+  pub order: SortOrder,
   /// how many rows to skip, 0 when left out
   #[serde(default)]
-  pub offset: u32,
+  pub offset: u64,
+  /// how many rows the page holds at most
+  #[serde(default = "crate::paging::default_limit")]
+  #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
+  pub limit: u32,
 }
 
 /// The query of `GET /telemetry/reports/transfers/exceptions`, which lists failed transfers by
@@ -317,28 +281,28 @@ pub struct LeaderboardQuery {
 pub struct ExceptionsQuery {
   /// the direction to list
   pub direction: TransferDirection,
-  /// the start of the window, unbounded when left out
+  /// the start of the window, included, unbounded when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub start: Option<DateTime<Utc>>,
-  /// the end of the window, inclusive, unbounded when left out
+  pub since: Option<DateTime<Utc>>,
+  /// the end of the window, excluded, unbounded when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub end: Option<DateTime<Utc>>,
+  pub before: Option<DateTime<Utc>>,
   /// only transfers with this user
   #[serde(default)]
   pub username: Option<String>,
   /// only transfers that failed with exactly this error message
   #[serde(default)]
   pub exception: Option<String>,
-  /// `ASC` or `DESC` by end time, in any case; `DESC` when left out
-  #[serde(default = "descending", deserialize_with = "sort_order")]
-  pub sort_order: SortOrder,
-  /// how many rows to return, at least 1; 25 when left out
-  #[serde(default = "default_limit")]
-  #[param(minimum = 1)]
-  pub limit: u32,
+  /// which way they are listed by end time, `desc` when left out
+  #[serde(default = "descending")]
+  pub order: SortOrder,
   /// how many rows to skip, 0 when left out
   #[serde(default)]
-  pub offset: u32,
+  pub offset: u64,
+  /// how many rows the page holds at most
+  #[serde(default = "crate::paging::default_limit")]
+  #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
+  pub limit: u32,
 }
 
 /// The query of `GET /telemetry/reports/transfers/exceptions/pareto`, which counts failed
@@ -349,22 +313,22 @@ pub struct ExceptionsQuery {
 pub struct ParetoQuery {
   /// the direction to count
   pub direction: TransferDirection,
-  /// the start of the window, unbounded when left out
+  /// the start of the window, included, unbounded when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub start: Option<DateTime<Utc>>,
-  /// the end of the window, inclusive, unbounded when left out
+  pub since: Option<DateTime<Utc>>,
+  /// the end of the window, excluded, unbounded when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub end: Option<DateTime<Utc>>,
+  pub before: Option<DateTime<Utc>>,
   /// only transfers with this user
   #[serde(default)]
   pub username: Option<String>,
-  /// how many rows to return, at least 1; 25 when left out
-  #[serde(default = "default_limit")]
-  #[param(minimum = 1)]
-  pub limit: u32,
   /// how many rows to skip, 0 when left out
   #[serde(default)]
-  pub offset: u32,
+  pub offset: u64,
+  /// how many rows the page holds at most
+  #[serde(default = "crate::paging::default_limit")]
+  #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
+  pub limit: u32,
 }
 
 /// The query of `GET /telemetry/reports/transfers/directories`, which ranks our shared
@@ -373,22 +337,22 @@ pub struct ParetoQuery {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct DirectoriesQuery {
-  /// the start of the window, the first release when left out
+  /// the start of the window, included, the first release when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub start: Option<DateTime<Utc>>,
-  /// the end of the window, inclusive, unbounded when left out
+  pub since: Option<DateTime<Utc>>,
+  /// the end of the window, excluded, unbounded when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub end: Option<DateTime<Utc>>,
+  pub before: Option<DateTime<Utc>>,
   /// only uploads to this user
   #[serde(default)]
   pub username: Option<String>,
-  /// how many rows to return, at least 1; 25 when left out
-  #[serde(default = "default_limit")]
-  #[param(minimum = 1)]
-  pub limit: u32,
   /// how many rows to skip, 0 when left out
   #[serde(default)]
-  pub offset: u32,
+  pub offset: u64,
+  /// how many rows the page holds at most
+  #[serde(default = "crate::paging::default_limit")]
+  #[param(minimum = 1, maximum = 500, default = crate::paging::default_limit)]
+  pub limit: u32,
 }
 
 /// The query of `GET /telemetry/reports/transfers/users/{username}`.
@@ -396,12 +360,12 @@ pub struct DirectoriesQuery {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct UserReportQuery {
-  /// the start of the window, the first release when left out
+  /// the start of the window, included, the first release when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub start: Option<DateTime<Utc>>,
-  /// the end of the window, inclusive, now when left out
+  pub since: Option<DateTime<Utc>>,
+  /// the end of the window, excluded, now when left out
   #[serde(default, deserialize_with = "report_time")]
-  pub end: Option<DateTime<Utc>>,
+  pub before: Option<DateTime<Utc>>,
 }
 
 #[cfg(test)]
@@ -409,17 +373,16 @@ mod tests {
   use super::*;
 
   #[test]
-  fn leaderboard_query_reads_names_in_any_case() {
+  fn leaderboard_query_takes_its_sort_and_defaults() {
     let query: LeaderboardQuery =
-      serde_json::from_str(r#"{"direction":"upload","sortBy":"totalbytes","sortOrder":"asc"}"#)
-        .unwrap();
+      serde_json::from_str(r#"{"direction":"upload","sort":"totalBytes","order":"asc"}"#).unwrap();
     assert_eq!(query.direction, TransferDirection::Upload);
-    assert_eq!(query.sort_by, LeaderboardSort::TotalBytes);
-    assert_eq!(query.sort_order, SortOrder::Asc);
-    assert_eq!(query.limit, 25);
+    assert_eq!(query.sort, LeaderboardSort::TotalBytes);
+    assert_eq!(query.order, SortOrder::Asc);
+    assert_eq!(query.limit, crate::paging::LIMIT);
     let defaults: LeaderboardQuery = serde_json::from_str(r#"{"direction":"download"}"#).unwrap();
-    assert_eq!(defaults.sort_by, LeaderboardSort::Count);
-    assert_eq!(defaults.sort_order, SortOrder::Desc);
+    assert_eq!(defaults.sort, LeaderboardSort::Count);
+    assert_eq!(defaults.order, SortOrder::Desc);
     assert!(serde_json::from_str::<LeaderboardQuery>(r#"{"direction":"sideways"}"#).is_err());
     assert!(serde_json::from_str::<LeaderboardQuery>(r#"{"direction":"Upload"}"#).is_err());
     assert!(serde_json::from_str::<LeaderboardQuery>("{}").is_err());
@@ -428,9 +391,9 @@ mod tests {
   #[test]
   fn report_times_take_an_offset_or_none_as_utc() {
     let read = |text: &str| -> Option<DateTime<Utc>> {
-      serde_json::from_value::<SummaryQuery>(serde_json::json!({ "start": text }))
+      serde_json::from_value::<SummaryQuery>(serde_json::json!({ "since": text }))
         .unwrap()
-        .start
+        .since
     };
     let utc: DateTime<Utc> = "2026-01-01T00:00:00Z".parse().unwrap();
     assert_eq!(read("2026-01-01T00:00:00Z"), Some(utc));
@@ -440,6 +403,6 @@ mod tests {
       read("2026-01-01T00:00:00.5").map(|t| t.timestamp_subsec_millis()),
       Some(500)
     );
-    assert!(serde_json::from_value::<SummaryQuery>(serde_json::json!({ "start": "abc" })).is_err());
+    assert!(serde_json::from_value::<SummaryQuery>(serde_json::json!({ "since": "abc" })).is_err());
   }
 }

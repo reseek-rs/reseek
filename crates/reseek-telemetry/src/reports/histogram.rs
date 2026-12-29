@@ -50,8 +50,8 @@ impl Reports {
     query: HistogramQuery,
   ) -> Result<BTreeMap<String, DirectionSummaries>, HistogramError> {
     let genesis = genesis();
-    let end = window.end;
-    let mut start = window.start;
+    let end = window.before;
+    let mut start = window.since;
     if start < genesis {
       let oldest: Option<String> = self
         .db
@@ -92,7 +92,10 @@ impl Reports {
       result.insert(key(first + bucket * width), DirectionSummaries::default());
     }
     let filter = Filter::default()
-      .ended_from(Window { start, end })
+      .ended_in(Window {
+        since: start,
+        before: end,
+      })
       .states(&COMPLETED)
       .direction(query.direction)
       .username(query.username.as_deref());
@@ -156,12 +159,12 @@ mod tests {
 
   async fn cut(
     reports: &Reports,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
+    since: DateTime<Utc>,
+    before: DateTime<Utc>,
     width: Width,
   ) -> Result<BTreeMap<String, DirectionSummaries>, HistogramError> {
     reports
-      .histogram(Window { start, end }, width, HistogramQuery::default())
+      .histogram(Window { since, before }, width, HistogramQuery::default())
       .await
   }
 

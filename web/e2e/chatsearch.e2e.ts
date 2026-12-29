@@ -63,9 +63,9 @@ const fakeSearch = async (page: Page, stream: FakeStream) => {
     const url = new URL(route.request().url());
     const limit = Number(url.searchParams.get("limit"));
     const ids = Array.from({ length: 450 }, (_, n) => n + 1);
-    const after = url.searchParams.get("after");
+    const after = url.searchParams.get("afterLocalId");
     const past = ids.filter((id) => id > Number(after));
-    const up = ids.filter((id) => id < Number(url.searchParams.get("before") ?? 451));
+    const up = ids.filter((id) => id < Number(url.searchParams.get("beforeLocalId") ?? 451));
     const page = after === null ? up.slice(-limit) : past.slice(0, limit);
     const more = (after === null ? up : past).length > limit;
     return route.fulfill({ json: { messages: page.map(jazz), hasMore: more, gaps: [] } });

@@ -12,7 +12,7 @@ pub struct VersionLatestQuery {
   /// read the release feed now instead of returning what the last check found; needs
   /// ReadWrite or above
   #[serde(default)]
-  pub force_check: bool,
+  pub refresh: bool,
 }
 
 /// Why the client disconnects from the Soulseek server, the body of `DELETE /server`, written

@@ -18,7 +18,7 @@ const PAGE = 500;
 class Marks {
   #files = new SvelteMap<string, Mark>();
   #downloads = new SvelteMap<string, Mark>();
-  /** when the newest report read so far finished, which the next read starts after */
+  /** when the newest report read so far finished, which the next read starts from */
   #newest: string | null = null;
   #holders = 0;
   #stops: (() => void)[] = [];

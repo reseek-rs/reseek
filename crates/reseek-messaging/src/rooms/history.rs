@@ -74,8 +74,8 @@ pub fn insert(conn: &Connection, arrived: &Arrived) -> rusqlite::Result<RoomMess
 }
 
 /// A page of `room`'s messages, oldest first, and whether more exist past it: the oldest
-/// `query.limit` after `query.after` when given, and newer ones past them, else the newest
-/// `query.limit` before `query.before` when given, else the newest, and older ones past them;
+/// `query.limit` after `query.after_local_id` when given, and newer ones past them, else the newest
+/// `query.limit` before `query.before_local_id` when given, else the newest, and older ones past them;
 /// the hidden ones only with `query.include_hidden`.
 pub fn page(
   conn: &Connection,
@@ -84,11 +84,11 @@ pub fn page(
 ) -> rusqlite::Result<(Vec<RoomMessage>, bool)> {
   let mut filter = String::from("room_name = ?1");
   let mut values = vec![Value::Text(room.to_string())];
-  if let Some(before) = query.before {
+  if let Some(before) = query.before_local_id {
     values.push(Value::Integer(before));
     filter.push_str(&format!(" AND local_id < ?{}", values.len()));
   }
-  if let Some(after) = query.after {
+  if let Some(after) = query.after_local_id {
     values.push(Value::Integer(after));
     filter.push_str(&format!(" AND local_id > ?{}", values.len()));
   }
@@ -97,7 +97,11 @@ pub fn page(
   }
   // one more than asked for says whether there are more
   values.push(Value::Integer(i64::from(query.limit) + 1));
-  let order = if query.after.is_some() { "ASC" } else { "DESC" };
+  let order = if query.after_local_id.is_some() {
+    "ASC"
+  } else {
+    "DESC"
+  };
   let mut page: Vec<RoomMessage> = conn
     .prepare(&format!(
       "SELECT {MESSAGE} FROM room_messages WHERE {filter} ORDER BY local_id {order} LIMIT ?{}",
@@ -107,7 +111,7 @@ pub fn page(
     .collect::<rusqlite::Result<_>>()?;
   let has_more = page.len() > query.limit as usize;
   page.truncate(query.limit as usize);
-  if query.after.is_none() {
+  if query.after_local_id.is_none() {
     page.reverse();
   }
   Ok((page, has_more))
@@ -421,8 +425,8 @@ mod tests {
     );
 
     let query = RoomMessagesQuery {
-      before: None,
-      after: None,
+      before_local_id: None,
+      after_local_id: None,
       limit: 2,
       include_hidden: false,
     };
@@ -440,8 +444,8 @@ mod tests {
       "the newest two, oldest first, without the hidden one"
     );
     let older = RoomMessagesQuery {
-      before: Some(newest[0].local_id),
-      after: None,
+      before_local_id: Some(newest[0].local_id),
+      after_local_id: None,
       limit: 10,
       include_hidden: true,
     };
@@ -453,8 +457,8 @@ mod tests {
     assert_eq!(rest.len(), 2);
 
     let newer = |limit| RoomMessagesQuery {
-      before: None,
-      after: Some(rest[0].local_id),
+      before_local_id: None,
+      after_local_id: Some(rest[0].local_id),
       limit,
       include_hidden: true,
     };

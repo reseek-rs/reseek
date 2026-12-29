@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use api_types::Page;
 use api_types::reports::{
   DirectoriesQuery, DirectoryCount, LeaderboardEntry, LeaderboardQuery, LeaderboardSort,
 };
@@ -11,9 +12,8 @@ use reseek_shares::db::DbError;
 use reseek_transfer_records::categories::SUCCESSFUL;
 use reseek_transfer_records::text_at;
 use rusqlite::params_from_iter;
-use rusqlite::types::Value;
 
-use super::{Filter, Reports, SUMMARY, Window, summary_at};
+use super::{Filter, Reports, SUMMARY, Window, count, page_values, summary_at};
 
 impl Reports {
   /// Users ranked by their successful transfers in one direction, ties broken by username
@@ -23,42 +23,49 @@ impl Reports {
     &self,
     window: Window,
     query: LeaderboardQuery,
-  ) -> Result<Vec<LeaderboardEntry>, DbError> {
+  ) -> Result<Page<LeaderboardEntry>, DbError> {
     let filter = Filter::default()
-      .ended_between(window)
+      .ended_in(window)
       .direction(Some(query.direction))
       .states(&SUCCESSFUL);
-    let column = match query.sort_by {
+    let column = match query.sort {
       LeaderboardSort::Count => "COUNT(*)",
       LeaderboardSort::TotalBytes => "SUM(Size)",
       LeaderboardSort::AverageSpeed => "AVG(AverageSpeed)",
     };
-    let order = match query.sort_order {
+    let order = match query.order {
       SortOrder::Asc => "ASC",
       SortOrder::Desc => "DESC",
     };
+    let clause = filter.clause();
     let sql = format!(
-      "SELECT Username, {SUMMARY} FROM Transfers{} GROUP BY Username \
-       ORDER BY {column} {order}, Username DESC LIMIT ? OFFSET ?",
-      filter.clause()
+      "SELECT Username, {SUMMARY} FROM Transfers{clause} GROUP BY Username \
+       ORDER BY {column} {order}, Username DESC LIMIT ? OFFSET ?"
     );
-    let mut values = filter.values;
-    values.push(Value::Integer(query.limit.into()));
-    values.push(Value::Integer(query.offset.into()));
+    let paging = page_values(query.limit, query.offset);
     self
       .db
       .read(move |conn| {
+        let total = count(
+          conn,
+          &format!("SELECT COUNT(DISTINCT Username) FROM Transfers{clause}"),
+          &filter.values,
+        )?;
         let mut statement = conn.prepare(&sql)?;
-        statement
-          .query_map(params_from_iter(&values), |row| {
-            let mut summary = summary_at(row, 1)?;
-            summary.distinct_users = 1;
-            Ok(LeaderboardEntry {
-              username: text_at(row, 0)?,
-              summary,
-            })
-          })?
-          .collect()
+        let items = statement
+          .query_map(
+            params_from_iter(filter.values.iter().chain(&paging)),
+            |row| {
+              let mut summary = summary_at(row, 1)?;
+              summary.distinct_users = 1;
+              Ok(LeaderboardEntry {
+                username: text_at(row, 0)?,
+                summary,
+              })
+            },
+          )?
+          .collect::<rusqlite::Result<_>>()?;
+        Ok(Page { items, total })
       })
       .await
   }
@@ -70,9 +77,9 @@ impl Reports {
     &self,
     window: Window,
     query: DirectoriesQuery,
-  ) -> Result<Vec<DirectoryCount>, DbError> {
+  ) -> Result<Page<DirectoryCount>, DbError> {
     let filter = Filter::default()
-      .ended_between(window)
+      .ended_in(window)
       .direction(Some(TransferDirection::Upload))
       .states(&SUCCESSFUL)
       .username(query.username.as_deref());
@@ -113,13 +120,16 @@ impl Reports {
         .then(b.count.cmp(&a.count))
         .then_with(|| a.directory.cmp(&b.directory))
     });
-    Ok(
-      counts
+    let total = counts.len() as u64;
+    let skipped = usize::try_from(query.offset).unwrap_or(usize::MAX);
+    Ok(Page {
+      items: counts
         .into_iter()
-        .skip(query.offset as usize)
+        .skip(skipped)
         .take(query.limit as usize)
         .collect(),
-    )
+      total,
+    })
   }
 }
 

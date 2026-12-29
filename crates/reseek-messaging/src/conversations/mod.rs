@@ -8,8 +8,8 @@ pub mod store;
 use api_types::events::{Event, PrivateMessageReceived};
 use api_types::live::LiveFrame;
 use api_types::messaging::conversations::{
-  Conversation, ConversationListQuery, ConversationMessage, ConversationMessagesQuery,
-  ConversationUpdate, PrivateMessage,
+  Conversation, ConversationHistory, ConversationListQuery, ConversationMessage,
+  ConversationMessagesQuery, ConversationUpdate, PrivateMessage,
 };
 use api_types::messaging::{ExportFormat, NotifyLevel, ServerMessage};
 use api_types::users::blocking::BlockScope;
@@ -272,7 +272,8 @@ impl Messaging {
           return Ok(None);
         };
         if include_messages {
-          conversation.messages = Some(store::messages(conn, &name, None, None, WINDOW, false)?);
+          let latest = store::messages(conn, &name, None, None, WINDOW, false)?;
+          conversation.messages = Some(latest.messages);
         }
         Ok(Some(conversation))
       })
@@ -285,7 +286,7 @@ impl Messaging {
     &self,
     username: &str,
     query: ConversationMessagesQuery,
-  ) -> Result<Vec<PrivateMessage>, ServiceError> {
+  ) -> Result<ConversationHistory, ServiceError> {
     let name = username.to_string();
     self
       .db
@@ -296,10 +297,10 @@ impl Messaging {
         let page = store::messages(
           conn,
           &name,
-          query.before,
-          query.after,
+          query.before_local_id,
+          query.after_local_id,
           query.limit,
-          query.un_acknowledged_only,
+          query.unacknowledged_only,
         )?;
         Ok(Some(page))
       })

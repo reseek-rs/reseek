@@ -2,8 +2,8 @@
 //! time, rankings of users and of our shared directories, and the failures. Every report counts
 //! a transfer by when it ended, removed ones included.
 //!
-//! A window includes both its ends, except the histogram's, whose end is excluded so a
-//! transfer that ended on it is neither counted nor lost between buckets.
+//! A window includes its start and excludes its end, so a transfer that ended on the boundary
+//! of two windows is counted in one of them.
 
 mod failures;
 mod histogram;
@@ -20,6 +20,7 @@ use reseek_transfer_records::categories::Condition;
 use reseek_transfer_records::direction_text;
 use reseek_transfer_records::state::state_at;
 use rusqlite::types::Value;
+use rusqlite::{Connection, params_from_iter};
 
 /// The first release; no transfer can have ended before it.
 pub const GENESIS: &str = "2020-12-30T06:22:00Z";
@@ -32,10 +33,10 @@ pub fn genesis() -> DateTime<Utc> {
 /// The window a report covers, its ends as the API filled them in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Window {
-  /// the start
-  pub start: DateTime<Utc>,
-  /// the end
-  pub end: DateTime<Utc>,
+  /// the start, included
+  pub since: DateTime<Utc>,
+  /// the end, excluded
+  pub before: DateTime<Utc>,
 }
 
 /// The aggregate columns a [`TransferSummary`] is read from, at the start of a row.
@@ -89,23 +90,13 @@ struct Filter {
 }
 
 impl Filter {
-  /// Transfers that ended in `window`, both ends included.
-  fn ended_between(mut self, window: Window) -> Self {
-    self
-      .conditions
-      .push("EndedAt IS NOT NULL AND EndedAt BETWEEN ? AND ?".to_string());
-    self.values.push(Value::Text(db::timestamp(window.start)));
-    self.values.push(Value::Text(db::timestamp(window.end)));
-    self
-  }
-
   /// Transfers that ended at `window`'s start or later and before its end.
-  fn ended_from(mut self, window: Window) -> Self {
+  fn ended_in(mut self, window: Window) -> Self {
     self
       .conditions
       .push("EndedAt IS NOT NULL AND EndedAt >= ? AND EndedAt < ?".to_string());
-    self.values.push(Value::Text(db::timestamp(window.start)));
-    self.values.push(Value::Text(db::timestamp(window.end)));
+    self.values.push(Value::Text(db::timestamp(window.since)));
+    self.values.push(Value::Text(db::timestamp(window.before)));
     self
   }
 
@@ -154,6 +145,22 @@ impl Filter {
   }
 }
 
+/// The values of a page's `LIMIT ? OFFSET ?`; an offset too large for SQLite skips every row,
+/// as `i64::MAX` does.
+pub(super) fn page_values(limit: u32, offset: u64) -> [Value; 2] {
+  [
+    Value::Integer(limit.into()),
+    Value::Integer(i64::try_from(offset).unwrap_or(i64::MAX)),
+  ]
+}
+
+/// The count `sql` answers with `values` bound.
+pub(super) fn count(conn: &Connection, sql: &str, values: &[Value]) -> rusqlite::Result<u64> {
+  conn
+    .query_row(sql, params_from_iter(values), |row| row.get::<_, i64>(0))
+    .map(|n| n.max(0).unsigned_abs())
+}
+
 #[cfg(test)]
 mod parity;
 
@@ -167,8 +174,8 @@ pub(super) mod tests {
   /// Every time the databases store.
   pub fn all() -> Window {
     Window {
-      start: db::earliest(),
-      end: db::latest(),
+      since: db::earliest(),
+      before: db::latest(),
     }
   }
 

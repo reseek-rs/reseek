@@ -18,11 +18,11 @@ describe("the dashboard's reports", () => {
   it("spans the chosen window, from the start of time for All", () => {
     const w = windowOf("7d", Date.parse("2026-10-27T00:00:00Z"));
     expect(w).toEqual({
-      start: "2026-10-20T00:00:00.000Z",
-      end: "2026-10-27T00:00:00.000Z",
+      since: "2026-10-20T00:00:00.000Z",
+      before: "2026-10-27T00:00:00.000Z",
       buckets: 84
     });
-    expect(windowOf("All", 0).start).toBe("1970-01-01T00:00:00.000Z");
+    expect(windowOf("All", 0).since).toBe("1970-01-01T00:00:00.000Z");
   });
 
   it("makes the chart's points in time order with rates and the ratio", () => {

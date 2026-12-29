@@ -506,7 +506,7 @@ const theirActivity = (username: string, query: URLSearchParams): Schemas["UserA
         : { kind: "unblocked", at: e.timestamp, id: e.id, by: e.data.by, reason: e.data.reason }
     )
   ].toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  const start = Number(query.get("before") ?? 0) + Number(query.get("offset") ?? 0);
+  const start = Number(query.get("cursor") ?? 0) + Number(query.get("offset") ?? 0);
   const end = start + Number(query.get("limit") ?? 50);
   return {
     items: all.slice(start, end),

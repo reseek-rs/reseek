@@ -18,7 +18,7 @@ const message = (localId: number) => ({
 });
 
 /**
- * A room of `total` messages, which a message arriving raises; `after` and `before` page
+ * A room of `total` messages, which a message arriving raises; `afterLocalId` and `beforeLocalId` page
  * through it as the daemon does
  */
 const stored = (total: number) => {
@@ -32,7 +32,7 @@ const stored = (total: number) => {
     asked.push(url.search);
     const limit = Number(url.searchParams.get("limit"));
     const ids = Array.from({ length: held.total }, (_, n) => n + 1);
-    const after = url.searchParams.get("after");
+    const after = url.searchParams.get("afterLocalId");
     if (after !== null) {
       const past = ids.filter((id) => id > Number(after));
       return {
@@ -41,7 +41,7 @@ const stored = (total: number) => {
         gaps: []
       };
     }
-    const before = Number(url.searchParams.get("before") ?? held.total + 1);
+    const before = Number(url.searchParams.get("beforeLocalId") ?? held.total + 1);
     const up = ids.filter((id) => id < before);
     return { messages: up.slice(-limit).map(message), hasMore: up.length > limit, gaps: [] };
   });
@@ -168,12 +168,15 @@ describe("a pane opened at a message", () => {
     const network = globalThis.fetch;
     vi.stubGlobal("fetch", async (input: Request) => {
       const answer = await network(input);
-      if (new URL(input.url).searchParams.get("after") === "400") room450.total = 600;
+      if (new URL(input.url).searchParams.get("afterLocalId") === "400") room450.total = 600;
       return answer;
     });
     room450.asked.length = 0;
     await pane.newer();
-    expect(room450.asked.map((q) => new URLSearchParams(q).get("after"))).toEqual(["400", "450"]);
+    expect(room450.asked.map((q) => new URLSearchParams(q).get("afterLocalId"))).toEqual([
+      "400",
+      "450"
+    ]);
     expect(ids(pane).at(-1)).toBe(550);
     expect(pane.hasNewer).toBe(true);
     await pane.newer();
@@ -209,7 +212,7 @@ describe("a pane opened at a message", () => {
     // the next page down is slow to come, and the user jumps to the newest meanwhile
     const network = globalThis.fetch;
     vi.stubGlobal("fetch", async (input: Request) => {
-      if (new URL(input.url).searchParams.get("after") === "250") await held;
+      if (new URL(input.url).searchParams.get("afterLocalId") === "250") await held;
       return network(input);
     });
     const down = pane.newer();
@@ -284,7 +287,8 @@ describe("a pane opened at a message", () => {
     const held = new Promise<void>((done) => (release = done));
     // only the newest page waits
     delayed(async (url) => {
-      if (!url.searchParams.has("before") && !url.searchParams.has("after")) await held;
+      if (!url.searchParams.has("beforeLocalId") && !url.searchParams.has("afterLocalId"))
+        await held;
       return undefined;
     });
     const stop = following(pane, room450.frame);
@@ -324,7 +328,7 @@ describe("a pane opened at a message", () => {
     const net = fakeNetwork(async (url) => {
       if (url.pathname.endsWith("/messages")) {
         await held;
-        return [];
+        return { messages: [], hasMore: false };
       }
       if (url.pathname.endsWith("/conversations/alice")) {
         return { username: "alice", draft: "half a thought" };
@@ -348,7 +352,8 @@ describe("a pane opened at a message", () => {
     // only the reads around the message wait
     delayed(async (url) => {
       const around =
-        url.searchParams.get("before") === "151" || url.searchParams.get("after") === "150";
+        url.searchParams.get("beforeLocalId") === "151" ||
+        url.searchParams.get("afterLocalId") === "150";
       if (around) await held;
       return undefined;
     });
@@ -438,10 +443,25 @@ describe("a conversation's pane", () => {
     autoReply: false
   });
 
+  it("offers no older messages when the whole conversation fills one page", async () => {
+    const whole = Array.from({ length: PAGE }, (_, n) => said(n + 1));
+    const net = fakeNetwork((url) => {
+      if (url.pathname.endsWith("/messages")) return { messages: whole, hasMore: false };
+      return undefined;
+    });
+    const pane = new MessagePane({ kind: "user", name: "alice" }, () => "me");
+    await pane.load();
+    expect(pane.ordered).toHaveLength(PAGE);
+    expect(pane.hasMore).toBe(false);
+    await pane.older();
+    expect(net.requests.filter((r) => r.url.searchParams.has("beforeLocalId"))).toEqual([]);
+  });
+
   it("marks a message unread again wherever it is held when the server delivers it again", async () => {
     const net = fakeNetwork((url) => {
       if (url.pathname.endsWith("/conversations")) return [];
-      if (url.pathname.endsWith("/messages")) return [said(1), said(2)];
+      if (url.pathname.endsWith("/messages"))
+        return { messages: [said(1), said(2)], hasMore: false };
       return undefined;
     });
     const pane = new MessagePane({ kind: "user", name: "alice" }, () => "me");
@@ -470,7 +490,7 @@ describe("a conversation's pane", () => {
     let acknowledged = 0;
     const net = fakeNetwork(async (url, method) => {
       if (url.pathname.endsWith("/conversations")) return [];
-      if (url.pathname.endsWith("/messages")) return [said(1, false)];
+      if (url.pathname.endsWith("/messages")) return { messages: [said(1, false)], hasMore: false };
       if (url.pathname.endsWith("/conversations/alice") && method === "PUT") {
         acknowledged += 1;
         if (acknowledged === 1) await held;
@@ -528,7 +548,7 @@ describe("a room's pane at the newest messages", () => {
     let reading = false;
     const network = globalThis.fetch;
     vi.stubGlobal("fetch", async (input: Request) => {
-      if (new URL(input.url).searchParams.get("after") === "150") {
+      if (new URL(input.url).searchParams.get("afterLocalId") === "150") {
         reading = true;
         await waiting;
       }
@@ -592,7 +612,7 @@ describe("a room's pane at the newest messages", () => {
       if (url.pathname.endsWith("/conversations")) return [];
       if (!url.pathname.endsWith("/messages")) return undefined;
       if (method === "POST") return { status: 201 };
-      const before = Number(url.searchParams.get("before") ?? 102);
+      const before = Number(url.searchParams.get("beforeLocalId") ?? 102);
       const up = Array.from({ length: 101 }, (_, n) => n + 1).filter((id) => id < before);
       return { messages: up.slice(-PAGE).map(said), hasMore: up.length > PAGE, gaps: [] };
     });

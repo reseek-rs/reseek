@@ -156,9 +156,6 @@ async fn list(
   _caller: Authorized<AnyRole>,
   Query(query): Query<SearchListQuery>,
 ) -> Result<Json<Vec<Search>>, ApiError> {
-  if let Some(limit) = query.limit {
-    validate::positive("limit", limit)?;
-  }
   Ok(Json(app.services.searches.list(query).await?))
 }
 

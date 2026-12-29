@@ -42,7 +42,7 @@ describe("reading a user's activity", () => {
     const net = fakeNetwork(() => ({ items: [line(reads)], total: 200, next: `c${++reads}` }));
     const asked = () => {
       const { searchParams } = net.requests.at(-1)!.url;
-      return [searchParams.get("before"), searchParams.get("offset")];
+      return [searchParams.get("cursor"), searchParams.get("offset")];
     };
     const read = activityReader();
     const page = (n: number) => read("alice", { offset: (n - 1) * 50, limit: 50 });

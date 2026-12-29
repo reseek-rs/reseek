@@ -63,7 +63,7 @@ export const activityReader = () => {
           path: byUser(username).path,
           query: {
             ...byUser(username).query,
-            before: cursors.get(from),
+            cursor: cursors.get(from),
             offset: offset - from,
             limit,
             timeZone

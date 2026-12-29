@@ -142,7 +142,7 @@ pub struct EventRecord {
   pub event: Event,
 }
 
-/// The query of `GET /events`, which lists the event log newest first, or oldest first after
+/// The query of `GET /events`, which lists the event log newest first, or oldest first from
 /// `since`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
@@ -167,7 +167,7 @@ pub struct EventsQuery {
   /// only events whose data has this `username`
   #[serde(default)]
   pub username: Option<String>,
-  /// only events after this time, oldest first
+  /// only events at or after this time, oldest first
   #[serde(default)]
   pub since: Option<DateTime<Utc>>,
   /// only events before this time, newest first

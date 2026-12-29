@@ -209,7 +209,7 @@ fn page(conn: &Connection, query: &EventsQuery) -> rusqlite::Result<Page<EventRe
     values.push(Value::Text(username.clone()));
   }
   if let Some(since) = query.since {
-    filters.push("Timestamp > ?".to_string());
+    filters.push("Timestamp >= ?".to_string());
     values.push(Value::Text(db::timestamp(since)));
   }
   if let Some(before) = query.before {
@@ -221,7 +221,7 @@ fn page(conn: &Connection, query: &EventsQuery) -> rusqlite::Result<Page<EventRe
     params_from_iter(&values),
     |row| row.get(0),
   )?;
-  // tailing after `since` reads forward; everything else reads back from the newest
+  // tailing from `since` reads forward; everything else reads back from the newest
   let order = if query.since.is_some() { "ASC" } else { "DESC" };
   values.push(Value::Integer(query.limit.into()));
   values.push(Value::Integer(
@@ -420,8 +420,8 @@ mod tests {
     tail.limit = 2;
     let page = log.page(tail).await.unwrap();
     let oldest_first: Vec<_> = page.items.iter().map(|r| r.id).collect();
-    assert_eq!(oldest_first, [ids[1], ids[2]], "after since, oldest first");
-    assert_eq!(page.total, 3, "the count holds to since");
+    assert_eq!(oldest_first, [ids[0], ids[1]], "from since, oldest first");
+    assert_eq!(page.total, 4, "the count holds to since, which it includes");
   }
 
   #[tokio::test]

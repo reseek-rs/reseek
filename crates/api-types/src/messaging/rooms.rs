@@ -174,6 +174,7 @@ pub struct RoomHistoryGap {
   pub gap: HistoryGap,
 }
 
+/// Returns 100, the `limit` of a page of a room's history that leaves it out.
 fn default_history_limit() -> u32 {
   100
 }
@@ -185,12 +186,12 @@ fn default_history_limit() -> u32 {
 #[into_params(parameter_in = Query)]
 pub struct RoomMessagesQuery {
   /// only messages before the one with this `localId`, the newest when left out
-  pub before: Option<i64>,
+  pub before_local_id: Option<i64>,
   /// only messages after the one with this `localId`, the page then holding the oldest of them
-  pub after: Option<i64>,
-  /// how many messages to return, at most 500
+  pub after_local_id: Option<i64>,
+  /// how many messages the page holds at most
   #[serde(default = "default_history_limit")]
-  #[param(default = 100, maximum = 500)]
+  #[param(minimum = 1, maximum = 500, default = default_history_limit)]
   pub limit: u32,
   /// also return the messages of users blocked for rooms
   #[serde(default)]
@@ -203,7 +204,7 @@ pub struct RoomMessagesQuery {
 pub struct RoomHistory {
   /// the messages, oldest first
   pub messages: Vec<RoomMessage>,
-  /// older messages exist, or with `after` newer ones
+  /// older messages exist, or with `afterLocalId` newer ones
   pub has_more: bool,
   /// the intervals without history from the page's first message to the first message of the
   /// next newer page; on the newest page, to now while we are in the room, else to when we
@@ -287,7 +288,8 @@ pub struct ReadMarker {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct RoomNameQuery {
-  /// the room's name, exactly
+  /// the room's name, exactly, for one a path segment cannot carry such as `..`; wins over
+  /// the path's, which can then be any placeholder
   pub room_name: Option<String>,
 }
 

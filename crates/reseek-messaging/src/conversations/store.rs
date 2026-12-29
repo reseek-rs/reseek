@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 
 use api_types::messaging::NotifyLevel;
 use api_types::messaging::conversations::{
-  Conversation, ConversationListQuery, ConversationSummary, MessageDirection, PrivateMessage,
+  Conversation, ConversationHistory, ConversationListQuery, ConversationSummary, MessageDirection,
+  PrivateMessage,
 };
 use api_types::users::MessageCounts;
 use chrono::{DateTime, Utc};
@@ -306,7 +307,7 @@ pub fn list(
   if !query.include_server {
     filter.push(concat!("c.", not_server!()));
   }
-  let having = if query.un_acknowledged_only {
+  let having = if query.unacknowledged_only {
     "WHERE unacknowledged > 0"
   } else {
     ""
@@ -322,7 +323,8 @@ pub fn list(
 
 /// A page of the messages with `username`, oldest first: the oldest `limit` after the message
 /// `after` when given, else the newest `limit` before the message `before` when given, else the
-/// newest, only the unacknowledged ones with `unacknowledged`.
+/// newest, only the unacknowledged ones with `unacknowledged`. It says whether more lie past it
+/// in the direction it was read.
 pub fn messages(
   conn: &Connection,
   username: &str,
@@ -330,7 +332,7 @@ pub fn messages(
   after: Option<i64>,
   limit: u32,
   unacknowledged: bool,
-) -> rusqlite::Result<Vec<PrivateMessage>> {
+) -> rusqlite::Result<ConversationHistory> {
   let mut filter = String::from("username = ?1");
   let mut values = vec![Value::Text(username.to_string())];
   if let Some(before) = before {
@@ -344,7 +346,8 @@ pub fn messages(
   if unacknowledged {
     filter.push_str(" AND direction = 1 AND is_acknowledged = 0");
   }
-  values.push(Value::Integer(i64::from(limit)));
+  // one more than asked for says whether there are more
+  values.push(Value::Integer(i64::from(limit) + 1));
   let order = if after.is_some() { "ASC" } else { "DESC" };
   let mut page: Vec<PrivateMessage> = conn
     .prepare(&format!(
@@ -353,10 +356,15 @@ pub fn messages(
     ))?
     .query_map(params_from_iter(&values), message)?
     .collect::<rusqlite::Result<_>>()?;
+  let has_more = page.len() > limit as usize;
+  page.truncate(limit as usize);
   if after.is_none() {
     page.reverse();
   }
-  Ok(page)
+  Ok(ConversationHistory {
+    messages: page,
+    has_more,
+  })
 }
 
 /// Every message with `username`, oldest first.
@@ -511,7 +519,7 @@ mod tests {
       .read(|conn| {
         let all = ConversationListQuery {
           include_inactive: true,
-          un_acknowledged_only: false,
+          unacknowledged_only: false,
           include_server: true,
         };
         Ok((
@@ -620,7 +628,30 @@ mod tests {
       })
       .await
       .unwrap();
-    let read: Vec<_> = page.iter().map(|m| m.local_id).collect();
+    let read: Vec<_> = page.messages.iter().map(|m| m.local_id).collect();
     assert_eq!(read, ids[1..3]);
+    assert!(page.has_more, "the newest is past the page");
+  }
+
+  #[tokio::test]
+  async fn a_page_the_rest_fills_exactly_has_no_more() {
+    let db = Database::memory(&crate::SCHEMA).await;
+    let (older, newer) = db
+      .write(|conn| {
+        let now = Utc::now();
+        activate(conn, "alice")?;
+        let ids = (0..3)
+          .map(|n| Ok(sent(conn, "alice", &format!("line {n}"), false, now)?.local_id))
+          .collect::<rusqlite::Result<Vec<_>>>()?;
+        let older = messages(conn, "alice", Some(ids[2]), None, 2, false)?;
+        let newer = messages(conn, "alice", None, Some(ids[0]), 2, false)?;
+        Ok((older, newer))
+      })
+      .await
+      .unwrap();
+    assert_eq!(older.messages.len(), 2);
+    assert!(!older.has_more, "nothing is older than the first");
+    assert_eq!(newer.messages.len(), 2);
+    assert!(!newer.has_more, "nothing is newer than the last");
   }
 }

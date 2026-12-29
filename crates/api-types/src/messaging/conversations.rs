@@ -91,7 +91,7 @@ pub struct ConversationListQuery {
   pub include_inactive: bool,
   /// list only conversations with unacknowledged messages
   #[serde(default)]
-  pub un_acknowledged_only: bool,
+  pub unacknowledged_only: bool,
   /// also list the conversation holding the server's notices
   #[serde(default)]
   pub include_server: bool,
@@ -112,6 +112,7 @@ pub struct ConversationQuery {
   pub include_messages: bool,
 }
 
+/// Returns 100, the `limit` of a page of private messages that leaves it out.
 fn default_message_limit() -> u32 {
   100
 }
@@ -124,16 +125,26 @@ fn default_message_limit() -> u32 {
 pub struct ConversationMessagesQuery {
   /// only unacknowledged messages
   #[serde(default)]
-  pub un_acknowledged_only: bool,
+  pub unacknowledged_only: bool,
   /// only messages stored before the one with this `localId`, the newest when left out
-  pub before: Option<i64>,
+  pub before_local_id: Option<i64>,
   /// only messages stored after the one with this `localId`, the page then holding the oldest
   /// of them
-  pub after: Option<i64>,
-  /// how many messages to return, at most 1000
+  pub after_local_id: Option<i64>,
+  /// how many messages the page holds at most
   #[serde(default = "default_message_limit")]
-  #[param(default = 100, maximum = 1000)]
+  #[param(minimum = 1, maximum = 1000, default = default_message_limit)]
   pub limit: u32,
+}
+
+/// One page of a conversation's messages, the reply of `GET /conversations/{username}/messages`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationHistory {
+  /// the messages, oldest first
+  pub messages: Vec<PrivateMessage>,
+  /// older messages exist, or with `afterLocalId` newer ones
+  pub has_more: bool,
 }
 
 /// The query of `DELETE /conversations/{username}`, which acknowledges every message and

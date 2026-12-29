@@ -1,12 +1,14 @@
 //! The telemetry routes: the metrics registry as JSON or Prometheus text, and the reports over
 //! the transfer history the dashboard draws. Every route takes the ReadOnly role.
 //!
-//! A report counts transfers by when they ended. The API fills in `start` and `end` where they
-//! are left out, as each route says, and refuses a window that ends before it starts.
+//! A report counts transfers by when they ended, from `since`, included, to `before`,
+//! excluded. The API fills either in where it is left out, as each route says, and refuses a
+//! window that does not end after it starts.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
+use api_types::Page;
 use api_types::reports::{
   DirectionSummaries, DirectoriesQuery, DirectoryCount, ExceptionCount, ExceptionsQuery,
   HistogramQuery, LeaderboardEntry, LeaderboardQuery, ParetoQuery, SummaryQuery, SummaryReport,
@@ -56,10 +58,10 @@ fn week_ago() -> DateTime<Utc> {
 }
 
 /// Refuses a window that does not end after it starts.
-fn window(start: Option<DateTime<Utc>>, end: Option<DateTime<Utc>>) -> Result<(), ServiceError> {
-  match (start, end) {
-    (Some(start), Some(end)) if start >= end => Err(ServiceError::bad_request(
-      "End time must be later than start time",
+fn window(since: Option<DateTime<Utc>>, before: Option<DateTime<Utc>>) -> Result<(), ServiceError> {
+  match (since, before) {
+    (Some(since), Some(before)) if since >= before => Err(ServiceError::bad_request(
+      "The value of before must be later than since",
     )),
     _ => Ok(()),
   }
@@ -177,9 +179,9 @@ async fn summary(
   _caller: Authorized<AnyRole>,
   Query(mut query): Query<SummaryQuery>,
 ) -> Result<Json<SummaryReport>, ApiError> {
-  query.start.get_or_insert_with(week_ago);
-  query.end.get_or_insert_with(Utc::now);
-  window(query.start, query.end)?;
+  query.since.get_or_insert_with(week_ago);
+  query.before.get_or_insert_with(Utc::now);
+  window(query.since, query.before)?;
   Ok(Json(app.services.reports.summary(query).await?))
 }
 
@@ -201,13 +203,13 @@ async fn histogram(
   _caller: Authorized<AnyRole>,
   Query(mut query): Query<HistogramQuery>,
 ) -> Result<Json<BTreeMap<String, DirectionSummaries>>, ApiError> {
-  query.start.get_or_insert_with(week_ago);
-  let end = *query.end.get_or_insert_with(Utc::now);
-  window(query.start, query.end)?;
+  query.since.get_or_insert_with(week_ago);
+  let end = *query.before.get_or_insert_with(Utc::now);
+  window(query.since, query.before)?;
   if end < genesis() {
     return Err(
       ServiceError::bad_request(format!(
-        "End time impossibly early (earlier than {GENESIS})"
+        "The value of before is earlier than the first release, {GENESIS}"
       ))
       .into(),
     );
@@ -235,7 +237,7 @@ async fn histogram(
 #[utoipa::path(
   get, path = "/telemetry/reports/transfers/leaderboard", tag = "telemetry", params(LeaderboardQuery),
   responses(
-    (status = 200, body = Vec<LeaderboardEntry>), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = Page<LeaderboardEntry>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
@@ -243,11 +245,11 @@ async fn leaderboard(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
   Query(mut query): Query<LeaderboardQuery>,
-) -> Result<Json<Vec<LeaderboardEntry>>, ApiError> {
-  query.start.get_or_insert_with(genesis);
-  query.end.get_or_insert_with(Utc::now);
-  window(query.start, query.end)?;
-  validate::positive("limit", query.limit)?;
+) -> Result<Json<Page<LeaderboardEntry>>, ApiError> {
+  query.since.get_or_insert_with(genesis);
+  query.before.get_or_insert_with(Utc::now);
+  window(query.since, query.before)?;
+  validate::page_limit(query.limit)?;
   Ok(Json(app.services.reports.leaderboard(query).await?))
 }
 
@@ -256,7 +258,7 @@ async fn leaderboard(
 #[utoipa::path(
   get, path = "/telemetry/reports/transfers/exceptions", tag = "telemetry", params(ExceptionsQuery),
   responses(
-    (status = 200, body = Vec<TransferExceptionDetail>), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = Page<TransferExceptionDetail>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
@@ -264,11 +266,11 @@ async fn exceptions(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
   Query(mut query): Query<ExceptionsQuery>,
-) -> Result<Json<Vec<TransferExceptionDetail>>, ApiError> {
-  query.start.get_or_insert_with(db::earliest);
-  query.end.get_or_insert_with(db::latest);
-  window(query.start, query.end)?;
-  validate::positive("limit", query.limit)?;
+) -> Result<Json<Page<TransferExceptionDetail>>, ApiError> {
+  query.since.get_or_insert_with(db::earliest);
+  query.before.get_or_insert_with(db::latest);
+  window(query.since, query.before)?;
+  validate::page_limit(query.limit)?;
   Ok(Json(app.services.reports.exceptions(query).await?))
 }
 
@@ -277,7 +279,7 @@ async fn exceptions(
 #[utoipa::path(
   get, path = "/telemetry/reports/transfers/exceptions/pareto", tag = "telemetry", params(ParetoQuery),
   responses(
-    (status = 200, body = Vec<ExceptionCount>), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = Page<ExceptionCount>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
@@ -285,11 +287,11 @@ async fn pareto(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
   Query(mut query): Query<ParetoQuery>,
-) -> Result<Json<Vec<ExceptionCount>>, ApiError> {
-  query.start.get_or_insert_with(db::earliest);
-  query.end.get_or_insert_with(db::latest);
-  window(query.start, query.end)?;
-  validate::positive("limit", query.limit)?;
+) -> Result<Json<Page<ExceptionCount>>, ApiError> {
+  query.since.get_or_insert_with(db::earliest);
+  query.before.get_or_insert_with(db::latest);
+  window(query.since, query.before)?;
+  validate::page_limit(query.limit)?;
   Ok(Json(app.services.reports.pareto(query).await?))
 }
 
@@ -298,7 +300,7 @@ async fn pareto(
 #[utoipa::path(
   get, path = "/telemetry/reports/transfers/directories", tag = "telemetry", params(DirectoriesQuery),
   responses(
-    (status = 200, body = Vec<DirectoryCount>), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = Page<DirectoryCount>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
@@ -306,11 +308,11 @@ async fn directories(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
   Query(mut query): Query<DirectoriesQuery>,
-) -> Result<Json<Vec<DirectoryCount>>, ApiError> {
-  query.start.get_or_insert_with(genesis);
-  query.end.get_or_insert_with(db::latest);
-  window(query.start, query.end)?;
-  validate::positive("limit", query.limit)?;
+) -> Result<Json<Page<DirectoryCount>>, ApiError> {
+  query.since.get_or_insert_with(genesis);
+  query.before.get_or_insert_with(db::latest);
+  window(query.since, query.before)?;
+  validate::page_limit(query.limit)?;
   Ok(Json(app.services.reports.directories(query).await?))
 }
 
@@ -333,9 +335,9 @@ async fn user(
   if username.trim().is_empty() {
     return Err(ServiceError::bad_request("Username is required").into());
   }
-  query.start.get_or_insert_with(genesis);
-  query.end.get_or_insert_with(Utc::now);
-  window(query.start, query.end)?;
+  query.since.get_or_insert_with(genesis);
+  query.before.get_or_insert_with(Utc::now);
+  window(query.since, query.before)?;
   Ok(Json(app.services.reports.user(&username, query).await?))
 }
 
@@ -350,14 +352,14 @@ mod tests {
     let reports = "/api/v0/telemetry/reports/transfers";
     let at = "2026-01-02T00:00:00Z";
     let cases = [
-      (format!("{reports}/summary?start={at}&end={at}"), 400),
+      (format!("{reports}/summary?since={at}&before={at}"), 400),
       (
-        format!("{reports}/summary?start=2026-01-01T00:00:00&end=2026-01-02T00:00:00"),
+        format!("{reports}/summary?since=2026-01-01T00:00:00&before=2026-01-02T00:00:00"),
         200,
       ),
-      (format!("{reports}/summary?start=2026-01-01"), 400),
+      (format!("{reports}/summary?since=2026-01-01"), 400),
       (
-        format!("{reports}/summary?start=2026-01-01T00:00:00Z&end={at}"),
+        format!("{reports}/summary?since=2026-01-01T00:00:00Z&before={at}"),
         200,
       ),
       (format!("{reports}/histogram?interval=0"), 400),
@@ -365,7 +367,7 @@ mod tests {
       (format!("{reports}/histogram?buckets=1000"), 200),
       (format!("{reports}/histogram?buckets=5&interval=60"), 400),
       (
-        format!("{reports}/histogram?end=2020-12-30T06:21:59Z&start=2020-01-01T00:00:00Z"),
+        format!("{reports}/histogram?before=2020-12-30T06:21:59Z&since=2020-01-01T00:00:00Z"),
         400,
       ),
       (

@@ -2,16 +2,17 @@
 //! failed transfer is one that was canceled, timed out, errored, was rejected or aborted; its
 //! message is read as stored, which is already without the transfer library's prefix.
 
+use api_types::Page;
 use api_types::reports::{ExceptionCount, ExceptionsQuery, ParetoQuery, TransferExceptionDetail};
 use api_types::transfers::SortOrder;
 use reseek_shares::db::{self, DbError};
 use reseek_transfer_records::categories::FAILED;
 use reseek_transfer_records::state::state_at;
 use reseek_transfer_records::{direction_at, text_at};
-use rusqlite::types::{Type, Value};
+use rusqlite::types::Type;
 use rusqlite::{Connection, params_from_iter};
 
-use super::{Filter, Reports, Window};
+use super::{Filter, Reports, Window, count, page_values};
 
 impl Reports {
   /// The failed transfers of one direction, by when they ended.
@@ -20,33 +21,40 @@ impl Reports {
     &self,
     window: Window,
     query: ExceptionsQuery,
-  ) -> Result<Vec<TransferExceptionDetail>, DbError> {
+  ) -> Result<Page<TransferExceptionDetail>, DbError> {
     let filter = Filter::default()
-      .ended_between(window)
+      .ended_in(window)
       .states(&FAILED)
       .direction(Some(query.direction))
       .username(query.username.as_deref())
       .exception(query.exception.as_deref());
-    let order = match query.sort_order {
+    let order = match query.order {
       SortOrder::Asc => "ASC",
       SortOrder::Desc => "DESC",
     };
+    let clause = filter.clause();
     let sql = format!(
       "SELECT Id, Username, Direction, Filename, Size, State, RequestedAt, EnqueuedAt, \
-       StartedAt, EndedAt, BytesTransferred, AverageSpeed, Exception FROM Transfers{} \
-       ORDER BY EndedAt {order}, Id {order} LIMIT ? OFFSET ?",
-      filter.clause()
+       StartedAt, EndedAt, BytesTransferred, AverageSpeed, Exception FROM Transfers{clause} \
+       ORDER BY EndedAt {order}, Id {order} LIMIT ? OFFSET ?"
     );
-    let mut values = filter.values;
-    values.push(Value::Integer(query.limit.into()));
-    values.push(Value::Integer(query.offset.into()));
+    let paging = page_values(query.limit, query.offset);
     self
       .db
       .read(move |conn| {
+        let total = count(
+          conn,
+          &format!("SELECT COUNT(*) FROM Transfers{clause}"),
+          &filter.values,
+        )?;
         let mut statement = conn.prepare(&sql)?;
-        statement
-          .query_map(params_from_iter(&values), detail)?
-          .collect()
+        let items = statement
+          .query_map(
+            params_from_iter(filter.values.iter().chain(&paging)),
+            detail,
+          )?
+          .collect::<rusqlite::Result<_>>()?;
+        Ok(Page { items, total })
       })
       .await
   }
@@ -57,16 +65,34 @@ impl Reports {
     &self,
     window: Window,
     query: ParetoQuery,
-  ) -> Result<Vec<ExceptionCount>, DbError> {
+  ) -> Result<Page<ExceptionCount>, DbError> {
     let filter = Filter::default()
-      .ended_between(window)
+      .ended_in(window)
       .direction(Some(query.direction))
       .username(query.username.as_deref());
     self
       .db
-      .read(move |conn| pareto_rows(conn, &filter, query.limit, query.offset))
+      .read(move |conn| {
+        let total = count(
+          conn,
+          &format!(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM Transfers WHERE {} GROUP BY Exception)",
+            failed_conditions(&filter)
+          ),
+          &filter.values,
+        )?;
+        let items = pareto_rows(conn, &filter, query.limit, query.offset)?;
+        Ok(Page { items, total })
+      })
       .await
   }
+}
+
+/// The conditions of `filter` and the one that keeps failed transfers, joined.
+fn failed_conditions(filter: &Filter) -> String {
+  let mut conditions = filter.conditions.clone();
+  conditions.push(FAILED.to_string());
+  conditions.join(" AND ")
 }
 
 /// The failed transfers among those `filter` selects, counted by error message, most frequent
@@ -75,27 +101,26 @@ pub(super) fn pareto_rows(
   conn: &Connection,
   filter: &Filter,
   limit: u32,
-  offset: u32,
+  offset: u64,
 ) -> rusqlite::Result<Vec<ExceptionCount>> {
-  let mut conditions = filter.conditions.clone();
-  conditions.push(FAILED.to_string());
   let sql = format!(
     "SELECT Exception, COUNT(*) AS Occurrences, COUNT(DISTINCT Username) FROM Transfers \
      WHERE {} GROUP BY Exception ORDER BY Occurrences DESC, Exception ASC LIMIT ? OFFSET ?",
-    conditions.join(" AND ")
+    failed_conditions(filter)
   );
-  let mut values = filter.values.clone();
-  values.push(Value::Integer(limit.into()));
-  values.push(Value::Integer(offset.into()));
+  let paging = page_values(limit, offset);
   let mut statement = conn.prepare(&sql)?;
   statement
-    .query_map(params_from_iter(&values), |row| {
-      Ok(ExceptionCount {
-        exception: row.get(0)?,
-        count: row.get::<_, i64>(1)?.max(0).unsigned_abs(),
-        distinct_users: row.get::<_, i64>(2)?.max(0).unsigned_abs(),
-      })
-    })?
+    .query_map(
+      params_from_iter(filter.values.iter().chain(&paging)),
+      |row| {
+        Ok(ExceptionCount {
+          exception: row.get(0)?,
+          count: row.get::<_, i64>(1)?.max(0).unsigned_abs(),
+          distinct_users: row.get::<_, i64>(2)?.max(0).unsigned_abs(),
+        })
+      },
+    )?
     .collect()
 }
 
@@ -168,15 +193,15 @@ mod tests {
     let reports = Reports::new(db);
     let query = ExceptionsQuery {
       direction: Download,
-      start: None,
-      end: None,
+      since: None,
+      before: None,
       username: None,
       exception: Some("File not shared.".into()),
-      sort_order: SortOrder::Asc,
-      limit: 25,
+      order: SortOrder::Asc,
       offset: 0,
+      limit: 25,
     };
-    let found = reports.exceptions(all(), query).await.unwrap();
+    let found = reports.exceptions(all(), query).await.unwrap().items;
     assert_eq!(found.len(), 1);
     assert_eq!(serde_json::to_value(found[0].state).unwrap(), "rejected");
   }

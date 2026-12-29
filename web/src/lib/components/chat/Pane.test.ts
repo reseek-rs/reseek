@@ -97,7 +97,10 @@ describe("a chat pane", () => {
     const notice = (localId: number) =>
       privateMessage(localId, { username: "server", message: `notice ${localId}` });
     const net = connected(
-      (url) => (url.pathname.endsWith("/conversations/server/messages") ? [notice(1)] : undefined),
+      (url) =>
+        url.pathname.endsWith("/conversations/server/messages")
+          ? { messages: [notice(1)], hasMore: false }
+          : undefined,
       "administrator"
     );
     component = mount(Pane, {
@@ -125,7 +128,9 @@ describe("a chat pane", () => {
   it("adds a conversation's new message without rebuilding the rows or losing a selection", async () => {
     const unread = [privateMessage(1), privateMessage(2, { isAcknowledged: false })];
     const net = connected((url, method) => {
-      if (url.pathname.endsWith("/conversations/alice/messages")) return unread;
+      if (url.pathname.endsWith("/conversations/alice/messages")) {
+        return { messages: unread, hasMore: false };
+      }
       if (url.pathname.endsWith("/conversations/alice") && method === "GET") return { status: 404 };
       if (method === "PUT") return { status: 200 };
       if (method === "POST") return { status: 201 };
@@ -203,18 +208,21 @@ describe("a chat pane", () => {
       if (url.pathname.endsWith("/conversations/alice")) return { status: 404 };
       if (!url.pathname.endsWith("/conversations/alice/messages")) return undefined;
       const limit = Number(url.searchParams.get("limit"));
-      const after = url.searchParams.get("after");
-      if (after !== null)
-        return messages(Number(after) + 1, Math.min(stored, Number(after) + limit));
-      const before = Number(url.searchParams.get("before") ?? stored + 1);
-      return messages(Math.max(1, before - limit), before - 1);
+      const after = url.searchParams.get("afterLocalId");
+      if (after !== null) {
+        const to = Math.min(stored, Number(after) + limit);
+        return { messages: messages(Number(after) + 1, to), hasMore: to < stored };
+      }
+      const before = Number(url.searchParams.get("beforeLocalId") ?? stored + 1);
+      const from = Math.max(1, before - limit);
+      return { messages: messages(from, before - 1), hasMore: from > 1 };
     }, "administrator");
     component = mount(Pane, {
       target: document.body,
       props: { target: { kind: "user", name: "alice" }, at: 3 }
     });
     await step();
-    expect(net.requests.some((r) => r.url.searchParams.get("after") === "3")).toBe(true);
+    expect(net.requests.some((r) => r.url.searchParams.get("afterLocalId") === "3")).toBe(true);
     await step();
     const acknowledged = () => net.requests.filter((r) => r.method === "PUT");
     expect(acknowledged()).toEqual([]);
@@ -233,7 +241,7 @@ describe("a chat pane", () => {
       hasMore: true,
       gaps: [{ from: "2026-10-26T10:10:30Z", to: "2026-10-26T10:10:50Z", reason: "disconnected" }]
     };
-    const net = indie((url) => (url.searchParams.get("before") ? older : newest));
+    const net = indie((url) => (url.searchParams.get("beforeLocalId") ? older : newest));
     live.start();
     component = mount(Pane, {
       target: document.body,
@@ -249,8 +257,8 @@ describe("a chat pane", () => {
     const log = document.querySelector<HTMLElement>("[role=log]")!;
     log.dispatchEvent(new Event("scroll"));
     await flush();
-    const asked = net.requests.find((r) => r.url.searchParams.get("before"));
-    expect(asked?.url.searchParams.get("before")).toBe("10");
+    const asked = net.requests.find((r) => r.url.searchParams.get("beforeLocalId"));
+    expect(asked?.url.searchParams.get("beforeLocalId")).toBe("10");
     expect(ids()).toEqual(["1", "10", "11"]);
     expect(row(10)).toBe(ten);
     expect(document.body.textContent).toContain("The start of the stored history");
@@ -484,7 +492,9 @@ describe("a chat pane", () => {
   it("offers the names in the chat for @, ourselves left out and each once", async () => {
     const member = (username: string) => ({ username, self: username === "me" }) as never;
     fakeNetwork((url) => {
-      if (url.pathname.endsWith("/conversations/alice/messages")) return [];
+      if (url.pathname.endsWith("/conversations/alice/messages")) {
+        return { messages: [], hasMore: false };
+      }
       if (url.pathname.endsWith("/rooms/joined/indie/messages")) {
         return { messages: [], hasMore: false, gaps: [] };
       }
@@ -516,7 +526,9 @@ describe("a chat pane", () => {
 
   it("keeps a user's card open while the list moves itself for a new message", async () => {
     const net = connected((url, method) => {
-      if (url.pathname.endsWith("/conversations/alice/messages")) return [privateMessage(1)];
+      if (url.pathname.endsWith("/conversations/alice/messages")) {
+        return { messages: [privateMessage(1)], hasMore: false };
+      }
       if (url.pathname.endsWith("/users/alice")) return { username: "alice", known: false };
       if (method === "PUT") return { status: 200 };
       return undefined;

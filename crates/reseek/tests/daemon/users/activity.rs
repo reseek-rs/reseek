@@ -114,7 +114,7 @@ async fn a_users_activity_is_merged_newest_first_and_read_on_from_a_page() {
     json!({ "kind": "unblocked", "at": at("08:00:00"), "reason": "expired", "by": null }),
   ];
   let (_, second) = app
-    .call("GET", &format!("{tokyo}&before={next}"), None)
+    .call("GET", &format!("{tokyo}&cursor={next}"), None)
     .await;
   let items: Vec<_> = second["items"]
     .as_array()
@@ -130,7 +130,7 @@ async fn a_users_activity_is_merged_newest_first_and_read_on_from_a_page() {
   assert_eq!(second["next"], Value::Null);
 
   let (_, skipped) = app
-    .call("GET", &format!("{tokyo}&before={next}&offset=1"), None)
+    .call("GET", &format!("{tokyo}&cursor={next}&offset=1"), None)
     .await;
   let items: Vec<_> = skipped["items"]
     .as_array()
@@ -147,7 +147,7 @@ async fn a_users_activity_is_merged_newest_first_and_read_on_from_a_page() {
   assert_eq!(utc["items"][0]["count"], 2);
   assert_eq!(utc["items"][0]["day"], json!(day));
 
-  for refused in ["timeZone=Mars/Olympus", "before=yesterday"] {
+  for refused in ["timeZone=Mars/Olympus", "cursor=yesterday"] {
     let uri = format!("/api/v0/users/alice/activity?{refused}");
     assert_eq!(app.call("GET", &uri, None).await.0, 400, "{refused}");
   }

@@ -228,7 +228,7 @@ pub(super) async fn list(
   let limit = query.limit;
   let offset = i64::try_from(query.offset).unwrap_or(i64::MAX);
   db.read(move |conn| {
-    let filter = "(?1 IS NULL OR r.verdict = ?1) AND (?2 IS NULL OR r.analyzed_at > ?2)";
+    let filter = "(?1 IS NULL OR r.verdict = ?1) AND (?2 IS NULL OR r.analyzed_at >= ?2)";
     let total: i64 = conn.query_row(
       &format!("SELECT COUNT(*) FROM reports r WHERE {filter}"),
       params![verdict, since],
@@ -524,6 +524,15 @@ mod tests {
       list(&db, &query).await.unwrap().total,
       1,
       "listed by its reading"
+    );
+    let since = AnalysisListQuery {
+      since: Some(report.analyzed_at),
+      ..query
+    };
+    assert_eq!(
+      list(&db, &since).await.unwrap().total,
+      1,
+      "since includes its own time"
     );
   }
 

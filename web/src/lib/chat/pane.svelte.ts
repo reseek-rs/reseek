@@ -216,7 +216,7 @@ export class MessagePane {
       if (!latest.ok) return void (this.error = latest.error);
       newest = this.#emptiedAt = latest.data.messages.at(-1)?.localId ?? 0;
     }
-    const page = await this.#page({ after: newest });
+    const page = await this.#page({ afterLocalId: newest });
     if (view !== this.#view) return;
     if (!page.ok) return void (this.error = page.error);
     this.error = "";
@@ -259,7 +259,7 @@ export class MessagePane {
     const oldest = this.ordered.find((m) => m.localId > 0)?.localId;
     if (oldest === undefined || !this.hasMore) return;
     const view = this.#view;
-    const page = await this.#page({ before: oldest });
+    const page = await this.#page({ beforeLocalId: oldest });
     if (view !== this.#view) return;
     if (!page.ok) return void (this.error = page.error);
     this.error = "";
@@ -273,7 +273,7 @@ export class MessagePane {
     const newest = this.ordered.findLast((m) => m.localId > 0)?.localId;
     if (newest === undefined || !this.hasNewer) return;
     const view = this.#view;
-    const page = await this.#page({ after: newest });
+    const page = await this.#page({ afterLocalId: newest });
     if (view !== this.#view) return;
     if (!page.ok) return void (this.error = page.error);
     this.error = "";
@@ -465,8 +465,8 @@ export class MessagePane {
   /** Reads the page ending at the message `localId` and the page after it, as one page */
   async #around(localId: number): Promise<Outcome<Page & { hasNewer: boolean }>> {
     const [upTo, after] = await Promise.all([
-      this.#page({ before: localId + 1 }),
-      this.#page({ after: localId })
+      this.#page({ beforeLocalId: localId + 1 }),
+      this.#page({ afterLocalId: localId })
     ]);
     if (!upTo.ok) return upTo;
     if (!after.ok) return after;
@@ -534,7 +534,7 @@ export class MessagePane {
     }
   }
 
-  async #page(cursor: { before?: number; after?: number }): Promise<Outcome<Page>> {
+  async #page(cursor: { beforeLocalId?: number; afterLocalId?: number }): Promise<Outcome<Page>> {
     const { kind, name } = this.target;
     const none = { ok: true as const, data: { messages: [], hasMore: false, gaps: [] } };
     if (kind === "user") {
@@ -553,8 +553,8 @@ export class MessagePane {
       return {
         ok: true,
         data: {
-          messages: outcome.data.map((m) => fromPrivate(m, self)),
-          hasMore: outcome.data.length === PAGE,
+          messages: outcome.data.messages.map((m) => fromPrivate(m, self)),
+          hasMore: outcome.data.hasMore,
           gaps: []
         }
       };

@@ -89,9 +89,7 @@ pub struct Range {
   /// only those asked for at or after this time
   pub since: Option<DateTime<Utc>>,
   /// only those asked for before this time
-  pub until: Option<DateTime<Utc>>,
-  /// at most this many, the first asked for
-  pub limit: Option<u32>,
+  pub before: Option<DateTime<Utc>>,
 }
 
 /// The transfers of `direction` in `range`, grouped as [`grouped`] groups them.
@@ -115,7 +113,7 @@ async fn grouped_rows(
       let sql = format!(
         "SELECT {COLUMNS} FROM Transfers WHERE Direction = ?1 AND (?2 OR Removed = 0) \
          AND (?3 IS NULL OR Username = ?3) AND (?4 IS NULL OR RequestedAt >= ?4) \
-         AND (?5 IS NULL OR RequestedAt < ?5) ORDER BY {ASKED_ORDER} LIMIT ?6"
+         AND (?5 IS NULL OR RequestedAt < ?5) ORDER BY {ASKED_ORDER}"
       );
       let mut statement = conn.prepare_cached(&sql)?;
       let rows = statement.query_map(
@@ -124,9 +122,7 @@ async fn grouped_rows(
           range.include_removed,
           username,
           range.since.map(timestamp),
-          range.until.map(timestamp),
-          // no limit is SQLite's -1
-          range.limit.map_or(-1, i64::from),
+          range.before.map(timestamp),
         ],
         |row| readable(row, transfer),
       )?;
@@ -430,7 +426,7 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn a_grouped_range_holds_what_was_asked_for_between_its_times_up_to_its_limit() {
+  async fn a_grouped_range_holds_what_was_asked_for_between_its_times() {
     let db = transfers().await;
     let at = |minute: u32| {
       let mut row = Row::new(
@@ -446,8 +442,7 @@ mod tests {
     let range = Range {
       include_removed: false,
       since: Some("2026-01-01T00:02:00Z".parse().unwrap()),
-      until: Some("2026-01-01T00:04:00Z".parse().unwrap()),
-      limit: None,
+      before: Some("2026-01-01T00:04:00Z".parse().unwrap()),
     };
     let names = |users: Vec<UserResponse>| -> Vec<String> {
       users
@@ -457,18 +452,10 @@ mod tests {
         .map(|f| f.filename)
         .collect()
     };
-    let listed = grouped_in(&db, TransferDirection::Upload, range.clone())
+    let listed = grouped_in(&db, TransferDirection::Upload, range)
       .await
       .unwrap();
     assert_eq!(names(listed), ["d\\2.flac", "d\\3.flac"]);
-    let limited = Range {
-      limit: Some(1),
-      ..range
-    };
-    let listed = grouped_in(&db, TransferDirection::Upload, limited)
-      .await
-      .unwrap();
-    assert_eq!(names(listed), ["d\\2.flac"]);
   }
 
   #[tokio::test]

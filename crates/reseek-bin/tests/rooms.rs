@@ -22,8 +22,8 @@ use support::{PATIENCE, daemon, events, logged_in, quiet, signed_in, until};
 
 fn newest() -> RoomMessagesQuery {
   RoomMessagesQuery {
-    before: None,
-    after: None,
+    before_local_id: None,
+    after_local_id: None,
     limit: 100,
     include_hidden: false,
   }

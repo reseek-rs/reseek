@@ -224,18 +224,19 @@ const findRoom = (name: string) => [...ROOMS, ...STORED].find((r) => r.name === 
 /** A page of `messages`, sorted by local id, before or after the ids the query names */
 const page = <M extends { localId: number }>(messages: M[], query: URLSearchParams) => {
   const limit = Number(query.get("limit") ?? 100);
-  const before = query.get("before");
-  const after = query.get("after");
-  if (after) return messages.filter((m) => m.localId > Number(after)).slice(0, limit);
+  const before = query.get("beforeLocalId");
+  const after = query.get("afterLocalId");
+  if (after) {
+    const past = messages.filter((m) => m.localId > Number(after));
+    return { messages: past.slice(0, limit), hasMore: past.length > limit };
+  }
   const until = before ? messages.filter((m) => m.localId < Number(before)) : messages;
-  return until.slice(-limit);
+  return { messages: until.slice(-limit), hasMore: until.length > limit };
 };
 
 const history = (r: RoomFixture, query: URLSearchParams): Schemas["RoomHistory"] => {
-  const messages = page(r.messages, query);
   return {
-    messages,
-    hasMore: (messages[0]?.localId ?? 1) > 1,
+    ...page(r.messages, query),
     gaps:
       r.name === "post-rock"
         ? [{ from: ago(60 * 30), to: ago(60 * 29), reason: "disconnected" }]

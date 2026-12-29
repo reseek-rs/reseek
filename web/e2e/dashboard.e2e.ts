@@ -88,21 +88,24 @@ test("a screen that fails says what went wrong", async ({ page }) => {
   // id, which the screen's boundary catches
   await page.route("**/api/v0/telemetry/reports/transfers/exceptions?**", (route) =>
     route.fulfill({
-      json: [
-        {
-          id: "0b3c6f9e-1d1e-4c43-9d55-3a1f0b6e7a10",
-          username: "alice",
-          direction: "download",
-          filename: "@@a\\Music\\01.flac",
-          size: 1,
-          bytesTransferred: 0,
-          state: "errored",
-          requestedAt: "2026-10-27T18:00:00Z",
-          endedAt: "2026-10-27T18:01:00Z",
-          averageSpeed: 0,
-          exception: "File not shared."
-        }
-      ] satisfies Schemas["TransferExceptionDetail"][]
+      json: {
+        items: [
+          {
+            id: "0b3c6f9e-1d1e-4c43-9d55-3a1f0b6e7a10",
+            username: "alice",
+            direction: "download",
+            filename: "@@a\\Music\\01.flac",
+            size: 1,
+            bytesTransferred: 0,
+            state: "errored",
+            requestedAt: "2026-10-27T18:00:00Z",
+            endedAt: "2026-10-27T18:01:00Z",
+            averageSpeed: 0,
+            exception: "File not shared."
+          }
+        ],
+        total: 1
+      } satisfies Schemas["Page_TransferExceptionDetail"]
     })
   );
   await visit(page, "/dashboard");

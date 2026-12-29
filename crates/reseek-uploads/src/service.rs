@@ -32,8 +32,7 @@ impl TransferService for Uploads {
     let range = Range {
       include_removed: query.include_removed,
       since: query.since,
-      until: query.until,
-      limit: query.limit,
+      before: query.before,
     };
     listing::grouped_in(&self.db, UPLOAD, range)
       .await

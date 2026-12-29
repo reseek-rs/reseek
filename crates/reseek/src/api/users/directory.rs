@@ -285,7 +285,7 @@ async fn transfers(
 
 /// A page of what happened with a user, newest first: their transfers, removed ones included,
 /// our private messages with them by day, and their blocks and unblocks. A page's `next` given
-/// as `before` reads on from its end.
+/// as `cursor` reads on from its end.
 #[utoipa::path(
   operation_id = "user_activity",
   get, path = "/users/{username}/activity", tag = "users",

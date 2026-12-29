@@ -31,10 +31,9 @@ impl Client {
     json(self.get(Route::new("application/version"))).await
   }
 
-  /// `GET /application/version/latest`: the version state, checked now with `force_check`.
-  pub async fn latest_version(&self, force_check: bool) -> Result<VersionInfo> {
-    let route =
-      Route::new("application/version/latest").query(&VersionLatestQuery { force_check })?;
+  /// `GET /application/version/latest`: the version state, checked now with `refresh`.
+  pub async fn latest_version(&self, refresh: bool) -> Result<VersionInfo> {
+    let route = Route::new("application/version/latest").query(&VersionLatestQuery { refresh })?;
     json(self.get(route)).await
   }
 

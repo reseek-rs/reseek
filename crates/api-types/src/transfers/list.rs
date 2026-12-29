@@ -53,9 +53,7 @@ pub struct UploadsQuery {
   /// only uploads requested at or after this time, null for no lower bound
   pub since: Option<DateTime<Utc>>,
   /// only uploads requested before this time, null for no upper bound
-  pub until: Option<DateTime<Utc>>,
-  /// at most this many uploads, null for every one
-  pub limit: Option<u32>,
+  pub before: Option<DateTime<Utc>>,
 }
 
 /// Whether one transfer is returned with its state history.
@@ -247,12 +245,13 @@ pub struct TransferListQuery {
   /// how many matching transfers to skip
   #[serde(default)]
   pub offset: u64,
-  /// how many transfers the page holds at most, up to 1000
+  /// how many transfers the page holds at most
   #[serde(default = "default_list_limit")]
-  #[param(maximum = 1000)]
+  #[param(minimum = 1, maximum = 1000, default = default_list_limit)]
   pub limit: u32,
 }
 
+/// Returns 100, the `limit` of a flat listing that leaves it out.
 fn default_list_limit() -> u32 {
   100
 }

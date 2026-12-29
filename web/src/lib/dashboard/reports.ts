@@ -3,7 +3,8 @@ import { call } from "#lib/request.js";
 import { type Direction, FAILED_OUTCOMES } from "#lib/transfers/states.js";
 
 export type Summaries = Schemas["DirectionSummaries"]["upload"];
-export type Window = { start: string; end: string };
+/** A report's window, `since` included and `before` excluded, as the daemon takes it */
+export type Window = { since: string; before: string };
 
 /** The ranges the dashboard offers: how many days back, and how many buckets the chart has */
 export const RANGES = [
@@ -22,8 +23,8 @@ export type RangeLabel = (typeof RANGES)[number]["label"];
 export const windowOf = (label: RangeLabel, now = Date.now()): Window & { buckets: number } => {
   const range = RANGES.find((r) => r.label === label) ?? RANGES[2];
   return {
-    start: new Date(range.days === null ? 0 : now - range.days * 86_400_000).toISOString(),
-    end: new Date(now).toISOString(),
+    since: new Date(range.days === null ? 0 : now - range.days * 86_400_000).toISOString(),
+    before: new Date(now).toISOString(),
     buckets: range.buckets
   };
 };
@@ -45,33 +46,33 @@ export const finishedOf = (metrics: Schemas["TransferMetrics"] | null): number |
 
 /** The queries of the dashboard's reports, each as the daemon takes it */
 const queries = {
-  summary: (w: Window) => ({ start: w.start, end: w.end }),
-  histogram: (w: Window, buckets: number) => ({ start: w.start, end: w.end, buckets }),
-  leaderboard: (w: Window, direction: Direction, sortBy: Schemas["LeaderboardSort"] = "count") => ({
+  summary: (w: Window) => ({ since: w.since, before: w.before }),
+  histogram: (w: Window, buckets: number) => ({ since: w.since, before: w.before, buckets }),
+  leaderboard: (w: Window, direction: Direction, sort: Schemas["LeaderboardSort"] = "count") => ({
     direction,
-    start: w.start,
-    end: w.end,
-    sortBy,
-    sortOrder: "desc" as const,
-    limit: TOP,
-    offset: 0
+    since: w.since,
+    before: w.before,
+    sort,
+    order: "desc" as const,
+    offset: 0,
+    limit: TOP
   }),
-  directories: (w: Window) => ({ start: w.start, end: w.end, limit: TOP, offset: 0 }),
+  directories: (w: Window) => ({ since: w.since, before: w.before, offset: 0, limit: TOP }),
   exceptions: (w: Window, direction: Direction, exception?: string) => ({
     direction,
-    start: w.start,
-    end: w.end,
+    since: w.since,
+    before: w.before,
     exception,
-    sortOrder: "desc" as const,
-    limit: TOP,
-    offset: 0
+    order: "desc" as const,
+    offset: 0,
+    limit: TOP
   }),
   pareto: (w: Window, direction: Direction) => ({
     direction,
-    start: w.start,
-    end: w.end,
-    limit: TOP,
-    offset: 0
+    since: w.since,
+    before: w.before,
+    offset: 0,
+    limit: TOP
   })
 };
 
@@ -83,10 +84,10 @@ export const reports = {
     call(() => api.GET(`${base}/summary`, { params: { query: queries.summary(w) } })),
   histogram: (w: Window, buckets: number) =>
     call(() => api.GET(`${base}/histogram`, { params: { query: queries.histogram(w, buckets) } })),
-  leaderboard: (w: Window, direction: Direction, sortBy?: Schemas["LeaderboardSort"]) =>
+  leaderboard: (w: Window, direction: Direction, sort?: Schemas["LeaderboardSort"]) =>
     call(() =>
       api.GET(`${base}/leaderboard`, {
-        params: { query: queries.leaderboard(w, direction, sortBy) }
+        params: { query: queries.leaderboard(w, direction, sort) }
       })
     ),
   directories: (w: Window) =>

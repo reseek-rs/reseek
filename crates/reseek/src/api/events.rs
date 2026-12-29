@@ -24,7 +24,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(raise))
 }
 
-/// A page of the event log, newest first, or oldest first after `since`.
+/// A page of the event log, newest first, or oldest first from `since`.
 #[utoipa::path(
   operation_id = "list_events",
   get, path = "/events", tag = "events", params(EventsQuery),

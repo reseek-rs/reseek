@@ -461,12 +461,6 @@ impl ToSchema for FileAttributeType {}
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct SearchListQuery {
-  /// how many searches to return at most, all when left out
-  #[serde(default)]
-  pub limit: Option<u32>,
-  /// how many searches to skip
-  #[serde(default)]
-  pub offset: u32,
   /// the order by `startedAt`, oldest first when left out
   #[serde(default)]
   pub order: SortOrder,

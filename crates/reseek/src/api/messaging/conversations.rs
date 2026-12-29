@@ -2,8 +2,8 @@
 //! acknowledging, closing, exporting, and a conversation's notifications and draft.
 
 use api_types::messaging::conversations::{
-  CloseConversationQuery, Conversation, ConversationDraft, ConversationListQuery,
-  ConversationMessagesQuery, ConversationQuery, PrivateMessage,
+  CloseConversationQuery, Conversation, ConversationDraft, ConversationHistory,
+  ConversationListQuery, ConversationMessagesQuery, ConversationQuery, PrivateMessage,
 };
 use api_types::messaging::{ExportQuery, MessageText, NotifySetting};
 use api_types::users::UsernameQuery;
@@ -84,7 +84,8 @@ async fn conversation(
     .map_err(ApiError::from)
 }
 
-/// A page of one conversation's messages, oldest first; `before` pages back from a message.
+/// A page of one conversation's messages, oldest first; `beforeLocalId` pages back from a
+/// message, `afterLocalId` forward.
 #[utoipa::path(
   operation_id = "conversation_messages",
   get, path = "/conversations/{username}/messages", tag = "conversations",
@@ -93,7 +94,7 @@ async fn conversation(
     ConversationMessagesQuery
   ),
   responses(
-    (status = 200, body = Vec<PrivateMessage>), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = ConversationHistory), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 404, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
   )
@@ -103,7 +104,7 @@ async fn messages(
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
   Query(query): Query<ConversationMessagesQuery>,
-) -> Result<Json<Vec<PrivateMessage>>, ApiError> {
+) -> Result<Json<ConversationHistory>, ApiError> {
   validate::limit("limit", query.limit, PAGE_MAX)?;
   app
     .services

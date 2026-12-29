@@ -20,6 +20,10 @@ const summary = (count: number, totalBytes: number) => ({
   averageDuration: 4
 });
 
+/** An empty answer: a page for the reports that list, an empty list for any other read */
+const nothing = (url: URL) =>
+  url.pathname.includes("/telemetry/reports/") ? { items: [], total: 0 } : [];
+
 describe("the dashboard", () => {
   let component: ReturnType<typeof mount> | null = null;
   afterEach(() => {
@@ -60,7 +64,7 @@ describe("the dashboard", () => {
           }
         };
       }
-      return [];
+      return nothing(url);
     });
     component = mount(Dashboard, { target: document.body });
     await flush();
@@ -87,14 +91,14 @@ describe("the dashboard", () => {
     } as never;
     const net = fakeNetwork((url) => {
       if (url.pathname.endsWith("/summary")) return { download: {}, upload: {}, distinctUsers: 0 };
-      return url.pathname.endsWith("/histogram") ? {} : [];
+      return url.pathname.endsWith("/histogram") ? {} : nothing(url);
     });
     component = mount(Dashboard, { target: document.body });
     await flush();
     const sorts = () =>
       net.requests
         .filter((r) => r.url.pathname.endsWith("/leaderboard"))
-        .map((r) => r.url.searchParams.get("sortBy"));
+        .map((r) => r.url.searchParams.get("sort"));
     const button = (label: string) =>
       [...document.querySelectorAll<HTMLElement>("button:not([role=radio])")].find(
         (b) => b.textContent?.trim() === label
@@ -130,7 +134,7 @@ describe("the dashboard", () => {
     app.metrics = { downloads: direction(2, 5, 1), uploads: direction(1, 0, 0) };
     const net = fakeNetwork((url) => {
       if (url.pathname.endsWith("/summary")) return { download: {}, upload: {}, distinctUsers: 0 };
-      return url.pathname.endsWith("/histogram") ? {} : [];
+      return url.pathname.endsWith("/histogram") ? {} : nothing(url);
     });
     component = mount(Dashboard, { target: document.body });
     await flush();
@@ -174,8 +178,8 @@ describe("the dashboard", () => {
     const alice = { username: "alice", count: 3, totalBytes: 300, averageSpeed: 100 };
     const net = fakeNetwork((url) => {
       if (url.pathname.endsWith("/summary")) return { download: {}, upload: {}, distinctUsers: 0 };
-      if (url.pathname.endsWith("/leaderboard")) return [alice];
-      return url.pathname.endsWith("/histogram") ? {} : [];
+      if (url.pathname.endsWith("/leaderboard")) return { items: [alice], total: 1 };
+      return url.pathname.endsWith("/histogram") ? {} : nothing(url);
     });
     component = mount(Dashboard, { target: document.body });
     await flush();

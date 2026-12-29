@@ -94,7 +94,7 @@
       });
       void reports.directories(w).then((o) => {
         if (at !== asked) return;
-        if (o.ok) [directories, directoriesError] = [o.data, ""];
+        if (o.ok) [directories, directoriesError] = [o.data.items, ""];
         else directoriesError = o.error;
       });
     });

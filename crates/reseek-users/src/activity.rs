@@ -38,7 +38,7 @@ fn place(entry: &UserActivity) -> Place {
 }
 
 /// The entry a page ended on, which the next one starts after: the `next` of a page and the
-/// `before` of a query, written as the time, the kind and the id with `_` between them.
+/// `cursor` of a query, written as the time, the kind and the id with `_` between them.
 #[derive(Debug, PartialEq, Eq)]
 struct Cursor {
   at: DateTime<Utc>,
@@ -169,11 +169,11 @@ impl Directory {
       None => Tz::UTC,
     };
     let cursor = query
-      .before
+      .cursor
       .as_deref()
       .map(|text| {
         Cursor::read(text)
-          .ok_or_else(|| ServiceError::bad_request("'before' is not the 'next' of a page"))
+          .ok_or_else(|| ServiceError::bad_request("'cursor' is not the 'next' of a page"))
       })
       .transpose()?;
     let before = |kind| cursor.as_ref().map(|cursor| cursor.before(kind));

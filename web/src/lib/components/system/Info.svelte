@@ -52,7 +52,7 @@
   const checkVersion = () =>
     busy.run(async () => {
       const outcome = await call(() =>
-        api.GET("/api/v0/application/version/latest", { params: { query: { forceCheck: true } } })
+        api.GET("/api/v0/application/version/latest", { params: { query: { refresh: true } } })
       );
       if (outcome.ok) {
         const v = outcome.data;
