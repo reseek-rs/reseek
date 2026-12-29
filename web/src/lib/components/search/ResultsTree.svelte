@@ -37,7 +37,8 @@
   import { inspector } from "#lib/inspector/inspector.svelte.js";
   import type { Freeze } from "#lib/lists/interaction.svelte.js";
   import { offerFields, type Picked, userFacts } from "#lib/search/facts.js";
-  import { type Result, type ResultFile, resultFiles } from "#lib/search/results.js";
+  import type { Result } from "#lib/search/results.js";
+  import { resultTrees, type TreeFile } from "#lib/search/tree.js";
   import type { Expansion } from "#lib/tree/expansion.svelte.js";
   import {
     type FolderNode,
@@ -46,7 +47,6 @@
     scopedKey,
     separatorOf,
     tickedCounts,
-    treeAt,
     treeLines
   } from "#lib/tree/folders.js";
   import { DOTS } from "#lib/ui/dots.js";
@@ -56,9 +56,6 @@
   import { users } from "#lib/users/users.svelte.js";
 
   import ResultUserItems from "./ResultUserItems.svelte";
-
-  /** A file of a response, with whose it is and the response it came in */
-  type Item = ResultFile & { owner: string; result: string };
 
   type Props = {
     /** the responses shown, in their order */
@@ -94,33 +91,17 @@
   }: Props = $props();
 
   const write = $derived(canWrite && connected);
-  let tree = $state<ReturnType<typeof FileTree<Item>> | null>(null);
+  let tree = $state<ReturnType<typeof FileTree<TreeFile>> | null>(null);
 
   followDownloads();
 
-  const idOf = (f: Item) => scopedKey(f.result, f.filename);
+  const idOf = (f: TreeFile) => scopedKey(f.result, f.filename);
+  const trees = resultTrees();
   /**
    * each response as a line for its user with its files' folders under it, and in it the files a
    * peer sent with no folder
    */
-  const roots = $derived(
-    view.map((r) => {
-      const files: Item[] = resultFiles(r.response).map((f) => ({
-        ...f,
-        owner: r.response.username,
-        result: r.key
-      }));
-      const at = { key: `user:${r.key}`, path: r.response.username, label: r.response.username };
-      return treeAt(
-        at,
-        files,
-        (f) => f.filename,
-        (f) => f.size,
-        (f) => f.locked,
-        r.key
-      );
-    })
-  );
+  const roots = $derived(trees(view));
   const results = $derived(new Map(view.map((r) => [`user:${r.key}`, r])));
   const lines = $derived(treeLines(roots, expansion.isOpen, idOf));
   const all = $derived(roots.flatMap((root) => itemsUnder(root)));
@@ -148,7 +129,7 @@
   const columns = $derived(fileColumns({ quality: attributed, phone: viewport.phone }));
 
   /** A file for the inspector, with what its response says of its user */
-  const pick = (f: Item): Picked => {
+  const pick = (f: TreeFile): Picked => {
     const response = results.get(`user:${f.result}`)?.response;
     return {
       file: f,
@@ -160,18 +141,18 @@
   };
 
   /** Whose share a folder is in, from its key, which starts with its response's */
-  const ownerOf = (node: FolderNode<Item>) =>
+  const ownerOf = (node: FolderNode<TreeFile>) =>
     results.get(`user:${node.key.slice(0, node.key.indexOf("\u0000"))}`)?.response.username ?? "";
 
   /** Ticks or unticks every file under a line that can be ticked */
-  const tick = (node: FolderNode<Item>, on: boolean) => {
+  const tick = (node: FolderNode<TreeFile>, on: boolean) => {
     for (const f of itemsUnder(node)) {
       if (f.locked) continue;
       if (on) selected.add(idOf(f));
       else selected.delete(idOf(f));
     }
   };
-  const tickState = (node: FolderNode<Item>, on: number) => ({
+  const tickState = (node: FolderNode<TreeFile>, on: number) => ({
     checked: on > 0 && on === node.unlocked,
     indeterminate: on > 0 && on < node.unlocked,
     ontick: (yes: boolean) => tick(node, yes)
@@ -179,7 +160,7 @@
 
   /** each folder line by its user and path, for whether a selection ticked it whole */
   const folderLines = $derived.by(() => {
-    const byPath = new Map<string, FolderNode<Item>>();
+    const byPath = new Map<string, FolderNode<TreeFile>>();
     for (const root of roots) {
       const stack = [...root.children];
       while (stack.length) {
@@ -190,12 +171,15 @@
     }
     return byPath;
   });
-  const tickOf = (node: FolderNode<Item>) => ({ on: ticked.get(node.key) ?? 0, of: node.unlocked });
+  const tickOf = (node: FolderNode<TreeFile>) => ({
+    on: ticked.get(node.key) ?? 0,
+    of: node.unlocked
+  });
 
-  const owned = (files: Item[]) =>
+  const owned = (files: TreeFile[]) =>
     files.filter((f) => !f.locked).map((f) => ({ username: f.owner, file: f }));
   /** Downloads files as one job, each where the download pattern puts it */
-  const download = (files: Item[]): Promise<Enqueued> => enqueueLoose(owned(files), searchId);
+  const download = (files: TreeFile[]): Promise<Enqueued> => enqueueLoose(owned(files), searchId);
   /**
    * Downloads the ticked files as one job planned as the browse page plans a selection: ticked
    * and nested folders keep their tree
@@ -206,15 +190,15 @@
     );
   const tell = (outcome: Enqueued) =>
     toast(outcome.text, outcome.kind === "done" ? "info" : "error");
-  const downloadNow = async (files: Item[]) => tell(await download(files));
+  const downloadNow = async (files: TreeFile[]) => tell(await download(files));
   /** Every file under a folder as one job that keeps the folders below it, the folder's own too */
-  const downloadFolder = async (node: FolderNode<Item>) => {
+  const downloadFolder = async (node: FolderNode<TreeFile>) => {
     const files = itemsUnder(node).filter((f) => !f.locked);
     const plan = downloadFolderPlan(node.path, files, separatorOf(node.path));
     tell(await enqueuePlan(ownerOf(node), plan, searchId));
   };
 
-  const details = (file: Item) => {
+  const details = (file: TreeFile) => {
     inspect(pick(file));
     inspector.show();
   };
@@ -223,14 +207,14 @@
   export const focus = () => tree?.focus();
 </script>
 
-{#snippet userItems(node: FolderNode<Item>, name: string)}
+{#snippet userItems(node: FolderNode<TreeFile>, name: string)}
   <ResultUserItems
     {name}
     ondownload={write ? () => void downloadNow(itemsUnder(node)) : undefined}
     ondismiss={() => ondismiss(name)} />
 {/snippet}
 
-{#snippet folderItems(node: FolderNode<Item>)}
+{#snippet folderItems(node: FolderNode<TreeFile>)}
   {const owner = $derived(ownerOf(node))}
   <RemoteFolderItems
     folder={node.path}
@@ -239,7 +223,7 @@
     onallfiles={() => void allFiles.show(owner, node.path)} />
 {/snippet}
 
-{#snippet userLine(node: FolderNode<Item>, result: Result)}
+{#snippet userLine(node: FolderNode<TreeFile>, result: Result)}
   {const response = $derived(result.response)}
   {const name = $derived(response.username)}
   {const user = $derived(users.get(name))}
