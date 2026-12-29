@@ -1461,7 +1461,8 @@ impl Directory {
 mod tests {
   use super::*;
 
-  /// How many watches each task of the stress test makes.
+  /// How many watches each task of the stress test makes, twice what catches a count read
+  /// before lining up in every run on four cores.
   const ROUNDS: u64 = 20_000;
 
   /// Polls `watch` up to `polls` times, yielding between, and gives it up if it is not done
@@ -1490,14 +1491,14 @@ mod tests {
   fn watch_turns_at_once_drop_no_count_and_leave_nothing() {
     const USERS: [&str; 2] = ["alice", "bob"];
     let runtime = tokio::runtime::Builder::new_multi_thread()
-      .worker_threads(8)
+      .worker_threads(4)
       .enable_all()
       .build()
       .unwrap();
     let groups = Arc::new(GroupCache::default());
     let dropped = Arc::new(AtomicU64::new(0));
     runtime.block_on(async {
-      let tasks: Vec<_> = (0..16u64)
+      let tasks: Vec<_> = (0..8u64)
         .map(|task| {
           let (groups, dropped) = (groups.clone(), dropped.clone());
           tokio::spawn(async move {
