@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
 
+use crate::describe::Kind;
 use crate::schema::Schema;
-use crate::{Error, Key, tree};
+use crate::{Error, Key, default_entries, tree};
 
 /// Edits configuration files as text, keeping their comments and formatting.
 #[derive(Clone, Copy, Debug)]
@@ -21,7 +22,9 @@ impl<'a> FileEditor<'a> {
   }
 
   /// The file `name` holding `text`, with each key of `set` given its value and each key of
-  /// `unset` removed. Only those keys change; tables are added where needed.
+  /// `unset` removed. Only those keys change; tables are added where needed. An entry a
+  /// user-keyed map comes with is written as `false` when the new value lacks it. A value that
+  /// leaves out what a file cannot take out is refused.
   ///
   /// For a secret key, `*****` (what a secret is shown as) leaves the value as it is and an
   /// empty string removes it. Null removes any key.
@@ -56,7 +59,25 @@ impl<'a> FileEditor<'a> {
         removals.push(key);
         continue;
       }
-      let item = to_item(key, value)?;
+      let item = if field.kind == Kind::Map {
+        let in_file = |name: &str| {
+          let table = key
+            .split('.')
+            .try_fold(doc.as_item(), |item, part| item.get(part));
+          table
+            .and_then(|table| table.get(name))
+            .is_some_and(Item::is_table_like)
+        };
+        let given =
+          default_entries::as_given(field, value, in_file).map_err(|message| Error::Value {
+            key: key.clone(),
+            by: name.to_string(),
+            message,
+          })?;
+        to_item(key, &given)?
+      } else {
+        to_item(key, value)?
+      };
       let added = set_item(&mut doc, name, key, item)?;
       if let Some(top) = added {
         first_new.get_or_insert(top);

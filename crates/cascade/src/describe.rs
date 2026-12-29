@@ -26,7 +26,8 @@ pub enum Kind {
   Size,
   /// a list, replaced whole by the layer that sets it
   List(Box<Kind>),
-  /// a table whose keys the user picks, replaced whole by the layer that sets it
+  /// a table whose keys the user picks, replaced whole by the layer that sets it, but for the
+  /// entries it holds by default, which a file's table is laid over
   Map,
   /// a table that is an element of a list
   Table,

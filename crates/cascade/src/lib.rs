@@ -3,10 +3,11 @@
 //! A configuration is a struct deriving [`Cascade`]. Its values come from layers, each
 //! replacing the one before per key: the defaults (`T::default()`), environment variables, TOML
 //! files, the command line, and runtime overrides. A list or a map whose keys the user picks is
-//! one value, replaced whole by the highest layer that sets it, except that a runtime override
-//! of such a map keeps its entries over the files entry by entry, and one of an order keeps its
-//! order over the names the files add or remove. [`Layers`] loads a
-//! [`Loaded`]: the values, the [`Source`] of each, and warnings for keys nothing knows.
+//! one value, replaced whole by the highest layer that sets it, except that a file's map is laid
+//! over the entries the map holds by default, that a runtime override of a map keeps its entries
+//! over the files entry by entry, and that one of an order keeps its order over the names the
+//! files add or remove. [`Layers`] loads a [`Loaded`]: the values, the [`Source`] of each, and
+//! warnings for keys nothing knows.
 //!
 //! A [`Watcher`] reloads when the files change or when asked, keeps the last good values when
 //! a reload fails, and reports what changed grouped by when it takes effect ([`Apply`]). It
@@ -77,6 +78,12 @@
 //!   override keeps the entries it adds, changes or deletes over the files, each key of an entry
 //!   until a file changes that key too. Its values need `Default` and `Serialize`: their default
 //!   is what a new entry holds.
+//!
+//!   The entries the map holds by default stay under the map a file gives. The file changes one
+//!   key by key, `name = false` takes one out, and `key = false` inside one puts a key that is not
+//!   a boolean back to what a new entry holds. A file cannot take out a default entry that is not
+//!   a table, or an optional boolean key that a default entry sets, and a write that leaves one
+//!   out is refused.
 //! - `order`: a list of distinct names whose order is what it sets, such as a precedence. A
 //!   runtime override keeps its order over the names the files add or remove: those they remove
 //!   leave it, and each they add comes right after the name before it in theirs. When the files
@@ -95,6 +102,7 @@ extern crate self as cascade;
 
 pub mod checks;
 mod choice;
+mod default_entries;
 mod describe;
 pub mod duration;
 mod edit;

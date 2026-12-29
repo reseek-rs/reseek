@@ -404,7 +404,7 @@ fn settled(base: &Value, ours: &Value, theirs: &Value) -> Option<Value> {
 
 /// Whether two values are the same once nulls inside tables are left out, as the file stores
 /// them.
-fn same(a: &Value, b: &Value) -> bool {
+pub(crate) fn same(a: &Value, b: &Value) -> bool {
   without_nulls(a) == without_nulls(b)
 }
 

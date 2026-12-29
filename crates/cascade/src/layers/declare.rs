@@ -13,7 +13,7 @@ use crate::describe::Kind;
 use crate::files::{self, LoadedFile};
 use crate::schema::Field;
 use crate::source::Source;
-use crate::{Error, Key, Root, paths, tree};
+use crate::{Error, Key, Root, default_entries, paths, tree};
 
 /// The layers below the runtime one, merged.
 #[derive(Clone, Debug)]
@@ -149,6 +149,9 @@ impl<T: Root> Layers<T> {
         drop_unknown_in_entries(field, &mut v, &key, name, &mut declared.warnings);
         let mut value = tree::from_toml(v).map_err(shape_error)?;
         paths::resolve(field, &mut value, Some(file.dir)).map_err(shape_error)?;
+        if field.kind == Kind::Map {
+          value = default_entries::laid_over(field, value);
+        }
         tree::set(&mut declared.tree, &key, value);
         declared.sources.insert(
           key.clone(),
