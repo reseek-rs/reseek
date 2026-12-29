@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use cascade::{Layers, Overrides, Schema};
+use cascade::{Layers, Schema};
 
 use super::Options;
 use super::validate::{Context, validate};
@@ -64,16 +64,12 @@ pub fn given_config_dir(env: &[(OsString, OsString)], cli: &[(String, String)]) 
   })
 }
 
-/// The layers of `sources`, validated, with `overrides` on top when given.
-pub fn layers(
-  sources: &Sources,
-  defaults: &Defaults,
-  overrides: Option<Overrides>,
-) -> Layers<Options> {
+/// The layers of `sources`, validated.
+pub fn layers(sources: &Sources, defaults: &Defaults) -> Layers<Options> {
   let defaults = defaults.clone();
   // the first options validated are the ones the daemon starts with
   let started = Arc::new(OnceLock::new());
-  let mut layers = Layers::<Options>::new()
+  Layers::<Options>::new()
     .env(sources.env.clone())
     .files(&sources.files.dir, sources.files.names.clone())
     .cli(sources.cli.clone())
@@ -95,11 +91,7 @@ pub fn layers(
           started_case_sensitive,
         },
       )
-    });
-  if let Some(overrides) = overrides {
-    layers = layers.overrides(overrides);
-  }
-  layers
+    })
 }
 
 /// The set variables that start with `RESEEK_` but no option reads and nothing else reads
@@ -176,13 +168,7 @@ mod tests {
       serde_json::json!(["buddies", "friends", "leechers"]),
     )];
     watcher
-      .set_overrides(
-        set.into(),
-        Vec::new(),
-        "admin",
-        cascade::Lasts::UntilRemoved,
-        None,
-      )
+      .set_overrides(set.into(), Vec::new(), "admin", None)
       .await
       .unwrap();
 
@@ -219,7 +205,7 @@ mod tests {
       cli: vec![("--config-dir".into(), "conf".into())],
     };
     let defaults = Defaults::new(Some(dir.path()));
-    let watcher = cascade::Watcher::new(layers(&sources, &defaults, None)).unwrap();
+    let watcher = cascade::Watcher::new(layers(&sources, &defaults)).unwrap();
     let options = &watcher.current().values;
     let paths = defaults.resolve(options).unwrap();
     assert_eq!(paths.downloads, dir.path().join("dl"));
@@ -254,7 +240,7 @@ mod tests {
       cli: vec![("--config-dir".into(), through(&conf))],
     };
     let defaults = Defaults::new(Some(dir.path()));
-    let watcher = cascade::Watcher::new(layers(&sources, &defaults, None)).unwrap();
+    let watcher = cascade::Watcher::new(layers(&sources, &defaults)).unwrap();
     let paths = defaults.resolve(&watcher.current().values).unwrap();
     assert_eq!(paths.downloads, conf.join("dl"));
     assert_eq!(paths.config, conf);
@@ -275,7 +261,7 @@ mod tests {
         cli: Vec::new(),
       };
       let defaults = Defaults::new(Some(dir.path()));
-      let Err(refused) = cascade::Watcher::new(layers(&sources, &defaults, None)) else {
+      let Err(refused) = cascade::Watcher::new(layers(&sources, &defaults)) else {
         panic!("relay.mode = {mode} loaded");
       };
       let refused = refused.to_string();
@@ -291,7 +277,7 @@ mod tests {
     };
     std::fs::write(dir.path().join("config.toml"), "").unwrap();
     let defaults = Defaults::new(Some(dir.path()));
-    let refused = cascade::Watcher::new(layers(&sources, &defaults, None)).err();
+    let refused = cascade::Watcher::new(layers(&sources, &defaults)).err();
     assert!(
       refused.is_some_and(|e| e.to_string().contains("reseek-agent")),
       "set by the environment"

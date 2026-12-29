@@ -62,7 +62,6 @@ async fn let_send(api: &Client, groups: serde_json::Value) {
   let patch = OptionsPatch {
     set: BTreeMap::from([("transfers.download.received.from".to_string(), groups)]),
     unset: Vec::new(),
-    expires_in: None,
     revision: None,
   };
   api.patch_options(&patch).await.unwrap();

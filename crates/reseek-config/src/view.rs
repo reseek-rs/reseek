@@ -82,8 +82,6 @@ pub fn config_view(loaded: &Loaded<Options>) -> api::ConfigView {
       .map(|(key, o)| {
         let o = api::OverrideView {
           value: hidden(o.value),
-          expires_at: o.expires_at,
-          until_restart: o.until_restart,
           set_by: o.set_by,
           set_at: o.set_at,
         };
@@ -122,17 +120,7 @@ pub fn source(source: cascade::Source) -> api::OptionSource {
     cascade::Source::File { file } => api::OptionSource::File { file },
     cascade::Source::Env { var } => api::OptionSource::Env { var },
     cascade::Source::Cli { flag } => api::OptionSource::Cli { flag },
-    cascade::Source::Runtime {
-      expires_at,
-      until_restart,
-      set_by,
-      set_at,
-    } => api::OptionSource::Runtime {
-      expires_at,
-      until_restart,
-      set_by,
-      set_at,
-    },
+    cascade::Source::Runtime { set_by, set_at } => api::OptionSource::Runtime { set_by, set_at },
   }
 }
 

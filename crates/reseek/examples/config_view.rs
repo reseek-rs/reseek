@@ -23,7 +23,7 @@ fn main() {
     files: ConfigFiles::new(&[], dir.path()).expect("the empty config.toml is read"),
     cli: Vec::new(),
   };
-  let layers = load::layers(&sources, &Defaults::new(Some(dir.path())), None);
+  let layers = load::layers(&sources, &Defaults::new(Some(dir.path())));
   let watcher = Watcher::new(layers).expect("the default configuration loads");
   let mut view = view::config_view(&watcher.current());
   view.revision = SHOWN_REVISION.to_string();

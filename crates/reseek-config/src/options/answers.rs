@@ -126,20 +126,19 @@ mod tests {
   use crate::load::{self, ConfigFiles, Sources};
   use crate::paths::Defaults;
   use crate::view::config_view;
-  use cascade::{Lasts, Overrides, Watcher};
+  use cascade::Watcher;
 
   const GROUPS: &str = "transfers.groups";
 
-  /// The configuration in `dir`, with the overrides kept there
+  /// The configuration in `dir`
   fn watcher(dir: &Path) -> Watcher<Options> {
     let sources = Sources {
       env: Vec::new(),
       files: ConfigFiles::new(&[], dir).unwrap(),
       cli: Vec::new(),
     };
-    let overrides = Overrides::load(dir.join("overrides.toml")).unwrap();
     let defaults = Defaults::new(Some(dir));
-    Watcher::new(load::layers(&sources, &defaults, Some(overrides))).unwrap()
+    Watcher::new(load::layers(&sources, &defaults)).unwrap()
   }
 
   fn answers(config: &Watcher<Options>) -> [GroupAnswers; 2] {
@@ -212,17 +211,10 @@ mod tests {
     );
 
     config
-      .set_overrides(
-        swapped(&config),
-        Vec::new(),
-        "admin",
-        Lasts::UntilRemoved,
-        None,
-      )
+      .set_overrides(swapped(&config), Vec::new(), "admin", None)
       .await
       .unwrap();
-    assert_eq!(answers(&config), [with_none.clone(), with_values.clone()]);
-    assert_eq!(answers(&watcher(&dir)), [with_none, with_values]);
+    assert_eq!(answers(&config), [with_none, with_values]);
   }
 
   #[test]

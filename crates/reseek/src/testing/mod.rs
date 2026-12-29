@@ -16,7 +16,7 @@ use std::net::SocketAddr;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, Request, StatusCode};
-use cascade::{Overrides, Watcher};
+use cascade::Watcher;
 use http_body_util::BodyExt;
 use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
@@ -95,8 +95,7 @@ async fn start(dir: tempfile::TempDir, env: &[(&str, &str)]) -> TestApp {
     files: ConfigFiles::new(&[], dir.path()).unwrap(),
     cli: Vec::new(),
   };
-  let overrides = Overrides::load(dir.path().join("overrides.toml")).unwrap();
-  let watcher = Watcher::new(load::layers(&sources, &defaults, Some(overrides))).unwrap();
+  let watcher = Watcher::new(load::layers(&sources, &defaults)).unwrap();
   let options = watcher.current().values.clone();
   let paths = defaults.resolve(&options).unwrap();
   paths.create().unwrap();

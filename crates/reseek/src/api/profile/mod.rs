@@ -1,8 +1,8 @@
 //! Our own profile: the text and picture other users are sent when they ask for our user info,
 //! read with the figures they are told and what we like and hate. The text and the interests are
 //! options, changed as every option is. The picture is uploaded here, and `soulseek.picture`
-//! pointed at it: in the configuration file when it can be written, else as a runtime override
-//! that lasts until removed.
+//! pointed at it: in the configuration file when it can be written, else as a runtime override,
+//! which lasts until the daemon stops.
 //!
 //! Reading takes any role; changing takes an administrator and `remote_configuration`, and a
 //! change written to the file also someone at the UI rather than a stored API key.
@@ -23,7 +23,7 @@ use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
-use cascade::{Change, Lasts, Loaded, Source};
+use cascade::{Change, Loaded, Source};
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use serde_json::Value;
 use tracing::{debug, info, warn};
@@ -378,7 +378,7 @@ pub(in crate::api) enum Target {
     name: String,
     revision: Option<String>,
   },
-  /// a runtime override lasting until removed
+  /// a runtime override
   Override,
 }
 
@@ -457,7 +457,7 @@ pub(in crate::api) async fn write(
     Target::Override if !set.is_empty() => {
       let change = app
         .config
-        .set_overrides(set, Vec::new(), &by.subject, Lasts::UntilRemoved, read)
+        .set_overrides(set, Vec::new(), &by.subject, read)
         .await
         .map_err(|e| Failed::Unwritten(e.into()))?;
       debug!(keys = keys.join(", "), "profile set as a runtime override");
@@ -489,13 +489,7 @@ pub(in crate::api) async fn write(
     let removed = overridden.join(", ");
     let change = app
       .config
-      .set_overrides(
-        BTreeMap::new(),
-        overridden,
-        &by.subject,
-        Lasts::UntilRemoved,
-        removal_read,
-      )
+      .set_overrides(BTreeMap::new(), overridden, &by.subject, removal_read)
       .await
       .map_err(|e| Failed::Overridden(e.into()))?;
     last = change.or(last);

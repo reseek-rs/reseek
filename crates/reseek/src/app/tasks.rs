@@ -735,7 +735,20 @@ mod tests {
     let setter = admin(&app, "reseek").await;
     let other = admin(&app, "reseek").await;
     pass(SETTLE).await;
-    let changed = app.send_from(OUTSIDE, new_password(&setter, "n3w")).await;
+    // written to the file, so the new password is the one the next start reads
+    let revision = app.state.config.current().files[0].revision.clone();
+    let change = json!({
+      "set": { "web.authentication.password": "n3w" },
+      "revision": revision,
+      "file": null,
+    });
+    let change = request("PATCH", "/api/v0/options/file", Some(change));
+    let change = with(
+      with(change, "cookie", &setter),
+      "origin",
+      "http://localhost",
+    );
+    let changed = app.send_from(OUTSIDE, change).await;
     assert_eq!(changed.status, 200, "{:?}", changed.body);
     pass(Duration::from_secs(2)).await;
     let app = app.restarted(&[]).await;

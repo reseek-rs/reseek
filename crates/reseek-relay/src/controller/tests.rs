@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use api_types::relay::{LoginFailure, RelayAgentState, RelayMessage};
-use cascade::{Lasts, Watcher};
+use cascade::Watcher;
 use futures_util::StreamExt;
 use reseek_shares::testing::{Logging, eventually};
 use reseek_shares::{Shares, lock};
@@ -177,9 +177,7 @@ async fn an_agent_is_disconnected_once_its_networks_or_secret_no_longer_admit_it
       "nas": { "instance_name": "nas", "secret": secret, "cidr": cidr }
     });
     let set = BTreeMap::from([("relay.agents".to_string(), agents)]);
-    harness
-      .config
-      .set_overrides(set, Vec::new(), "test", Lasts::UntilRestart, None)
+    harness.config.set_overrides(set, Vec::new(), "test", None)
   };
 
   let (_to_socket, mut from_socket, _served) = log_in(&controller, home, SECRET).await;
@@ -385,7 +383,7 @@ async fn a_login_whose_agent_was_removed_while_it_was_checked_is_refused() {
   let removed = BTreeMap::from([("relay.agents".to_string(), serde_json::json!({}))]);
   harness
     .config
-    .set_overrides(removed, Vec::new(), "test", Lasts::UntilRestart, None)
+    .set_overrides(removed, Vec::new(), "test", None)
     .await
     .unwrap();
   let (outbound, _queued) = mpsc::channel(8);

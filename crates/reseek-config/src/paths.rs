@@ -177,11 +177,6 @@ impl Paths {
     }
   }
 
-  /// The file the runtime overrides are kept in.
-  pub fn overrides(&self) -> PathBuf {
-    self.data.join("overrides.toml")
-  }
-
   /// The instance lock.
   pub fn lock(&self) -> PathBuf {
     self.data.join("reseek.lock")

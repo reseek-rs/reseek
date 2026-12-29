@@ -35,7 +35,7 @@ pub fn temp_config(config: &str) -> TempConfig {
     files: ConfigFiles::new(&[], dir.path()).unwrap(),
     cli: Vec::new(),
   };
-  let config = Watcher::new(load::layers(&sources, &defaults, None)).unwrap();
+  let config = Watcher::new(load::layers(&sources, &defaults)).unwrap();
   let paths = defaults.resolve(&config.current().values).unwrap();
   paths.create().unwrap();
   TempConfig { config, paths, dir }

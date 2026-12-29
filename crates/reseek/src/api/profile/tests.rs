@@ -112,8 +112,6 @@ async fn a_managed_file_takes_the_picture_as_an_override() {
     profile(&app).await["sources"]["picture"]["layer"],
     "runtime"
   );
-  let overrides = std::fs::read_to_string(app.dir.path().join("overrides.toml")).unwrap();
-  assert!(overrides.contains("picture.jpg"), "{overrides}");
 }
 
 #[tokio::test]

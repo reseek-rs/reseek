@@ -12,7 +12,6 @@ use std::time::Duration;
 use api_types::relay::{RelayMessage, RelayUploadOutcome};
 use axum::body::{Body, Bytes};
 use axum::http::Request;
-use cascade::Lasts;
 use reseek::testing::routes::KEY;
 use reseek::testing::{TestApp, agent_index, app, load_agent_host, request, soulseek, with};
 use reseek_peers::enqueue_download;
@@ -187,7 +186,7 @@ async fn a_file_its_agent_is_slow_to_find_has_the_peer_ask_again() {
   app
     .state
     .config
-    .set_overrides(patient, Vec::new(), "test", Lasts::UntilRestart, None)
+    .set_overrides(patient, Vec::new(), "test", None)
     .await
     .unwrap();
   // the request the slow ask left unanswered

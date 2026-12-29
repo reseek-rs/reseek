@@ -18,8 +18,7 @@ use axum::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use cascade::{Change, Lasts, Loaded};
-use chrono::Utc;
+use cascade::{Change, Loaded};
 use serde_json::Value;
 use tracing::{Instrument, info, warn};
 use utoipa_axum::router::OpenApiRouter;
@@ -27,18 +26,13 @@ use utoipa_axum::routes;
 
 use super::error::ApiError;
 use crate::app::AppState;
-use crate::db::shifted;
 use crate::http::auth::{Administrator, AnyRole, Authorized, RequestSession, require_interactive};
 use reseek_auth::passwords::Changer;
-use reseek_auth::sessions::lifetime;
 use reseek_config::{Options, redact, view};
 use reseek_core::error::ServiceError;
 
 /// The keys an API key or token may not change.
 const AUTHENTICATION: &str = "web.authentication";
-
-/// The `expiresIn` of overrides that end when the daemon stops.
-const UNTIL_RESTART: &str = "restart";
 
 /// The options routes.
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -123,10 +117,9 @@ async fn get_debug(
   Ok(Json(view::debug_view(&current)))
 }
 
-/// Sets and removes runtime overrides. They last across restarts until they expire, are
-/// removed, or the files change the value under them; for a map of named entries only the keys
-/// of entries the files change too give way. With `expiresIn` `restart` they are kept in memory
-/// only and end when the daemon stops. A change sent with a `revision` the options
+/// Sets and removes runtime overrides. They last until the daemon stops, they are removed, or
+/// the files change the value under them; for a map of named entries only the keys of entries
+/// the files change too give way. A change sent with a `revision` the options
 /// have changed since is refused with 409, the current revision as its detail.
 #[utoipa::path(
   patch, path = "/options", tag = "options", request_body = OptionsPatch,
@@ -154,23 +147,13 @@ async fn patch_options(
   if keys.iter().any(|k| is_authentication(k)) {
     require_interactive(&admin.principal)?;
   }
-  let lasts = match patch.expires_in.as_deref() {
-    Some(UNTIL_RESTART) => Lasts::UntilRestart,
-    Some(text) => {
-      let duration = humantime::parse_duration(text).map_err(|e| {
-        ServiceError::invalid("The value of expiresIn is not a duration", e.to_string())
-      })?;
-      Lasts::Until(shifted(Utc::now(), lifetime(duration)))
-    }
-    None => Lasts::UntilRemoved,
-  };
   let set = with_urls(&current, patch.set)?;
   let config = app.config.clone();
   let by = admin.principal.subject.clone();
   let revision = patch.revision.clone();
   let write = async move {
     config
-      .set_overrides(set, patch.unset, &by, lasts, revision.as_deref())
+      .set_overrides(set, patch.unset, &by, revision.as_deref())
       .await
   };
   let change = written(&app, session, write, Option::as_deref)
@@ -575,9 +558,7 @@ mod tests {
     let app = app(TRUSTED, &[("RESEEK_SLSK_DESCRIPTION", "from env")]).await;
     let set = |body| request("PATCH", "/api/v0/options", Some(body));
     let answer = app
-      .send(set(
-        json!({ "set": { "rooms": ["indie"] }, "expiresIn": "2h" }),
-      ))
+      .send(set(json!({ "set": { "rooms": ["indie"] } })))
       .await;
     assert_eq!(answer.status, 200, "{:?}", answer.body);
     assert_eq!(answer.json()["applied"], json!(["rooms"]));
@@ -586,7 +567,6 @@ mod tests {
       .await
       .json();
     assert_eq!(view["overrides"]["rooms"]["setBy"], "network:127.0.0.0/8");
-    assert!(view["overrides"]["rooms"]["expiresAt"].is_string());
 
     let restart = app.send(set(json!({ "set": { "web.port": 1 } }))).await;
     assert_eq!(restart.status, 400);
@@ -650,19 +630,13 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn an_override_until_restart_lasts_through_reloads_but_not_a_restart() {
+  async fn an_override_lasts_through_reloads_but_not_a_restart() {
     let app = app(TRUSTED, &[]).await;
-    let set = |body| request("PATCH", "/api/v0/options", Some(body));
+    let set = json!({ "set": { "rooms": ["indie"] } });
     let answer = app
-      .send(set(
-        json!({ "set": { "rooms": ["indie"] }, "expiresIn": "restart" }),
-      ))
+      .send(request("PATCH", "/api/v0/options", Some(set)))
       .await;
     assert_eq!(answer.status, 200, "{:?}", answer.body);
-    let kept = app
-      .send(set(json!({ "set": { "soulseek.description": "kept" } })))
-      .await;
-    assert_eq!(kept.status, 200);
     std::fs::write(
       app.dir.path().join("config.toml"),
       format!("{TRUSTED}[transfers.upload]\nslots = 3\n"),
@@ -678,18 +652,14 @@ mod tests {
       json!(["indie"]),
       "a reload keeps it"
     );
-    assert_eq!(view["overrides"]["rooms"]["untilRestart"], true);
-    assert_eq!(view["overrides"]["rooms"]["expiresAt"], json!(null));
-    assert_eq!(view["fields"]["rooms"]["source"]["untilRestart"], true);
-    let stored = std::fs::read_to_string(app.dir.path().join("overrides.toml")).unwrap();
-    assert!(!stored.contains("rooms"), "{stored}");
-    assert!(stored.contains("soulseek.description"), "{stored}");
-    // the next start reads only what the file holds
-    let restarted = cascade::Overrides::load(app.dir.path().join("overrides.toml")).unwrap();
-    assert_eq!(
-      restarted.items().keys().collect::<Vec<_>>(),
-      ["soulseek.description"]
-    );
+    assert_eq!(view["fields"]["rooms"]["source"]["layer"], "runtime");
+    let app = app.restarted(&[]).await;
+    let view = app
+      .send(request("GET", "/api/v0/options/view", None))
+      .await
+      .json();
+    assert_eq!(view["values"]["rooms"], json!([]));
+    assert_eq!(view["overrides"], json!({}));
   }
 
   #[tokio::test]

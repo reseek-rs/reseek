@@ -314,9 +314,7 @@ impl From<cascade::Error> for ServiceError {
       }
       E::NoOverride(key) => Self::not_found(format!("No runtime override for {key}")),
       E::UnknownFile(file) => Self::not_found(format!("{file} is not a configuration file")),
-      e @ (E::Read { .. } | E::Write { .. } | E::Overrides { .. } | E::Stopped) => {
-        Self::internal(e)
-      }
+      e @ (E::Read { .. } | E::Write { .. } | E::Stopped) => Self::internal(e),
     }
   }
 }

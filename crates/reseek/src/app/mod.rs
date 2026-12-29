@@ -24,7 +24,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use cascade::{Loaded, Overrides, Schema, Watch, Watcher};
+use cascade::{Loaded, Schema, Watch, Watcher};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
@@ -569,8 +569,8 @@ fn run(invocation: Invocation, assets: Assets) -> u8 {
     cli: invocation.flags,
   };
 
-  // a first load, before the data directory that holds the overrides is known
-  let options = match load::layers(&sources, &defaults, None).load() {
+  // a first load, for the directories the daemon runs in
+  let options = match load::layers(&sources, &defaults).load() {
     Ok(loaded) => {
       if matches!(
         loaded.sources.get("paths.config"),
@@ -682,17 +682,10 @@ async fn host(
   logging: Logging,
   assets: Assets,
 ) -> u8 {
-  let overrides = match Overrides::load(paths.overrides()) {
-    Ok(overrides) => overrides,
-    Err(e) => {
-      error!(error = %e, "runtime overrides not loaded");
-      return EXIT_CONFIG;
-    }
-  };
   // before the files are read, so the configuration knows the template's revision and the
   // first save to it is not taken for a change made on disk
   write_template(&sources.files, sources.managed_by().as_deref());
-  let watcher = match Watcher::new(load::layers(&sources, &defaults, Some(overrides))) {
+  let watcher = match Watcher::new(load::layers(&sources, &defaults)) {
     Ok(watcher) => watcher,
     Err(e) => {
       error!(error = %config_error(&e), "Invalid configuration");

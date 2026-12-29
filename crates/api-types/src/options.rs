@@ -43,10 +43,6 @@ pub enum OptionSource {
   /// a runtime override
   #[serde(rename_all = "camelCase")]
   Runtime {
-    /// when the override ends on its own, null for never
-    expires_at: Option<DateTime<Utc>>,
-    /// the override ends when the daemon stops
-    until_restart: bool,
     /// who set it
     set_by: String,
     /// when it was set
@@ -184,10 +180,6 @@ pub struct OverrideView {
   /// its value, `*****` for a secret
   #[schema(value_type = Object)]
   pub value: Value,
-  /// when it ends on its own, null for never
-  pub expires_at: Option<DateTime<Utc>>,
-  /// it is kept in memory only and ends when the daemon stops
-  pub until_restart: bool,
   /// who set it
   pub set_by: String,
   /// when it was set
@@ -224,9 +216,9 @@ pub struct ConfigView {
   pub overrides: BTreeMap<String, OverrideView>,
 }
 
-/// Sets and removes runtime overrides, which apply on top of every other layer until they
-/// expire or the files change the value under them; for a map of named entries, until the files
-/// change the same key of an entry.
+/// Sets and removes runtime overrides, which apply on top of every other layer until the
+/// daemon stops or the files change the value under them; for a map of named entries, until the
+/// files change the same key of an entry.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OptionsPatch {
@@ -238,10 +230,6 @@ pub struct OptionsPatch {
   /// the keys whose override ends
   #[serde(default)]
   pub unset: Vec<String>,
-  /// how long the overrides set last, such as `"2h"`; `"restart"` for until the daemon stops,
-  /// never written to disk; null for until removed
-  #[schema(example = "2h")]
-  pub expires_in: Option<String>,
   /// the revision of the options the change was made against, from the view; null makes no
   /// check
   #[serde(default)]

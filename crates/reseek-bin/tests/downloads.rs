@@ -177,7 +177,6 @@ async fn a_download_lands_at_its_destination_and_a_failed_move_keeps_it() {
       json!("${SOURCE_USERNAME}"),
     )]),
     unset: Vec::new(),
-    expires_in: None,
     revision: None,
   };
   api.patch_options(&pattern).await.unwrap();
@@ -449,7 +448,6 @@ async fn a_finished_download_is_analyzed_unless_the_option_is_off() {
   let off = OptionsPatch {
     set: BTreeMap::from([("analysis.on_download".to_string(), json!(false))]),
     unset: Vec::new(),
-    expires_in: None,
     revision: None,
   };
   let mut download = async |name: &str| {

@@ -72,7 +72,7 @@ fn configuration(app_dir: &Path) -> Result<(Options, Paths), String> {
     files,
     cli: Vec::new(),
   };
-  let options = load::layers(&sources, &defaults, None)
+  let options = load::layers(&sources, &defaults)
     .load()
     .map_err(|e| format!("invalid configuration: {e}"))?
     .values;

@@ -5635,7 +5635,7 @@
         "tags": [
           "options"
         ],
-        "summary": "Sets and removes runtime overrides. They last across restarts until they expire, are\nremoved, or the files change the value under them; for a map of named entries only the keys\nof entries the files change too give way. With `expiresIn` `restart` they are kept in memory\nonly and end when the daemon stops. A change sent with a `revision` the options\nhave changed since is refused with 409, the current revision as its detail.",
+        "summary": "Sets and removes runtime overrides. They last until the daemon stops, they are removed, or\nthe files change the value under them; for a map of named entries only the keys of entries\nthe files change too give way. A change sent with a `revision` the options\nhave changed since is refused with 409, the current revision as its detail.",
         "operationId": "patch_options",
         "requestBody": {
           "content": {
@@ -23630,20 +23630,11 @@
             "type": "object",
             "description": "a runtime override",
             "required": [
-              "untilRestart",
               "setBy",
               "setAt",
               "layer"
             ],
             "properties": {
-              "expiresAt": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "date-time",
-                "description": "when the override ends on its own, null for never"
-              },
               "layer": {
                 "type": "string",
                 "enum": [
@@ -23658,10 +23649,6 @@
               "setBy": {
                 "type": "string",
                 "description": "who set it"
-              },
-              "untilRestart": {
-                "type": "boolean",
-                "description": "the override ends when the daemon stops"
               }
             }
           }
@@ -23725,16 +23712,8 @@
       },
       "OptionsPatch": {
         "type": "object",
-        "description": "Sets and removes runtime overrides, which apply on top of every other layer until they\nexpire or the files change the value under them; for a map of named entries, until the files\nchange the same key of an entry.",
+        "description": "Sets and removes runtime overrides, which apply on top of every other layer until the\ndaemon stops or the files change the value under them; for a map of named entries, until the\nfiles change the same key of an entry.",
         "properties": {
-          "expiresIn": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "how long the overrides set last, such as `\"2h\"`; `\"restart\"` for until the daemon stops,\nnever written to disk; null for until removed",
-            "example": "2h"
-          },
           "revision": {
             "type": [
               "string",
@@ -23761,19 +23740,10 @@
         "description": "A runtime override in effect.",
         "required": [
           "value",
-          "untilRestart",
           "setBy",
           "setAt"
         ],
         "properties": {
-          "expiresAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "when it ends on its own, null for never"
-          },
           "setAt": {
             "type": "string",
             "format": "date-time",
@@ -23782,10 +23752,6 @@
           "setBy": {
             "type": "string",
             "description": "who set it"
-          },
-          "untilRestart": {
-            "type": "boolean",
-            "description": "it is kept in memory only and ends when the daemon stops"
           },
           "value": {
             "type": "object",

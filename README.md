@@ -142,7 +142,7 @@ Soon.
 
 ## Backing up
 
-reseek keeps what it knows in the `.db` files under `<app dir>/data`, one SQLite database each for users, chat, transfers and so on, and your settings in `config.toml`, `config.d/` and `data/overrides.toml`. Copy them while reseek is stopped: a database copied while it runs can be caught mid-write. If you can't stop it, `sqlite3 data/users.db "VACUUM INTO '/backup/users.db'"` makes a consistent copy of one database while it's open. The databases don't refer to each other, so there's nothing to keep in step between them and copying them one at a time is fine. The copies in `data/backups` are taken before an upgrade changes a database; they aren't kept up to date.
+reseek keeps what it knows in the `.db` files under `<app dir>/data`, one SQLite database each for users, chat, transfers and so on, and your settings in `config.toml` and `config.d/`. Copy them while reseek is stopped: a database copied while it runs can be caught mid-write. If you can't stop it, `sqlite3 data/users.db "VACUUM INTO '/backup/users.db'"` makes a consistent copy of one database while it's open. The databases don't refer to each other, so there's nothing to keep in step between them and copying them one at a time is fine. The copies in `data/backups` are taken before an upgrade changes a database; they aren't kept up to date.
 
 ## Authentication
 

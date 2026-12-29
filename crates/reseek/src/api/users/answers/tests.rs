@@ -263,7 +263,6 @@ async fn an_override_over_the_file_leaves_the_picture_the_file_names() {
   assert_eq!(remove(&app, "buddies").await.status, 204);
   assert_eq!(answers(&app, "buddies").await["picture"], json!(null));
   assert_eq!(kept(&app), 1, "the file names it under the override");
-  let app = app.restarted(&[]).await;
   let override_removed = json!({ "unset": ["transfers.groups"] });
   let patched = app
     .send(request("PATCH", "/api/v0/options", Some(override_removed)))
