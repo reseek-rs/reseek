@@ -20,7 +20,8 @@ pub static SCHEMA: Schema = db::schema!(
     "0001_initial",
     "0002_drop_uploads",
     "0003_value_names",
-    "0004_window_starts"
+    "0004_window_starts",
+    "0005_bit_rate"
   ]
 );
 
@@ -472,7 +473,7 @@ mod tests {
       label: "limit".to_string(),
       kind,
     };
-    let report = AudioAnalysis {
+    let mut report = AudioAnalysis {
       verdict: AnalysisVerdict::LikelyTranscode,
       flags: vec![AnalysisFlag::BitPadded, AnalysisFlag::DualMono],
       spectrogram: Some(SpectrogramLayout {
@@ -495,8 +496,12 @@ mod tests {
       }]),
       ..crate::report::unread(&file, "short".to_string(), Utc::now())
     };
+    report.claimed.bit_rate = Some(320);
     // the report in the spellings the database held before its third migration
     let mut old = serde_json::to_value(&report).unwrap();
+    let claimed = old["claimed"].as_object_mut().unwrap();
+    let bit_rate = claimed.remove("bitRate").unwrap();
+    claimed.insert("bitrateKbps".into(), bit_rate);
     old["verdict"] = "likely_transcode".into();
     old["flags"] = serde_json::json!(["bit_padded", "dual_mono"]);
     old["spectrogram"]["guides"][1]["kind"] = "file_limit".into();

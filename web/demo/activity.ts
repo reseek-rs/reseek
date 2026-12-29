@@ -39,7 +39,11 @@ const kind = (i: number): Kind => {
         state: i % 3 === 0 ? "canceled" : "succeeded"
       };
     default:
-      return { type: "privateRoom", room: "lossless only", change: i % 2 ? "added" : "operator" };
+      return {
+        type: "privateRoom",
+        roomName: "lossless only",
+        change: i % 2 ? "added" : "operator"
+      };
   }
 };
 

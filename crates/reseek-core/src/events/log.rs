@@ -34,7 +34,9 @@ pub static SCHEMA: Schema = db::schema!(
     "0005_type_names",
     "0006_transfer_names",
     "0007_message_times",
-    "0008_error_and_ip"
+    "0008_error_and_ip",
+    "0009_disconnect_causes",
+    "0010_bit_rate"
   ]
 );
 
@@ -348,7 +350,7 @@ mod tests {
   use super::*;
   use api_types::analysis::{AnalysisFlag, AnalysisVerdict, GuideKind, GuideLine};
   use api_types::auth::Role;
-  use api_types::events::{EventError, NoFields, ScriptRunCompleted, UserBlocked};
+  use api_types::events::{DisconnectCause, EventError, NoFields, ScriptRunCompleted, UserBlocked};
   use api_types::jobs::{JobEnding, JobStarter, ScheduleName};
   use api_types::transfers::{TransferOutcome, TransferState};
   use api_types::users::blocking::BlockScope;
@@ -488,7 +490,7 @@ mod tests {
         Event::TokenCreated(token) => token.role = Role::ReadWrite,
         Event::SoulseekClientDisconnected(disconnected) => {
           disconnected.error = Some(EventError {
-            kind: "ConnectionReset".to_string(),
+            kind: DisconnectCause::Kicked,
             message: "reset".to_string(),
           });
         }
@@ -545,7 +547,10 @@ mod tests {
           rename(&mut data["message"], "sentAt", "timestamp");
         }
         Event::RoomMessageReceived(_) => rename(&mut data["message"], "sentAt", "timestamp"),
-        Event::SoulseekClientDisconnected(_) => rename(&mut data, "error", "exception"),
+        Event::SoulseekClientDisconnected(_) => {
+          data["error"]["type"] = "KickedFromServer".into();
+          rename(&mut data, "error", "exception");
+        }
         Event::RelayAgentConnected(_) => rename(&mut data, "ip", "ipAddress"),
         Event::BuddyPresenceChanged(_) => {
           data["presence"] = "Online".into();
@@ -560,6 +565,7 @@ mod tests {
           data["verdict"] = "likely_transcode".into();
           data["flags"] = serde_json::json!(["bit_padded", "dual_mono"]);
           data["spectrogram"]["guides"][1]["kind"] = "file_limit".into();
+          rename(&mut data["claimed"], "bitRate", "bitrateKbps");
         }
         Event::ScriptRunCompleted(_) => data["eventType"] = "UserBlocked".into(),
         _ => unreachable!("only the events made above"),

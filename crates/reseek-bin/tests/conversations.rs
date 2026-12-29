@@ -155,5 +155,5 @@ async fn a_message_from_while_we_were_away_is_stored_once_until_it_is_read() {
   let disconnects = events(&api, "soulseekClientDisconnected", 3).await;
   assert_eq!(disconnects.len(), 3);
   assert_eq!(disconnects[0]["message"], "away");
-  assert_eq!(disconnects[0]["error"]["type"], "IntentionalDisconnect");
+  assert_eq!(disconnects[0]["error"]["type"], "intentional");
 }

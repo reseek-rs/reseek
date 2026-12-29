@@ -307,7 +307,7 @@ const search = (query: URLSearchParams): Schemas["Page_MessageHit"] => {
   const fromRooms = [...ROOMS, ...STORED].flatMap((r) =>
     r.messages.map((m): Schemas["MessageHit"] => ({
       kind: "room",
-      room: r.name,
+      roomName: r.name,
       localId: m.localId,
       username: m.username,
       sentAt: m.sentAt,
@@ -317,7 +317,7 @@ const search = (query: URLSearchParams): Schemas["Page_MessageHit"] => {
   );
   const fromPeople = [...MESSAGES.values()].flat().map((m): Schemas["MessageHit"] => ({
     kind: "private",
-    room: null,
+    roomName: null,
     localId: m.localId,
     username: m.username,
     sentAt: m.sentAt,

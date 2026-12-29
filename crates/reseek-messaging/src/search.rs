@@ -50,7 +50,7 @@ fn statement(query: &MessageSearchQuery) -> Option<(String, Vec<Value>)> {
   let snippet =
     |table: &str| format!("snippet({table}, 0, '{OPEN}', '{CLOSE}', '…', {SNIPPET_WORDS})");
   let mut parts = Vec::new();
-  if query.kind != MessageSearchKind::Rooms && query.room.is_none() {
+  if query.kind != MessageSearchKind::Rooms && query.room_name.is_none() {
     let mut filter = String::new();
     if let Some(username) = &query.username {
       values.push(Value::Text(username.clone()));
@@ -66,7 +66,7 @@ fn statement(query: &MessageSearchQuery) -> Option<(String, Vec<Value>)> {
   }
   if query.kind != MessageSearchKind::Private {
     let mut filter = String::from(" AND m.hidden = 0");
-    if let Some(room) = &query.room {
+    if let Some(room) = &query.room_name {
       values.push(Value::Text(room.clone()));
       filter.push_str(&format!(" AND m.room_name = ?{}", values.len()));
     }
@@ -114,7 +114,7 @@ fn search(conn: &Connection, query: &MessageSearchQuery) -> rusqlite::Result<Pag
       Ok(MessageHit {
         kind: enum_at(row, 0)?,
         username: row.get(1)?,
-        room: row.get(2)?,
+        room_name: row.get(2)?,
         sent_at: read_timestamp(&row.get::<_, String>(3)?)?,
         snippet: snippet_html(&row.get::<_, String>(6)?, &message),
         message,
@@ -195,7 +195,7 @@ mod tests {
     MessageSearchQuery {
       q: q.into(),
       kind,
-      room: None,
+      room_name: None,
       username: None,
       offset: 0,
       limit: 50,
@@ -255,7 +255,7 @@ mod tests {
       .unwrap();
     assert_eq!(found.total, 2, "the hidden message is left out");
     assert_eq!(found.items[0].kind, MessageHitKind::Room, "newest first");
-    assert_eq!(found.items[0].room.as_deref(), Some("indie"));
+    assert_eq!(found.items[0].room_name.as_deref(), Some("indie"));
     let private = &found.items[1];
     assert_eq!(private.username, "alice");
     assert_eq!(

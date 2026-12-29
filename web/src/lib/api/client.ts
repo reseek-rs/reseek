@@ -31,7 +31,7 @@ const SESSION_CALLS = [
 ];
 
 /** The error of a 403 for a session whose user has no role right now; the session goes on */
-export const WITHHELD = "access_withheld";
+export const WITHHELD = "accessWithheld";
 
 /** Whether an error body is the one of a session whose user has no role right now */
 export const isWithheld = (body: unknown): boolean =>

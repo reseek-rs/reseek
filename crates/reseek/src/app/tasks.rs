@@ -354,7 +354,7 @@ mod tests {
     reload(&app, "").await;
     let withheld = me(&app, &cookie).await;
     assert_eq!(withheld.status, 403, "refused at once");
-    assert_eq!(withheld.json()["error"], "access_withheld");
+    assert_eq!(withheld.json()["error"], "accessWithheld");
     assert!(
       set_cookie(&withheld.headers, "reseek_session").is_none(),
       "the browser keeps its cookie"

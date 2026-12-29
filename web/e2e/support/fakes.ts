@@ -559,7 +559,7 @@ const report = (
     size: 1000,
     analyzedAt: "2026-10-28T12:00:00Z",
     durationSeconds: duration,
-    claimed: { codec: "flac", sampleRate: 44100, bitDepth: 16, channels: 2, bitrateKbps: null },
+    claimed: { codec: "flac", sampleRate: 44100, bitDepth: 16, channels: 2, bitRate: null },
     verdict: "likelyTranscode",
     confidence: 0.89,
     flags: [],
@@ -609,7 +609,9 @@ export const fakeAnalysis = async (page: Page, { stale = false, duration = 30.5 
       const { pathname } = new URL(route.request().url());
       const method = route.request().method();
       if (pathname.endsWith("/analysis/queue")) {
-        return route.fulfill({ json: { jobs: [], backlog: 0 } satisfies Schemas["AnalysisQueue"] });
+        return route.fulfill({
+          json: { entries: [], backlog: 0 } satisfies Schemas["AnalysisQueue"]
+        });
       }
       // the list the chips and filters read: the download's report, and one of a file in Files
       if (pathname.endsWith("/api/v0/analysis")) {

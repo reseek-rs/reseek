@@ -45,7 +45,7 @@ async fn rooms(
   app
     .services
     .messaging
-    .room_history(query.room)
+    .room_history(query.room_name)
     .await
     .map(Json)
     .map_err(ApiError::from)

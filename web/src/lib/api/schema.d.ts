@@ -70,14 +70,14 @@ export interface paths {
             cookie?: never;
         };
         /** The files being analyzed and the first of those waiting, and how many more wait. */
-        get: operations["jobs"];
+        get: operations["queue"];
         put?: never;
         post?: never;
         /**
          * Cancels every waiting and paused file of every analysis job. The files being analyzed go
          *     on; each is stopped on its own.
          */
-        delete: operations["clear_jobs"];
+        delete: operations["clear_queue"];
         options?: never;
         head?: never;
         patch?: never;
@@ -97,7 +97,7 @@ export interface paths {
          * Takes a queued file off the analysis queue, or stops a running one.
          * @description An analysis job's id takes all of that job's files off.
          */
-        delete: operations["cancel_job"];
+        delete: operations["cancel_queued"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3676,7 +3676,7 @@ export interface components {
             /** @description what changed */
             change: components["schemas"]["PrivateRoomChange"];
             /** @description the room */
-            room: string;
+            roomName: string;
             /** @enum {string} */
             type: "privateRoom";
         };
@@ -3750,55 +3750,15 @@ export interface components {
          * @enum {string}
          */
         AnalysisFlag: "upsampled" | "bitPadded" | "dualMono";
-        /** @description A file waiting for or under analysis, an entry of `GET /analysis/queue`. */
-        AnalysisJob: {
-            /**
-             * Format: uuid
-             * @description the file's id in its analysis job, which cancels it
-             */
-            id: string;
-            /** @description the file's local path */
-            path: string;
-            /**
-             * Format: double
-             * @description how far the worker is through the file, from 0 to 1; null while queued
-             */
-            progress?: number | null;
-            /**
-             * Format: date-time
-             * @description when it was queued
-             */
-            queuedAt: string;
-            /** @description the file's path under its root, `/`-separated, as the files endpoints take it */
-            relativePath: string;
-            /** @description the directory the file is under, as the files endpoints name it */
-            root: components["schemas"]["FileRoot"];
-            /**
-             * Format: date-time
-             * @description when the worker took it, null while queued
-             */
-            startedAt?: string | null;
-            /** @description where the job is */
-            state: components["schemas"]["AnalysisJobState"];
-            /**
-             * Format: uuid
-             * @description the download the file belongs to, null when it is no download's
-             */
-            transferId?: string | null;
-        };
         /** @description The answer to `POST .../analysis`: the queued job. */
         AnalysisJobCreated: {
             /**
              * Format: uuid
-             * @description the analysis job's id, as the jobs list shows it
+             * @description the job's id, as `GET /jobs` lists it. `DELETE /analysis/queue/{id}` with it takes all
+             *     the job's files off
              */
             jobId: string;
         };
-        /**
-         * @description Where an analysis job is.
-         * @enum {string}
-         */
-        AnalysisJobState: "queued" | "running";
         /**
          * @description The aggregate measures of a file. Each is null when the file had too little non-silent
          *     audio to measure it or the measure does not apply to the file.
@@ -3910,8 +3870,49 @@ export interface components {
              */
             backlog: number;
             /** @description the files being analyzed, then those waiting, in the order they run */
-            jobs: components["schemas"]["AnalysisJob"][];
+            entries: components["schemas"]["AnalysisQueueEntry"][];
         };
+        /** @description A file waiting for or under analysis, an entry of `GET /analysis/queue`. */
+        AnalysisQueueEntry: {
+            /**
+             * Format: uuid
+             * @description the file's id in its analysis job, which cancels it
+             */
+            id: string;
+            /** @description the file's local path */
+            path: string;
+            /**
+             * Format: double
+             * @description how far the worker is through the file, from 0 to 1; null while queued
+             */
+            progress?: number | null;
+            /**
+             * Format: date-time
+             * @description when it was queued
+             */
+            queuedAt: string;
+            /** @description the file's path under its root, `/`-separated, as the files endpoints take it */
+            relativePath: string;
+            /** @description the directory the file is under, as the files endpoints name it */
+            root: components["schemas"]["FileRoot"];
+            /**
+             * Format: date-time
+             * @description when the worker took it, null while queued
+             */
+            startedAt?: string | null;
+            /** @description where the file is */
+            state: components["schemas"]["AnalysisQueueEntryState"];
+            /**
+             * Format: uuid
+             * @description the download the file belongs to, null when it is no download's
+             */
+            transferId?: string | null;
+        };
+        /**
+         * @description Where a queued file is.
+         * @enum {string}
+         */
+        AnalysisQueueEntryState: "queued" | "running";
         /** @description A file a batch analysis names: one under a root, or a succeeded download's. */
         AnalysisTarget: {
             /** @enum {string} */
@@ -4368,9 +4369,9 @@ export interface components {
             bitDepth?: number | null;
             /**
              * Format: int32
-             * @description the nominal bitrate in kbit/s, null for lossless codecs
+             * @description the nominal bit rate in kbit/s, null for lossless codecs
              */
-            bitrateKbps?: number | null;
+            bitRate?: number | null;
             /**
              * Format: int32
              * @description the number of channels
@@ -4811,6 +4812,11 @@ export interface components {
             /** @description the transfers, in the order they were asked for */
             files: components["schemas"]["Transfer"][];
         };
+        /**
+         * @description What ended a connection to the Soulseek server.
+         * @enum {string}
+         */
+        DisconnectCause: "intentional" | "shutdown" | "relogin" | "invalidArgument" | "invalidOperation" | "timeout" | "canceled" | "address" | "listen" | "loginRejected" | "loginNoResponse" | "kicked" | "connection" | "message" | "clientShutdown" | "client";
         /** @description Why the client disconnects from the Soulseek server, the body of `POST /server/disconnect`. */
         DisconnectReason: {
             /**
@@ -5087,7 +5093,7 @@ export interface components {
             /** @description a longer explanation, null when the message says it all */
             detail?: string | null;
             /**
-             * @description a short message, or a fixed code such as `soulseek_unavailable`
+             * @description a short message, or a fixed code such as `soulseekUnavailable`
              * @example invalid configuration
              */
             error: string;
@@ -5213,11 +5219,8 @@ export interface components {
         EventError: {
             /** @description its message */
             message: string;
-            /**
-             * @description the short name of the error's type
-             * @example ConnectionReset
-             */
-            type: string;
+            /** @description what kind of end it was */
+            type: components["schemas"]["DisconnectCause"];
         };
         /** @description One event as the event log keeps it. */
         EventRecord: components["schemas"]["Event"] & {
@@ -6401,7 +6404,7 @@ export interface components {
             type: "jobs.schedules";
         } | {
             /** @description a file was queued for audio analysis, by anyone */
-            data: components["schemas"]["AnalysisJob"];
+            data: components["schemas"]["AnalysisQueueEntry"];
             /** @enum {string} */
             type: "files.analysisQueued";
         } | {
@@ -6623,7 +6626,7 @@ export interface components {
             /** @description the text */
             message: string;
             /** @description the room, null for a private message */
-            room?: string | null;
+            roomName?: string | null;
             /**
              * Format: date-time
              * @description when the message was sent, as its private or room message gives it
@@ -7081,7 +7084,7 @@ export interface components {
                 /** @description the text */
                 message: string;
                 /** @description the room, null for a private message */
-                room?: string | null;
+                roomName?: string | null;
                 /**
                  * Format: date-time
                  * @description when the message was sent, as its private or room message gives it
@@ -7850,7 +7853,7 @@ export interface components {
          * @description How a relayed upload ended.
          * @enum {string}
          */
-        RelayUploadOutcome: "succeeded" | "canceled" | "failed";
+        RelayUploadOutcome: "succeeded" | "cancelled" | "failed";
         /** @description The latest release, as the last check of the release feed found it. */
         Release: {
             /** @description its notes, in Markdown; empty when it has none */
@@ -8205,7 +8208,8 @@ export interface components {
         SearchRequest: {
             /**
              * Format: int32
-             * @description the search completes once the accepted responses hold this many unlocked files
+             * @description the search completes once the accepted responses hold this many unlocked files, from 1
+             *     to 1000000
              * @default 25000
              */
             fileLimit?: number;
@@ -8239,7 +8243,7 @@ export interface components {
             minimumResponseFileCount?: number;
             /**
              * Format: int32
-             * @description the search completes once this many responses were accepted
+             * @description the search completes once this many responses were accepted, from 1 to 10000
              * @default 250
              */
             responseLimit?: number;
@@ -10179,7 +10183,7 @@ export interface operations {
             };
         };
     };
-    jobs: {
+    queue: {
         parameters: {
             query?: never;
             header?: never;
@@ -10214,7 +10218,7 @@ export interface operations {
             };
         };
     };
-    clear_jobs: {
+    clear_queue: {
         parameters: {
             query?: never;
             header?: never;
@@ -10256,7 +10260,7 @@ export interface operations {
             };
         };
     };
-    cancel_job: {
+    cancel_queued: {
         parameters: {
             query?: never;
             header?: never;
@@ -14428,7 +14432,7 @@ export interface operations {
                 /** @description which messages to search */
                 kind?: components["schemas"]["MessageSearchKind"];
                 /** @description only messages in this room */
-                room?: string;
+                roomName?: string;
                 /** @description only messages by or with this user */
                 username?: string;
                 /** @description how many hits to skip */
@@ -15807,7 +15811,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description only this room, every room with stored messages when left out */
-                room?: string;
+                roomName?: string;
             };
             header?: never;
             path?: never;
@@ -17763,7 +17767,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `access_withheld`: the session's user has no role right now; the session goes on */
+            /** @description `accessWithheld`: the session's user has no role right now; the session goes on */
             403: {
                 headers: {
                     [name: string]: unknown;

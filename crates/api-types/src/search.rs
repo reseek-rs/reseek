@@ -11,6 +11,16 @@ use uuid::Uuid;
 
 use crate::transfers::SortOrder;
 
+// the `#[schema(maximum = 10000)]` of `responseLimit` repeats this, since utoipa takes only a
+// literal
+/// The most responses a search may wait for.
+pub const RESPONSE_LIMIT_MAX: u32 = 10_000;
+
+// the `#[schema(maximum = 1000000)]` of `fileLimit` repeats this, since utoipa takes only a
+// literal
+/// The most unlocked files a search may wait for.
+pub const FILE_LIMIT_MAX: u32 = 1_000_000;
+
 /// The state of a search: `"requested"`, `"queued"`, `"inProgress"`, and once it is over its
 /// outcome, such as `"timedOut"`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -209,13 +219,14 @@ pub struct SearchRequest {
   #[serde(default = "default_search_timeout")]
   #[schema(default = default_search_timeout, example = "15s")]
   pub search_timeout: String,
-  /// the search completes once this many responses were accepted
+  /// the search completes once this many responses were accepted, from 1 to 10000
   #[serde(default = "default_response_limit")]
-  #[schema(default = 250)]
+  #[schema(default = 250, minimum = 1, maximum = 10000)]
   pub response_limit: u32,
-  /// the search completes once the accepted responses hold this many unlocked files
+  /// the search completes once the accepted responses hold this many unlocked files, from 1
+  /// to 1000000
   #[serde(default = "default_file_limit")]
-  #[schema(default = 25000)]
+  #[schema(default = 25000, minimum = 1, maximum = 1000000)]
   pub file_limit: u32,
   /// whether the three response filters below apply; when false every response is accepted
   #[serde(default = "default_true")]

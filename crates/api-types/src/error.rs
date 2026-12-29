@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorBody {
-  /// a short message, or a fixed code such as `soulseek_unavailable`
+  /// a short message, or a fixed code such as `soulseekUnavailable`
   #[schema(example = "invalid configuration")]
   pub error: String,
   /// a longer explanation, null when the message says it all

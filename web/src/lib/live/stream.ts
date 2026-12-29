@@ -52,7 +52,7 @@ export const forbiddenTopic = (body: unknown): string | null => {
     error?: unknown;
     detail?: unknown;
   };
-  return error === "topic_forbidden" && typeof detail === "string" ? detail : null;
+  return error === "topicForbidden" && typeof detail === "string" ? detail : null;
 };
 
 /** How one stream ended, which decides what the store does next */

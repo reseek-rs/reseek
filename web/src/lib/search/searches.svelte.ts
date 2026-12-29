@@ -20,7 +20,7 @@ export type SearchState = Schemas["SearchState"];
  * Where a search is: waiting for its turn, running, or over in one of three ways. A state this
  * page does not know, from a daemon newer than it, is unknown: neither running nor over
  */
-export type SearchStage = "waiting" | "running" | "found" | "cancelled" | "errored" | "unknown";
+export type SearchStage = "waiting" | "running" | "found" | "canceled" | "errored" | "unknown";
 
 const STAGES: Record<SearchState, SearchStage> = {
   requested: "waiting",
@@ -29,7 +29,7 @@ const STAGES: Record<SearchState, SearchStage> = {
   timedOut: "found",
   responseLimitReached: "found",
   fileLimitReached: "found",
-  canceled: "cancelled",
+  canceled: "canceled",
   errored: "errored"
 };
 
@@ -39,7 +39,7 @@ export const searchStage = (state: SearchState): SearchStage =>
 /** The search is over and its responses are stored */
 export const isDone = (state: SearchState) => {
   const stage = searchStage(state);
-  return stage === "found" || stage === "cancelled" || stage === "errored";
+  return stage === "found" || stage === "canceled" || stage === "errored";
 };
 
 /** How many of a scope's subjects its label names before it counts the rest */

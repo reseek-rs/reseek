@@ -293,12 +293,49 @@ pub struct ScriptRunCompleted {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EventError {
-  /// the short name of the error's type
+  /// what kind of end it was
   #[serde(rename = "type")]
-  #[schema(example = "ConnectionReset")]
-  pub kind: String,
+  pub kind: DisconnectCause,
   /// its message
   pub message: String,
+}
+
+/// What ended a connection to the Soulseek server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum DisconnectCause {
+  /// the user disconnected
+  Intentional,
+  /// the daemon is shutting down
+  Shutdown,
+  /// the daemon logs in again with new credentials
+  Relogin,
+  /// an operation was passed a value it does not accept
+  InvalidArgument,
+  /// the client's state did not allow an operation
+  InvalidOperation,
+  /// a wait, a connect or an inactivity deadline expired
+  Timeout,
+  /// the operation was canceled
+  Canceled,
+  /// the address of the server or its proxy could not be resolved
+  Address,
+  /// the listener could not bind its address
+  Listen,
+  /// the server refused the login
+  LoginRejected,
+  /// the server did not answer the login in time
+  LoginNoResponse,
+  /// another session logged in with the same credentials
+  Kicked,
+  /// the connection failed at the socket
+  Connection,
+  /// a frame could not be read, decoded or encoded
+  Message,
+  /// the client was shut down
+  ClientShutdown,
+  /// another error of the client
+  Client,
 }
 
 /// The data of `soulseekClientDisconnected`.

@@ -7,7 +7,9 @@
 //! engine takes them.
 
 use api_types::activity::{ActivityKind, PrivateRoomChange};
-use api_types::events::{Event as BusEvent, EventError, NoFields, SoulseekClientDisconnected};
+use api_types::events::{
+  DisconnectCause, Event as BusEvent, EventError, NoFields, SoulseekClientDisconnected,
+};
 use api_types::live::LiveFrame;
 use api_types::messaging::ServerMessage;
 use api_types::state::{DistributedNetworkState, ServerConnectionState};
@@ -705,11 +707,11 @@ fn raise_disconnected(
 ) {
   let ended_by = match (error, intent) {
     (Some(error), _) => Some(EventError {
-      kind: error_kind(error).to_string(),
+      kind: error_kind(error),
       message: error.to_string(),
     }),
     (None, Some(intent)) => Some(EventError {
-      kind: intent_kind(intent).to_string(),
+      kind: intent_kind(intent),
       message: intent.to_string(),
     }),
     (None, None) => None,
@@ -723,31 +725,31 @@ fn raise_disconnected(
   ));
 }
 
-/// The short name of the daemon's reason for a disconnect, as the disconnect event carries it.
-fn intent_kind(intent: Intent) -> &'static str {
+/// The daemon's reason for a disconnect, as the disconnect event carries it.
+fn intent_kind(intent: Intent) -> DisconnectCause {
   match intent {
-    Intent::User => "IntentionalDisconnect",
-    Intent::Shutdown => "ApplicationShutdown",
-    Intent::Relogin => "Relogin",
+    Intent::User => DisconnectCause::Intentional,
+    Intent::Shutdown => DisconnectCause::Shutdown,
+    Intent::Relogin => DisconnectCause::Relogin,
   }
 }
 
-/// The short name of an error's kind, as the disconnect event carries it.
-fn error_kind(error: &ClientError) -> &'static str {
+/// An error's kind, as the disconnect event carries it.
+fn error_kind(error: &ClientError) -> DisconnectCause {
   match error.kind() {
-    ErrorKind::InvalidArgument => "InvalidArgument",
-    ErrorKind::InvalidOperation => "InvalidOperation",
-    ErrorKind::Timeout => "Timeout",
-    ErrorKind::Canceled => "Cancelled",
-    ErrorKind::Address => "Address",
-    ErrorKind::Listen => "Listen",
-    ErrorKind::LoginRejected => "LoginRejected",
-    ErrorKind::LoginNoResponse => "LoginNoResponse",
-    ErrorKind::Kicked => "KickedFromServer",
-    ErrorKind::Connection(_) => "Connection",
-    ErrorKind::Message(_) => "Message",
-    ErrorKind::Shutdown => "Disposed",
-    _ => "Client",
+    ErrorKind::InvalidArgument => DisconnectCause::InvalidArgument,
+    ErrorKind::InvalidOperation => DisconnectCause::InvalidOperation,
+    ErrorKind::Timeout => DisconnectCause::Timeout,
+    ErrorKind::Canceled => DisconnectCause::Canceled,
+    ErrorKind::Address => DisconnectCause::Address,
+    ErrorKind::Listen => DisconnectCause::Listen,
+    ErrorKind::LoginRejected => DisconnectCause::LoginRejected,
+    ErrorKind::LoginNoResponse => DisconnectCause::LoginNoResponse,
+    ErrorKind::Kicked => DisconnectCause::Kicked,
+    ErrorKind::Connection(_) => DisconnectCause::Connection,
+    ErrorKind::Message(_) => DisconnectCause::Message,
+    ErrorKind::Shutdown => DisconnectCause::ClientShutdown,
+    _ => DisconnectCause::Client,
   }
 }
 
@@ -895,7 +897,7 @@ fn private_room(app: &AppState, event: &room::Event) {
   app.activity.record(
     None,
     ActivityKind::PrivateRoom {
-      room: room.clone(),
+      room_name: room.clone(),
       change,
     },
   );

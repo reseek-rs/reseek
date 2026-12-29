@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use api_types::search::{
-  AddWishlistItem, Search, SearchGetQuery, SearchListQuery, SearchRequest, SearchResponse,
-  SearchScopeType, WishlistItem,
+  AddWishlistItem, FILE_LIMIT_MAX, RESPONSE_LIMIT_MAX, Search, SearchGetQuery, SearchListQuery,
+  SearchRequest, SearchResponse, SearchScopeType, WishlistItem,
 };
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -123,11 +123,13 @@ fn timeout(text: &str) -> Result<Duration, ServiceError> {
   Ok(duration)
 }
 
-/// Refuses a search with text [`reseek_searches::searchable`] refuses, or with a scope that names the
-/// wrong number of users or rooms. `Searches::reached` works out whom a rooms or buddies scope
-/// reaches.
+/// Refuses a search with text [`reseek_searches::searchable`] refuses, with a response or file
+/// limit out of range, or with a scope that names the wrong number of users or rooms.
+/// `Searches::reached` works out whom a rooms or buddies scope reaches.
 fn search_request(request: &SearchRequest) -> Result<(), ServiceError> {
   reseek_searches::searchable(&request.search_text)?;
+  validate::limit("responseLimit", request.response_limit, RESPONSE_LIMIT_MAX)?;
+  validate::limit("fileLimit", request.file_limit, FILE_LIMIT_MAX)?;
   let subjects = request.scope.subjects.len();
   match request.scope.scope_type {
     SearchScopeType::User if subjects == 0 => Err(ServiceError::bad_request(
@@ -280,5 +282,27 @@ mod tests {
     assert!(search_request(&room).is_err());
     room.scope.subjects = vec!["indie".into()];
     assert!(search_request(&room).is_ok());
+  }
+
+  #[test]
+  fn response_and_file_limits_run_from_one_to_their_maximum() {
+    for (name, max) in [
+      ("responseLimit", RESPONSE_LIMIT_MAX),
+      ("fileLimit", FILE_LIMIT_MAX),
+    ] {
+      let request = |limit: u32| -> SearchRequest {
+        serde_json::from_value(serde_json::json!({ "searchText": "animals", name: limit })).unwrap()
+      };
+      for refused in [0, max + 1] {
+        let error = search_request(&request(refused)).unwrap_err();
+        assert_eq!(error.status(), StatusCode::BAD_REQUEST, "{name} {refused}");
+      }
+      for accepted in [1, max] {
+        assert!(
+          search_request(&request(accepted)).is_ok(),
+          "{name} {accepted}"
+        );
+      }
+    }
   }
 }

@@ -53,7 +53,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     (status = 200, body = CurrentPrincipal), (status = 401, body = api_types::ErrorBody),
     (
       status = 403, body = api_types::ErrorBody,
-      description = "`access_withheld`: the session's user has no role right now; the session goes on"
+      description = "`accessWithheld`: the session's user has no role right now; the session goes on"
     )
   )
 )]
@@ -736,7 +736,7 @@ mod tests {
     // the session goes on until the removal stands, its cookie kept
     let withheld = send("/api/v0/session", credentials[0]).await;
     assert_eq!(withheld.status, 403);
-    assert_eq!(withheld.json()["error"], "access_withheld");
+    assert_eq!(withheld.json()["error"], "accessWithheld");
     assert!(set_cookie(&withheld.headers, "reseek_session").is_none());
     let listed = send("/api/v0/sessions", ("cookie", admin.as_str()))
       .await
@@ -783,7 +783,7 @@ mod tests {
       )
       .await;
     assert_eq!(refused.status, 403);
-    assert_eq!(refused.json()["error"], "access_withheld");
+    assert_eq!(refused.json()["error"], "accessWithheld");
     let out = app
       .send_from(
         OUTSIDE,

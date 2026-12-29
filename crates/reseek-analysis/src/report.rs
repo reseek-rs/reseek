@@ -129,7 +129,7 @@ pub(super) fn assemble(
     sample_rate: measured.claimed.sample_rate,
     bit_depth: measured.claimed.bit_depth,
     channels: measured.claimed.channels,
-    bitrate_kbps: measured.bitrate_kbps,
+    bit_rate: measured.bitrate_kbps,
   };
   let windows = measured
     .windows
@@ -214,7 +214,7 @@ pub(super) fn unknown_format() -> ClaimedFormat {
     sample_rate: 0,
     bit_depth: None,
     channels: 0,
-    bitrate_kbps: None,
+    bit_rate: None,
   }
 }
 

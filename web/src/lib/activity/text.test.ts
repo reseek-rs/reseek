@@ -25,7 +25,10 @@ describe("an activity line", () => {
       { kind: "file", path: "Music\\a.flac" }
     ]);
     expect(
-      activityParts(entry({ type: "privateRoom", room: "club", change: "operator" }, null), size)
+      activityParts(
+        entry({ type: "privateRoom", roomName: "club", change: "operator" }, null),
+        size
+      )
     ).toContainEqual({ kind: "room", name: "club" });
   });
 });

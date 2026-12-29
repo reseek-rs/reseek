@@ -15,7 +15,7 @@ vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 
 const hit = (localId: number, username: string): MessageHit => ({
   kind: "private",
-  room: null,
+  roomName: null,
   username,
   sentAt: "2026-10-26T10:00:00Z",
   message: "floyd",

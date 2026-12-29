@@ -169,17 +169,17 @@ impl Client {
   }
 
   /// `GET /analysis/queue`: the analyses queued and running, and the backlog of batches.
-  pub async fn analysis_jobs(&self) -> Result<AnalysisQueue> {
+  pub async fn analysis_queue(&self) -> Result<AnalysisQueue> {
     json(self.get(Route::new("analysis/queue"))).await
   }
 
   /// `DELETE /analysis/queue`: takes every waiting analysis off the queue and drops the backlog.
-  pub async fn clear_analysis_jobs(&self) -> Result<()> {
+  pub async fn clear_analysis_queue(&self) -> Result<()> {
     done(self.delete(Route::new("analysis/queue"))).await
   }
 
   /// `DELETE /analysis/queue/{id}`: takes a queued analysis off the queue or stops a running one.
-  pub async fn cancel_analysis_job(&self, id: Uuid) -> Result<()> {
+  pub async fn cancel_queued_analysis(&self, id: Uuid) -> Result<()> {
     done(self.delete(Route::new("analysis/queue").then(&id.to_string()))).await
   }
 

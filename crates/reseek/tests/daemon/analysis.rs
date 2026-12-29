@@ -70,7 +70,7 @@ async fn settled(app: &TestApp) {
   eventually("the analyses finished", async || {
     let (status, queue) = app.call("GET", "/api/v0/analysis/queue", None).await;
     assert_eq!(status, 200);
-    queue["jobs"].as_array().unwrap().is_empty() && queue["backlog"] == 0
+    queue["entries"].as_array().unwrap().is_empty() && queue["backlog"] == 0
   })
   .await;
 }
@@ -477,8 +477,8 @@ async fn a_queued_analysis_can_be_canceled_and_a_window_read() {
     .await;
   assert_eq!(status, 204);
   let (_, queue) = app.call("GET", "/api/v0/analysis/queue", None).await;
-  let jobs = &queue["jobs"];
-  let listed: Vec<&str> = jobs
+  let entries = &queue["entries"];
+  let listed: Vec<&str> = entries
     .as_array()
     .unwrap()
     .iter()
@@ -487,10 +487,10 @@ async fn a_queued_analysis_can_be_canceled_and_a_window_read() {
   assert_eq!(
     listed,
     [HELD, "a.mp3", "b.mp3"],
-    "the canceled job's file left the queue: {jobs}"
+    "the canceled job's file left the queue: {entries}"
   );
   // a file in the queue is named as the request named it, so any client can find it
-  let waiting = jobs
+  let waiting = entries
     .as_array()
     .unwrap()
     .iter()
@@ -649,9 +649,9 @@ async fn clearing_the_queue_cancels_the_waiting_files_and_the_running_one_goes_o
   assert_eq!(status, 204);
   let (_, queue) = app.call("GET", "/api/v0/analysis/queue", None).await;
   assert_eq!(queue["backlog"], 0, "{queue}");
-  let jobs = queue["jobs"].as_array().unwrap();
+  let entries = queue["entries"].as_array().unwrap();
   assert!(
-    jobs.iter().all(|job| job["state"] == "running"),
+    entries.iter().all(|entry| entry["state"] == "running"),
     "only the running analysis goes on: {queue}"
   );
   let job = answer["jobId"].as_str().unwrap();

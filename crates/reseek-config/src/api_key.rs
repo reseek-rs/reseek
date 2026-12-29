@@ -42,9 +42,8 @@ impl PrimaryApiKey {
         if role.is_some() {
           return Err("API key may have only one role= part".to_string());
         }
-        let parsed = Role::parse(name).ok_or_else(|| {
-          "API key role must be one of: ReadOnly, ReadWrite, Administrator".to_string()
-        })?;
+        let parsed = Role::parse(name)
+          .ok_or_else(|| format!("API key role must be one of: {}", Role::NAMES.join(", ")))?;
         role = Some(parsed);
       } else if let Some(list) = strip_prefix_ignore_case(part, "cidr=") {
         if cidrs.is_some() {
@@ -137,7 +136,7 @@ mod tests {
     );
     assert_eq!(
       PrimaryApiKey::parse(&format!("role=guest;{KEY}")).unwrap_err(),
-      "API key role must be one of: ReadOnly, ReadWrite, Administrator"
+      "API key role must be one of: readonly, readwrite, administrator"
     );
     assert_eq!(
       PrimaryApiKey::parse(&format!("cidr=10.0.0.0/33;{KEY}")).unwrap_err(),

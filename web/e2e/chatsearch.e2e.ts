@@ -26,7 +26,7 @@ const jazz = (id: number) => ({
 const HITS = [
   {
     kind: "room",
-    room: "jazz",
+    roomName: "jazz",
     username: "carol",
     sentAt: at(150),
     message: "floyd came up here",
@@ -35,7 +35,7 @@ const HITS = [
   },
   {
     kind: "private",
-    room: null,
+    roomName: null,
     username: "alice",
     sentAt: at(1),
     message: "have you heard floyd?",
@@ -104,7 +104,7 @@ const fakeSearch = async (page: Page, stream: FakeStream) => {
       const offset = Number(asked.get("offset"));
       const lines = Array.from({ length: 120 }, (_, n) => ({
         kind: "room",
-        room: "jazz",
+        roomName: "jazz",
         username: "bob",
         sentAt: at(n + 1),
         message: `line ${n + 1}`,

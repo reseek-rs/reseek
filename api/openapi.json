@@ -215,7 +215,7 @@
           "analysis"
         ],
         "summary": "The files being analyzed and the first of those waiting, and how many more wait.",
-        "operationId": "jobs",
+        "operationId": "queue",
         "responses": {
           "200": {
             "content": {
@@ -251,7 +251,7 @@
           "analysis"
         ],
         "summary": "Cancels every waiting and paused file of every analysis job. The files being analyzed go\non; each is stopped on its own.",
-        "operationId": "clear_jobs",
+        "operationId": "clear_queue",
         "responses": {
           "204": {
             "description": "cleared"
@@ -293,7 +293,7 @@
         ],
         "summary": "Takes a queued file off the analysis queue, or stops a running one.",
         "description": "An analysis job's id takes all of that job's files off.",
-        "operationId": "cancel_job",
+        "operationId": "cancel_queued",
         "parameters": [
           {
             "name": "id",
@@ -5585,7 +5585,7 @@
             }
           },
           {
-            "name": "room",
+            "name": "roomName",
             "in": "query",
             "description": "only messages in this room",
             "required": false,
@@ -7258,7 +7258,7 @@
         "operationId": "rooms",
         "parameters": [
           {
-            "name": "room",
+            "name": "roomName",
             "in": "query",
             "description": "only this room, every room with stored messages when left out",
             "required": false,
@@ -9730,7 +9730,7 @@
             }
           },
           "403": {
-            "description": "`access_withheld`: the session's user has no role right now; the session goes on",
+            "description": "`accessWithheld`: the session's user has no role right now; the session goes on",
             "content": {
               "application/json": {
                 "schema": {
@@ -16361,7 +16361,7 @@
             "type": "object",
             "description": "our membership of a private room changed",
             "required": [
-              "room",
+              "roomName",
               "change",
               "type"
             ],
@@ -16370,7 +16370,7 @@
                 "$ref": "#/components/schemas/PrivateRoomChange",
                 "description": "what changed"
               },
-              "room": {
+              "roomName": {
                 "type": "string",
                 "description": "the room"
               },
@@ -16523,70 +16523,6 @@
           "dualMono"
         ]
       },
-      "AnalysisJob": {
-        "type": "object",
-        "description": "A file waiting for or under analysis, an entry of `GET /analysis/queue`.",
-        "required": [
-          "id",
-          "path",
-          "root",
-          "relativePath",
-          "state",
-          "queuedAt"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "the file's id in its analysis job, which cancels it"
-          },
-          "path": {
-            "type": "string",
-            "description": "the file's local path"
-          },
-          "progress": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double",
-            "description": "how far the worker is through the file, from 0 to 1; null while queued"
-          },
-          "queuedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "when it was queued"
-          },
-          "relativePath": {
-            "type": "string",
-            "description": "the file's path under its root, `/`-separated, as the files endpoints take it"
-          },
-          "root": {
-            "$ref": "#/components/schemas/FileRoot",
-            "description": "the directory the file is under, as the files endpoints name it"
-          },
-          "startedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "when the worker took it, null while queued"
-          },
-          "state": {
-            "$ref": "#/components/schemas/AnalysisJobState",
-            "description": "where the job is"
-          },
-          "transferId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "the download the file belongs to, null when it is no download's"
-          }
-        }
-      },
       "AnalysisJobCreated": {
         "type": "object",
         "description": "The answer to `POST .../analysis`: the queued job.",
@@ -16597,17 +16533,9 @@
           "jobId": {
             "type": "string",
             "format": "uuid",
-            "description": "the analysis job's id, as the jobs list shows it"
+            "description": "the job's id, as `GET /jobs` lists it. `DELETE /analysis/queue/{id}` with it takes all\nthe job's files off"
           }
         }
-      },
-      "AnalysisJobState": {
-        "type": "string",
-        "description": "Where an analysis job is.",
-        "enum": [
-          "queued",
-          "running"
-        ]
       },
       "AnalysisMeasures": {
         "type": "object",
@@ -16775,7 +16703,7 @@
         "type": "object",
         "description": "The analysis queue, as `GET /analysis/queue` answers it.",
         "required": [
-          "jobs",
+          "entries",
           "backlog"
         ],
         "properties": {
@@ -16785,14 +16713,86 @@
             "description": "how many more files wait than are listed",
             "minimum": 0
           },
-          "jobs": {
+          "entries": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AnalysisJob"
+              "$ref": "#/components/schemas/AnalysisQueueEntry"
             },
             "description": "the files being analyzed, then those waiting, in the order they run"
           }
         }
+      },
+      "AnalysisQueueEntry": {
+        "type": "object",
+        "description": "A file waiting for or under analysis, an entry of `GET /analysis/queue`.",
+        "required": [
+          "id",
+          "path",
+          "root",
+          "relativePath",
+          "state",
+          "queuedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "the file's id in its analysis job, which cancels it"
+          },
+          "path": {
+            "type": "string",
+            "description": "the file's local path"
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "how far the worker is through the file, from 0 to 1; null while queued"
+          },
+          "queuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "when it was queued"
+          },
+          "relativePath": {
+            "type": "string",
+            "description": "the file's path under its root, `/`-separated, as the files endpoints take it"
+          },
+          "root": {
+            "$ref": "#/components/schemas/FileRoot",
+            "description": "the directory the file is under, as the files endpoints name it"
+          },
+          "startedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "when the worker took it, null while queued"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AnalysisQueueEntryState",
+            "description": "where the file is"
+          },
+          "transferId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "the download the file belongs to, null when it is no download's"
+          }
+        }
+      },
+      "AnalysisQueueEntryState": {
+        "type": "string",
+        "description": "Where a queued file is.",
+        "enum": [
+          "queued",
+          "running"
+        ]
       },
       "AnalysisTarget": {
         "oneOf": [
@@ -17712,13 +17712,13 @@
             "description": "bits per sample, null for codecs that have none such as MP3",
             "minimum": 0
           },
-          "bitrateKbps": {
+          "bitRate": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int32",
-            "description": "the nominal bitrate in kbit/s, null for lossless codecs",
+            "description": "the nominal bit rate in kbit/s, null for lossless codecs",
             "minimum": 0
           },
           "channels": {
@@ -18546,6 +18546,28 @@
           }
         }
       },
+      "DisconnectCause": {
+        "type": "string",
+        "description": "What ended a connection to the Soulseek server.",
+        "enum": [
+          "intentional",
+          "shutdown",
+          "relogin",
+          "invalidArgument",
+          "invalidOperation",
+          "timeout",
+          "canceled",
+          "address",
+          "listen",
+          "loginRejected",
+          "loginNoResponse",
+          "kicked",
+          "connection",
+          "message",
+          "clientShutdown",
+          "client"
+        ]
+      },
       "DisconnectReason": {
         "type": "object",
         "description": "Why the client disconnects from the Soulseek server, the body of `POST /server/disconnect`.",
@@ -19050,7 +19072,7 @@
           },
           "error": {
             "type": "string",
-            "description": "a short message, or a fixed code such as `soulseek_unavailable`",
+            "description": "a short message, or a fixed code such as `soulseekUnavailable`",
             "example": "invalid configuration"
           }
         }
@@ -19533,9 +19555,8 @@
             "description": "its message"
           },
           "type": {
-            "type": "string",
-            "description": "the short name of the error's type",
-            "example": "ConnectionReset"
+            "$ref": "#/components/schemas/DisconnectCause",
+            "description": "what kind of end it was"
           }
         }
       },
@@ -22168,7 +22189,7 @@
             ],
             "properties": {
               "data": {
-                "$ref": "#/components/schemas/AnalysisJob",
+                "$ref": "#/components/schemas/AnalysisQueueEntry",
                 "description": "a file was queued for audio analysis, by anyone"
               },
               "type": {
@@ -22814,7 +22835,7 @@
             "type": "string",
             "description": "the text"
           },
-          "room": {
+          "roomName": {
             "type": [
               "string",
               "null"
@@ -23858,7 +23879,7 @@
                   "type": "string",
                   "description": "the text"
                 },
-                "room": {
+                "roomName": {
                   "type": [
                     "string",
                     "null"
@@ -25218,7 +25239,7 @@
         "description": "How a relayed upload ended.",
         "enum": [
           "succeeded",
-          "canceled",
+          "cancelled",
           "failed"
         ]
       },
@@ -25917,9 +25938,10 @@
           "fileLimit": {
             "type": "integer",
             "format": "int32",
-            "description": "the search completes once the accepted responses hold this many unlocked files",
+            "description": "the search completes once the accepted responses hold this many unlocked files, from 1\nto 1000000",
             "default": 25000,
-            "minimum": 0
+            "maximum": 1000000,
+            "minimum": 1
           },
           "filterResponses": {
             "type": "boolean",
@@ -25959,9 +25981,10 @@
           "responseLimit": {
             "type": "integer",
             "format": "int32",
-            "description": "the search completes once this many responses were accepted",
+            "description": "the search completes once this many responses were accepted, from 1 to 10000",
             "default": 250,
-            "minimum": 0
+            "maximum": 10000,
+            "minimum": 1
           },
           "scope": {
             "$ref": "#/components/schemas/SearchScope",

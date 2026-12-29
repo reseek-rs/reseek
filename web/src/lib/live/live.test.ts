@@ -195,7 +195,7 @@ describe("Live", () => {
     expect(unauthorized).not.toHaveBeenCalled();
     expect(live.status).toBe("off");
 
-    const refused = fakeServer(() => Response.json({ error: "access_withheld" }, { status: 403 }));
+    const refused = fakeServer(() => Response.json({ error: "accessWithheld" }, { status: 403 }));
     const other = make(refused.fetcher);
     other.start();
     await settle();
@@ -271,7 +271,7 @@ describe("Live", () => {
   it("opens again without a topic the role may not follow, once the session was read", async () => {
     const server = fakeServer((n) =>
       n === 0
-        ? Response.json({ error: "topic_forbidden", detail: "logs" }, { status: 403 })
+        ? Response.json({ error: "topicForbidden", detail: "logs" }, { status: 403 })
         : undefined
     );
     const live = make(server.fetcher);

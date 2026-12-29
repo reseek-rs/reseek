@@ -121,7 +121,7 @@ describe("the app's bootstrap", () => {
   });
 
   it("waits while the session has no role, comes back once it has one, and signs in once it is gone", async () => {
-    const withheld = { status: 403, body: { error: "access_withheld" } };
+    const withheld = { status: 403, body: { error: "accessWithheld" } };
     let sessionAnswer: unknown = withheld;
     let stateAnswer: unknown = { user: {} };
     fakeNetwork(
@@ -221,7 +221,7 @@ describe("the app's bootstrap", () => {
 
     answer = { name: "alice", role: "administrator", session: null };
     await booted(net, "administrator");
-    answer = { status: 403, body: { error: "access_withheld" } };
+    answer = { status: 403, body: { error: "accessWithheld" } };
     await app.roleChanged();
     expect(app.phase).toBe("withheld");
 
@@ -229,7 +229,7 @@ describe("the app's bootstrap", () => {
     await booted(net, "administrator");
     let reply!: () => void;
     answer = new Promise(
-      (done) => (reply = () => done({ status: 403, body: { error: "access_withheld" } }))
+      (done) => (reply = () => done({ status: 403, body: { error: "accessWithheld" } }))
     );
     const reading = app.roleChanged();
     app.signedOut();
@@ -239,7 +239,7 @@ describe("the app's bootstrap", () => {
   });
 
   it("checks a session with no role on one timer, stops its stream, and drops the timer when it leaves", async () => {
-    const withheld = { status: 403, body: { error: "access_withheld" } };
+    const withheld = { status: 403, body: { error: "accessWithheld" } };
     let answer: unknown = { name: "alice", role: "readOnly", session: null };
     const net = fakeNetwork((url) =>
       url.pathname.endsWith("/api/v0/session") ? answer : undefined

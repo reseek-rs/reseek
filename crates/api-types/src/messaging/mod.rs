@@ -126,7 +126,7 @@ pub struct MessageSearchQuery {
   #[serde(default)]
   pub kind: MessageSearchKind,
   /// only messages in this room
-  pub room: Option<String>,
+  pub room_name: Option<String>,
   /// only messages by or with this user
   pub username: Option<String>,
   /// how many hits to skip
@@ -155,7 +155,7 @@ pub struct MessageHit {
   /// where the message is
   pub kind: MessageHitKind,
   /// the room, null for a private message
-  pub room: Option<String>,
+  pub room_name: Option<String>,
   /// the author of a room message, the peer of a private message
   pub username: String,
   /// when the message was sent, as its private or room message gives it

@@ -325,17 +325,17 @@ impl AnalysisService for Analysis {
     })
   }
 
-  async fn jobs(&self) -> Result<AnalysisQueue, ServiceError> {
-    self.queue().await
+  async fn queue(&self) -> Result<AnalysisQueue, ServiceError> {
+    self.queue_entries().await
   }
 
-  async fn clear_jobs(&self) -> Result<(), ServiceError> {
+  async fn clear_queue(&self) -> Result<(), ServiceError> {
     self.cancel_waiting().await?;
     debug!("waiting analyses canceled");
     Ok(())
   }
 
-  async fn cancel_job(&self, id: Uuid) -> Result<(), ServiceError> {
+  async fn cancel_queued(&self, id: Uuid) -> Result<(), ServiceError> {
     self.cancel_part(id).await
   }
 

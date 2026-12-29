@@ -15,7 +15,7 @@ use reseek_core::error::ServiceError;
 /// The longest username a request takes.
 pub const USERNAME_CHARS: usize = 500;
 
-/// Refuses a page size outside 1 to `max`.
+/// Refuses a count outside 1 to `max`.
 pub fn limit(name: &str, value: u32, max: u32) -> Result<(), ServiceError> {
   if value == 0 {
     return Err(ServiceError::bad_request(format!(

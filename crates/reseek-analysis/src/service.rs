@@ -90,19 +90,19 @@ pub trait AnalysisService: Send + Sync {
   }
 
   /// The analyses queued and running, and how many more files wait than are listed.
-  async fn jobs(&self) -> Result<AnalysisQueue, ServiceError> {
+  async fn queue(&self) -> Result<AnalysisQueue, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Cancels every waiting and paused file of every analysis job; the files being analyzed go
   /// on.
-  async fn clear_jobs(&self) -> Result<(), ServiceError> {
+  async fn clear_queue(&self) -> Result<(), ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Takes a queued analysis off the queue or stops a running one; 404 when there is no such
-  /// job.
-  async fn cancel_job(&self, id: Uuid) -> Result<(), ServiceError> {
+  /// entry.
+  async fn cancel_queued(&self, id: Uuid) -> Result<(), ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 

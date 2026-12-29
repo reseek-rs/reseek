@@ -112,7 +112,7 @@ const report = (
       sampleRate: 44_100,
       bitDepth: mp3 ? null : 16,
       channels: 2,
-      bitrateKbps: mp3 ? 320 : null
+      bitRate: mp3 ? 320 : null
     },
     verdict: reading.verdict,
     confidence: reading.confidence,
@@ -221,7 +221,7 @@ const windowSpectrum = (r: Report, index: number): Schemas["WindowSpectrum"] => 
 
 const QUEUE: Schemas["AnalysisQueue"] = {
   backlog: 15,
-  jobs: REPORTS.slice(3, 7).map((r, i) => ({
+  entries: REPORTS.slice(3, 7).map((r, i) => ({
     id: `a11a5e00-0000-4000-8000-${String(i).padStart(12, "0")}`,
     path: r.path,
     root: r.root,
@@ -255,9 +255,11 @@ export const analysisRoutes: Route[] = [
   })),
   get("/api/v0/files/{root}/files/{path}/analysis", ({ path }) => byFile(path.root, path.path)),
   get("/api/v0/transfers/downloads/{id}/analysis", ({ path }) => byDownload(path.id)),
-  json("post", "/api/v0/files/{root}/files/{path}/analysis", () => ({ jobId: QUEUE.jobs[0].id })),
+  json("post", "/api/v0/files/{root}/files/{path}/analysis", () => ({
+    jobId: QUEUE.entries[0].id
+  })),
   json("post", "/api/v0/transfers/downloads/{id}/analysis", () => ({
-    jobId: QUEUE.jobs[0].id
+    jobId: QUEUE.entries[0].id
   })),
   bytes("get", "/api/v0/files/{root}/files/{path}/analysis/spectrogram", ({ path, query }) =>
     octets(spectrogram(DURATION, tile(query), cutoff(byFile(path.root, path.path))))

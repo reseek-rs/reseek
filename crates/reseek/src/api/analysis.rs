@@ -45,8 +45,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(window_download))
     .routes(routes!(list))
     .routes(routes!(run_batch))
-    .routes(routes!(jobs, clear_jobs))
-    .routes(routes!(cancel_job))
+    .routes(routes!(queue, clear_queue))
+    .routes(routes!(cancel_queued))
 }
 
 /// The file under a root that a path names.
@@ -525,11 +525,11 @@ async fn run_batch(
     (status = 503, body = api_types::ErrorBody)
   )
 )]
-async fn jobs(
+async fn queue(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
 ) -> Result<Json<AnalysisQueue>, ApiError> {
-  Ok(Json(app.services.analysis.jobs().await?))
+  Ok(Json(app.services.analysis.queue().await?))
 }
 
 /// Cancels every waiting and paused file of every analysis job. The files being analyzed go
@@ -541,11 +541,11 @@ async fn jobs(
     (status = 403, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
-async fn clear_jobs(
+async fn clear_queue(
   State(app): State<AppState>,
   caller: Authorized<ReadWrite>,
 ) -> Result<StatusCode, ApiError> {
-  app.services.analysis.clear_jobs().await?;
+  app.services.analysis.clear_queue().await?;
   info!(by = caller.principal.subject, "analysis queue cleared");
   Ok(StatusCode::NO_CONTENT)
 }
@@ -565,12 +565,12 @@ async fn clear_jobs(
     (status = 404, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
-async fn cancel_job(
+async fn cancel_queued(
   State(app): State<AppState>,
   caller: Authorized<ReadWrite>,
   Path(id): Path<Uuid>,
 ) -> Result<StatusCode, ApiError> {
-  app.services.analysis.cancel_job(id).await?;
+  app.services.analysis.cancel_queued(id).await?;
   info!(by = caller.principal.subject, job = %id, "analysis canceled");
   Ok(StatusCode::NO_CONTENT)
 }

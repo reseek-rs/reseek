@@ -30,7 +30,7 @@ use crate::app::AppState;
 use crate::db;
 use crate::http::auth::{AnyRole, Authorized};
 use reseek_core::error::ServiceError;
-use reseek_telemetry::reports::{GENESIS, Width, genesis};
+use reseek_telemetry::reports::{GENESIS, Width, Window, genesis};
 
 /// The most buckets the `buckets` parameter takes.
 const BUCKETS_MAX: u32 = 1000;
@@ -57,14 +57,14 @@ fn week_ago() -> DateTime<Utc> {
   Utc::now() - Days::new(7)
 }
 
-/// Refuses a window that does not end after it starts.
-fn window(since: Option<DateTime<Utc>>, before: Option<DateTime<Utc>>) -> Result<(), ServiceError> {
-  match (since, before) {
-    (Some(since), Some(before)) if since >= before => Err(ServiceError::bad_request(
+/// The window from `since` to `before`, refused when it does not end after it starts.
+fn window(since: DateTime<Utc>, before: DateTime<Utc>) -> Result<Window, ServiceError> {
+  if since >= before {
+    return Err(ServiceError::bad_request(
       "The value of before must be later than since",
-    )),
-    _ => Ok(()),
+    ));
   }
+  Ok(Window { since, before })
 }
 
 /// Whether a request's `Accept` prefers JSON to text: JSON is acceptable and weighed above
@@ -177,12 +177,13 @@ async fn transfers(
 async fn summary(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  Query(mut query): Query<SummaryQuery>,
+  Query(query): Query<SummaryQuery>,
 ) -> Result<Json<SummaryReport>, ApiError> {
-  query.since.get_or_insert_with(week_ago);
-  query.before.get_or_insert_with(Utc::now);
-  window(query.since, query.before)?;
-  Ok(Json(app.services.reports.summary(query).await?))
+  let window = window(
+    query.since.unwrap_or_else(week_ago),
+    query.before.unwrap_or_else(Utc::now),
+  )?;
+  Ok(Json(app.services.reports.summary(window, query).await?))
 }
 
 /// Completed transfers by time bucket, direction and outcome, every bucket listed and keyed by
@@ -201,12 +202,13 @@ async fn summary(
 async fn histogram(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  Query(mut query): Query<HistogramQuery>,
+  Query(query): Query<HistogramQuery>,
 ) -> Result<Json<BTreeMap<String, DirectionSummaries>>, ApiError> {
-  query.since.get_or_insert_with(week_ago);
-  let end = *query.before.get_or_insert_with(Utc::now);
-  window(query.since, query.before)?;
-  if end < genesis() {
+  let window = window(
+    query.since.unwrap_or_else(week_ago),
+    query.before.unwrap_or_else(Utc::now),
+  )?;
+  if window.before < genesis() {
     return Err(
       ServiceError::bad_request(format!(
         "The value of before is earlier than the first release, {GENESIS}"
@@ -233,7 +235,9 @@ async fn histogram(
       })?,
     (None, None) => Width::Buckets(BUCKETS_DEFAULT),
   };
-  Ok(Json(app.services.reports.histogram(query, width).await?))
+  Ok(Json(
+    app.services.reports.histogram(window, width, query).await?,
+  ))
 }
 
 /// Users ranked by their successful transfers in one direction. The window is everything
@@ -248,13 +252,14 @@ async fn histogram(
 async fn leaderboard(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  Query(mut query): Query<LeaderboardQuery>,
+  Query(query): Query<LeaderboardQuery>,
 ) -> Result<Json<Page<LeaderboardEntry>>, ApiError> {
-  query.since.get_or_insert_with(genesis);
-  query.before.get_or_insert_with(Utc::now);
-  window(query.since, query.before)?;
+  let window = window(
+    query.since.unwrap_or_else(genesis),
+    query.before.unwrap_or_else(Utc::now),
+  )?;
   validate::page_limit(query.limit)?;
-  Ok(Json(app.services.reports.leaderboard(query).await?))
+  Ok(Json(app.services.reports.leaderboard(window, query).await?))
 }
 
 /// Transfers in one direction that failed, ordered by when they ended. The window is
@@ -269,13 +274,14 @@ async fn leaderboard(
 async fn failures(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  Query(mut query): Query<FailuresQuery>,
+  Query(query): Query<FailuresQuery>,
 ) -> Result<Json<Page<TransferFailure>>, ApiError> {
-  query.since.get_or_insert_with(db::earliest);
-  query.before.get_or_insert_with(db::latest);
-  window(query.since, query.before)?;
+  let window = window(
+    query.since.unwrap_or_else(db::earliest),
+    query.before.unwrap_or_else(db::latest),
+  )?;
   validate::page_limit(query.limit)?;
-  Ok(Json(app.services.reports.failures(query).await?))
+  Ok(Json(app.services.reports.failures(window, query).await?))
 }
 
 /// Failed transfers in one direction counted by why they failed, most frequent first. The
@@ -291,13 +297,16 @@ async fn failures(
 async fn failure_counts(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  Query(mut query): Query<FailureCountsQuery>,
+  Query(query): Query<FailureCountsQuery>,
 ) -> Result<Json<Page<FailureCount>>, ApiError> {
-  query.since.get_or_insert_with(db::earliest);
-  query.before.get_or_insert_with(db::latest);
-  window(query.since, query.before)?;
+  let window = window(
+    query.since.unwrap_or_else(db::earliest),
+    query.before.unwrap_or_else(db::latest),
+  )?;
   validate::page_limit(query.limit)?;
-  Ok(Json(app.services.reports.failure_counts(query).await?))
+  Ok(Json(
+    app.services.reports.failure_counts(window, query).await?,
+  ))
 }
 
 /// The directories other users downloaded most from us, by how many users did. The window is
@@ -312,13 +321,14 @@ async fn failure_counts(
 async fn directories(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  Query(mut query): Query<DirectoriesQuery>,
+  Query(query): Query<DirectoriesQuery>,
 ) -> Result<Json<Page<DirectoryCount>>, ApiError> {
-  query.since.get_or_insert_with(genesis);
-  query.before.get_or_insert_with(db::latest);
-  window(query.since, query.before)?;
+  let window = window(
+    query.since.unwrap_or_else(genesis),
+    query.before.unwrap_or_else(db::latest),
+  )?;
   validate::page_limit(query.limit)?;
-  Ok(Json(app.services.reports.directories(query).await?))
+  Ok(Json(app.services.reports.directories(window, query).await?))
 }
 
 /// One user's transfers by direction: outcomes, totals and why they failed. The window is
@@ -335,15 +345,16 @@ async fn user(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
   NamedUser(username): NamedUser,
-  Query(mut query): Query<UserReportQuery>,
+  Query(query): Query<UserReportQuery>,
 ) -> Result<Json<UserReport>, ApiError> {
   if username.trim().is_empty() {
     return Err(ServiceError::bad_request("Username is required").into());
   }
-  query.since.get_or_insert_with(genesis);
-  query.before.get_or_insert_with(Utc::now);
-  window(query.since, query.before)?;
-  Ok(Json(app.services.reports.user(&username, query).await?))
+  let window = window(
+    query.since.unwrap_or_else(genesis),
+    query.before.unwrap_or_else(Utc::now),
+  )?;
+  Ok(Json(app.services.reports.user(&username, window).await?))
 }
 
 #[cfg(test)]

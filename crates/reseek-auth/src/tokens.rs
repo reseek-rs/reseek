@@ -36,16 +36,16 @@ pub enum Refusal {
   #[error("Unknown API token")]
   Unknown,
   /// the token's expiry passed
-  #[error("token_expired")]
+  #[error("tokenExpired")]
   Expired,
   /// the token was revoked
-  #[error("token_revoked")]
+  #[error("tokenRevoked")]
   Revoked,
   /// the token may not be used from the client's address
   #[error("API token is not allowed from {0}")]
   Address(IpAddr),
   /// the configuration gives the token's owner no role now
-  #[error("token_owner_without_role")]
+  #[error("tokenOwnerWithoutRole")]
   Owner,
 }
 

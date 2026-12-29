@@ -240,7 +240,7 @@ fn blank_analysis(d: &str, now: DateTime<Utc>) -> AudioAnalysis {
       sample_rate: 0,
       bit_depth: Some(0),
       channels: 0,
-      bitrate_kbps: Some(0),
+      bit_rate: Some(0),
     },
     verdict: AnalysisVerdict::Consistent,
     confidence: 0.0,

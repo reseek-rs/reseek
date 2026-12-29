@@ -357,6 +357,9 @@ pub enum RelayUploadOutcome {
   /// the peer received the whole file
   Succeeded,
   /// the upload was canceled here or by the peer
+  // an agent of the same release line reads this answer, so the value keeps the spelling
+  // the released agents know
+  #[serde(rename = "cancelled")]
   Canceled,
   /// the transfer to the peer failed
   Failed,

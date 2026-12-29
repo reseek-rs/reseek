@@ -194,7 +194,7 @@
             <time class="text-xs text-fg-muted" datetime={hit.sentAt}>
               <Time at={hit.sentAt} as="full" />
             </time>
-            {#if hit.room}<Username name={hit.username} class="text-xs" />{/if}
+            {#if hit.roomName}<Username name={hit.username} class="text-xs" />{/if}
             <span class="min-w-0 flex-1 basis-48 text-sm wrap-anywhere" dir="auto">
               <Marked parts={snippetParts(hit.snippet)} />
             </span>

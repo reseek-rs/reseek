@@ -248,7 +248,7 @@ impl Client {
   /// `GET /rooms/history`: the rooms with stored messages.
   pub async fn room_history(&self, room: Option<&str>) -> Result<RoomHistoryList> {
     let query = RoomHistoryListQuery {
-      room: room.map(str::to_string),
+      room_name: room.map(str::to_string),
     };
     json(self.get(Route::new("rooms/history").query(&query)?)).await
   }

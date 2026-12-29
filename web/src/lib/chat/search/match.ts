@@ -67,7 +67,7 @@ export const hardResult = ({ rooms, users }: Found, text: string): HardResult | 
 
 /** The chat a hit is in */
 export const hitTarget = (hit: MessageHit): Target =>
-  hit.room ? { kind: "room", name: hit.room } : { kind: "user", name: hit.username };
+  hit.roomName ? { kind: "room", name: hit.roomName } : { kind: "user", name: hit.username };
 
 /** The chats the hits are in, each with its hits, in the order the hits came */
 export const groupHits = (hits: MessageHit[]) => {

@@ -127,8 +127,8 @@ pub struct ClaimedFormat {
   pub bit_depth: Option<u32>,
   /// the number of channels
   pub channels: u32,
-  /// the nominal bitrate in kbit/s, null for lossless codecs
-  pub bitrate_kbps: Option<u32>,
+  /// the nominal bit rate in kbit/s, null for lossless codecs
+  pub bit_rate: Option<u32>,
 }
 
 /// An encoder profile the measured cutoff matches.
@@ -319,7 +319,8 @@ pub struct RunAnalysisQuery {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalysisJobCreated {
-  /// the analysis job's id, as the jobs list shows it
+  /// the job's id, as `GET /jobs` lists it. `DELETE /analysis/queue/{id}` with it takes all
+  /// the job's files off
   pub job_id: Uuid,
 }
 
@@ -477,10 +478,10 @@ pub struct AnalysisListQuery {
   pub limit: u32,
 }
 
-/// Where an analysis job is.
+/// Where a queued file is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub enum AnalysisJobState {
+pub enum AnalysisQueueEntryState {
   /// waiting for the worker
   Queued,
   /// being analyzed
@@ -492,7 +493,7 @@ pub enum AnalysisJobState {
 #[serde(rename_all = "camelCase")]
 pub struct AnalysisQueue {
   /// the files being analyzed, then those waiting, in the order they run
-  pub jobs: Vec<AnalysisJob>,
+  pub entries: Vec<AnalysisQueueEntry>,
   /// how many more files wait than are listed
   pub backlog: u32,
 }
@@ -500,7 +501,7 @@ pub struct AnalysisQueue {
 /// A file waiting for or under analysis, an entry of `GET /analysis/queue`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct AnalysisJob {
+pub struct AnalysisQueueEntry {
   /// the file's id in its analysis job, which cancels it
   pub id: Uuid,
   /// the file's local path
@@ -511,8 +512,8 @@ pub struct AnalysisJob {
   pub relative_path: String,
   /// the download the file belongs to, null when it is no download's
   pub transfer_id: Option<Uuid>,
-  /// where the job is
-  pub state: AnalysisJobState,
+  /// where the file is
+  pub state: AnalysisQueueEntryState,
   /// when it was queued
   pub queued_at: DateTime<Utc>,
   /// when the worker took it, null while queued

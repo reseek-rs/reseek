@@ -78,7 +78,7 @@
       report.claimed.codec !== "unknown" && report.claimed.codec.toUpperCase(),
       report.claimed.sampleRate > 0 && `${formatCount(report.claimed.sampleRate)} Hz`,
       report.claimed.bitDepth && `${report.claimed.bitDepth}-bit`,
-      report.claimed.bitrateKbps && `${report.claimed.bitrateKbps} kbps`,
+      report.claimed.bitRate && `${report.claimed.bitRate} kbps`,
       report.durationSeconds > 0 && formatDuration(report.durationSeconds)
     ]
       .filter(Boolean)

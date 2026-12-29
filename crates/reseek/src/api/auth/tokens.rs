@@ -397,7 +397,7 @@ mod tests {
       )
       .await;
     assert_eq!(refused.status, 401);
-    assert_eq!(refused.json()["error"], "token_revoked");
+    assert_eq!(refused.json()["error"], "tokenRevoked");
     let listed = listed().await;
     assert!(
       listed
@@ -557,7 +557,7 @@ mod tests {
       )
       .await;
     assert_eq!(expired.status, 401);
-    assert_eq!(expired.json()["error"], "token_expired");
+    assert_eq!(expired.json()["error"], "tokenExpired");
   }
 
   #[tokio::test]
@@ -590,7 +590,7 @@ mod tests {
     reload(config("\"10.0.0.0/8\"", "administrator")).await;
     let refused = me(&by_network).await;
     assert_eq!(refused.status, 401, "the network is trusted no more");
-    assert_eq!(refused.json()["error"], "token_owner_without_role");
+    assert_eq!(refused.json()["error"], "tokenOwnerWithoutRole");
   }
 
   #[tokio::test]
@@ -668,7 +668,7 @@ mod tests {
     reload(config("readwrite = [\"staff\"]\n")).await;
     let refused = me(&secret).await;
     assert_eq!(refused.status, 401, "their groups give no role now");
-    assert_eq!(refused.json()["error"], "token_owner_without_role");
+    assert_eq!(refused.json()["error"], "tokenOwnerWithoutRole");
   }
 
   #[tokio::test]
@@ -727,7 +727,7 @@ mod tests {
     reload(config(false)).await;
     let refused = me().await;
     assert_eq!(refused.status, 401, "its owner can sign in no way now");
-    assert_eq!(refused.json()["error"], "token_owner_without_role");
+    assert_eq!(refused.json()["error"], "tokenOwnerWithoutRole");
     reload(config(true)).await;
     assert_eq!(me().await.status, 200);
   }

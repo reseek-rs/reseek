@@ -3,7 +3,7 @@
 //! the work. Each domain crate defines its own service trait, and the two that join several
 //! crates, [`ApplicationService`] and [`ShareService`], are defined here.
 //!
-//! Every method has a body that answers `503 soulseek_unavailable` with `"<domain> is not
+//! Every method has a body that answers `503 soulseekUnavailable` with `"<domain> is not
 //! implemented"`, so [`Unavailable`] implements every trait without a line of its own and
 //! an engine overrides the methods it does. [`Services::unavailable`] installs it for every
 //! domain; an engine replaces its domain's entry.

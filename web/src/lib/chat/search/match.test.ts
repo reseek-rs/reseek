@@ -19,7 +19,7 @@ const room = (name: string): RoomFound => ({ name, joined: false, userCount: nul
 const user = (name: string): UserFound => ({ name });
 const hit = (message: string, localId: number, where: string | null = null): MessageHit => ({
   kind: where ? "room" : "private",
-  room: where,
+  roomName: where,
   username: "alice",
   sentAt: "2026-10-26T10:00:00Z",
   message,

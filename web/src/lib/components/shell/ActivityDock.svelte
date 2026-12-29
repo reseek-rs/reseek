@@ -79,7 +79,7 @@
     // Enter opens the user's profile, or the room for a room's change
     onopen: (e) => {
       if (e.username) void goto(userHref(e.username));
-      else if (e.kind.type === "privateRoom") void goto(roomHref(e.kind.room));
+      else if (e.kind.type === "privateRoom") void goto(roomHref(e.kind.roomName));
     }
   });
 

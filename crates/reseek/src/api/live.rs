@@ -497,7 +497,7 @@ mod tests {
     assert_eq!(logs.status, 403, "the log is for administrators");
     assert_eq!(
       logs.json(),
-      json!({ "error": "topic_forbidden", "detail": "logs" }),
+      json!({ "error": "topicForbidden", "detail": "logs" }),
       "the answer names the topic, so a client can ask again without it"
     );
     let mut held = open(&app, "/api/v0/live").await;

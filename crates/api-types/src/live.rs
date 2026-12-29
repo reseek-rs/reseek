@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::activity::ActivityEntry;
-use crate::analysis::{AnalysisCompleted, AnalysisJob};
+use crate::analysis::{AnalysisCompleted, AnalysisQueueEntry};
 use crate::auth::PrincipalSummary;
 use crate::events::{BuddyPresenceChanged, EventRecord};
 use crate::jobs::{Job, JobSchedule, JobsRemoved};
@@ -102,7 +102,7 @@ pub enum LiveFrame {
   JobsSchedules(Vec<JobSchedule>),
   /// a file was queued for audio analysis, by anyone
   #[serde(rename = "files.analysisQueued")]
-  FilesAnalysisQueued(AnalysisJob),
+  FilesAnalysisQueued(AnalysisQueueEntry),
   /// a file's audio analysis finished
   #[serde(rename = "files.analysis")]
   FilesAnalysis(AnalysisCompleted),

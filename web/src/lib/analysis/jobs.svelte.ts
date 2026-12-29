@@ -82,8 +82,8 @@ class Jobs {
     if (turn !== this.#turn) return;
     this.#reading = false;
     if (outcome.ok) {
-      const listed = new Set(outcome.data.jobs.map((j) => j.id));
-      this.list = [...outcome.data.jobs, ...this.#queuedDuring.filter((j) => !listed.has(j.id))];
+      const listed = new Set(outcome.data.entries.map((j) => j.id));
+      this.list = [...outcome.data.entries, ...this.#queuedDuring.filter((j) => !listed.has(j.id))];
       this.backlog = outcome.data.backlog;
     }
     this.#queuedDuring = [];

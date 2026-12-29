@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use api_types::analysis::{
-  AnalysisBatchQueued, AnalysisBatchRefusal, AnalysisJob, AnalysisJobState, AnalysisQueue,
-  AnalysisTarget,
+  AnalysisBatchQueued, AnalysisBatchRefusal, AnalysisQueue, AnalysisQueueEntry,
+  AnalysisQueueEntryState, AnalysisTarget,
 };
 use api_types::files::FileRoot;
 use api_types::jobs::{JobKind, JobPartState, JobStarter, JobStarterKind, JobState};
@@ -93,14 +93,14 @@ impl Target {
   }
 
   /// The listing of this file waiting as the part `id` of a job made at `queued_at`.
-  pub(super) fn listed(&self, id: Uuid, queued_at: DateTime<Utc>) -> AnalysisJob {
-    AnalysisJob {
+  pub(super) fn listed(&self, id: Uuid, queued_at: DateTime<Utc>) -> AnalysisQueueEntry {
+    AnalysisQueueEntry {
       id,
       path: self.path.clone(),
       root: self.root,
       relative_path: self.relative.clone(),
       transfer_id: self.transfer_id,
-      state: AnalysisJobState::Queued,
+      state: AnalysisQueueEntryState::Queued,
       queued_at,
       started_at: None,
       progress: None,
@@ -131,14 +131,14 @@ pub(super) struct Running {
 
 impl Running {
   /// The file as the queue listing shows it.
-  fn listed(&self) -> AnalysisJob {
-    AnalysisJob {
+  fn listed(&self) -> AnalysisQueueEntry {
+    AnalysisQueueEntry {
       id: self.part,
       path: self.file.path.to_string_lossy().into_owned(),
       root: self.file.root,
       relative_path: self.file.relative.clone(),
       transfer_id: self.file.transfer_id,
-      state: AnalysisJobState::Running,
+      state: AnalysisQueueEntryState::Running,
       queued_at: self.queued_at,
       started_at: Some(self.started_at),
       progress: Some(f64::from(self.progress.load(Ordering::Relaxed)) / 1000.0),
@@ -469,8 +469,9 @@ impl Analysis {
 
   /// The queue: the files being analyzed, then the first of those waiting, and how many more
   /// wait.
-  pub(super) async fn queue(&self) -> Result<AnalysisQueue, ServiceError> {
-    let mut jobs: Vec<AnalysisJob> = lock(&self.running).iter().map(Running::listed).collect();
+  pub(super) async fn queue_entries(&self) -> Result<AnalysisQueue, ServiceError> {
+    let mut entries: Vec<AnalysisQueueEntry> =
+      lock(&self.running).iter().map(Running::listed).collect();
     let (taken, (waiting, total)) = self
       .jobs
       .database()
@@ -503,28 +504,28 @@ impl Analysis {
       })
       .await
       .map_err(ServiceError::internal)?;
-    let started: Vec<Uuid> = jobs.iter().map(|j| j.id).collect();
-    jobs.extend(
+    let started: Vec<Uuid> = entries.iter().map(|e| e.id).collect();
+    entries.extend(
       taken
         .into_iter()
         .filter(|part| !started.contains(&part.id))
         .filter_map(|part| {
           let target = self.target_of(&part)?;
-          Some(AnalysisJob {
-            state: AnalysisJobState::Running,
+          Some(AnalysisQueueEntry {
+            state: AnalysisQueueEntryState::Running,
             ..target.listed(part.id, Utc::now())
           })
         }),
     );
     let shown = waiting.len();
-    jobs.extend(
+    entries.extend(
       waiting
         .into_iter()
         .filter_map(|(part, at)| Some(self.target_of(&part)?.listed(part.id, at))),
     );
     let more = usize::try_from(total).unwrap_or(0).saturating_sub(shown);
     Ok(AnalysisQueue {
-      jobs,
+      entries,
       backlog: u32::try_from(more).unwrap_or(u32::MAX),
     })
   }
@@ -561,7 +562,7 @@ impl Analysis {
       })
       .await
       .map_err(ServiceError::internal)?;
-    let job = ended.ok_or_else(|| ServiceError::not_found(format!("No analysis job {part}")))?;
+    let job = ended.ok_or_else(|| ServiceError::not_found(format!("No queued analysis {part}")))?;
     debug!(%part, "queued analysis taken off the queue");
     self.settle(job).await;
     Ok(())

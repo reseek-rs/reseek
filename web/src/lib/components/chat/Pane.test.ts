@@ -133,7 +133,7 @@ describe("a chat pane", () => {
         return { messages: unread.filter((m) => m.localId > after), hasMore: false };
       }
       if (url.pathname.endsWith("/conversations/alice") && method === "GET") return { status: 404 };
-      if (method === "POST") return { status: 204 };
+      if (method === "POST") return { status: url.pathname.endsWith("/messages") ? 201 : 204 };
       return undefined;
     }, "administrator");
     net.frame("chat.unread", {

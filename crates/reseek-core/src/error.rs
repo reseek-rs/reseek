@@ -5,13 +5,13 @@ use api_types::ErrorBody;
 use http::StatusCode;
 
 /// The error code of a call the missing Soulseek connection refused.
-const UNAVAILABLE: &str = "soulseek_unavailable";
+const UNAVAILABLE: &str = "soulseekUnavailable";
 
 /// The error code of a request whose session's user the configuration gives no role right now.
-const WITHHELD: &str = "access_withheld";
+const WITHHELD: &str = "accessWithheld";
 
 /// The error code of an event stream asked for a topic the principal's role may not follow.
-const TOPIC_FORBIDDEN: &str = "topic_forbidden";
+const TOPIC_FORBIDDEN: &str = "topicForbidden";
 
 /// What an error tells the client in a header of its own.
 #[derive(Debug, Clone, Copy)]

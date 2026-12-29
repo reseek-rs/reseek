@@ -79,7 +79,7 @@ export const activityParts = (e: ActivityEntry, size: (bytes: number) => string)
             { kind: "muted", text: ` after ${size(k.bytes)}` }
           ];
     case "privateRoom": {
-      const room: Part = { kind: "room", name: k.room };
+      const room: Part = { kind: "room", name: k.roomName };
       return {
         added: [t("You were added to the private room "), room],
         removed: [t("You were removed from the private room "), room],

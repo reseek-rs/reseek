@@ -219,7 +219,7 @@ pub struct RoomHistory {
 #[into_params(parameter_in = Query)]
 pub struct RoomHistoryListQuery {
   /// only this room, every room with stored messages when left out
-  pub room: Option<String>,
+  pub room_name: Option<String>,
 }
 
 /// Every room with stored messages, the reply of `GET /rooms/history`.

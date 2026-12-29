@@ -64,7 +64,8 @@ pub enum ActivityKind {
   /// our membership of a private room changed
   PrivateRoom {
     /// the room
-    room: String,
+    #[serde(rename = "roomName")]
+    room_name: String,
     /// what changed
     change: PrivateRoomChange,
   },

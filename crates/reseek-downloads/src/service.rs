@@ -39,9 +39,9 @@ fn client_transfer(transfer: &soulseek_client::transfer::Transfer) -> serde_json
     "startOffset": transfer.start_offset,
     "bytesTransferred": transfer.bytes_transferred,
     "averageSpeed": transfer.average_speed,
-    "startTime": time(transfer.start_time),
-    "endTime": time(transfer.end_time),
-    "ipEndPoint": transfer.address.map(|e| e.to_string()),
+    "startedAt": time(transfer.start_time),
+    "endedAt": time(transfer.end_time),
+    "endpoint": transfer.address.map(|e| e.to_string()),
     "error": transfer.error.as_ref().map(ToString::to_string),
   })
 }

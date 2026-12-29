@@ -23,7 +23,7 @@ describe("a file's report", () => {
   it("drops the answer for the file it showed before", async () => {
     let answerA!: () => void;
     fakeNetwork((url) => {
-      if (url.pathname.endsWith("/analysis/queue")) return { jobs: [], backlog: 0 };
+      if (url.pathname.endsWith("/analysis/queue")) return { entries: [], backlog: 0 };
       if (url.pathname.includes(encodePath("a.flac"))) {
         return new Promise((resolve) => (answerA = () => resolve(reportOf("a.flac"))));
       }

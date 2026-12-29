@@ -5,7 +5,7 @@ import { encodePath } from "#lib/transfers/content.js";
 export type Report = Schemas["AudioAnalysis"];
 export type Layout = Schemas["SpectrogramLayout"];
 export type Guide = Schemas["GuideLine"];
-export type Job = Schemas["AnalysisJob"];
+export type Job = Schemas["AnalysisQueueEntry"];
 export type Judgment = Schemas["Judgment"];
 export type Scale = Layout["scale"];
 

@@ -414,11 +414,11 @@ test("analyzes a file and queues a folder from the Files screen", async ({ page 
       queuedAt: "2026-10-27T18:00:00Z",
       startedAt: null,
       progress: null
-    }) satisfies Schemas["AnalysisJob"];
+    }) satisfies Schemas["AnalysisQueueEntry"];
   await page.route("**/api/v0/analysis/queue", (route) =>
     route.fulfill({
       json: {
-        jobs: [job(newId(), "track.flac"), ...queued.map((q) => job(q.id, q.path))],
+        entries: [job(newId(), "track.flac"), ...queued.map((q) => job(q.id, q.path))],
         backlog: 0
       }
     })

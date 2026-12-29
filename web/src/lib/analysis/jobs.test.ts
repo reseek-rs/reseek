@@ -36,7 +36,7 @@ describe("the analysis queue", () => {
     vi.useFakeTimers();
     queue = [];
     reads.mockReset();
-    reads.mockImplementation(async () => ({ ok: true, data: { jobs: queue, backlog: 0 } }));
+    reads.mockImplementation(async () => ({ ok: true, data: { entries: queue, backlog: 0 } }));
     listeners.clear();
     vi.spyOn(live, "on").mockImplementation((type, handler) => {
       listeners.set(type, handler as (data: unknown) => void);

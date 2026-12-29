@@ -21,11 +21,10 @@ use api_types::Page;
 use api_types::reports::{
   DirectionSummaries, DirectoriesQuery, DirectoryCount, FailureCount, FailureCountsQuery,
   FailuresQuery, HistogramQuery, LeaderboardEntry, LeaderboardQuery, SummaryQuery, SummaryReport,
-  TransferFailure, UserReport, UserReportQuery,
+  TransferFailure, UserReport,
 };
 use api_types::telemetry::PrometheusMetric;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use reseek_core::error::ServiceError;
 use reseek_shares::db::Database;
 use tokio_util::sync::CancellationToken;
@@ -116,30 +115,12 @@ fn is_kpi(name: &str) -> bool {
     || (name.starts_with("node_") && !name.starts_with("node_cpu"))
 }
 
-/// The window the API filled into a query.
-fn window(
-  since: Option<DateTime<Utc>>,
-  before: Option<DateTime<Utc>>,
-) -> Result<Window, ServiceError> {
-  match (since, before) {
-    (Some(since), Some(before)) => Ok(Window { since, before }),
-    _ => Err(ServiceError::internal(
-      "a report was asked for with its window left open",
-    )),
-  }
-}
-
 /// A failed report as the API answers it, logged with the report and its window.
-fn failed(
-  report: &str,
-  since: Option<DateTime<Utc>>,
-  before: Option<DateTime<Utc>>,
-  e: impl std::fmt::Display,
-) -> ServiceError {
+fn failed(report: &str, window: Window, e: impl std::fmt::Display) -> ServiceError {
   error!(
     report,
-    since = ?since,
-    before = ?before,
+    since = %window.since,
+    before = %window.before,
     error = %e,
     "Error fetching report"
   );
@@ -163,84 +144,85 @@ impl ReportService for Telemetry {
     ))
   }
 
-  async fn summary(&self, query: SummaryQuery) -> Result<SummaryReport, ServiceError> {
-    let (since, before) = (query.since, query.before);
+  async fn summary(
+    &self,
+    window: Window,
+    query: SummaryQuery,
+  ) -> Result<SummaryReport, ServiceError> {
     self
       .reports
-      .summary(window(since, before)?, query)
+      .summary(window, query)
       .await
-      .map_err(|e| failed("summary", since, before, e))
+      .map_err(|e| failed("summary", window, e))
   }
 
   async fn histogram(
     &self,
-    query: HistogramQuery,
+    window: Window,
     width: Width,
+    query: HistogramQuery,
   ) -> Result<BTreeMap<String, DirectionSummaries>, ServiceError> {
-    let (since, before) = (query.since, query.before);
-    match self
-      .reports
-      .histogram(window(since, before)?, width, query)
-      .await
-    {
+    match self.reports.histogram(window, width, query).await {
       Ok(histogram) => Ok(histogram),
       Err(e @ HistogramError::TooManyBuckets(_)) => Err(ServiceError::bad_request(e.to_string())),
-      Err(HistogramError::Db(e)) => Err(failed("histogram", since, before, e)),
+      Err(HistogramError::Db(e)) => Err(failed("histogram", window, e)),
     }
   }
 
   async fn leaderboard(
     &self,
+    window: Window,
     query: LeaderboardQuery,
   ) -> Result<Page<LeaderboardEntry>, ServiceError> {
-    let (since, before) = (query.since, query.before);
     self
       .reports
-      .leaderboard(window(since, before)?, query)
+      .leaderboard(window, query)
       .await
-      .map_err(|e| failed("leaderboard", since, before, e))
+      .map_err(|e| failed("leaderboard", window, e))
   }
 
-  async fn failures(&self, query: FailuresQuery) -> Result<Page<TransferFailure>, ServiceError> {
-    let (since, before) = (query.since, query.before);
+  async fn failures(
+    &self,
+    window: Window,
+    query: FailuresQuery,
+  ) -> Result<Page<TransferFailure>, ServiceError> {
     self
       .reports
-      .failures(window(since, before)?, query)
+      .failures(window, query)
       .await
-      .map_err(|e| failed("failures", since, before, e))
+      .map_err(|e| failed("failures", window, e))
   }
 
   async fn failure_counts(
     &self,
+    window: Window,
     query: FailureCountsQuery,
   ) -> Result<Page<FailureCount>, ServiceError> {
-    let (since, before) = (query.since, query.before);
     self
       .reports
-      .failure_counts(window(since, before)?, query)
+      .failure_counts(window, query)
       .await
-      .map_err(|e| failed("failure counts", since, before, e))
+      .map_err(|e| failed("failure counts", window, e))
   }
 
   async fn directories(
     &self,
+    window: Window,
     query: DirectoriesQuery,
   ) -> Result<Page<DirectoryCount>, ServiceError> {
-    let (since, before) = (query.since, query.before);
     self
       .reports
-      .directories(window(since, before)?, query)
+      .directories(window, query)
       .await
-      .map_err(|e| failed("directories", since, before, e))
+      .map_err(|e| failed("directories", window, e))
   }
 
-  async fn user(&self, username: &str, query: UserReportQuery) -> Result<UserReport, ServiceError> {
-    let (since, before) = (query.since, query.before);
+  async fn user(&self, username: &str, window: Window) -> Result<UserReport, ServiceError> {
     self
       .reports
-      .user(username, window(since, before)?)
+      .user(username, window)
       .await
-      .map_err(|e| failed("user", since, before, e))
+      .map_err(|e| failed("user", window, e))
   }
 }
 
