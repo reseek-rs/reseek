@@ -396,7 +396,7 @@ export const state = (): Schemas["State"] => ({
 
 export const applicationRoutes: Route[] = [
   get("/api/v0/application", state),
-  get("/api/v0/application/version/latest", () => VERSION),
+  get("/api/v0/application/version", () => VERSION),
   get("/api/v0/application/release", () => RELEASE),
   get("/api/v0/application/privileges", () => state().user.privileges),
   get("/api/v0/application/data", () =>

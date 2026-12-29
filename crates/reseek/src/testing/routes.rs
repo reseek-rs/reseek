@@ -149,7 +149,7 @@ fn query(route: &str) -> Option<&'static str> {
     "/api/v0/telemetry/reports/transfers/leaderboard"
     | "/api/v0/telemetry/reports/transfers/failures"
     | "/api/v0/telemetry/reports/transfers/failures/counts" => Some("direction=download"),
-    "/api/v0/messages/search" => Some("q=hello"),
+    "/api/v0/messages" => Some("q=hello"),
     route if route.ends_with("/export") => Some("format=json"),
     _ => None,
   }
@@ -175,7 +175,7 @@ fn body(method: &Method, route: &str) -> Option<Payload> {
     ("PUT", "/api/v0/users/{username}/groups") => json(json!({ "groups": [] })),
     ("POST", "/api/v0/groups/{name}/members/move") => json(json!({ "to": "friends" })),
     ("PUT", "/api/v0/users/{username}/block") => json(json!({})),
-    ("POST", "/api/v0/users/blocked/import") => Some(Payload::Text("alice\n")),
+    ("POST", "/api/v0/blocks/import") => Some(Payload::Text("alice\n")),
     ("POST", "/api/v0/conversations/{username}/messages") => json(json!({ "message": "hello" })),
     ("PUT", r) if r.ends_with("/notify") => json(json!({ "notify": "all" })),
     ("PUT", "/api/v0/conversations/{username}/draft") => json(json!({ "draft": "hel" })),

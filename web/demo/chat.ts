@@ -423,5 +423,5 @@ export const chatRoutes: Route[] = [
   ),
   get("/api/v0/chat/pins", pins),
   json("put", "/api/v0/chat/pins", ({ body }) => ({ revision: pins().revision + 1, pins: body })),
-  get("/api/v0/messages/search", ({ query }) => search(query))
+  get("/api/v0/messages", ({ query }) => search(query))
 ];

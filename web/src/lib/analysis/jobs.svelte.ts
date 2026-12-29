@@ -78,7 +78,7 @@ class Jobs {
     const turn = ++this.#turn;
     this.#reading = true;
     this.#queuedDuring = [];
-    const outcome = await call(() => api.GET("/api/v0/analysis/jobs"));
+    const outcome = await call(() => api.GET("/api/v0/analysis/queue"));
     if (turn !== this.#turn) return;
     this.#reading = false;
     if (outcome.ok) {
@@ -113,7 +113,7 @@ class Jobs {
   /** Takes a file off the queue, or stops its analysis, saying so when the daemon refuses */
   async cancel(id: string) {
     const outcome = await call(() =>
-      api.DELETE("/api/v0/analysis/jobs/{id}", { params: { path: { id } } })
+      api.DELETE("/api/v0/analysis/queue/{id}", { params: { path: { id } } })
     );
     void this.refresh();
     if (!outcome.ok) toast(`Could not cancel the analysis: ${outcome.error}`, "error");

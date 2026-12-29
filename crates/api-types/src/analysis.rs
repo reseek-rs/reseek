@@ -487,7 +487,7 @@ pub enum AnalysisJobState {
   Running,
 }
 
-/// The analysis queue, as `GET /analysis/jobs` answers it.
+/// The analysis queue, as `GET /analysis/queue` answers it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalysisQueue {
@@ -497,7 +497,7 @@ pub struct AnalysisQueue {
   pub backlog: u32,
 }
 
-/// A file waiting for or under analysis, an entry of `GET /analysis/jobs`.
+/// A file waiting for or under analysis, an entry of `GET /analysis/queue`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalysisJob {

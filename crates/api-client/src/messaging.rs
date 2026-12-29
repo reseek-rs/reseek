@@ -274,8 +274,8 @@ impl Client {
     bytes(self.get(route.query(&ExportQuery { format })?)).await
   }
 
-  /// `GET /messages/search`: searches what was said.
+  /// `GET /messages`: searches what was said.
   pub async fn search_messages(&self, query: &MessageSearchQuery) -> Result<Page<MessageHit>> {
-    json(self.get(Route::new("messages/search").query(query)?)).await
+    json(self.get(Route::new("messages").query(query)?)).await
   }
 }

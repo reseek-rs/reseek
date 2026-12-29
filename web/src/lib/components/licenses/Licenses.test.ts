@@ -19,7 +19,7 @@ it.each([
   ["off", false]
 ])("the country data of %s has the link to DB-IP: %s", async (source, linked) => {
   fakeNetwork((url) =>
-    url.pathname.endsWith("/users/country-database") ? { source, refreshedAt: null } : undefined
+    url.pathname.endsWith("/country-database") ? { source, refreshedAt: null } : undefined
   );
   const component = mount(Licenses, {
     target: document.body,
@@ -31,9 +31,7 @@ it.each([
 });
 
 it("keeps the link to DB-IP when the country source does not load", async () => {
-  fakeNetwork((url) =>
-    url.pathname.endsWith("/users/country-database") ? { status: 500 } : undefined
-  );
+  fakeNetwork((url) => (url.pathname.endsWith("/country-database") ? { status: 500 } : undefined));
   const component = mount(Licenses, {
     target: document.body,
     props: { query: new URLSearchParams(), onquery: () => {} }

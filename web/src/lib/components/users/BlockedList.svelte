@@ -44,7 +44,7 @@
   import Username from "./Username.svelte";
 
   // the blocks in force: ours, and the configuration's, which only the configuration lifts
-  const blocked = Loader.keyed("users/blocked", () => call(() => api.GET("/api/v0/users/blocked")));
+  const blocked = Loader.keyed("blocks", () => call(() => api.GET("/api/v0/blocks")));
   const freeze = new Freeze();
   const reload = keepCurrent(
     () => void blocked.load(),
@@ -135,7 +135,7 @@
     if (sending) return;
     sending = true;
     const outcome = await call(() =>
-      api.POST("/api/v0/users/blocked/import", {
+      api.POST("/api/v0/blocks/import", {
         body: text,
         headers: { "Content-Type": "text/plain" },
         bodySerializer: (body) => body
@@ -163,7 +163,7 @@
       icon="start"
       variant="outline"
       size="sm"
-      href={`${root()}/api/v0/users/blocked/export?format=text`}
+      href={`${root()}/api/v0/blocks/export?format=text`}
       download="blocked.txt">
       <DownloadIcon />Export
     </Button>
@@ -171,7 +171,7 @@
       icon="start"
       variant="outline"
       size="sm"
-      href={`${root()}/api/v0/users/blocked/export?format=json`}
+      href={`${root()}/api/v0/blocks/export?format=json`}
       download="blocked.json">
       <DownloadIcon />Export JSON
     </Button>

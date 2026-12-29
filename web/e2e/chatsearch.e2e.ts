@@ -87,7 +87,7 @@ const fakeSearch = async (page: Page, stream: FakeStream) => {
       : [];
     return route.fulfill({ json: { items: users, total: users.length } });
   });
-  await page.route("**/api/v0/messages/search**", (route) => {
+  await page.route("**/api/v0/messages?**", (route) => {
     const asked = new URL(route.request().url()).searchParams;
     const wanted = asked.get("kind") === "rooms" ? "room" : asked.get("kind");
     const hits = HITS.filter(

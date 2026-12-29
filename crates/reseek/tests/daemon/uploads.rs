@@ -899,7 +899,7 @@ async fn blocking_a_user_or_importing_their_block_cancels_their_queued_uploads()
   assert!(cancel.is_cancelled());
   assert!(!kept.is_cancelled());
   assert_eq!(uploads.cancel_reason(queued), Some("Blocked"));
-  let import = text_request("POST", "/api/v0/users/blocked/import", "alice\n");
+  let import = text_request("POST", "/api/v0/blocks/import", "alice\n");
   assert_eq!(app.send(import).await.status, 200);
   assert!(kept.is_cancelled(), "an imported block cancels them too");
 }

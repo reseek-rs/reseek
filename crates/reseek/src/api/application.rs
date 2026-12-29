@@ -3,7 +3,7 @@
 //! Diagnostics that the API document leaves out are here too.
 
 use api_types::application::{
-  ApplicationVersion, Connecting, DatabaseFile, DisconnectReason, StatusChange, VersionLatestQuery,
+  Connecting, DatabaseFile, DisconnectReason, StatusChange, VersionQuery,
 };
 use api_types::auth::Role;
 use api_types::files::ContentQuery;
@@ -34,7 +34,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(shut_down))
     .routes(routes!(restart))
     .routes(routes!(get_version))
-    .routes(routes!(get_latest_version))
     .routes(routes!(get_release))
     .routes(routes!(get_server))
     .routes(routes!(connect))
@@ -106,35 +105,19 @@ async fn restart(
   Ok(StatusCode::NO_CONTENT)
 }
 
-/// The running version.
-#[utoipa::path(
-  get, path = "/application/version", tag = "application",
-  responses(
-    (status = 200, body = ApplicationVersion), (status = 401, body = api_types::ErrorBody)
-  )
-)]
-async fn get_version(
-  State(app): State<AppState>,
-  _caller: Authorized<AnyRole>,
-) -> Json<ApplicationVersion> {
-  Json(ApplicationVersion {
-    version: app.state.current().version.current.clone(),
-  })
-}
-
 /// The running version and the newest release the last check found. `refresh` checks now,
 /// which takes the ReadWrite role.
 #[utoipa::path(
-  get, path = "/application/version/latest", tag = "application", params(VersionLatestQuery),
+  get, path = "/application/version", tag = "application", params(VersionQuery),
   responses(
     (status = 200, body = VersionInfo), (status = 401, body = api_types::ErrorBody),
     (status = 403, body = api_types::ErrorBody), (status = 502, body = api_types::ErrorBody)
   )
 )]
-async fn get_latest_version(
+async fn get_version(
   State(app): State<AppState>,
   caller: Authorized<AnyRole>,
-  Query(query): Query<VersionLatestQuery>,
+  Query(query): Query<VersionQuery>,
 ) -> Result<Json<VersionInfo>, ApiError> {
   if !query.refresh {
     return Ok(Json(app.state.current().version.clone()));

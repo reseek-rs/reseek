@@ -168,19 +168,19 @@ impl Client {
     json(self.get(Route::new("analysis").query(query)?)).await
   }
 
-  /// `GET /analysis/jobs`: the analyses queued and running, and the backlog of batches.
+  /// `GET /analysis/queue`: the analyses queued and running, and the backlog of batches.
   pub async fn analysis_jobs(&self) -> Result<AnalysisQueue> {
-    json(self.get(Route::new("analysis/jobs"))).await
+    json(self.get(Route::new("analysis/queue"))).await
   }
 
-  /// `DELETE /analysis/jobs`: takes every waiting analysis off the queue and drops the backlog.
+  /// `DELETE /analysis/queue`: takes every waiting analysis off the queue and drops the backlog.
   pub async fn clear_analysis_jobs(&self) -> Result<()> {
-    done(self.delete(Route::new("analysis/jobs"))).await
+    done(self.delete(Route::new("analysis/queue"))).await
   }
 
-  /// `DELETE /analysis/jobs/{id}`: takes a queued analysis off the queue or stops a running one.
+  /// `DELETE /analysis/queue/{id}`: takes a queued analysis off the queue or stops a running one.
   pub async fn cancel_analysis_job(&self, id: Uuid) -> Result<()> {
-    done(self.delete(Route::new("analysis/jobs").then(&id.to_string()))).await
+    done(self.delete(Route::new("analysis/queue").then(&id.to_string()))).await
   }
 
   /// `GET .../analysis/windows/{index}`: the spectrum of one window of a file's analysis.

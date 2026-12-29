@@ -68,7 +68,7 @@ fn kept(app: &TestApp) -> usize {
 /// only what the test asked for.
 async fn settled(app: &TestApp) {
   eventually("the analyses finished", async || {
-    let (status, queue) = app.call("GET", "/api/v0/analysis/jobs", None).await;
+    let (status, queue) = app.call("GET", "/api/v0/analysis/queue", None).await;
     assert_eq!(status, 200);
     queue["jobs"].as_array().unwrap().is_empty() && queue["backlog"] == 0
   })
@@ -469,10 +469,14 @@ async fn a_queued_analysis_can_be_canceled_and_a_window_read() {
     ids.push(created["jobId"].as_str().unwrap().to_string());
   }
   let (status, _) = app
-    .call("DELETE", &format!("/api/v0/analysis/jobs/{}", ids[2]), None)
+    .call(
+      "DELETE",
+      &format!("/api/v0/analysis/queue/{}", ids[2]),
+      None,
+    )
     .await;
   assert_eq!(status, 204);
-  let (_, queue) = app.call("GET", "/api/v0/analysis/jobs", None).await;
+  let (_, queue) = app.call("GET", "/api/v0/analysis/queue", None).await;
   let jobs = &queue["jobs"];
   let listed: Vec<&str> = jobs
     .as_array()
@@ -494,7 +498,7 @@ async fn a_queued_analysis_can_be_canceled_and_a_window_read() {
     .unwrap();
   assert_eq!(waiting["root"], "downloads");
   assert_eq!(waiting["state"], "queued");
-  let unknown = format!("/api/v0/analysis/jobs/{}", uuid::Uuid::new_v4());
+  let unknown = format!("/api/v0/analysis/queue/{}", uuid::Uuid::new_v4());
   assert_eq!(app.call("DELETE", &unknown, None).await.0, 404);
   release(&app, held);
   settled(&app).await;
@@ -641,9 +645,9 @@ async fn clearing_the_queue_cancels_the_waiting_files_and_the_running_one_goes_o
     )
     .await;
   assert_eq!(status, 202, "{answer}");
-  let (status, _) = app.call("DELETE", "/api/v0/analysis/jobs", None).await;
+  let (status, _) = app.call("DELETE", "/api/v0/analysis/queue", None).await;
   assert_eq!(status, 204);
-  let (_, queue) = app.call("GET", "/api/v0/analysis/jobs", None).await;
+  let (_, queue) = app.call("GET", "/api/v0/analysis/queue", None).await;
   assert_eq!(queue["backlog"], 0, "{queue}");
   let jobs = queue["jobs"].as_array().unwrap();
   assert!(

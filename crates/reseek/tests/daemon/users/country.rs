@@ -205,7 +205,7 @@ async fn a_blocked_country_is_refused_only_while_there_is_a_database() {
   };
   assert_eq!(refused("192.0.2.9").await, "not in SE");
   assert_eq!(refused("198.51.100.7").await, NOT_SHARED, "not blocked");
-  let (_, blocked) = app.call("GET", "/api/v0/users/blocked", None).await;
+  let (_, blocked) = app.call("GET", "/api/v0/blocks", None).await;
   assert_eq!(blocked["rules"]["countries"], json!(["SE"]));
 
   app
@@ -344,9 +344,7 @@ async fn a_user_is_shown_in_their_addresss_country_until_the_server_says_another
 async fn the_source_is_told_with_when_it_was_refreshed() {
   let app = app(&config("off"), &[]).await;
   let source = async || {
-    let (status, body) = app
-      .call("GET", "/api/v0/users/country-database", None)
-      .await;
+    let (status, body) = app.call("GET", "/api/v0/country-database", None).await;
     assert_eq!(status, 200);
     (body["source"].clone(), body["refreshedAt"].is_null())
   };

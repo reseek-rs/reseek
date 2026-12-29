@@ -4,24 +4,15 @@
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-/// The query of `GET /application/version/latest`.
+/// The query of `GET /application/version`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
-pub struct VersionLatestQuery {
+pub struct VersionQuery {
   /// read the release feed now instead of returning what the last check found; needs
   /// ReadWrite or above
   #[serde(default)]
   pub refresh: bool,
-}
-
-/// The running version, the answer of `GET /application/version`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ApplicationVersion {
-  /// the semantic version
-  #[schema(example = "0.1.0")]
-  pub version: String,
 }
 
 /// Why the client disconnects from the Soulseek server, the body of `POST /server/disconnect`.

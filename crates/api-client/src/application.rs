@@ -1,9 +1,7 @@
 //! The application calls: the state document, the version, stopping and restarting, the
 //! server connection, the database files, the log and diagnostics.
 
-use api_types::application::{
-  ApplicationVersion, Connecting, DatabaseFile, DisconnectReason, VersionLatestQuery,
-};
+use api_types::application::{Connecting, DatabaseFile, DisconnectReason, VersionQuery};
 use api_types::files::FilesystemFile;
 use api_types::logs::LogRecord;
 use api_types::state::{ServerState, State, VersionInfo};
@@ -27,14 +25,10 @@ impl Client {
     done(self.post(Route::new("application/restart"))).await
   }
 
-  /// `GET /application/version`: the running version.
-  pub async fn version(&self) -> Result<ApplicationVersion> {
-    json(self.get(Route::new("application/version"))).await
-  }
-
-  /// `GET /application/version/latest`: the version state, checked now with `refresh`.
-  pub async fn latest_version(&self, refresh: bool) -> Result<VersionInfo> {
-    let route = Route::new("application/version/latest").query(&VersionLatestQuery { refresh })?;
+  /// `GET /application/version`: the running version and the newest release, checked now
+  /// with `refresh`.
+  pub async fn version(&self, refresh: bool) -> Result<VersionInfo> {
+    let route = Route::new("application/version").query(&VersionQuery { refresh })?;
     json(self.get(route)).await
   }
 

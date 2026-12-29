@@ -37,7 +37,7 @@ const answers = (url: URL) => {
   }
   if (url.pathname.endsWith("/rooms/history")) return { rooms: [] };
   if (url.pathname.endsWith("/users")) return { items: [], total: 0 };
-  if (url.pathname.endsWith("/messages/search")) {
+  if (url.pathname.endsWith("/api/v0/messages")) {
     return { items: [hit(1, "alice"), hit(2, "bob")], total: 2 };
   }
   return undefined;

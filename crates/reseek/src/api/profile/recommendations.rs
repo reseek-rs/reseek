@@ -85,7 +85,7 @@ fn interest_of(text: &str) -> Result<String, ServiceError> {
 
 /// Interests the server recommends to us from what we like and hate.
 #[utoipa::path(
-  get, path = "/interests/recommendations", tag = "profile",
+  get, path = "/recommendations", tag = "profile",
   responses(
     (status = 200, body = Recommendations), (status = 401, body = api_types::ErrorBody),
     (status = 502, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
@@ -107,7 +107,7 @@ async fn personal(
 
 /// Interests popular across the whole network.
 #[utoipa::path(
-  get, path = "/interests/popular", tag = "profile",
+  get, path = "/recommendations/popular", tag = "profile",
   responses(
     (status = 200, body = Recommendations), (status = 401, body = api_types::ErrorBody),
     (status = 502, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
@@ -129,7 +129,7 @@ async fn popular(
 
 /// Users whose interests are like ours, most alike first.
 #[utoipa::path(
-  get, path = "/interests/similar-users", tag = "profile",
+  get, path = "/recommendations/users", tag = "profile",
   responses(
     (status = 200, body = Vec<SimilarUser>), (status = 401, body = api_types::ErrorBody),
     (status = 502, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)

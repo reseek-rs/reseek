@@ -544,7 +544,7 @@ export const userRoutes: Route[] = [
     theirActivity(path.username, query)
   ),
   bytes("get", "/api/v0/users/{username}/picture", ({ path }) => picture(path.username)),
-  bytes("get", "/api/v0/users/blocked/export", ({ query }) =>
+  bytes("get", "/api/v0/blocks/export", ({ query }) =>
     query.get("format") === "text"
       ? {
           type: "text/plain; charset=utf-8",
@@ -555,7 +555,7 @@ export const userRoutes: Route[] = [
           body: new TextEncoder().encode(JSON.stringify(BLOCKED.map(block)))
         }
   ),
-  get("/api/v0/users/blocked", () => ({
+  get("/api/v0/blocks", () => ({
     rules: {
       networks: BLOCK_RULES.networks,
       countries: BLOCK_RULES.countries,
@@ -570,8 +570,8 @@ export const userRoutes: Route[] = [
     scopes: body.scopes ?? ["uploads"],
     addresses: []
   })),
-  json("post", "/api/v0/users/blocked/import", () => ({ added: 0, skipped: 0 })),
-  get("/api/v0/users/country-database", () => ({ source: "dbIpLite", refreshedAt: ago(9_000) })),
+  json("post", "/api/v0/blocks/import", () => ({ added: 0, skipped: 0 })),
+  get("/api/v0/country-database", () => ({ source: "dbIpLite", refreshedAt: ago(9_000) })),
   get("/api/v0/groups", groupList),
   empty("put", "/api/v0/users/{username}/groups", ({ path, body }) => {
     for (const users of byHand.values()) users.delete(path.username);
@@ -585,12 +585,12 @@ export const userRoutes: Route[] = [
     for (const username of moved) putIn(body.to, username);
     return { users: moved.length };
   }),
-  get("/api/v0/interests/popular", () => recommendations(3)),
-  get("/api/v0/interests/recommendations", () => recommendations(1)),
+  get("/api/v0/recommendations/popular", () => recommendations(3)),
+  get("/api/v0/recommendations", () => recommendations(1)),
   get("/api/v0/interests/{interest}/recommendations", ({ path }) =>
     recommendations(path.interest.length)
   ),
-  get("/api/v0/interests/similar-users", () =>
+  get("/api/v0/recommendations/users", () =>
     USERS.slice(0, 20).map((username, i) => ({ username, rating: 20 - i }))
   ),
   get("/api/v0/interests/{interest}/users", ({ path }) =>

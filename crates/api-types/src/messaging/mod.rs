@@ -114,7 +114,7 @@ pub enum MessageSearchKind {
   Rooms,
 }
 
-/// The query of `GET /messages/search`.
+/// The query of `GET /messages`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]

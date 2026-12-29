@@ -41,7 +41,7 @@ export class InterestFinder {
     const shown = this.shown;
     const read = (outcome: Outcome<Recommendations>, popularInstead = false): Outcome<Read> =>
       outcome.ok ? { ok: true, data: { lists: outcome.data, popularInstead } } : outcome;
-    const popular = () => call(() => api.GET("/api/v0/interests/popular"));
+    const popular = () => call(() => api.GET("/api/v0/recommendations/popular"));
     if (shown.kind === "related") {
       return read(
         await call(() =>
@@ -52,13 +52,13 @@ export class InterestFinder {
       );
     }
     if (shown.kind === "popular") return read(await popular());
-    const ours = await call(() => api.GET("/api/v0/interests/recommendations"));
+    const ours = await call(() => api.GET("/api/v0/recommendations"));
     return ours.ok && empty(ours.data) ? read(await popular(), true) : read(ours);
   }
 
   async #users(): Promise<Outcome<UserLine[]>> {
     const of = this.interest;
-    if (of === null) return call(() => api.GET("/api/v0/interests/similar-users"));
+    if (of === null) return call(() => api.GET("/api/v0/recommendations/users"));
     const outcome = await call(() =>
       api.GET("/api/v0/interests/{interest}/users", { params: { path: { interest: of } } })
     );

@@ -26,7 +26,7 @@ describe("importing blocks", () => {
     const held = new Promise<void>((done) => (release = done));
     const net = fakeNetwork(async (url, method) => {
       if (method === "GET")
-        return url.pathname.endsWith("/users/blocked") ? { users: [], rules: null } : undefined;
+        return url.pathname.endsWith("/blocks") ? { users: [], rules: null } : undefined;
       await held;
       return { status: 400, body: { error: "not a block list" } };
     });
@@ -75,11 +75,11 @@ describe("the blocked list", () => {
       createdAt: "2026-10-26T10:00:00Z"
     };
     const net = connected((url) =>
-      url.pathname.endsWith("/users/blocked") ? { users: [bob], rules: null } : undefined
+      url.pathname.endsWith("/blocks") ? { users: [bob], rules: null } : undefined
     );
     const component = mount(BlockedList, { target: document.body });
     await flush();
-    const reads = () => net.requests.filter((r) => r.url.pathname.endsWith("/blocked")).length;
+    const reads = () => net.requests.filter((r) => r.url.pathname.endsWith("/blocks")).length;
     const before = reads();
 
     // the pointer pressed in the list holds it, as for a selection

@@ -18,7 +18,7 @@ vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 /** Answers the screen's reads of the analysis reports and queue with none, and the rest by `listing` */
 const withoutAnalyses = (listing: (url: URL) => unknown) => (url: URL) => {
   if (url.pathname.endsWith("/analysis")) return { items: [], total: 0 };
-  if (url.pathname.endsWith("/analysis/jobs")) return { jobs: [], backlog: 0 };
+  if (url.pathname.endsWith("/analysis/queue")) return { jobs: [], backlog: 0 };
   return listing(url);
 };
 

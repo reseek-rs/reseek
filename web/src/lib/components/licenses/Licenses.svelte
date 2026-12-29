@@ -32,8 +32,8 @@
 
   let { query, onquery }: Props = $props();
 
-  const countries = Loader.keyed("users/country-database", () =>
-    call(() => api.GET("/api/v0/users/country-database"))
+  const countries = Loader.keyed("country-database", () =>
+    call(() => api.GET("/api/v0/country-database"))
   );
   void countries.load();
 

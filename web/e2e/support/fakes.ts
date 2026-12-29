@@ -602,7 +602,7 @@ export const fakeAnalysis = async (page: Page, { stale = false, duration = 30.5 
     (route) => {
       const { pathname } = new URL(route.request().url());
       const method = route.request().method();
-      if (pathname.endsWith("/analysis/jobs")) {
+      if (pathname.endsWith("/analysis/queue")) {
         return route.fulfill({ json: { jobs: [], backlog: 0 } satisfies Schemas["AnalysisQueue"] });
       }
       // the list the chips and filters read: the download's report, and one of a file in Files

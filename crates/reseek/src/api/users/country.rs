@@ -17,7 +17,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 
 /// Where the countries of users' addresses come from, and when the database was last refreshed.
 #[utoipa::path(
-  get, path = "/users/country-database", tag = "users",
+  get, path = "/country-database", tag = "users",
   responses((status = 200, body = CountryDatabase), (status = 401, body = api_types::ErrorBody))
 )]
 async fn country_database(

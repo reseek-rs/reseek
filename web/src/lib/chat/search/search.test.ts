@@ -32,7 +32,7 @@ describe("a chat search", () => {
   });
 
   const searches = (net: { requests: { url: URL }[] }) =>
-    net.requests.filter((r) => r.url.pathname.endsWith("/messages/search"));
+    net.requests.filter((r) => r.url.pathname.endsWith("/api/v0/messages"));
 
   it("reads a text once, so Enter can wait on the read the typing started", async () => {
     const net = fakeNetwork((url) => answers(url) ?? { items: [hit], total: 1 });

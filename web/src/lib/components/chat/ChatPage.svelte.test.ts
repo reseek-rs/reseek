@@ -99,7 +99,7 @@ describe("the chat page", () => {
     installMedia();
     session.principal = { name: "me", role: "readWrite" } as never;
     fakeNetwork((url) =>
-      url.pathname.endsWith("/messages/search") ? { items: [], total: 2 } : undefined
+      url.pathname.endsWith("/api/v0/messages") ? { items: [], total: 2 } : undefined
     );
     chat.rooms.reconcile([joinedRoom("jazz")]);
     component = mount(ChatPage, {
@@ -123,7 +123,7 @@ describe("the chat page", () => {
     installMedia();
     session.principal = { name: "me", role: "readWrite" } as never;
     fakeNetwork((url) => {
-      if (url.pathname.endsWith("/messages/search")) {
+      if (url.pathname.endsWith("/api/v0/messages")) {
         // the new search's messages are still on their way
         if (url.searchParams.get("q")?.includes("line")) return new Promise(() => {});
         return { items: [hit(1), hit(2)], total: 2 };
@@ -154,7 +154,7 @@ describe("the chat page", () => {
     installMedia();
     session.principal = { name: "me", role: "readWrite" } as never;
     fakeNetwork((url) => {
-      if (url.pathname.endsWith("/messages/search")) {
+      if (url.pathname.endsWith("/api/v0/messages")) {
         if (url.searchParams.get("q")?.includes("line")) {
           // the page asked for is past the end, and the last page is still on its way
           if (url.searchParams.get("offset") !== "0") return { items: [], total: 2 };

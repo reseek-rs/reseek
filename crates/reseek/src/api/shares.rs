@@ -46,7 +46,9 @@ async fn list(
 /// One share, on any host.
 #[utoipa::path(
   get, path = "/shares/{id}", tag = "shares",
-  params(("id" = String, Path, description = "the share's id")),
+  params(
+    ("id" = String, Path, description = "the share's id, the upper-case hex SHA-1 of its remote path")
+  ),
   responses(
     (status = 200, body = Share), (status = 401, body = api_types::ErrorBody),
     (status = 404, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
@@ -101,7 +103,9 @@ async fn folders(
 /// What one share holds, its own directory included.
 #[utoipa::path(
   get, path = "/shares/{id}/contents", tag = "shares",
-  params(("id" = String, Path, description = "the share's id")),
+  params(
+    ("id" = String, Path, description = "the share's id, the upper-case hex SHA-1 of its remote path")
+  ),
   responses(
     (status = 200, body = Vec<Directory>), (status = 401, body = api_types::ErrorBody),
     (status = 404, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)

@@ -519,7 +519,7 @@ async fn run_batch(
 
 /// The files being analyzed and the first of those waiting, and how many more wait.
 #[utoipa::path(
-  get, path = "/analysis/jobs", tag = "analysis",
+  get, path = "/analysis/queue", tag = "analysis",
   responses(
     (status = 200, body = AnalysisQueue), (status = 401, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
@@ -535,7 +535,7 @@ async fn jobs(
 /// Cancels every waiting and paused file of every analysis job. The files being analyzed go
 /// on; each is stopped on its own.
 #[utoipa::path(
-  delete, path = "/analysis/jobs", tag = "analysis",
+  delete, path = "/analysis/queue", tag = "analysis",
   responses(
     (status = 204, description = "cleared"), (status = 401, body = api_types::ErrorBody),
     (status = 403, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
@@ -550,10 +550,15 @@ async fn clear_jobs(
   Ok(StatusCode::NO_CONTENT)
 }
 
-/// Takes a queued analysis off the queue, or stops a running one.
+/// Takes a queued file off the analysis queue, or stops a running one.
+///
+/// An analysis job's id takes all of that job's files off.
 #[utoipa::path(
-  delete, path = "/analysis/jobs/{id}", tag = "analysis",
-  params(("id" = Uuid, Path, description = "the job's id")),
+  delete, path = "/analysis/queue/{id}", tag = "analysis",
+  params((
+    "id" = Uuid, Path,
+    description = "a queue entry's id, or an analysis job's id to take all its files off"
+  )),
   responses(
     (status = 204, description = "canceled"), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),

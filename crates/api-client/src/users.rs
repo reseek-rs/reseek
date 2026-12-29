@@ -70,14 +70,14 @@ impl Client {
     done(self.delete(about(username, "watch"))).await
   }
 
-  /// `GET /users/watched`: the users being watched.
+  /// `GET /watches`: the users being watched.
   pub async fn watched(&self) -> Result<Vec<String>> {
-    json(self.get(Route::new("users/watched"))).await
+    json(self.get(Route::new("watches"))).await
   }
 
-  /// `GET /users/cache`: what is remembered of the users seen since the start.
+  /// `GET /user-cache`: what is remembered of the users seen since the start.
   pub async fn user_cache(&self) -> Result<Vec<CachedUser>> {
-    json(self.get(Route::new("users/cache"))).await
+    json(self.get(Route::new("user-cache"))).await
   }
 
   /// `GET /users`: a page of the users directory.
@@ -165,9 +165,9 @@ impl Client {
     done(self.delete(route)).await
   }
 
-  /// `GET /users/blocked`: who is blocked and by what rule.
+  /// `GET /blocks`: who is blocked and by what rule.
   pub async fn blocked(&self, include_config: bool) -> Result<BlockedUsers> {
-    let route = Route::new("users/blocked").query(&BlockedQuery { include_config })?;
+    let route = Route::new("blocks").query(&BlockedQuery { include_config })?;
     json(self.get(route)).await
   }
 
@@ -181,33 +181,33 @@ impl Client {
     done(self.delete(about(username, "block"))).await
   }
 
-  /// `POST /users/blocked/import`: blocks every user named, one per line.
+  /// `POST /blocks/import`: blocks every user named, one per line.
   pub async fn import_blocked_names(&self, names: &[String]) -> Result<BlockImportResult> {
     let request = self
-      .post(Route::new("users/blocked/import"))
+      .post(Route::new("blocks/import"))
       .header("content-type", "text/plain")
       .body(names.join("\n"));
     json(request).await
   }
 
-  /// `POST /users/blocked/import`: blocks every user of exported blocks.
+  /// `POST /blocks/import`: blocks every user of exported blocks.
   pub async fn import_blocks(&self, blocks: &[Block]) -> Result<BlockImportResult> {
-    json(self.post(Route::new("users/blocked/import")).json(blocks)).await
+    json(self.post(Route::new("blocks/import")).json(blocks)).await
   }
 
-  /// `GET /users/blocked/export?format=json`: the blocks made through the API.
+  /// `GET /blocks/export?format=json`: the blocks made through the API.
   pub async fn export_blocks(&self) -> Result<Vec<Block>> {
     let query = ExportQuery {
       format: ExportFormat::Json,
     };
-    json(self.get(Route::new("users/blocked/export").query(&query)?)).await
+    json(self.get(Route::new("blocks/export").query(&query)?)).await
   }
 
-  /// `GET /users/blocked/export?format=text`: the blocked usernames, one per line.
+  /// `GET /blocks/export?format=text`: the blocked usernames, one per line.
   pub async fn export_blocked_names(&self) -> Result<String> {
     let query = ExportQuery {
       format: ExportFormat::Text,
     };
-    text(self.get(Route::new("users/blocked/export").query(&query)?)).await
+    text(self.get(Route::new("blocks/export").query(&query)?)).await
   }
 }

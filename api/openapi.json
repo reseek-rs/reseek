@@ -209,7 +209,7 @@
         }
       }
     },
-    "/api/v0/analysis/jobs": {
+    "/api/v0/analysis/queue": {
       "get": {
         "tags": [
           "analysis"
@@ -286,18 +286,19 @@
         }
       }
     },
-    "/api/v0/analysis/jobs/{id}": {
+    "/api/v0/analysis/queue/{id}": {
       "delete": {
         "tags": [
           "analysis"
         ],
-        "summary": "Takes a queued analysis off the queue, or stops a running one.",
+        "summary": "Takes a queued file off the analysis queue, or stops a running one.",
+        "description": "An analysis job's id takes all of that job's files off.",
         "operationId": "cancel_job",
         "parameters": [
           {
             "name": "id",
             "in": "path",
-            "description": "the job's id",
+            "description": "a queue entry's id, or an analysis job's id to take all its files off",
             "required": true,
             "schema": {
               "type": "string",
@@ -753,37 +754,8 @@
         "tags": [
           "application"
         ],
-        "summary": "The running version.",
-        "operationId": "get_version",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApplicationVersion"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/application/version/latest": {
-      "get": {
-        "tags": [
-          "application"
-        ],
         "summary": "The running version and the newest release the last check found. `refresh` checks now,\nwhich takes the ReadWrite role.",
-        "operationId": "get_latest_version",
+        "operationId": "get_version",
         "parameters": [
           {
             "name": "refresh",
@@ -1101,6 +1073,205 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/blocks": {
+      "get": {
+        "tags": [
+          "blocking"
+        ],
+        "summary": "The blocked users, those the configuration blocks with them unless `includeConfig` is\nfalse, and the configuration's blocking rules.",
+        "operationId": "blocked",
+        "parameters": [
+          {
+            "name": "includeConfig",
+            "in": "query",
+            "description": "also list the users the configuration blocks by name, and its rules",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockedUsers"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/blocks/export": {
+      "get": {
+        "tags": [
+          "blocking"
+        ],
+        "summary": "The blocks made through the API, as JSON or as one username per line.",
+        "operationId": "export_blocked",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "description": "the form to write",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ExportFormat"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Block"
+                  }
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/blocks/import": {
+      "post": {
+        "tags": [
+          "blocking"
+        ],
+        "summary": "Blocks the users of a list: plain text with one username per line and `#` comments, or the\nJSON blocks an export wrote. Users blocked already are skipped. Each block made cancels the\nuser's transfers as a block made alone does by default.",
+        "operationId": "import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Block"
+                }
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2066,6 +2237,35 @@
             }
           },
           "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/country-database": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Where the countries of users' addresses come from, and when the database was last refreshed.",
+        "operationId": "country_database",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountryDatabase"
+                }
+              }
+            }
+          },
+          "401": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4298,150 +4498,6 @@
         }
       }
     },
-    "/api/v0/interests/popular": {
-      "get": {
-        "tags": [
-          "profile"
-        ],
-        "summary": "Interests popular across the whole network.",
-        "operationId": "popular",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Recommendations"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/interests/recommendations": {
-      "get": {
-        "tags": [
-          "profile"
-        ],
-        "summary": "Interests the server recommends to us from what we like and hate.",
-        "operationId": "personal",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Recommendations"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/interests/similar-users": {
-      "get": {
-        "tags": [
-          "profile"
-        ],
-        "summary": "Users whose interests are like ours, most alike first.",
-        "operationId": "similar_users",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SimilarUser"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v0/interests/{interest}/recommendations": {
       "get": {
         "tags": [
@@ -5501,7 +5557,7 @@
         }
       }
     },
-    "/api/v0/messages/search": {
+    "/api/v0/messages": {
       "get": {
         "tags": [
           "messages"
@@ -6435,6 +6491,150 @@
             }
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/recommendations": {
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Interests the server recommends to us from what we like and hate.",
+        "operationId": "personal",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recommendations"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/recommendations/popular": {
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Interests popular across the whole network.",
+        "operationId": "popular",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recommendations"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/recommendations/users": {
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Users whose interests are like ours, most alike first.",
+        "operationId": "similar_users",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SimilarUser"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -10144,7 +10344,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "the share's id",
+            "description": "the share's id, the upper-case hex SHA-1 of its remote path",
             "required": true,
             "schema": {
               "type": "string"
@@ -10202,7 +10402,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "the share's id",
+            "description": "the share's id, the upper-case hex SHA-1 of its remote path",
             "required": true,
             "schema": {
               "type": "string"
@@ -13783,6 +13983,47 @@
         }
       }
     },
+    "/api/v0/user-cache": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "What is remembered of the users seen since the start.",
+        "operationId": "cache",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CachedUser"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v0/users": {
       "get": {
         "tags": [
@@ -13903,316 +14144,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/users/blocked": {
-      "get": {
-        "tags": [
-          "blocking"
-        ],
-        "summary": "The blocked users, those the configuration blocks with them unless `includeConfig` is\nfalse, and the configuration's blocking rules.",
-        "operationId": "blocked",
-        "parameters": [
-          {
-            "name": "includeConfig",
-            "in": "query",
-            "description": "also list the users the configuration blocks by name, and its rules",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": true
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BlockedUsers"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/users/blocked/export": {
-      "get": {
-        "tags": [
-          "blocking"
-        ],
-        "summary": "The blocks made through the API, as JSON or as one username per line.",
-        "operationId": "export_blocked",
-        "parameters": [
-          {
-            "name": "format",
-            "in": "query",
-            "description": "the form to write",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ExportFormat"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Block"
-                  }
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/users/blocked/import": {
-      "post": {
-        "tags": [
-          "blocking"
-        ],
-        "summary": "Blocks the users of a list: plain text with one username per line and `#` comments, or the\nJSON blocks an export wrote. Users blocked already are skipped. Each block made cancels the\nuser's transfers as a block made alone does by default.",
-        "operationId": "import",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Block"
-                }
-              }
-            },
-            "text/plain": {
-              "schema": {
-                "type": "string"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BlockImportResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/users/cache": {
-      "get": {
-        "tags": [
-          "users"
-        ],
-        "summary": "What is remembered of the users seen since the start.",
-        "operationId": "cache",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CachedUser"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/users/country-database": {
-      "get": {
-        "tags": [
-          "users"
-        ],
-        "summary": "Where the countries of users' addresses come from, and when the database was last refreshed.",
-        "operationId": "country_database",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountryDatabase"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/users/watched": {
-      "get": {
-        "tags": [
-          "users"
-        ],
-        "summary": "The users being watched.",
-        "operationId": "watched",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
                 }
               }
             }
@@ -16202,6 +16133,47 @@
           }
         }
       }
+    },
+    "/api/v0/watches": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "The users being watched.",
+        "operationId": "watched",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -16553,7 +16525,7 @@
       },
       "AnalysisJob": {
         "type": "object",
-        "description": "A file waiting for or under analysis, an entry of `GET /analysis/jobs`.",
+        "description": "A file waiting for or under analysis, an entry of `GET /analysis/queue`.",
         "required": [
           "id",
           "path",
@@ -16801,7 +16773,7 @@
       },
       "AnalysisQueue": {
         "type": "object",
-        "description": "The analysis queue, as `GET /analysis/jobs` answers it.",
+        "description": "The analysis queue, as `GET /analysis/queue` answers it.",
         "required": [
           "jobs",
           "backlog"
@@ -16919,20 +16891,6 @@
             "type": "number",
             "format": "double",
             "description": "where the window starts, in seconds from the start of the file"
-          }
-        }
-      },
-      "ApplicationVersion": {
-        "type": "object",
-        "description": "The running version, the answer of `GET /application/version`.",
-        "required": [
-          "version"
-        ],
-        "properties": {
-          "version": {
-            "type": "string",
-            "description": "the semantic version",
-            "example": "0.1.0"
           }
         }
       },
@@ -17183,7 +17141,7 @@
       },
       "BlockImportResult": {
         "type": "object",
-        "description": "What `POST /users/blocked/import` did.",
+        "description": "What `POST /blocks/import` did.",
         "required": [
           "added",
           "skipped"
@@ -17609,7 +17567,7 @@
       },
       "CachedUser": {
         "type": "object",
-        "description": "A user the in-memory user cache holds, as `GET /users/cache` lists it.",
+        "description": "A user the in-memory user cache holds, as `GET /user-cache` lists it.",
         "required": [
           "username"
         ],
@@ -18214,7 +18172,7 @@
       },
       "CountryDatabase": {
         "type": "object",
-        "description": "The database that gives the country of a user's address, the reply of\n`GET /users/country-database`.",
+        "description": "The database that gives the country of a user's address, the reply of\n`GET /country-database`.",
         "required": [
           "source"
         ],
@@ -25006,7 +24964,7 @@
       },
       "Recommendations": {
         "type": "object",
-        "description": "Interests the server recommends and those it recommends against, each list best first. The\nreply of `GET /interests/recommendations`, `GET /interests/popular` and\n`GET /interests/{interest}/recommendations`.",
+        "description": "Interests the server recommends and those it recommends against, each list best first. The\nreply of `GET /recommendations`, `GET /recommendations/popular` and\n`GET /interests/{interest}/recommendations`.",
         "required": [
           "recommended",
           "unrecommended"
@@ -26680,7 +26638,7 @@
       },
       "SimilarUser": {
         "type": "object",
-        "description": "A user whose interests are like ours. The items of `GET /interests/similar-users`.",
+        "description": "A user whose interests are like ours. The items of `GET /recommendations/users`.",
         "required": [
           "username",
           "rating"

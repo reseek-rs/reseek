@@ -142,7 +142,7 @@ fn default_include_config() -> bool {
   true
 }
 
-/// The query of `GET /users/blocked`.
+/// The query of `GET /blocks`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
@@ -189,7 +189,7 @@ pub struct BlocklistFile {
   pub entries: u32,
 }
 
-/// What `POST /users/blocked/import` did.
+/// What `POST /blocks/import` did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BlockImportResult {

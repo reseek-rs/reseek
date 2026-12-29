@@ -37,7 +37,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 /// The blocked users, those the configuration blocks with them unless `includeConfig` is
 /// false, and the configuration's blocking rules.
 #[utoipa::path(
-  get, path = "/users/blocked", tag = "blocking", params(BlockedQuery),
+  get, path = "/blocks", tag = "blocking", params(BlockedQuery),
   responses(
     (status = 200, body = BlockedUsers), (status = 401, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
@@ -152,7 +152,7 @@ async fn unblock(
 /// JSON blocks an export wrote. Users blocked already are skipped. Each block made cancels the
 /// user's transfers as a block made alone does by default.
 #[utoipa::path(
-  post, path = "/users/blocked/import", tag = "blocking",
+  post, path = "/blocks/import", tag = "blocking",
   request_body(content((String = "text/plain"), (Vec<Block> = "application/json"))),
   responses(
     (status = 200, body = BlockImportResult), (status = 400, body = api_types::ErrorBody),
@@ -213,7 +213,7 @@ fn block_import(headers: &HeaderMap, body: &[u8]) -> Result<BlockImport, Service
 /// The blocks made through the API, as JSON or as one username per line.
 #[utoipa::path(
   operation_id = "export_blocked",
-  get, path = "/users/blocked/export", tag = "blocking", params(ExportQuery),
+  get, path = "/blocks/export", tag = "blocking", params(ExportQuery),
   responses(
     (status = 200, content((Vec<Block> = "application/json"), (String = "text/plain"))),
     (status = 400, body = api_types::ErrorBody), (status = 401, body = api_types::ErrorBody),

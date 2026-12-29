@@ -145,7 +145,7 @@ pub struct Recommendation {
 }
 
 /// Interests the server recommends and those it recommends against, each list best first. The
-/// reply of `GET /interests/recommendations`, `GET /interests/popular` and
+/// reply of `GET /recommendations`, `GET /recommendations/popular` and
 /// `GET /interests/{interest}/recommendations`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -156,7 +156,7 @@ pub struct Recommendations {
   pub unrecommended: Vec<Recommendation>,
 }
 
-/// A user whose interests are like ours. The items of `GET /interests/similar-users`.
+/// A user whose interests are like ours. The items of `GET /recommendations/users`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SimilarUser {

@@ -182,7 +182,7 @@ pub struct DirectoryRequest {
   pub directory: String,
 }
 
-/// A user the in-memory user cache holds, as `GET /users/cache` lists it.
+/// A user the in-memory user cache holds, as `GET /user-cache` lists it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CachedUser {

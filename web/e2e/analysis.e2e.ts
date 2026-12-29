@@ -415,7 +415,7 @@ test("analyzes a file and queues a folder from the Files screen", async ({ page 
       startedAt: null,
       progress: null
     }) satisfies Schemas["AnalysisJob"];
-  await page.route("**/api/v0/analysis/jobs", (route) =>
+  await page.route("**/api/v0/analysis/queue", (route) =>
     route.fulfill({
       json: {
         jobs: [job(newId(), "track.flac"), ...queued.map((q) => job(q.id, q.path))],

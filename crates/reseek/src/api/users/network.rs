@@ -233,7 +233,7 @@ async fn unwatch(
 
 /// The users being watched.
 #[utoipa::path(
-  get, path = "/users/watched", tag = "users",
+  get, path = "/watches", tag = "users",
   responses(
     (status = 200, body = Vec<String>), (status = 401, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
@@ -248,7 +248,7 @@ async fn watched(
 
 /// What is remembered of the users seen since the start.
 #[utoipa::path(
-  get, path = "/users/cache", tag = "users",
+  get, path = "/user-cache", tag = "users",
   responses(
     (status = 200, body = Vec<CachedUser>), (status = 401, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)

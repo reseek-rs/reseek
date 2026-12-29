@@ -52,7 +52,7 @@ fn message(app: &AppState, text: &str) -> Result<(), ServiceError> {
 /// Searches what was said in conversations and rooms. `q` is a full-text query: words,
 /// `"phrases"`, `OR`, `NOT` and `prefix*`.
 #[utoipa::path(
-  get, path = "/messages/search", tag = "messages", params(MessageSearchQuery),
+  get, path = "/messages", tag = "messages", params(MessageSearchQuery),
   responses(
     (status = 200, body = Page<MessageHit>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)

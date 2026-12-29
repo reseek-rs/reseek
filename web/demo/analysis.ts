@@ -246,7 +246,7 @@ export const analysisRoutes: Route[] = [
       total: found.length
     };
   }),
-  get("/api/v0/analysis/jobs", () => QUEUE),
+  get("/api/v0/analysis/queue", () => QUEUE),
   json("post", "/api/v0/analysis/batch", ({ body }) => ({
     queued: body.files.length,
     current: 0,

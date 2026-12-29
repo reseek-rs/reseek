@@ -94,6 +94,25 @@ async fn writes_push_the_users_summary_and_forgetting_pushes_the_removal() {
 }
 
 #[tokio::test]
+async fn a_user_named_like_a_route_word_is_addressed_like_any_other() {
+  let app = app(CONFIG, &[]).await;
+  for name in ["blocked", "cache", "watched", "country-database"] {
+    let notes = format!("/api/v0/users/{name}/notes");
+    let (status, _) = app
+      .call("PUT", &notes, Some(json!({ "notes": "kind" })))
+      .await;
+    assert_eq!(status, 204, "{name}'s notes");
+    let (_, summary) = app
+      .call("GET", &format!("/api/v0/users/{name}/summary"), None)
+      .await;
+    assert_eq!(summary["username"], name);
+    let forget = format!("/api/v0/users/{name}");
+    let (status, _) = app.call("DELETE", &forget, None).await;
+    assert_eq!(status, 204, "{name} forgotten");
+  }
+}
+
+#[tokio::test]
 async fn groups_are_set_per_user_and_moved_or_let_go_together() {
   let app = app(CONFIG, &[]).await;
   let set = async |names: &[&str]| {
@@ -305,7 +324,7 @@ async fn blocking_ourselves_or_a_configured_block_is_a_conflict() {
       .users
       .is_blocked("alice", None, BlockScope::Messages)
   );
-  let (_, listed) = app.call("GET", "/api/v0/users/blocked", None).await;
+  let (_, listed) = app.call("GET", "/api/v0/blocks", None).await;
   assert_eq!(sources(&listed), [("alice", "api"), ("mallory", "config")]);
   let (_, summary) = app.call("GET", "/api/v0/users/mallory/summary", None).await;
   assert_eq!(summary["block"]["source"], "config");
@@ -313,7 +332,7 @@ async fn blocking_ourselves_or_a_configured_block_is_a_conflict() {
     .call("PUT", "/api/v0/users/mallory/block", Some(json!({})))
     .await;
   assert_eq!(status, 200);
-  let (_, listed) = app.call("GET", "/api/v0/users/blocked", None).await;
+  let (_, listed) = app.call("GET", "/api/v0/blocks", None).await;
   assert_eq!(
     sources(&listed),
     [("alice", "api"), ("mallory", "api")],
@@ -337,7 +356,7 @@ async fn an_import_counts_what_it_added_and_skipped() {
     .await;
   let import = text_request(
     "POST",
-    "/api/v0/users/blocked/import",
+    "/api/v0/blocks/import",
     "alice\n# spam\nme\ncarol\nbob\n",
   );
   let answer = app.send(import).await;
@@ -352,7 +371,7 @@ async fn an_import_counts_what_it_added_and_skipped() {
     { "username": "erin", "reason": "x".repeat(500), "scopes": ["uploads"], "source": "api" },
     { "username": "oscar", "reason": "", "scopes": [], "source": "api" },
   ]);
-  let mut import = request("POST", "/api/v0/users/blocked/import", Some(blocks));
+  let mut import = request("POST", "/api/v0/blocks/import", Some(blocks));
   import
     .headers_mut()
     .insert("content-type", "application/json".parse().unwrap());
@@ -373,7 +392,7 @@ async fn a_block_of_no_scope_is_refused() {
     .call("PUT", "/api/v0/users/oscar/block", Some(json!({})))
     .await;
   assert_eq!(status, 409, "no scope given and none configured");
-  let ours = "/api/v0/users/blocked?includeConfig=false";
+  let ours = "/api/v0/blocks?includeConfig=false";
   let (_, blocked) = app.call("GET", ours, None).await;
   assert_eq!(blocked["users"], json!([]));
 }
@@ -384,11 +403,7 @@ async fn an_import_that_does_not_read_is_logged_without_its_values() {
   let (logs, _capturing) = reseek::testing::captured_logs();
   let blocks = json!([{ "username": 4815162342_u64 }]);
   let answer = app
-    .send(request(
-      "POST",
-      "/api/v0/users/blocked/import",
-      Some(blocks),
-    ))
+    .send(request("POST", "/api/v0/blocks/import", Some(blocks)))
     .await;
   assert_eq!(answer.status, 400);
   let logged = logs.snapshot();
@@ -858,7 +873,7 @@ async fn a_status_handled_while_a_watched_user_is_forgotten_or_after_makes_no_ro
   })
   .await;
   server.login(&app).await;
-  let watched = || async { app.call("GET", "/api/v0/users/watched", None).await.1 };
+  let watched = || async { app.call("GET", "/api/v0/watches", None).await.1 };
   let within = PATIENCE;
   let pause = || tokio::time::sleep(std::time::Duration::from_millis(10));
   eventually("the buddy was never watched", async || {
@@ -913,9 +928,9 @@ async fn a_status_handled_while_a_watched_user_is_forgotten_or_after_makes_no_ro
   assert_eq!(watched().await, json!([]));
 }
 
-/// What `GET /users/cache` holds of alice.
+/// What `GET /user-cache` holds of alice.
 async fn alice_cached(app: &reseek::testing::TestApp) -> Value {
-  let (_, cache) = app.call("GET", "/api/v0/users/cache", None).await;
+  let (_, cache) = app.call("GET", "/api/v0/user-cache", None).await;
   let all = cache.as_array().unwrap();
   all
     .iter()

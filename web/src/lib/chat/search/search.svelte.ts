@@ -15,7 +15,7 @@ import {
 } from "./match";
 
 const hitsIn = (q: string, kind: SearchKind, offset: number, limit: number) =>
-  call(() => api.GET("/api/v0/messages/search", { params: { query: { q, kind, offset, limit } } }));
+  call(() => api.GET("/api/v0/messages", { params: { query: { q, kind, offset, limit } } }));
 
 type Hits = Outcome<{ items: MessageHit[]; total: number }>;
 
