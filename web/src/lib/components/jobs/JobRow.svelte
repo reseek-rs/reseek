@@ -37,7 +37,6 @@
   import { href } from "#lib/nav.js";
   import { session } from "#lib/session.svelte.js";
   import { PAUSE_WARNING } from "#lib/transfers/bulk.js";
-  import { disclose } from "#lib/ui/motion.js";
 
   import JobParts from "./JobParts.svelte";
 
@@ -252,10 +251,6 @@
     </div>
   </div>
   {#if open && job.counts.total}
-    <div
-      class="col-span-full border-t bg-surface-muted/50 px-4 py-2 pl-14 text-xs"
-      transition:disclose>
-      <JobParts {job} />
-    </div>
+    <JobParts {job} />
   {/if}
 </div>
