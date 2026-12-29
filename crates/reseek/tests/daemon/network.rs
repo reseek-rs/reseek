@@ -1,10 +1,15 @@
 use std::future::{Future, poll_fn};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::Poll;
 use std::time::Duration;
 
 use api_types::logs::LogLevel;
 use reseek::testing::{TRUSTED, app, captured_logs, ports, soulseek};
+use serde_json::json;
 use soulseek_client::session::State as ClientState;
+use soulseek_client::soulseek_proto::server::PrivateRoomToggle;
+use soulseek_client::soulseek_proto::{ServerRequest, ServerResponse};
 
 /// The connect waits on its name lookup, which runs on the runtime's blocking pool: the test's
 /// runtime has one blocking thread and the test holds it, so the lookup cannot end on its own
@@ -104,5 +109,45 @@ async fn a_server_that_stays_down_is_one_info_line_per_attempt() {
       .iter()
       .all(|line| line.starts_with("Waiting before attempting to reconnect")),
     "{told:#?}"
+  );
+}
+
+#[tokio::test]
+async fn invitations_set_twice_while_a_tell_waits_reach_the_server_as_set_last() {
+  let toggle = |accept| {
+    ServerResponse::PrivateRoomToggle(PrivateRoomToggle {
+      accept_invitations: accept,
+    })
+  };
+  // the login's tell is left unanswered until the test answers it
+  let answering = Arc::new(AtomicBool::new(false));
+  let answers = answering.clone();
+  let mut server = soulseek::Server::start(move |request| match request {
+    ServerRequest::PrivateRoomToggle(asked) if answers.load(Ordering::SeqCst) => {
+      vec![toggle(asked.accept_invitations)]
+    }
+    _ => Vec::new(),
+  })
+  .await;
+  let app = soulseek::app(TRUSTED).await;
+  server.login(&app).await;
+  let told = |request: &ServerRequest| match request {
+    ServerRequest::PrivateRoomToggle(asked) => Some(asked.accept_invitations),
+    _ => None,
+  };
+  assert!(server.received(told).await, "taken unless turned off");
+
+  for accept in [false, true] {
+    let change = json!({ "set": { "chat.accept_private_room_invitations": accept } });
+    let (status, body) = app.call("PATCH", "/api/v0/options", Some(change)).await;
+    assert_eq!(status, 200, "{body}");
+  }
+  answering.store(true, Ordering::SeqCst);
+  server.send(vec![toggle(true)]);
+  let after = [server.received(told).await, server.received(told).await];
+  assert_eq!(
+    after,
+    [true, true],
+    "neither change tells the value before it"
   );
 }

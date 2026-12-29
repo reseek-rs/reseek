@@ -18,8 +18,8 @@ use soulseek_client::session::State as ClientState;
 use soulseek_client::soulseek_proto;
 use soulseek_client::transfer::{Direction, State as TransferState, Transfer};
 use soulseek_client::{
-  Client, Error as ClientError, ErrorKind, Event, Events, Lagged, PrivateMessage, distributed,
-  room, search, session, transfer, user,
+  Error as ClientError, ErrorKind, Event, Events, Lagged, PrivateMessage, distributed, room,
+  search, session, transfer, user,
 };
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, trace, warn};
@@ -567,25 +567,26 @@ async fn connected(app: &AppState, number: u64) {
 fn logged_in(app: &AppState, username: &str) {
   info!(username, "Logged in to the Soulseek server");
   app.network.watchdog().logged_in();
-  let invitations = app
-    .config
-    .current()
-    .values
-    .chat
-    .accept_private_room_invitations;
-  tell_invitations(app.network.client().clone(), invitations);
+  tell_invitations(app);
   app.downloads.login();
   tokio::spawn(after_login(app.clone()).in_current_span());
 }
 
-/// Tells the server whether other users may add us to their private rooms, on a task of its own.
-pub(super) fn tell_invitations(client: Client, accept: bool) {
+/// Tells the server whether other users may add us to their private rooms, on a task of its
+/// own: the option as it is when the tell is sent.
+pub(super) fn tell_invitations(app: &AppState) {
+  let app = app.clone();
   tokio::spawn(
     async move {
-      match client.rooms().accept_invitations(accept).await {
-        Ok(confirmed) => debug!(accept, confirmed, "private room invitations set"),
-        Err(e) => warn!(error = %e, accept, "private room invitations not set"),
-      }
+      let accept = || {
+        app
+          .config
+          .current()
+          .values
+          .chat
+          .accept_private_room_invitations
+      };
+      app.network.tell_invitations(accept).await;
     }
     .in_current_span(),
   );

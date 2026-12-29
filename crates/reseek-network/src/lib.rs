@@ -106,6 +106,9 @@ pub struct Network {
   excluded: Mutex<Arc<[String]>>,
   /// when our own statistics were last fetched; held while they are fetched
   statistics: tokio::sync::Mutex<Option<Instant>>,
+  /// held from reading whether we take private room invitations until the server has it, so
+  /// the server ends with the value set last
+  invitations: tokio::sync::Mutex<()>,
   /// the client's events, until the task that follows them takes them
   events: Mutex<Option<Events>>,
   /// why the daemon asked the client to end a session, by the session's number, until its end
@@ -182,6 +185,7 @@ impl Network {
       state,
       excluded: Mutex::new(Arc::from(Vec::new())),
       statistics: tokio::sync::Mutex::new(None),
+      invitations: tokio::sync::Mutex::new(()),
       reconfiguring: tokio::sync::Mutex::new(()),
       speeds,
       shown: Arc::default(),
@@ -394,6 +398,18 @@ impl Network {
     *fetched = Some(Instant::now());
     debug!(username, "own statistics refreshed");
     Ok(())
+  }
+
+  /// Tells the server whether other users may add us to their private rooms. `accept` is read
+  /// once the tells before this one have their answers, so each carries the value in effect as
+  /// it is sent and the last one sent is the value set last.
+  pub async fn tell_invitations(&self, accept: impl FnOnce() -> bool) {
+    let _turn = self.invitations.lock().await;
+    let accept = accept();
+    match self.client.rooms().accept_invitations(accept).await {
+      Ok(confirmed) => debug!(accept, confirmed, "private room invitations set"),
+      Err(e) => warn!(error = %e, accept, "private room invitations not set"),
+    }
   }
 
   /// Keeps `intent` as why the daemon ends the client's current session, read before it asks.

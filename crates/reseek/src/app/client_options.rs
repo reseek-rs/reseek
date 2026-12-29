@@ -101,11 +101,10 @@ async fn apply(
       }
     }
   }
-  let invitations = values.chat.accept_private_room_invitations;
-  if applied.chat.accept_private_room_invitations != invitations
+  if applied.chat.accept_private_room_invitations != values.chat.accept_private_room_invitations
     && network.client().state().is_logged_in()
   {
-    super::client_events::tell_invitations(network.client().clone(), invitations);
+    super::client_events::tell_invitations(app);
   }
   let credentials = credentials(network.watchdog(), applied, &values);
   let relogin = credentials == Credentials::New;
