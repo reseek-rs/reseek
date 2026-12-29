@@ -32,7 +32,7 @@ describe("Pictures", () => {
         })
       );
     });
-    const pictures = new Pictures({ kind: "download", username: "alice", id: "x" }, layout);
+    const pictures = new Pictures({ kind: "download", id: "x" }, layout);
     pictures.want(0, 20);
     await vi.waitFor(() => expect(pictures.lost.tile).toBe("the spectrogram is no longer kept"));
     await vi.waitFor(() => expect(asked).toHaveLength(4));
@@ -51,7 +51,7 @@ describe("Pictures", () => {
     });
     const tiles = 2 ** 32 - 1;
     const huge = { ...layout, durationSeconds: tiles * 16, tiles };
-    const pictures = new Pictures({ kind: "download", username: "alice", id: "x" }, huge);
+    const pictures = new Pictures({ kind: "download", id: "x" }, huge);
     pictures.want(0, huge.durationSeconds);
     await vi.waitFor(() => expect(asked).toHaveLength(96));
     // the tiles kept are those around the middle of what was asked for

@@ -31,7 +31,8 @@ pub static SCHEMA: Schema = db::schema!(
     "0002_sample_transfer_state",
     "0003_state_names",
     "0004_value_names",
-    "0005_type_names"
+    "0005_type_names",
+    "0006_transfer_names"
   ]
 );
 
@@ -474,7 +475,10 @@ mod tests {
     for event in &mut events {
       match event {
         Event::DownloadFileComplete(complete) => {
-          complete.transfer.state = TransferState::Completed(TransferOutcome::Succeeded);
+          complete.transfer.state = TransferState::Completed(TransferOutcome::Errored);
+          complete.transfer.error = Some("Connection reset".to_string());
+          complete.transfer.elapsed_ms = Some(1500);
+          complete.transfer.remaining_ms = Some(0);
         }
         Event::TokenCreated(token) => token.role = Role::ReadWrite,
         Event::JobFinished(job) => {
@@ -506,8 +510,19 @@ mod tests {
       let mut data = data_of(event);
       match event {
         Event::DownloadFileComplete(_) => {
-          data["transfer"]["state"] = "Completed, Succeeded".into();
-          data["transfer"]["direction"] = "Download".into();
+          let transfer = data["transfer"]
+            .as_object_mut()
+            .expect("a transfer is an object");
+          transfer.insert("state".into(), "Completed, Errored".into());
+          transfer.insert("direction".into(), "Download".into());
+          for (new, old) in [
+            ("error", "exception"),
+            ("elapsedMs", "elapsedTime"),
+            ("remainingMs", "remainingTime"),
+          ] {
+            let value = transfer.remove(new).expect("a transfer has every field");
+            transfer.insert(old.into(), value);
+          }
         }
         Event::PrivateMessageReceived(_) => data["message"]["direction"] = "In".into(),
         Event::BuddyPresenceChanged(_) => {

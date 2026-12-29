@@ -444,10 +444,9 @@ pub async fn scripted_login_with(dir: &Path, extra: &[&str]) -> (Daemon, client:
   (running, server)
 }
 
-/// The download `id` from `username`, with its history, once `ready` holds for it.
+/// The download `id`, with its history, once `ready` holds for it.
 pub async fn download_when(
   api: &Client,
-  username: &str,
   id: Uuid,
   what: &str,
   ready: impl Fn(&Transfer) -> bool,
@@ -455,7 +454,7 @@ pub async fn download_when(
   let started = Instant::now();
   loop {
     let transfer = api
-      .transfer(TransferDirection::Download, username, id, true)
+      .transfer(TransferDirection::Download, id, true)
       .await
       .unwrap();
     if ready(&transfer) {

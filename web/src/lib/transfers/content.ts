@@ -1,4 +1,4 @@
-import { api, byUser, root } from "#lib/api/client.js";
+import { api, root } from "#lib/api/client.js";
 import { call, type Outcome } from "#lib/request.js";
 import { session } from "#lib/session.svelte.js";
 
@@ -11,13 +11,12 @@ import { isSucceeded, type Transfer } from "./states";
  * token for that one file
  */
 export const contentUrl = async (
-  t: Pick<Transfer, "username" | "id">,
+  t: Pick<Transfer, "id">,
   disposition: "inline" | "attachment",
   as: "content" | "wav" = "content"
 ): Promise<Outcome<string>> => {
-  const user = byUser(t.username);
-  const path = `${root()}/api/v0/transfers/downloads/${encodeURIComponent(user.path.username)}/${t.id}/${as}`;
-  const query = new URLSearchParams({ ...user.query, disposition });
+  const path = `${root()}/api/v0/transfers/downloads/${t.id}/${as}`;
+  const query = new URLSearchParams({ disposition });
   if (!session.canSignOut) {
     const token = await call(() =>
       api.POST("/api/v0/session/file-token", { body: { transferId: t.id } })

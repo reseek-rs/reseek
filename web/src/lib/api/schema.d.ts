@@ -2457,7 +2457,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/telemetry/reports/transfers/exceptions": {
+    "/api/v0/telemetry/reports/transfers/failures": {
         parameters: {
             query?: never;
             header?: never;
@@ -2468,7 +2468,7 @@ export interface paths {
          * Transfers in one direction that failed, ordered by when they ended. The window is
          *     unbounded unless given.
          */
-        get: operations["exceptions"];
+        get: operations["failures"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2477,7 +2477,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/telemetry/reports/transfers/exceptions/pareto": {
+    "/api/v0/telemetry/reports/transfers/failures/counts": {
         parameters: {
             query?: never;
             header?: never;
@@ -2488,7 +2488,7 @@ export interface paths {
          * Failed transfers in one direction counted by why they failed, most frequent first. The
          *     window is unbounded unless given.
          */
-        get: operations["pareto"];
+        get: operations["failure_counts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2655,28 +2655,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every download, grouped by user and remote directory. */
+        /** A page of downloads, flat, filtered and sorted. */
         get: operations["list_downloads"];
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v0/transfers/downloads/all/completed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Removes every completed download from the listings; the reports still count them. */
-        delete: operations["remove_completed_downloads"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2694,6 +2677,40 @@ export interface paths {
         /** Cancels, removes or retries several downloads in one call. */
         post: operations["bulk_downloads"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/transfers/downloads/by-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every download, grouped by user and remote directory. */
+        get: operations["downloads_by_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v0/transfers/downloads/completed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes every completed download from the listings; the reports still count them. */
+        delete: operations["remove_completed_downloads"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2722,23 +2739,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/list": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A page of downloads, flat, filtered and sorted. */
-        get: operations["page_downloads"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v0/transfers/downloads/queue": {
         parameters: {
             query?: never;
@@ -2761,24 +2761,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/{username}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The downloads from one user, grouped by remote directory. */
-        get: operations["user_downloads"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v0/transfers/downloads/{username}/{id}": {
+    "/api/v0/transfers/downloads/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2796,7 +2779,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/{username}/{id}/analysis": {
+    "/api/v0/transfers/downloads/{id}/analysis": {
         parameters: {
             query?: never;
             header?: never;
@@ -2814,7 +2797,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/override": {
+    "/api/v0/transfers/downloads/{id}/analysis/override": {
         parameters: {
             query?: never;
             header?: never;
@@ -2832,7 +2815,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/spectra": {
+    "/api/v0/transfers/downloads/{id}/analysis/spectra": {
         parameters: {
             query?: never;
             header?: never;
@@ -2849,7 +2832,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/spectrogram": {
+    "/api/v0/transfers/downloads/{id}/analysis/spectrogram": {
         parameters: {
             query?: never;
             header?: never;
@@ -2866,7 +2849,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/waveform": {
+    "/api/v0/transfers/downloads/{id}/analysis/waveform": {
         parameters: {
             query?: never;
             header?: never;
@@ -2883,7 +2866,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/windows/{index}": {
+    "/api/v0/transfers/downloads/{id}/analysis/windows/{index}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2900,7 +2883,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/{username}/{id}/content": {
+    "/api/v0/transfers/downloads/{id}/content": {
         parameters: {
             query?: never;
             header?: never;
@@ -2918,7 +2901,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/{username}/{id}/position": {
+    "/api/v0/transfers/downloads/{id}/position": {
         parameters: {
             query?: never;
             header?: never;
@@ -2938,7 +2921,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/downloads/{username}/{id}/wav": {
+    "/api/v0/transfers/downloads/{id}/wav": {
         parameters: {
             query?: never;
             header?: never;
@@ -2983,28 +2966,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every upload, grouped by user and remote directory; `since` and `before` bound it. */
+        /** A page of uploads, flat, filtered and sorted. */
         get: operations["list_uploads"];
         put?: never;
-        post?: never;
+        /**
+         * Sends files we share to a user who did not ask for them: each is queued as an upload under
+         *     the usual queue and limits, as one the user asked for would be, and offered to them when its
+         *     turn comes; their client decides whether to take it. A file not shared with the user is
+         *     refused, and one queued or being sent to them already is answered apart and left as it is.
+         */
+        post: operations["send_files"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v0/transfers/uploads/all/completed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Removes every completed upload from the listings; the reports still count them. */
-        delete: operations["remove_completed_uploads"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3027,15 +2999,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/uploads/list": {
+    "/api/v0/transfers/uploads/by-user": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** A page of uploads, flat, filtered and sorted. */
-        get: operations["page_uploads"];
+        /** Every upload, grouped by user and remote directory; `since` and `before` bound it. */
+        get: operations["uploads_by_user"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3044,30 +3016,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/uploads/{username}": {
+    "/api/v0/transfers/uploads/completed": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** The uploads to one user, grouped by remote directory; no directories when there are none. */
-        get: operations["user_uploads"];
+        get?: never;
         put?: never;
-        /**
-         * Sends files we share to a user who did not ask for them: each is queued as an upload under
-         *     the usual queue and limits, as one the user asked for would be, and offered to them when its
-         *     turn comes; their client decides whether to take it. A file not shared with the user is
-         *     refused, and one queued or being sent to them already is answered apart and left as it is.
-         */
-        post: operations["send_files"];
-        delete?: never;
+        post?: never;
+        /** Removes every completed upload from the listings; the reports still count them. */
+        delete: operations["remove_completed_uploads"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/uploads/{username}/{id}": {
+    "/api/v0/transfers/uploads/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3085,7 +3051,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/uploads/{username}/{id}/bump": {
+    "/api/v0/transfers/uploads/{id}/bump": {
         parameters: {
             query?: never;
             header?: never;
@@ -3102,7 +3068,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v0/transfers/uploads/{username}/{id}/why": {
+    "/api/v0/transfers/uploads/{id}/why": {
         parameters: {
             query?: never;
             header?: never;
@@ -3979,11 +3945,6 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "download";
-            /**
-             * @description the peer
-             * @example alice
-             */
-            username: string;
         };
         /**
          * @description The analyzer's reading of whether the audio matches the format the file claims.
@@ -4857,7 +4818,7 @@ export interface components {
             directory: string;
         };
         /** @description The transfers of one remote directory. */
-        DirectoryResponse: {
+        DirectoryTransfers: {
             /**
              * @description the remote filename up to its last separator, `/` when the filename has one and `\`
              *     otherwise; empty for a filename without a separator
@@ -5299,10 +5260,15 @@ export interface components {
          */
         EventType: "downloadFileComplete" | "downloadDirectoryComplete" | "uploadFileComplete" | "privateMessageReceived" | "roomMessageReceived" | "userBlocked" | "userUnblocked" | "buddyPresenceChanged" | "tokenCreated" | "tokenRevoked" | "sessionCreated" | "sessionRevoked" | "loginFailed" | "fileAnalysisComplete" | "downloadFileFailed" | "scriptRunCompleted" | "soulseekClientConnected" | "soulseekClientDisconnected" | "relayAgentConnected" | "relayAgentDisconnected" | "relayAgentSharesUpdated" | "jobFinished" | "noop";
         /**
-         * @description How often one error message occurred, a row of
-         *     `GET /telemetry/reports/transfers/exceptions/pareto` and of a user report.
+         * @description What form an export is written in.
+         * @enum {string}
          */
-        ExceptionCount: {
+        ExportFormat: "json" | "text";
+        /**
+         * @description How often one error message occurred, a row of
+         *     `GET /telemetry/reports/transfers/failures/counts` and of a user report.
+         */
+        FailureCount: {
             /**
              * Format: int64
              * @description how many failed transfers had it
@@ -5317,13 +5283,8 @@ export interface components {
              * @description the error message without its error type, null for failures without one
              * @example File not shared.
              */
-            exception?: string | null;
+            error?: string | null;
         };
-        /**
-         * @description What form an export is written in.
-         * @enum {string}
-         */
-        ExportFormat: "json" | "text";
         /** @description One key: where its value came from and how it can be changed. */
         FieldView: {
             /** @description when a change to the value takes effect */
@@ -7084,7 +7045,7 @@ export interface components {
             total: number;
         };
         /** @description One page of a list, with how many items the whole list has. */
-        Page_ExceptionCount: {
+        Page_FailureCount: {
             /** @description the items on this page, in the order asked for */
             items: {
                 /**
@@ -7101,7 +7062,7 @@ export interface components {
                  * @description the error message without its error type, null for failures without one
                  * @example File not shared.
                  */
-                exception?: string | null;
+                error?: string | null;
             }[];
             /**
              * Format: int64
@@ -7182,7 +7143,7 @@ export interface components {
                  * @description milliseconds from `startedAt` to `endedAt`, or to now while running; null before the
                  *     transfer starts
                  */
-                elapsedTime?: number | null;
+                elapsedMs?: number | null;
                 /**
                  * Format: date-time
                  * @description when the transfer completed, null until it does
@@ -7197,7 +7158,7 @@ export interface components {
                  * @description why the transfer failed, null when it did not; for a download waiting here, why it waits:
                  *     the try a retry follows failed, or its user is offline
                  */
-                exception?: string | null;
+                error?: string | null;
                 /**
                  * @description the remote filename exactly as the peer shares it, usually with `\` separators
                  * @example @@abcde\Music\Artist\Album\01 - Track.flac
@@ -7236,15 +7197,14 @@ export interface components {
                  * Format: int32
                  * @description the last place in the peer's queue the peer reported for a download, null when not asked
                  *     or once the download left the peer's queue. Null for an upload, whose place in our queue
-                 *     moves whenever an upload starts or ends: `GET /api/v0/transfers/uploads/{username}/{id}/why`
-                 *     gives it
+                 *     moves whenever an upload starts or ends: `GET /api/v0/transfers/uploads/{id}/why` gives it
                  */
                 placeInQueue?: number | null;
                 /**
                  * Format: int64
                  * @description milliseconds still needed at the average speed, null while the speed is 0
                  */
-                remainingTime?: number | null;
+                remainingMs?: number | null;
                 /** @description hidden from the listings */
                 removed: boolean;
                 /**
@@ -7284,7 +7244,7 @@ export interface components {
             total: number;
         };
         /** @description One page of a list, with how many items the whole list has. */
-        Page_TransferExceptionDetail: {
+        Page_TransferFailure: {
             /** @description the items on this page, in the order asked for */
             items: {
                 /**
@@ -7313,7 +7273,7 @@ export interface components {
                  * @description the error message without its error type, null when none was recorded
                  * @example File not shared.
                  */
-                exception?: string | null;
+                error?: string | null;
                 /** @description the remote filename */
                 filename: string;
                 /**
@@ -7717,7 +7677,7 @@ export interface components {
         };
         /**
          * @description A queued download's place in the peer's queue, the answer of
-         *     `GET /transfers/downloads/{username}/{id}/position`.
+         *     `GET /transfers/downloads/{id}/position`.
          */
         QueuePosition: {
             /**
@@ -8393,8 +8353,8 @@ export interface components {
          */
         SearchTimeout: number | string;
         /**
-         * @description Files of ours to send to a user who did not ask for them, as `POST /transfers/uploads/{u}`
-         *     takes them.
+         * @description Files of ours to send to a user who did not ask for them, as `POST /transfers/uploads` takes
+         *     them.
          */
         SendFilesRequest: {
             /**
@@ -8404,6 +8364,11 @@ export interface components {
              *     ]
              */
             files: string[];
+            /**
+             * @description the user to send the files to
+             * @example alice
+             */
+            username: string;
         };
         /** @description What sending files to a user did. */
         SendFilesResponse: {
@@ -9089,7 +9054,7 @@ export interface components {
              * @description milliseconds from `startedAt` to `endedAt`, or to now while running; null before the
              *     transfer starts
              */
-            elapsedTime?: number | null;
+            elapsedMs?: number | null;
             /**
              * Format: date-time
              * @description when the transfer completed, null until it does
@@ -9104,7 +9069,7 @@ export interface components {
              * @description why the transfer failed, null when it did not; for a download waiting here, why it waits:
              *     the try a retry follows failed, or its user is offline
              */
-            exception?: string | null;
+            error?: string | null;
             /**
              * @description the remote filename exactly as the peer shares it, usually with `\` separators
              * @example @@abcde\Music\Artist\Album\01 - Track.flac
@@ -9143,15 +9108,14 @@ export interface components {
              * Format: int32
              * @description the last place in the peer's queue the peer reported for a download, null when not asked
              *     or once the download left the peer's queue. Null for an upload, whose place in our queue
-             *     moves whenever an upload starts or ends: `GET /api/v0/transfers/uploads/{username}/{id}/why`
-             *     gives it
+             *     moves whenever an upload starts or ends: `GET /api/v0/transfers/uploads/{id}/why` gives it
              */
             placeInQueue?: number | null;
             /**
              * Format: int64
              * @description milliseconds still needed at the average speed, null while the speed is 0
              */
-            remainingTime?: number | null;
+            remainingMs?: number | null;
             /** @description hidden from the listings */
             removed: boolean;
             /**
@@ -9212,8 +9176,8 @@ export interface components {
          * @enum {string}
          */
         TransferDirection: "download" | "upload";
-        /** @description A failed transfer, a row of `GET /telemetry/reports/transfers/exceptions`. */
-        TransferExceptionDetail: {
+        /** @description A failed transfer, a row of `GET /telemetry/reports/transfers/failures`. */
+        TransferFailure: {
             /**
              * Format: double
              * @description its average speed in bytes per second
@@ -9240,7 +9204,7 @@ export interface components {
              * @description the error message without its error type, null when none was recorded
              * @example File not shared.
              */
-            exception?: string | null;
+            error?: string | null;
             /** @description the remote filename */
             filename: string;
             /**
@@ -9484,7 +9448,7 @@ export interface components {
             /** @description which way it goes */
             direction: components["schemas"]["TransferDirection"];
             /** @description why it failed, null when it did not */
-            exception?: string | null;
+            error?: string | null;
             /**
              * @description the remote filename
              * @example @@music\Artist\Album\01 Track.flac
@@ -9582,7 +9546,7 @@ export interface components {
         /** @description One direction of a user report. */
         UserDirectionReport: {
             /** @description the most frequent error messages, at most 25 */
-            exceptions: components["schemas"]["ExceptionCount"][];
+            failures: components["schemas"]["FailureCount"][];
             /** @description the outcome counts */
             statistics: components["schemas"]["UserTransferStatistics"];
             /** @description the figures by outcome */
@@ -9731,16 +9695,6 @@ export interface components {
             upload: components["schemas"]["UserDirectionReport"];
         };
         /**
-         * @description One peer's transfers in one direction, grouped by remote directory, in the order the
-         *     transfers were first asked for.
-         */
-        UserResponse: {
-            /** @description the remote directories the peer's transfers are in, empty when there are none */
-            directories: components["schemas"]["DirectoryResponse"][];
-            /** @description the peer */
-            username: string;
-        };
-        /**
          * @description What the user directory is sorted by.
          * @enum {string}
          */
@@ -9760,11 +9714,6 @@ export interface components {
         UserStatistics: {
             /**
              * Format: int32
-             * @description average upload speed in bytes per second
-             */
-            averageSpeed: number;
-            /**
-             * Format: int32
              * @description shared directories
              */
             directoryCount: number;
@@ -9778,6 +9727,11 @@ export interface components {
              * @description uploads made
              */
             uploadCount: number;
+            /**
+             * Format: int32
+             * @description average upload speed in bytes per second, as the server measured it
+             */
+            uploadSpeed: number;
         };
         /** @description A user's presence and privilege state as the server reports it. */
         UserStatus: {
@@ -9835,6 +9789,16 @@ export interface components {
              * @description every finished transfer
              */
             total: number;
+        };
+        /**
+         * @description One peer's transfers in one direction, grouped by remote directory, in the order the
+         *     transfers were first asked for.
+         */
+        UserTransfers: {
+            /** @description the remote directories the peer's transfers are in, empty when there are none */
+            directories: components["schemas"]["DirectoryTransfers"][];
+            /** @description the peer */
+            username: string;
         };
         /** @description The data of `userUnblocked`. */
         UserUnblocked: {
@@ -18435,7 +18399,7 @@ export interface operations {
             };
         };
     };
-    exceptions: {
+    failures: {
         parameters: {
             query: {
                 /** @description the direction to list */
@@ -18447,7 +18411,7 @@ export interface operations {
                 /** @description only transfers with this user */
                 username?: string;
                 /** @description only transfers that failed with exactly this error message */
-                exception?: string;
+                error?: string;
                 /** @description which way they are listed by end time, `desc` when left out */
                 order?: components["schemas"]["SortOrder"];
                 /** @description how many rows to skip, 0 when left out */
@@ -18466,7 +18430,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_TransferExceptionDetail"];
+                    "application/json": components["schemas"]["Page_TransferFailure"];
                 };
             };
             400: {
@@ -18495,7 +18459,7 @@ export interface operations {
             };
         };
     };
-    pareto: {
+    failure_counts: {
         parameters: {
             query: {
                 /** @description the direction to count */
@@ -18522,7 +18486,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ExceptionCount"];
+                    "application/json": components["schemas"]["Page_FailureCount"];
                 };
             };
             400: {
@@ -18983,8 +18947,26 @@ export interface operations {
     list_downloads: {
         parameters: {
             query?: {
+                /**
+                 * @description only transfers in one of these states or categories, any state when empty; repeat the
+                 *     parameter for several. A name that is neither is refused, and the refusal names every
+                 *     valid one
+                 */
+                state?: components["schemas"]["TransferStateFilter"][];
+                /** @description only transfers with this peer */
+                username?: string;
                 /** @description also list transfers that were removed */
                 includeRemoved?: boolean;
+                /** @description only transfers requested at or after this time */
+                since?: string;
+                /** @description what the listing is sorted by */
+                sort?: components["schemas"]["TransferSort"];
+                /** @description which way it is sorted */
+                order?: components["schemas"]["SortOrder"];
+                /** @description how many matching transfers to skip */
+                offset?: number;
+                /** @description how many transfers the page holds at most */
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -18997,52 +18979,18 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserResponse"][];
+                    "application/json": components["schemas"]["Page_Transfer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    remove_completed_downloads: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19088,6 +19036,86 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    downloads_by_user: {
+        parameters: {
+            query?: {
+                /** @description also list transfers that were removed */
+                includeRemoved?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserTransfers"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_completed_downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: {
                 headers: {
@@ -19194,70 +19222,6 @@ export interface operations {
             };
         };
     };
-    page_downloads: {
-        parameters: {
-            query?: {
-                /**
-                 * @description only transfers in one of these states or categories, any state when empty; repeat the
-                 *     parameter for several. A name that is neither is refused, and the refusal names every
-                 *     valid one
-                 */
-                state?: components["schemas"]["TransferStateFilter"][];
-                /** @description only transfers with this peer */
-                username?: string;
-                /** @description also list transfers that were removed */
-                includeRemoved?: boolean;
-                /** @description only transfers requested at or after this time */
-                since?: string;
-                /** @description what the listing is sorted by */
-                sort?: components["schemas"]["TransferSort"];
-                /** @description which way it is sorted */
-                order?: components["schemas"]["SortOrder"];
-                /** @description how many matching transfers to skip */
-                offset?: number;
-                /** @description how many transfers the page holds at most */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_Transfer"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     queue_order: {
         parameters: {
             query?: never;
@@ -19324,73 +19288,14 @@ export interface operations {
             };
         };
     };
-    user_downloads: {
-        parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
-            header?: never;
-            path: {
-                /** @description the peer */
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserResponse"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     download: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description fill `stateHistory` */
                 includeHistory?: boolean;
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -19443,18 +19348,11 @@ export interface operations {
     cancel_download: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description also remove the transfer from the listings, once it has completed when it is still running */
                 remove?: boolean;
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -19514,18 +19412,11 @@ export interface operations {
     report_download: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description include the per-window measures, true when left out */
                 windows?: boolean;
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -19578,18 +19469,11 @@ export interface operations {
     run_download: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description analyze again even when a report for the file as it is now exists */
                 force?: boolean;
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -19657,17 +19541,9 @@ export interface operations {
     };
     set_download_override: {
         parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -19730,17 +19606,9 @@ export interface operations {
     };
     clear_download_override: {
         parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -19799,17 +19667,9 @@ export interface operations {
     };
     spectra_download: {
         parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -19870,18 +19730,11 @@ export interface operations {
     spectrogram_download: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description the tile at full detail, from 0; the overview of the whole file when left out */
                 tile?: number;
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -19942,18 +19795,11 @@ export interface operations {
     waveform_download: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description the tile at full detail, from 0; the overview of the whole file when left out */
                 tile?: number;
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -20013,17 +19859,9 @@ export interface operations {
     };
     window_download: {
         parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
                 /** @description the window's position in the report's windows */
@@ -20078,11 +19916,6 @@ export interface operations {
     download_content: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
                 /** @description the name the browser saves the file under, null for the file's own name */
@@ -20092,8 +19925,6 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -20177,11 +20008,6 @@ export interface operations {
     download_content_head: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
                 /** @description the name the browser saves the file under, null for the file's own name */
@@ -20191,8 +20017,6 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -20261,17 +20085,9 @@ export interface operations {
     };
     place_in_queue: {
         parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -20348,11 +20164,6 @@ export interface operations {
     download_wav: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
                 /** @description the name the browser saves the file under, null for the file's own name */
@@ -20362,8 +20173,6 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -20455,11 +20264,6 @@ export interface operations {
     download_wav_head: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description whether the browser shows the file or saves it */
                 disposition?: components["schemas"]["ContentDisposition"];
                 /** @description the name the browser saves the file under, null for the file's own name */
@@ -20469,8 +20273,6 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the download's id */
                 id: string;
             };
@@ -20584,6 +20386,172 @@ export interface operations {
     list_uploads: {
         parameters: {
             query?: {
+                /**
+                 * @description only transfers in one of these states or categories, any state when empty; repeat the
+                 *     parameter for several. A name that is neither is refused, and the refusal names every
+                 *     valid one
+                 */
+                state?: components["schemas"]["TransferStateFilter"][];
+                /** @description only transfers with this peer */
+                username?: string;
+                /** @description also list transfers that were removed */
+                includeRemoved?: boolean;
+                /** @description only transfers requested at or after this time */
+                since?: string;
+                /** @description what the listing is sorted by */
+                sort?: components["schemas"]["TransferSort"];
+                /** @description which way it is sorted */
+                order?: components["schemas"]["SortOrder"];
+                /** @description how many matching transfers to skip */
+                offset?: number;
+                /** @description how many transfers the page holds at most */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_Transfer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    send_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendFilesRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendFilesResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    bulk_uploads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    uploads_by_user: {
+        parameters: {
+            query?: {
                 /** @description also list uploads that were removed */
                 includeRemoved?: boolean;
                 /** @description only uploads requested at or after this time, null for no lower bound */
@@ -20602,7 +20570,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserResponse"][];
+                    "application/json": components["schemas"]["UserTransfers"][];
                 };
             };
             400: {
@@ -20673,240 +20641,14 @@ export interface operations {
             };
         };
     };
-    bulk_uploads: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BulkRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BulkResult"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    page_uploads: {
-        parameters: {
-            query?: {
-                /**
-                 * @description only transfers in one of these states or categories, any state when empty; repeat the
-                 *     parameter for several. A name that is neither is refused, and the refusal names every
-                 *     valid one
-                 */
-                state?: components["schemas"]["TransferStateFilter"][];
-                /** @description only transfers with this peer */
-                username?: string;
-                /** @description also list transfers that were removed */
-                includeRemoved?: boolean;
-                /** @description only transfers requested at or after this time */
-                since?: string;
-                /** @description what the listing is sorted by */
-                sort?: components["schemas"]["TransferSort"];
-                /** @description which way it is sorted */
-                order?: components["schemas"]["SortOrder"];
-                /** @description how many matching transfers to skip */
-                offset?: number;
-                /** @description how many transfers the page holds at most */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_Transfer"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    user_uploads: {
-        parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
-            header?: never;
-            path: {
-                /** @description the peer */
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserResponse"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    send_files: {
-        parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
-            header?: never;
-            path: {
-                /** @description the user to send the files to */
-                username: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SendFilesRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SendFilesResponse"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     upload: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description fill `stateHistory` */
                 includeHistory?: boolean;
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the upload's id */
                 id: string;
             };
@@ -20959,18 +20701,11 @@ export interface operations {
     cancel_upload: {
         parameters: {
             query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
                 /** @description also remove the transfer from the listings, once it has completed when it is still running */
                 remove?: boolean;
             };
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the upload's id */
                 id: string;
             };
@@ -21029,17 +20764,9 @@ export interface operations {
     };
     bump: {
         parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the upload's id */
                 id: string;
             };
@@ -21106,17 +20833,9 @@ export interface operations {
     };
     why: {
         parameters: {
-            query?: {
-                /**
-                 * @description the username, exactly, for one a path segment cannot carry such as `..`; wins over the
-                 *     path's, which can then be any placeholder
-                 */
-                username?: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                /** @description the peer */
-                username: string;
                 /** @description the upload's id */
                 id: string;
             };

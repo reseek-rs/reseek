@@ -12,9 +12,9 @@ describe("reading a user's activity", () => {
     const transfer = { kind: "transfer", at, direction: "download", filename: "@@a\\b\\one.flac" };
     fakeNetwork(() => ({
       items: [
-        { ...transfer, id: "1", state: "succeeded", exception: null },
-        { ...transfer, id: "2", state: "timedOut", exception: "No answer" },
-        { ...transfer, id: "3", direction: "upload", state: "queuedLocally", exception: null },
+        { ...transfer, id: "1", state: "succeeded", error: null },
+        { ...transfer, id: "2", state: "timedOut", error: "No answer" },
+        { ...transfer, id: "3", direction: "upload", state: "queuedLocally", error: null },
         { kind: "messages", at, day: "2026-01-01", count: 3 },
         { kind: "blocked", at, id: "4", by: "local:admin", reason: "leech" },
         { kind: "unblocked", at, id: "5", by: "local:admin", reason: "manual" },

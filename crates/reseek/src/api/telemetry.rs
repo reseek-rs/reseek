@@ -10,9 +10,9 @@ use std::num::NonZeroU32;
 
 use api_types::Page;
 use api_types::reports::{
-  DirectionSummaries, DirectoriesQuery, DirectoryCount, ExceptionCount, ExceptionsQuery,
-  HistogramQuery, LeaderboardEntry, LeaderboardQuery, ParetoQuery, SummaryQuery, SummaryReport,
-  TransferExceptionDetail, UserReport, UserReportQuery,
+  DirectionSummaries, DirectoriesQuery, DirectoryCount, FailureCount, FailureCountsQuery,
+  FailuresQuery, HistogramQuery, LeaderboardEntry, LeaderboardQuery, SummaryQuery, SummaryReport,
+  TransferFailure, UserReport, UserReportQuery,
 };
 use api_types::telemetry::{PrometheusMetric, TransferMetrics};
 use api_types::users::UsernameQuery;
@@ -47,8 +47,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
     .routes(routes!(summary))
     .routes(routes!(histogram))
     .routes(routes!(leaderboard))
-    .routes(routes!(exceptions))
-    .routes(routes!(pareto))
+    .routes(routes!(failures))
+    .routes(routes!(failure_counts))
     .routes(routes!(directories))
     .routes(routes!(user))
 }
@@ -256,43 +256,44 @@ async fn leaderboard(
 /// Transfers in one direction that failed, ordered by when they ended. The window is
 /// unbounded unless given.
 #[utoipa::path(
-  get, path = "/telemetry/reports/transfers/exceptions", tag = "telemetry", params(ExceptionsQuery),
+  get, path = "/telemetry/reports/transfers/failures", tag = "telemetry", params(FailuresQuery),
   responses(
-    (status = 200, body = Page<TransferExceptionDetail>), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = Page<TransferFailure>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
-async fn exceptions(
+async fn failures(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  Query(mut query): Query<ExceptionsQuery>,
-) -> Result<Json<Page<TransferExceptionDetail>>, ApiError> {
+  Query(mut query): Query<FailuresQuery>,
+) -> Result<Json<Page<TransferFailure>>, ApiError> {
   query.since.get_or_insert_with(db::earliest);
   query.before.get_or_insert_with(db::latest);
   window(query.since, query.before)?;
   validate::page_limit(query.limit)?;
-  Ok(Json(app.services.reports.exceptions(query).await?))
+  Ok(Json(app.services.reports.failures(query).await?))
 }
 
 /// Failed transfers in one direction counted by why they failed, most frequent first. The
 /// window is unbounded unless given.
 #[utoipa::path(
-  get, path = "/telemetry/reports/transfers/exceptions/pareto", tag = "telemetry", params(ParetoQuery),
+  get, path = "/telemetry/reports/transfers/failures/counts", tag = "telemetry",
+  params(FailureCountsQuery),
   responses(
-    (status = 200, body = Page<ExceptionCount>), (status = 400, body = api_types::ErrorBody),
+    (status = 200, body = Page<FailureCount>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
   )
 )]
-async fn pareto(
+async fn failure_counts(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  Query(mut query): Query<ParetoQuery>,
-) -> Result<Json<Page<ExceptionCount>>, ApiError> {
+  Query(mut query): Query<FailureCountsQuery>,
+) -> Result<Json<Page<FailureCount>>, ApiError> {
   query.since.get_or_insert_with(db::earliest);
   query.before.get_or_insert_with(db::latest);
   window(query.since, query.before)?;
   validate::page_limit(query.limit)?;
-  Ok(Json(app.services.reports.pareto(query).await?))
+  Ok(Json(app.services.reports.failure_counts(query).await?))
 }
 
 /// The directories other users downloaded most from us, by how many users did. The window is
@@ -374,12 +375,9 @@ mod tests {
         format!("{reports}/leaderboard?direction=upload&limit=0"),
         400,
       ),
+      (format!("{reports}/failures?direction=upload&limit=0"), 400),
       (
-        format!("{reports}/exceptions?direction=upload&limit=0"),
-        400,
-      ),
-      (
-        format!("{reports}/exceptions/pareto?direction=upload&limit=0"),
+        format!("{reports}/failures/counts?direction=upload&limit=0"),
         400,
       ),
       (format!("{reports}/directories?limit=0"), 400),

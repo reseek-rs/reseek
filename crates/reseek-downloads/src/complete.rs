@@ -85,13 +85,7 @@ impl Downloads {
     // the options read when the completion began, before the move
     self
       .analysis
-      .downloaded(
-        &options.analysis,
-        &record.username,
-        record.id,
-        record.job_id,
-        &path,
-      )
+      .downloaded(&options.analysis, record.id, record.job_id, &path)
       .await;
     self.directory_complete(&record, &directory).await;
   }

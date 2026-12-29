@@ -76,7 +76,7 @@ describe("the transfers table", () => {
   /** mounts the downloads at the address `at`, and the inspector's pane unless `pane` is false */
   const start = async (at = "", pane = true) => {
     const net = connected((url) =>
-      url.pathname.endsWith("/api/v0/transfers/downloads") ? grouped(listing) : undefined
+      url.pathname.endsWith("/api/v0/transfers/downloads/by-user") ? grouped(listing) : undefined
     );
     component = mount(TransfersPage, { target: document.body, props: props("download", at) });
     if (pane) hostPane = mount(InspectorPane, { target: document.body });
@@ -184,7 +184,7 @@ describe("the transfers table", () => {
     Object.assign(views.upload, defaults("upload"), { layout: "list", columns });
     const t = transfer({ direction: "upload", state: "queuedLocally" });
     const net = connected((url) =>
-      url.pathname.endsWith("/api/v0/transfers/uploads") ? grouped([t]) : undefined
+      url.pathname.endsWith("/api/v0/transfers/uploads/by-user") ? grouped([t]) : undefined
     );
     component = mount(TransfersPage, { target: document.body, props: props("upload") });
     await flushFaked();

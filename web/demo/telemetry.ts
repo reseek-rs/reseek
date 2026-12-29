@@ -133,10 +133,10 @@ const failed = (direction: string | null) =>
     (t) => isEnded(t.state) && t.state !== "succeeded"
   );
 
-const exceptions = (query: URLSearchParams): Schemas["Page_TransferExceptionDetail"] => {
-  const asked = query.get("exception");
+const failures = (query: URLSearchParams): Schemas["Page_TransferFailure"] => {
+  const asked = query.get("error");
   const rows = failed(query.get("direction"))
-    .filter((t) => !asked || t.exception === asked)
+    .filter((t) => !asked || t.error === asked)
     .map((t) => ({
       id: t.id,
       username: t.username,
@@ -144,7 +144,7 @@ const exceptions = (query: URLSearchParams): Schemas["Page_TransferExceptionDeta
       filename: t.filename,
       size: t.size,
       state: t.state,
-      exception: t.exception,
+      error: t.error,
       bytesTransferred: t.bytesTransferred,
       averageSpeed: t.averageSpeed,
       requestedAt: t.requestedAt,
@@ -155,10 +155,10 @@ const exceptions = (query: URLSearchParams): Schemas["Page_TransferExceptionDeta
   return page(rows, query);
 };
 
-const pareto = (direction: string | null): Schemas["ExceptionCount"][] => {
-  const byException = Map.groupBy(failed(direction), (t) => t.exception ?? null);
-  return [...byException].map(([exception, transfers]) => ({
-    exception,
+const failureCounts = (direction: string | null): Schemas["FailureCount"][] => {
+  const byError = Map.groupBy(failed(direction), (t) => t.error ?? null);
+  return [...byError].map(([error, transfers]) => ({
+    error,
     // the list holds a few of each, the reports count a month of them
     count: transfers.length * 7,
     distinctUsers: new Set(transfers.map((t) => t.username)).size
@@ -183,7 +183,7 @@ const userReport = (username: string): Schemas["UserReport"] => {
         errored: errored.length,
         canceled: cancelled.length
       },
-      exceptions: pareto(direction).slice(0, errored.length ? 2 : 0)
+      failures: failureCounts(direction).slice(0, errored.length ? 2 : 0)
     };
   };
   return { download: of("download"), upload: of("upload") };
@@ -194,9 +194,9 @@ export const telemetryRoutes: Route[] = [
   get("/api/v0/telemetry/reports/transfers/histogram", ({ query }) => histogram(query)),
   get("/api/v0/telemetry/reports/transfers/leaderboard", ({ query }) => leaderboard(query)),
   get("/api/v0/telemetry/reports/transfers/directories", ({ query }) => directories(query)),
-  get("/api/v0/telemetry/reports/transfers/exceptions", ({ query }) => exceptions(query)),
-  get("/api/v0/telemetry/reports/transfers/exceptions/pareto", ({ query }) =>
-    page(pareto(query.get("direction")), query)
+  get("/api/v0/telemetry/reports/transfers/failures", ({ query }) => failures(query)),
+  get("/api/v0/telemetry/reports/transfers/failures/counts", ({ query }) =>
+    page(failureCounts(query.get("direction")), query)
   ),
   get("/api/v0/telemetry/reports/transfers/users/{username}", ({ path }) =>
     userReport(path.username)

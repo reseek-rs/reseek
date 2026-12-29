@@ -263,7 +263,7 @@
         <dt>Seen by others</dt>
         <dd>
           {plural(s.user.statistics.fileCount, "file", "files")},
-          {formatSpeed(s.user.statistics.averageSpeed)},
+          {formatSpeed(s.user.statistics.uploadSpeed)},
           {plural(s.user.statistics.uploadCount, "upload", "uploads")}
         </dd>
         <dt>Incoming searches</dt>

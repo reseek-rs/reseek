@@ -86,7 +86,7 @@ test("the activity log docks under the screen, keeps its height and opens with a
 test("a screen that fails says what went wrong", async ({ page }) => {
   // the same error in the answers for both directions breaks the recent errors' list, keyed by
   // id, which the screen's boundary catches
-  await page.route("**/api/v0/telemetry/reports/transfers/exceptions?**", (route) =>
+  await page.route("**/api/v0/telemetry/reports/transfers/failures?**", (route) =>
     route.fulfill({
       json: {
         items: [
@@ -101,11 +101,11 @@ test("a screen that fails says what went wrong", async ({ page }) => {
             requestedAt: "2026-10-27T18:00:00Z",
             endedAt: "2026-10-27T18:01:00Z",
             averageSpeed: 0,
-            exception: "File not shared."
+            error: "File not shared."
           }
         ],
         total: 1
-      } satisfies Schemas["Page_TransferExceptionDetail"]
+      } satisfies Schemas["Page_TransferFailure"]
     })
   );
   await visit(page, "/dashboard");

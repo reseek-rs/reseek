@@ -108,16 +108,8 @@ async fn each_route_takes_its_least_role() {
     (Method::DELETE, "/api/v0/searches/{id}", write),
     (Method::GET, "/api/v0/transfers/downloads", read),
     (Method::POST, "/api/v0/transfers/downloads/jobs", write),
-    (
-      Method::DELETE,
-      "/api/v0/transfers/uploads/all/completed",
-      write,
-    ),
-    (
-      Method::POST,
-      "/api/v0/transfers/uploads/{username}/{id}/bump",
-      admin,
-    ),
+    (Method::DELETE, "/api/v0/transfers/uploads/completed", write),
+    (Method::POST, "/api/v0/transfers/uploads/{id}/bump", admin),
     // messaging alice comes before the block of alice below refuses it
     (Method::GET, "/api/v0/conversations", read),
     (
@@ -167,7 +159,7 @@ async fn each_route_takes_its_least_role() {
     (Method::POST, "/api/v0/searches/wishlist", write),
     (Method::GET, "/api/v0/transfers/downloads/queue", read),
     (Method::POST, "/api/v0/transfers/downloads/queue", write),
-    (Method::POST, "/api/v0/transfers/uploads/{username}", write),
+    (Method::POST, "/api/v0/transfers/uploads", write),
     (Method::GET, "/api/v0/events", read),
     (Method::GET, "/api/v0/activity", read),
     (Method::POST, "/api/v0/events/{type}", admin),
@@ -289,21 +281,16 @@ async fn requests_are_checked_before_any_service_is_asked() {
       Some(job(json!({}))),
       200,
     ),
+    ("GET", "/api/v0/transfers/downloads/42".into(), None, 400),
     (
       "GET",
-      "/api/v0/transfers/downloads/alice/42".into(),
+      "/api/v0/transfers/downloads?state=Failed".into(),
       None,
       400,
     ),
     (
       "GET",
-      "/api/v0/transfers/downloads/list?state=Failed".into(),
-      None,
-      400,
-    ),
-    (
-      "GET",
-      "/api/v0/transfers/downloads/list?state=failed&state=queuedRemotely".into(),
+      "/api/v0/transfers/downloads?state=failed&state=queuedRemotely".into(),
       None,
       200,
     ),
@@ -491,7 +478,7 @@ async fn a_transfer_listing_takes_every_state_and_refuses_one_it_does_not_know()
     .chain(TransferState::ALL.map(TransferState::as_str))
     .collect();
   for direction in ["downloads", "uploads"] {
-    let uri = format!("/api/v0/transfers/{direction}/list?state=failed&state=Bogus");
+    let uri = format!("/api/v0/transfers/{direction}?state=failed&state=Bogus");
     let answer = app.send(request("GET", &uri, None)).await;
     assert_eq!(answer.status, 400, "{uri}");
     let body = answer.json();
@@ -500,7 +487,7 @@ async fn a_transfer_listing_takes_every_state_and_refuses_one_it_does_not_know()
     assert!(detail.contains("`Bogus`"), "{detail}");
     for name in &names {
       let value: String = form_urlencoded::byte_serialize(name.as_bytes()).collect();
-      let uri = format!("/api/v0/transfers/{direction}/list?state={value}");
+      let uri = format!("/api/v0/transfers/{direction}?state={value}");
       assert_eq!(
         app.send(request("GET", &uri, None)).await.status,
         200,
@@ -519,8 +506,8 @@ const PAGED: [&str; 10] = [
   "/api/v0/messages/search",
   "/api/v0/analysis",
   "/api/v0/telemetry/reports/transfers/directories",
-  "/api/v0/telemetry/reports/transfers/exceptions",
-  "/api/v0/telemetry/reports/transfers/exceptions/pareto",
+  "/api/v0/telemetry/reports/transfers/failures",
+  "/api/v0/telemetry/reports/transfers/failures/counts",
   "/api/v0/telemetry/reports/transfers/leaderboard",
 ];
 

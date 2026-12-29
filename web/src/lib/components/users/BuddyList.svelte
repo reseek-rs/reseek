@@ -119,7 +119,7 @@
         width: columnWidth(WIDEST.speed),
         end: true,
         descFirst: true,
-        value: (u) => u.statistics?.averageSpeed ?? -1
+        value: (u) => u.statistics?.uploadSpeed ?? -1
       },
       {
         id: "files",
@@ -313,7 +313,7 @@
             {/snippet}
           </Tooltip>
           <span role="gridcell" class="truncate px-2 text-right tabular-nums">
-            {u.statistics ? formatSpeed(u.statistics.averageSpeed) : ""}
+            {u.statistics ? formatSpeed(u.statistics.uploadSpeed) : ""}
           </span>
           <span role="gridcell" class="truncate px-2 text-right tabular-nums">
             {u.statistics ? formatCount(u.statistics.fileCount) : ""}

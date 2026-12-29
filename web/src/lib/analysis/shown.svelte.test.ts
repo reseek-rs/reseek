@@ -51,7 +51,7 @@ describe("the file the spectrogram screen shows", () => {
     shown.file = { target: file("one.flac"), name: null };
     shown.back();
     expect(goto).toHaveBeenLastCalledWith("#/system/files");
-    shown.file = { target: { kind: "download", username: "bob", id: "1" }, name: null };
+    shown.file = { target: { kind: "download", id: "1" }, name: null };
     shown.back();
     expect(goto).toHaveBeenLastCalledWith("#/downloads");
   });

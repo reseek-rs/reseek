@@ -145,9 +145,7 @@ describe("state chips", () => {
       text: "Requested ×3",
       tone: "warning"
     });
-    expect(
-      stateChip(transfer({ state: "errored", exception: "Connection refused" }))
-    ).toMatchObject({
+    expect(stateChip(transfer({ state: "errored", error: "Connection refused" }))).toMatchObject({
       text: "Failed: Connection refused",
       tone: "danger",
       title: "Connection refused"
@@ -159,7 +157,7 @@ describe("state chips", () => {
         transfer({
           state: "queuedLocally",
           waitingForUser: true,
-          exception: "The user is offline"
+          error: "The user is offline"
         })
       )
     ).toEqual({
@@ -169,13 +167,13 @@ describe("state chips", () => {
     });
     // rounded down, so a file a hair short of done never reads 100%
     expect(stateChip(transfer({ state: "inProgress", percentComplete: 99.6 })).text).toBe("99%");
-    const long = transfer({ state: "errored", exception: "x".repeat(200) });
+    const long = transfer({ state: "errored", error: "x".repeat(200) });
     expect(stateChip(long).text).toMatch(/^Failed: x+\.\.\.$/);
   });
 
   it("say the outcome once when the reason names it too", () => {
-    const failed = (state: TransferState, exception: string) =>
-      stateChip(transfer({ state, exception })).text;
+    const failed = (state: TransferState, error: string) =>
+      stateChip(transfer({ state, error })).text;
     expect(failed("rejected", "transfer rejected: Too many megabytes")).toBe(
       "Rejected: Too many megabytes"
     );
@@ -184,7 +182,7 @@ describe("state chips", () => {
     );
     expect(failed("errored", "I/O error: disk full")).toBe("Failed: I/O error: disk full");
     // an abort's reason is only in the tooltip
-    expect(stateChip(transfer({ state: "aborted", exception: "Size mismatch" }))).toMatchObject({
+    expect(stateChip(transfer({ state: "aborted", error: "Size mismatch" }))).toMatchObject({
       text: "Aborted",
       title: "Size mismatch"
     });

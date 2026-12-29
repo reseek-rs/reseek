@@ -322,8 +322,8 @@ pub struct Privileges {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserStatistics {
-  /// average upload speed in bytes per second
-  pub average_speed: u32,
+  /// average upload speed in bytes per second, as the server measured it
+  pub upload_speed: u32,
   /// shared directories
   pub directory_count: u32,
   /// shared files

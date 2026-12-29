@@ -214,7 +214,7 @@ const known = (username: string, n: number) => {
     conversation: null,
     endpoint: { address: address(n + 100), port: 2234 + (n % 20) },
     statistics: {
-      averageSpeed: 90_000 + ((n * 911_017) % 11_000_000),
+      uploadSpeed: 90_000 + ((n * 911_017) % 11_000_000),
       uploadCount: (n * 277) % 9_000,
       fileCount,
       directoryCount,
@@ -492,7 +492,7 @@ const theirActivity = (username: string, query: URLSearchParams): Schemas["UserA
         direction: t.direction,
         filename: t.filename,
         state: t.state,
-        exception: t.exception
+        error: t.error
       })),
     ...[...days].map(([day, times]): Activity => ({
       kind: "messages",

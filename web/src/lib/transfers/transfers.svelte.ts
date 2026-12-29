@@ -135,8 +135,8 @@ export class Transfers {
     const turn = this.list.reading();
     const outcome =
       this.direction === "download"
-        ? await call(() => api.GET("/api/v0/transfers/downloads"))
-        : await call(() => api.GET("/api/v0/transfers/uploads"));
+        ? await call(() => api.GET("/api/v0/transfers/downloads/by-user"))
+        : await call(() => api.GET("/api/v0/transfers/uploads/by-user"));
     if (!outcome.ok) return this.list.abandon(turn) ? loadFailed(this, outcome.error) : undefined;
     const files = outcome.data.flatMap((u) => u.directories.flatMap((d) => d.files));
     // what ends between frames, as while they were missed, counts toward the navigation's badges
@@ -206,9 +206,7 @@ export class Transfers {
     // a frame for the row while the peer is asked is newer than the answer
     const turn = this.list.readingRow();
     const outcome = await call(() =>
-      api.GET("/api/v0/transfers/downloads/{username}/{id}/position", {
-        params: { path: { ...byUser(t.username).path, id: t.id }, query: byUser(t.username).query }
-      })
+      api.GET("/api/v0/transfers/downloads/{id}/position", { params: { path: { id: t.id } } })
     );
     if (!outcome.ok) {
       this.list.dropRow();
@@ -225,19 +223,13 @@ export class Transfers {
   history = (t: Transfer) =>
     this.direction === "download"
       ? call(() =>
-          api.GET("/api/v0/transfers/downloads/{username}/{id}", {
-            params: {
-              path: { ...byUser(t.username).path, id: t.id },
-              query: { ...byUser(t.username).query, includeHistory: true }
-            }
+          api.GET("/api/v0/transfers/downloads/{id}", {
+            params: { path: { id: t.id }, query: { includeHistory: true } }
           })
         )
       : call(() =>
-          api.GET("/api/v0/transfers/uploads/{username}/{id}", {
-            params: {
-              path: { ...byUser(t.username).path, id: t.id },
-              query: { ...byUser(t.username).query, includeHistory: true }
-            }
+          api.GET("/api/v0/transfers/uploads/{id}", {
+            params: { path: { id: t.id }, query: { includeHistory: true } }
           })
         );
 
@@ -256,19 +248,11 @@ export class Transfers {
 
 /** Why a queued upload waits: its place, its group's slots and the user's limits */
 export const why = (t: Transfer) =>
-  call(() =>
-    api.GET("/api/v0/transfers/uploads/{username}/{id}/why", {
-      params: { path: { ...byUser(t.username).path, id: t.id }, query: byUser(t.username).query }
-    })
-  );
+  call(() => api.GET("/api/v0/transfers/uploads/{id}/why", { params: { path: { id: t.id } } }));
 
 /** Moves a queued upload to the front of its group for the next free slot */
 export const bump = (t: Transfer) =>
-  call(() =>
-    api.POST("/api/v0/transfers/uploads/{username}/{id}/bump", {
-      params: { path: { ...byUser(t.username).path, id: t.id }, query: byUser(t.username).query }
-    })
-  );
+  call(() => api.POST("/api/v0/transfers/uploads/{id}/bump", { params: { path: { id: t.id } } }));
 
 /** Where a user's endpoint is, asked of the server */
 export const endpoint = (username: string) =>

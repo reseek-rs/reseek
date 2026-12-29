@@ -11,7 +11,6 @@ use api_types::files::{
   ArchiveQuery, ContentQuery, DirectoryListingQuery, FileRoot, FileToken, FileTokenRequest,
   FilesystemDirectory,
 };
-use api_types::users::UsernameQuery;
 use axum::Extension;
 use axum::extract::State;
 use axum::http::{HeaderMap, Method, Response, StatusCode};
@@ -22,7 +21,7 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use super::error::ApiError;
-use super::extract::{Id, Json, NamedUser, Path, Query};
+use super::extract::{Id, Json, Path, Query};
 use super::validate;
 use crate::app::AppState;
 use crate::http::auth::{AnyRole, Authentication, Authorized, ReadWrite};
@@ -344,9 +343,8 @@ async fn file_wav_head(
 
 /// The file a succeeded download was moved to as a WAV, served as a file's is.
 #[utoipa::path(
-  get, path = "/transfers/downloads/{username}/{id}/wav", tag = "files",
+  get, path = "/transfers/downloads/{id}/wav", tag = "files",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id"),
     ContentQuery
   ),
@@ -362,7 +360,6 @@ async fn file_wav_head(
 async fn download_wav(
   State(app): State<AppState>,
   Extension(authentication): Extension<Authentication>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   Query(query): Query<ContentQuery>,
   method: Method,
@@ -374,16 +371,15 @@ async fn download_wav(
   app
     .services
     .files
-    .wav(FileTarget::Download { username, id }, request)
+    .wav(FileTarget::Download { id }, request)
     .await
     .map_err(ApiError::from)
 }
 
 /// The headers a succeeded download's WAV would be served with, without the bytes.
 #[utoipa::path(
-  head, path = "/transfers/downloads/{username}/{id}/wav", tag = "files",
+  head, path = "/transfers/downloads/{id}/wav", tag = "files",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id"),
     ContentQuery
   ),
@@ -397,20 +393,18 @@ async fn download_wav(
 async fn download_wav_head(
   state: State<AppState>,
   authentication: Extension<Authentication>,
-  user: NamedUser,
   id: Id<Uuid>,
   query: Query<ContentQuery>,
   method: Method,
   headers: HeaderMap,
 ) -> Result<Response<Streamed>, ApiError> {
-  download_wav(state, authentication, user, id, query, method, headers).await
+  download_wav(state, authentication, id, query, method, headers).await
 }
 
 /// The file a succeeded download was moved to, served as a file is.
 #[utoipa::path(
-  get, path = "/transfers/downloads/{username}/{id}/content", tag = "files",
+  get, path = "/transfers/downloads/{id}/content", tag = "files",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id"),
     ContentQuery
   ),
@@ -426,7 +420,6 @@ async fn download_wav_head(
 async fn download_content(
   State(app): State<AppState>,
   Extension(authentication): Extension<Authentication>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   Query(query): Query<ContentQuery>,
   method: Method,
@@ -438,16 +431,15 @@ async fn download_content(
   app
     .services
     .files
-    .content(FileTarget::Download { username, id }, request)
+    .content(FileTarget::Download { id }, request)
     .await
     .map_err(ApiError::from)
 }
 
 /// The headers a succeeded download's file would be served with, without the bytes.
 #[utoipa::path(
-  head, path = "/transfers/downloads/{username}/{id}/content", tag = "files",
+  head, path = "/transfers/downloads/{id}/content", tag = "files",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id"),
     ContentQuery
   ),
@@ -461,13 +453,12 @@ async fn download_content(
 async fn download_content_head(
   state: State<AppState>,
   authentication: Extension<Authentication>,
-  user: NamedUser,
   id: Id<Uuid>,
   query: Query<ContentQuery>,
   method: Method,
   headers: HeaderMap,
 ) -> Result<Response<Streamed>, ApiError> {
-  download_content(state, authentication, user, id, query, method, headers).await
+  download_content(state, authentication, id, query, method, headers).await
 }
 
 /// A directory under a root as a zip archive, streamed. One archive per principal at a time.

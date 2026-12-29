@@ -84,13 +84,13 @@ const made = (
     bytesTransferred: succeeded ? size : done ? Math.round(size * 0.37) : 0,
     averageSpeed: succeeded ? speed : 0,
     placeInQueue: null,
-    exception: FAILURES[state] ?? null,
+    error: FAILURES[state] ?? null,
     attempts: direction === "upload" ? 0 : state === "errored" ? 3 : 1,
     nextAttemptAt: null,
     removed: false,
-    elapsedTime: done && !queued ? Math.round((size / speed) * 1000) : null,
+    elapsedMs: done && !queued ? Math.round((size / speed) * 1000) : null,
     percentComplete: succeeded ? 100 : done ? 37 : 0,
-    remainingTime: null,
+    remainingMs: null,
     localPath:
       succeeded && direction === "download"
         ? `${DOWNLOADS}/${album.artist}/${albumFolder(album)}/${trackFile(album, t)}`
@@ -142,7 +142,7 @@ const DOWNLOADED: Made[] = [
     USERS[4],
     ALBUMS[4],
     () => "queuedLocally",
-    () => ({ waitingForUser: true, exception: "the user is offline" })
+    () => ({ waitingForUser: true, error: "the user is offline" })
   ),
   ...shelf(
     "download",
@@ -197,8 +197,8 @@ const now = ({ motion, retryEvery, ...t }: Made): Transfer => {
     bytesTransferred: bytes,
     averageSpeed: speed,
     percentComplete: (bytes / t.size) * 100,
-    elapsedTime: Math.round(at * 1000),
-    remainingTime: Math.round(((t.size - bytes) / speed) * 1000)
+    elapsedMs: Math.round(at * 1000),
+    remainingMs: Math.round(((t.size - bytes) / speed) * 1000)
   };
 };
 
@@ -209,7 +209,7 @@ export const uploads = () => UPLOADED.map(now);
 export const moving = () => [...DOWNLOADED, ...UPLOADED].filter((t) => t.motion).map(now);
 
 /** The list of `direction`'s transfers, by user and remote folder as the screens group them */
-const listing = (transfers: Transfer[]): Schemas["UserResponse"][] => {
+const listing = (transfers: Transfer[]): Schemas["UserTransfers"][] => {
   const users = new Map<string, Map<string, Transfer[]>>();
   for (const t of transfers) {
     const folder = t.filename.slice(
@@ -286,20 +286,20 @@ const one = (list: Transfer[], id: string, withHistory: boolean): Transfer => {
 const usage = (used: number, limit: number | null) => ({ used, limit });
 
 export const transferRoutes: Route[] = [
-  get("/api/v0/transfers/downloads", () => listing(downloads())),
-  get("/api/v0/transfers/uploads", () => listing(uploads())),
+  get("/api/v0/transfers/downloads/by-user", () => listing(downloads())),
+  get("/api/v0/transfers/uploads/by-user", () => listing(uploads())),
   get("/api/v0/transfers/downloads/queue", queue),
   json("post", "/api/v0/transfers/downloads/queue", queue),
-  get("/api/v0/transfers/downloads/{username}/{id}", ({ path, query }) =>
+  get("/api/v0/transfers/downloads/{id}", ({ path, query }) =>
     one(downloads(), path.id, query.get("includeHistory") === "true")
   ),
-  get("/api/v0/transfers/uploads/{username}/{id}", ({ path, query }) =>
+  get("/api/v0/transfers/uploads/{id}", ({ path, query }) =>
     one(uploads(), path.id, query.get("includeHistory") === "true")
   ),
-  get("/api/v0/transfers/downloads/{username}/{id}/position", ({ path }) => ({
+  get("/api/v0/transfers/downloads/{id}/position", ({ path }) => ({
     position: DOWNLOADED.find((t) => t.id === path.id)?.placeInQueue ?? null
   })),
-  get("/api/v0/transfers/uploads/{username}/{id}/why", ({ path }) => ({
+  get("/api/v0/transfers/uploads/{id}/why", ({ path }) => ({
     globalSlots: 4,
     globalSlotsUsed: 4,
     group: "default",
@@ -331,7 +331,7 @@ export const transferRoutes: Route[] = [
       }))
     }))
   })),
-  json("post", "/api/v0/transfers/uploads/{username}", ({ body }) => ({
+  json("post", "/api/v0/transfers/uploads", ({ body }) => ({
     queued: body.files,
     alreadySending: [],
     failed: []

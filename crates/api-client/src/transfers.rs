@@ -4,7 +4,7 @@ use api_types::Page;
 use api_types::transfers::{
   BulkRequest, BulkResult, CancelQuery, EnqueueDownloadJobRequest, EnqueueDownloadJobResponse,
   IncludeRemovedQuery, QueuePosition, Transfer, TransferDirection, TransferListQuery,
-  TransferQuery, UploadQueueStatus, UploadsQuery, UserResponse,
+  TransferQuery, UploadQueueStatus, UploadsQuery, UserTransfers,
 };
 use uuid::Uuid;
 
@@ -19,70 +19,63 @@ fn transfers(direction: TransferDirection) -> Route {
 }
 
 /// The route of one transfer.
-fn transfer(direction: TransferDirection, username: &str, id: Uuid) -> Route {
-  transfers(direction).user(username).segment(&id.to_string())
+fn transfer(direction: TransferDirection, id: Uuid) -> Route {
+  transfers(direction).segment(&id.to_string())
 }
 
 impl Client {
-  /// `GET /transfers/downloads`: every download, grouped.
-  pub async fn downloads(&self, include_removed: bool) -> Result<Vec<UserResponse>> {
-    let route =
-      transfers(TransferDirection::Download).query(&IncludeRemovedQuery { include_removed })?;
+  /// `GET /transfers/downloads/by-user`: every download, grouped.
+  pub async fn downloads(&self, include_removed: bool) -> Result<Vec<UserTransfers>> {
+    let route = transfers(TransferDirection::Download)
+      .then("by-user")
+      .query(&IncludeRemovedQuery { include_removed })?;
     json(self.get(route)).await
   }
 
-  /// `GET /transfers/uploads`: every upload, grouped.
-  pub async fn uploads(&self, query: &UploadsQuery) -> Result<Vec<UserResponse>> {
-    json(self.get(transfers(TransferDirection::Upload).query(query)?)).await
+  /// `GET /transfers/uploads/by-user`: every upload, grouped.
+  pub async fn uploads(&self, query: &UploadsQuery) -> Result<Vec<UserTransfers>> {
+    let route = transfers(TransferDirection::Upload)
+      .then("by-user")
+      .query(query)?;
+    json(self.get(route)).await
   }
 
-  /// `GET /transfers/{downloads,uploads}/list`: a page of one direction's transfers.
+  /// `GET /transfers/{downloads,uploads}`: a page of one direction's transfers.
   pub async fn transfer_list(
     &self,
     direction: TransferDirection,
     query: &TransferListQuery,
   ) -> Result<Page<Transfer>> {
-    json(self.get(transfers(direction).then("list").query(query)?)).await
+    json(self.get(transfers(direction).query(query)?)).await
   }
 
-  /// `GET /transfers/{downloads,uploads}/{username}`: one user's transfers, grouped.
-  pub async fn user_transfers(
-    &self,
-    direction: TransferDirection,
-    username: &str,
-  ) -> Result<UserResponse> {
-    json(self.get(transfers(direction).user(username))).await
-  }
-
-  /// `GET /transfers/{downloads,uploads}/{username}/{id}`: one transfer.
+  /// `GET /transfers/{downloads,uploads}/{id}`: one transfer.
   pub async fn transfer(
     &self,
     direction: TransferDirection,
-    username: &str,
     id: Uuid,
     include_history: bool,
   ) -> Result<Transfer> {
-    let route = transfer(direction, username, id).query(&TransferQuery { include_history })?;
+    let route = transfer(direction, id).query(&TransferQuery { include_history })?;
     json(self.get(route)).await
   }
 
-  /// `DELETE /transfers/{downloads,uploads}/{username}/{id}`: cancels a transfer, and removes
-  /// it with `remove`.
+  /// `DELETE /transfers/{downloads,uploads}/{id}`: cancels a transfer, and removes it with
+  /// `remove`.
   pub async fn cancel_transfer(
     &self,
     direction: TransferDirection,
-    username: &str,
     id: Uuid,
     remove: bool,
   ) -> Result<()> {
-    let route = transfer(direction, username, id).query(&CancelQuery { remove })?;
+    let route = transfer(direction, id).query(&CancelQuery { remove })?;
     done(self.delete(route)).await
   }
 
-  /// `DELETE /transfers/{downloads,uploads}/all/completed`: removes every completed transfer
-  /// of a direction.
+  /// `DELETE /transfers/{downloads,uploads}/completed`: removes every completed transfer of a
+  /// direction.
   pub async fn remove_completed(&self, direction: TransferDirection) -> Result<()> {
-    done(self.delete(transfers(direction).then("all/completed"))).await
+    done(self.delete(transfers(direction).then("completed"))).await
   }
 
   /// `POST /transfers/{downloads,uploads}/bulk`: one action on several transfers.
@@ -94,10 +87,9 @@ impl Client {
     json(self.post(transfers(direction).then("bulk")).json(request)).await
   }
 
-  /// `GET /transfers/downloads/{username}/{id}/position`: a queued download's place in the
-  /// peer's queue.
-  pub async fn place_in_queue(&self, username: &str, id: Uuid) -> Result<QueuePosition> {
-    let route = transfer(TransferDirection::Download, username, id).then("position");
+  /// `GET /transfers/downloads/{id}/position`: a queued download's place in the peer's queue.
+  pub async fn place_in_queue(&self, id: Uuid) -> Result<QueuePosition> {
+    let route = transfer(TransferDirection::Download, id).then("position");
     json(self.get(route)).await
   }
 
@@ -111,15 +103,15 @@ impl Client {
     json(self.post(route).json(request)).await
   }
 
-  /// `GET /transfers/uploads/{username}/{id}/why`: why a queued upload waits.
-  pub async fn upload_queue_status(&self, username: &str, id: Uuid) -> Result<UploadQueueStatus> {
-    let route = transfer(TransferDirection::Upload, username, id).then("why");
+  /// `GET /transfers/uploads/{id}/why`: why a queued upload waits.
+  pub async fn upload_queue_status(&self, id: Uuid) -> Result<UploadQueueStatus> {
+    let route = transfer(TransferDirection::Upload, id).then("why");
     json(self.get(route)).await
   }
 
-  /// `POST /transfers/uploads/{username}/{id}/bump`: moves a queued upload to the front.
-  pub async fn bump_upload(&self, username: &str, id: Uuid) -> Result<()> {
-    let route = transfer(TransferDirection::Upload, username, id).then("bump");
+  /// `POST /transfers/uploads/{id}/bump`: moves a queued upload to the front.
+  pub async fn bump_upload(&self, id: Uuid) -> Result<()> {
+    let route = transfer(TransferDirection::Upload, id).then("bump");
     done(self.post(route)).await
   }
 }

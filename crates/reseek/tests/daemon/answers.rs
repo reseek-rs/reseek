@@ -188,14 +188,7 @@ async fn each_asker_is_told_what_their_groups_set_and_the_same_figures_in_a_sear
     .await;
   assert!(elsewhere.stranger && !elsewhere.is_in("friends"));
 
-  let average = asked
-    .app
-    .state
-    .state
-    .current()
-    .user
-    .statistics
-    .average_speed;
+  let average = asked.app.state.state.current().user.statistics.upload_speed;
   for (username, info, speed) in [
     ("alice", alice, 3 * 1024),
     ("bob", bob, average),

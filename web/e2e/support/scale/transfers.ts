@@ -59,7 +59,7 @@ export const manyDownloads = async (page: Page, stream: FakeStream) => {
       t.averageSpeed = Math.round(t.averageSpeed * (0.8 + random() * 0.4));
       t.bytesTransferred = (t.bytesTransferred + t.averageSpeed) % t.size;
       t.percentComplete = (t.bytesTransferred / t.size) * 100;
-      t.remainingTime = (t.size - t.bytesTransferred) / t.averageSpeed;
+      t.remainingMs = (t.size - t.bytesTransferred) / t.averageSpeed;
     }
     stream.send(
       "transfers",

@@ -19,9 +19,9 @@ use std::time::Duration;
 
 use api_types::Page;
 use api_types::reports::{
-  DirectionSummaries, DirectoriesQuery, DirectoryCount, ExceptionCount, ExceptionsQuery,
-  HistogramQuery, LeaderboardEntry, LeaderboardQuery, ParetoQuery, SummaryQuery, SummaryReport,
-  TransferExceptionDetail, UserReport, UserReportQuery,
+  DirectionSummaries, DirectoriesQuery, DirectoryCount, FailureCount, FailureCountsQuery,
+  FailuresQuery, HistogramQuery, LeaderboardEntry, LeaderboardQuery, SummaryQuery, SummaryReport,
+  TransferFailure, UserReport, UserReportQuery,
 };
 use api_types::telemetry::PrometheusMetric;
 use async_trait::async_trait;
@@ -201,25 +201,25 @@ impl ReportService for Telemetry {
       .map_err(|e| failed("leaderboard", since, before, e))
   }
 
-  async fn exceptions(
-    &self,
-    query: ExceptionsQuery,
-  ) -> Result<Page<TransferExceptionDetail>, ServiceError> {
+  async fn failures(&self, query: FailuresQuery) -> Result<Page<TransferFailure>, ServiceError> {
     let (since, before) = (query.since, query.before);
     self
       .reports
-      .exceptions(window(since, before)?, query)
+      .failures(window(since, before)?, query)
       .await
-      .map_err(|e| failed("exceptions", since, before, e))
+      .map_err(|e| failed("failures", since, before, e))
   }
 
-  async fn pareto(&self, query: ParetoQuery) -> Result<Page<ExceptionCount>, ServiceError> {
+  async fn failure_counts(
+    &self,
+    query: FailureCountsQuery,
+  ) -> Result<Page<FailureCount>, ServiceError> {
     let (since, before) = (query.since, query.before);
     self
       .reports
-      .pareto(window(since, before)?, query)
+      .failure_counts(window(since, before)?, query)
       .await
-      .map_err(|e| failed("exceptions pareto", since, before, e))
+      .map_err(|e| failed("failure counts", since, before, e))
   }
 
   async fn directories(

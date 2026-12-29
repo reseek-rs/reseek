@@ -337,9 +337,6 @@ pub enum AnalysisTarget {
   },
   /// the file a succeeded download was moved to
   Download {
-    /// the peer
-    #[schema(example = "alice")]
-    username: String,
     /// the download's id
     id: Uuid,
   },

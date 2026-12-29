@@ -253,12 +253,11 @@ pub struct Transfer {
   pub average_speed: f64,
   /// the last place in the peer's queue the peer reported for a download, null when not asked
   /// or once the download left the peer's queue. Null for an upload, whose place in our queue
-  /// moves whenever an upload starts or ends: `GET /api/v0/transfers/uploads/{username}/{id}/why`
-  /// gives it
+  /// moves whenever an upload starts or ends: `GET /api/v0/transfers/uploads/{id}/why` gives it
   pub place_in_queue: Option<u32>,
   /// why the transfer failed, null when it did not; for a download waiting here, why it waits:
   /// the try a retry follows failed, or its user is offline
-  pub exception: Option<String>,
+  pub error: Option<String>,
   /// attempts made so far for a download, 0 for an upload
   pub attempts: u32,
   /// when a download waiting to be retried starts its next attempt, null when no retry is
@@ -268,11 +267,11 @@ pub struct Transfer {
   pub removed: bool,
   /// milliseconds from `startedAt` to `endedAt`, or to now while running; null before the
   /// transfer starts
-  pub elapsed_time: Option<u64>,
+  pub elapsed_ms: Option<u64>,
   /// how much of the file has moved, from 0 to 100; 0 for an empty file
   pub percent_complete: f64,
   /// milliseconds still needed at the average speed, null while the speed is 0
-  pub remaining_time: Option<u64>,
+  pub remaining_ms: Option<u64>,
   /// the absolute local path of a download's file once it was moved into the downloads
   /// directory, null before that and for uploads
   pub local_path: Option<String>,
@@ -381,14 +380,14 @@ mod tests {
       "bytesTransferred": 1,
       "averageSpeed": 0.0,
       "placeInQueue": null,
-      "exception": null,
+      "error": null,
       "attempts": 1,
       "nextAttemptAt": null,
       "removed": false,
       "bytesRemaining": 0,
-      "elapsedTime": null,
+      "elapsedMs": null,
       "percentComplete": 100.0,
-      "remainingTime": null,
+      "remainingMs": null,
       "localPath": null,
       "stateHistory": null
     });

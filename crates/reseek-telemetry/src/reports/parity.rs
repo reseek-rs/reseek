@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use api_types::reports::{
-  DirectoriesQuery, ExceptionsQuery, HistogramQuery, LeaderboardQuery, LeaderboardSort,
-  ParetoQuery, SummaryQuery, TransferSummary,
+  DirectoriesQuery, FailureCountsQuery, FailuresQuery, HistogramQuery, LeaderboardQuery,
+  LeaderboardSort, SummaryQuery, TransferSummary,
 };
 use api_types::transfers::TransferDirection::{self, Download, Upload};
 use api_types::transfers::{SortOrder, TransferOutcome};
@@ -503,17 +503,17 @@ async fn the_failures_list_and_count_only_failed_transfers() {
       .filter(|r| failed(r) && ended_in(r, window))
       .collect();
     for order in [SortOrder::Asc, SortOrder::Desc] {
-      let query = ExceptionsQuery {
+      let query = FailuresQuery {
         direction,
         since: None,
         before: None,
         username: None,
-        exception: None,
+        error: None,
         order,
         offset: 2,
         limit: 7,
       };
-      let page = reports.exceptions(window, query).await.unwrap();
+      let page = reports.failures(window, query).await.unwrap();
       assert_eq!(page.total, failed.len() as u64, "every failure counted");
       let found = page.items;
       let mut expected = failed.clone();
@@ -545,7 +545,7 @@ async fn the_failures_list_and_count_only_failed_transfers() {
       })
       .collect();
     expected.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    let query = ParetoQuery {
+    let query = FailureCountsQuery {
       direction,
       since: None,
       before: None,
@@ -553,12 +553,12 @@ async fn the_failures_list_and_count_only_failed_transfers() {
       offset: 0,
       limit: 25,
     };
-    let page = reports.pareto(window, query).await.unwrap();
+    let page = reports.failure_counts(window, query).await.unwrap();
     assert_eq!(page.total, expected.len() as u64, "every message counted");
     let found: Vec<(Option<String>, u64, u64)> = page
       .items
       .into_iter()
-      .map(|c| (c.exception, c.count, c.distinct_users))
+      .map(|c| (c.error, c.count, c.distinct_users))
       .collect();
     assert_eq!(found, expected, "{direction:?}");
     assert_eq!(found.len(), EXCEPTIONS.len(), "every message, and none");
@@ -590,9 +590,9 @@ async fn the_failures_list_and_count_only_failed_transfers() {
   expected.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
   let found: Vec<(Option<String>, u64)> = user
     .download
-    .exceptions
+    .failures
     .into_iter()
-    .map(|c| (c.exception, c.count))
+    .map(|c| (c.error, c.count))
     .collect();
   assert_eq!(found, expected, "dave's failed downloads by message");
 }

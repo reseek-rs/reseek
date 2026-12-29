@@ -316,8 +316,8 @@
         <span>{formatSpeed(t.averageSpeed)}</span>
       {/if}
     {:else if column === "eta"}
-      {isMoving(t.state) && t.remainingTime !== null && t.remainingTime !== undefined
-        ? formatDuration(t.remainingTime / 1000)
+      {isMoving(t.state) && t.remainingMs !== null && t.remainingMs !== undefined
+        ? formatDuration(t.remainingMs / 1000)
         : NONE}
     {:else if column === "transferred"}
       {formatBytesTransferred(t.size, t.bytesTransferred)}
@@ -372,9 +372,7 @@
         </Tooltip>
       {/if}
     {:else if column === "elapsed"}
-      {t.elapsedTime !== null && t.elapsedTime !== undefined
-        ? formatDuration(t.elapsedTime / 1000)
-        : ""}
+      {t.elapsedMs !== null && t.elapsedMs !== undefined ? formatDuration(t.elapsedMs / 1000) : ""}
     {:else if column === "attempts"}
       {formatCount(t.attempts)}
     {:else if column === "job"}

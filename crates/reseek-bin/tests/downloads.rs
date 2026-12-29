@@ -74,7 +74,7 @@ async fn a_download_lands_at_its_destination_and_a_failed_move_keeps_it() {
   serve(&uploader, &mut requests, ALBUM, &one).await;
   // a download reads as succeeded only once its file is in place
   let succeeded = |t: &Transfer| t.state == TransferState::Completed(TransferOutcome::Succeeded);
-  let done = download_when(&api, &peer, id, "succeeded", succeeded).await;
+  let done = download_when(&api, id, "succeeded", succeeded).await;
   let landed = dir
     .path()
     .join("data")
@@ -112,7 +112,7 @@ async fn a_download_lands_at_its_destination_and_a_failed_move_keeps_it() {
     ]
   );
   let served = api
-    .file_content(LocalFile::Download(&peer, id), &ContentQuery::default())
+    .file_content(LocalFile::Download(id), &ContentQuery::default())
     .await
     .unwrap();
   assert_eq!(served.len(), SIZE);
@@ -140,10 +140,10 @@ async fn a_download_lands_at_its_destination_and_a_failed_move_keeps_it() {
   let id = enqueue(&api, &peer, blocked, SIZE as u64).await;
   serve(&uploader, &mut requests, blocked, &one).await;
   // every byte arrived, so the download succeeded with the move's error
-  let kept = download_when(&api, &peer, id, "succeeded", succeeded).await;
+  let kept = download_when(&api, id, "succeeded", succeeded).await;
   assert!(
     kept
-      .exception
+      .error
       .as_deref()
       .unwrap()
       .starts_with("Failed to move file 02 song.flac"),
@@ -196,7 +196,7 @@ async fn a_download_lands_at_its_destination_and_a_failed_move_keeps_it() {
   let answer = api.enqueue_download_job(&request).await.unwrap();
   let id = answer.groups[0].enqueued[0].id;
   serve(&uploader, &mut requests, remote, &one).await;
-  let done = download_when(&api, &peer, id, "moved", |t| t.local_path.is_some()).await;
+  let done = download_when(&api, id, "moved", |t| t.local_path.is_some()).await;
   let landed = dir
     .path()
     .join("data")
@@ -225,35 +225,32 @@ async fn a_cancel_removes_once_ended_and_a_block_cancels_with_its_reason() {
   for _ in 0..2 {
     asked(&mut requests).await;
   }
-  download_when(&api, &peer, canceled, "queued", queued).await;
-  download_when(&api, &peer, blocked, "queued", queued).await;
+  download_when(&api, canceled, "queued", queued).await;
+  download_when(&api, blocked, "queued", queued).await;
   api
-    .cancel_transfer(TransferDirection::Download, &peer, canceled, true)
+    .cancel_transfer(TransferDirection::Download, canceled, true)
     .await
     .unwrap();
-  let ended = download_when(&api, &peer, canceled, "removed", |t| t.removed).await;
+  let ended = download_when(&api, canceled, "removed", |t| t.removed).await;
   assert_eq!(
     ended.state,
     TransferState::Completed(TransferOutcome::Canceled)
   );
-  assert_eq!(
-    ended.exception.as_deref(),
-    Some("the operation was canceled")
-  );
+  assert_eq!(ended.error.as_deref(), Some("the operation was canceled"));
   let missing = api
-    .cancel_transfer(TransferDirection::Download, &peer, Uuid::new_v4(), false)
+    .cancel_transfer(TransferDirection::Download, Uuid::new_v4(), false)
     .await
     .unwrap_err();
   assert_eq!(missing.status().map(|s| s.as_u16()), Some(404));
 
   let block = serde_json::from_value(json!({ "scopes": ["downloads"] })).unwrap();
   api.block(&peer, &block).await.unwrap();
-  let ended = download_when(&api, &peer, blocked, "canceled", |t| t.ended_at.is_some()).await;
+  let ended = download_when(&api, blocked, "canceled", |t| t.ended_at.is_some()).await;
   assert_eq!(
     ended.state,
     TransferState::Completed(TransferOutcome::Canceled)
   );
-  assert_eq!(ended.exception.as_deref(), Some("Blocked"));
+  assert_eq!(ended.error.as_deref(), Some("Blocked"));
   let refused = api
     .enqueue_download_job(&job(&peer, "@@share\\a\\3.flac", 1))
     .await
@@ -318,7 +315,7 @@ async fn stopped_while_queued(
   let answer = api.enqueue_download_job(&request).await.unwrap();
   let first = answer.groups[0].enqueued[0].id;
   asked(requests).await;
-  download_when(api, peer, first, "queued", |t| {
+  download_when(api, first, "queued", |t| {
     t.state == TransferState::QueuedRemotely
   })
   .await;
@@ -370,17 +367,14 @@ async fn resumed(api: &Client, dir: &Path, peer: &str, job: Uuid, first: Uuid) {
   );
   assert_eq!(std::fs::read(&landed).unwrap(), content(SIZE));
   let superseded = api
-    .transfer(TransferDirection::Download, peer, first, false)
+    .transfer(TransferDirection::Download, first, false)
     .await
     .unwrap();
   assert_eq!(
     superseded.state,
     TransferState::Completed(TransferOutcome::Errored)
   );
-  assert_eq!(
-    superseded.exception.as_deref(),
-    Some("Application shut down")
-  );
+  assert_eq!(superseded.error.as_deref(), Some("Application shut down"));
   assert!(superseded.removed, "the old record is superseded");
 }
 
@@ -403,12 +397,9 @@ async fn a_download_a_stop_interrupted_resumes_after_the_next_start() {
 }
 
 /// The analysis report of the download `id` from `username`, `None` before there is one.
-async fn report(api: &Client, username: &str, id: Uuid) -> Option<AudioAnalysis> {
+async fn report(api: &Client, id: Uuid) -> Option<AudioAnalysis> {
   let query = AnalysisReportQuery { windows: false };
-  match api
-    .analysis(LocalFile::Download(username, id), &query)
-    .await
-  {
+  match api.analysis(LocalFile::Download(id), &query).await {
     Ok(report) => Some(report),
     Err(e) if e.status() == Some(reqwest::StatusCode::NOT_FOUND) => None,
     Err(e) => panic!("{e}"),
@@ -418,13 +409,12 @@ async fn report(api: &Client, username: &str, id: Uuid) -> Option<AudioAnalysis>
 /// The analysis report of the download `id` from `username` once `ready` holds for it.
 async fn report_when(
   api: &Client,
-  username: &str,
   id: Uuid,
   ready: impl Fn(&AudioAnalysis) -> bool,
 ) -> AudioAnalysis {
   let started = Instant::now();
   loop {
-    if let Some(report) = report(api, username, id).await
+    if let Some(report) = report(api, id).await
       && ready(&report)
     {
       return report;
@@ -454,34 +444,34 @@ async fn a_finished_download_is_analyzed_unless_the_option_is_off() {
     let remote = format!("@@share\\analyzed\\{name}");
     let id = enqueue(&api, &peer, &remote, SIZE as u64).await;
     serve(&uploader, &mut requests, &remote, &one).await;
-    download_when(&api, &peer, id, "moved", |t| t.local_path.is_some()).await;
+    download_when(&api, id, "moved", |t| t.local_path.is_some()).await;
     id
   };
 
   // the daemon starts with the option at its default
   let first = download("01 first.flac").await;
-  report_when(&api, &peer, first, |_| true).await;
+  report_when(&api, first, |_| true).await;
 
   // a file is queued as its download finishes and each is the same audio, so one queued
   // before a file that was analyzed would have its report by then
   let other = download("02 other.ogg").await;
   let after = download("03 after.flac").await;
-  report_when(&api, &peer, after, |_| true).await;
+  report_when(&api, after, |_| true).await;
   assert!(
-    report(&api, &peer, other).await.is_none(),
+    report(&api, other).await.is_none(),
     "an extension not listed was analyzed"
   );
 
   api.patch_options(&off).await.unwrap();
   let later = download("04 later.flac").await;
-  let before = report(&api, &peer, after).await.unwrap().analyzed_at;
+  let before = report(&api, after).await.unwrap().analyzed_at;
   api
-    .run_analysis(LocalFile::Download(&peer, after), true)
+    .run_analysis(LocalFile::Download(after), true)
     .await
     .unwrap();
-  report_when(&api, &peer, after, |r| r.analyzed_at > before).await;
+  report_when(&api, after, |r| r.analyzed_at > before).await;
   assert!(
-    report(&api, &peer, later).await.is_none(),
+    report(&api, later).await.is_none(),
     "analyzed after the option was turned off"
   );
 }

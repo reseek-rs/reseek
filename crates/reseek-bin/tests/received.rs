@@ -172,10 +172,10 @@ async fn a_file_sent_unasked_is_taken_only_from_a_buddy_on_their_own_address() {
   let (_, asked_for) = asked(&mut requests).await;
   assert_eq!(asked_for.as_str(), TAKEN_BACK);
   api
-    .cancel_transfer(TransferDirection::Download, &sender.username, id, false)
+    .cancel_transfer(TransferDirection::Download, id, false)
     .await
     .unwrap();
-  download_when(&api, &sender.username, id, "canceled", |t| {
+  download_when(&api, id, "canceled", |t| {
     t.state == TransferState::Completed(TransferOutcome::Canceled)
   })
   .await;
@@ -269,7 +269,7 @@ async fn a_file_sent_unasked_never_replaces_a_file_and_keeps_its_size() {
     TransferState::Completed(TransferOutcome::Aborted)
   );
   assert_eq!(
-    disputed.exception.as_deref(),
+    disputed.error.as_deref(),
     Some("the remote size of 200 does not match expected size 100")
   );
 }

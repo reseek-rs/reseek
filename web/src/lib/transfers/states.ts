@@ -167,7 +167,7 @@ export const placeOf = (t: Transfer): number | null => t.placeInQueue || null;
 /** How a transfer's state reads in its chip, its color, and the full text for its tooltip */
 export const stateChip = (t: Transfer): { text: string; tone: Tone; title: string | null } => {
   const tries = t.attempts > 1 ? ` ×${formatCount(t.attempts)}` : "";
-  const why = t.exception ?? null;
+  const why = t.error ?? null;
   const s = t.state;
   const name = stateName(s);
   if (t.paused && isCancelable(s)) return { text: "Paused", tone: "neutral", title: null };

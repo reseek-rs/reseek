@@ -14,7 +14,7 @@ const member = (username: string, status: RoomUser["status"]): RoomUser =>
   ({
     username,
     status,
-    averageSpeed: 0,
+    uploadSpeed: 0,
     uploadCount: 0,
     fileCount: 0,
     directoryCount: 0,

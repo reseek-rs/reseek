@@ -92,8 +92,8 @@
     { label: "Folder", value: getDirectoryName(t.filename) },
     ...facts,
     { label: "Speed", value: t.averageSpeed > 0 ? formatSpeed(t.averageSpeed) : null },
-    { label: "Time left", value: moving ? milliseconds(t.remainingTime) : null },
-    { label: "Time taken", value: milliseconds(t.elapsedTime) },
+    { label: "Time left", value: moving ? milliseconds(t.remainingMs) : null },
+    { label: "Time taken", value: milliseconds(t.elapsedMs) },
     { label: "Attempts", value: t.attempts > 1 ? formatCount(t.attempts) : null },
     {
       label: "Queue place",
@@ -108,7 +108,7 @@
     { label: "Remote path", value: t.filename },
     { label: "Local path", value: t.localPath },
     { label: "Peer address", value: address },
-    { label: "Error", value: t.exception }
+    { label: "Error", value: t.error }
   ]);
 </script>
 

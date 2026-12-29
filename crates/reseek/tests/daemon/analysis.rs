@@ -193,7 +193,7 @@ async fn a_download_is_analyzed_reported_drawn_and_announced_once() {
     layout["scale"], "log",
     "the option's until a viewer picks one"
   );
-  let by_download = format!("/api/v0/transfers/downloads/alice/{id}/analysis?windows=false");
+  let by_download = format!("/api/v0/transfers/downloads/{id}/analysis?windows=false");
   let (status, same) = app.call("GET", &by_download, None).await;
   assert_eq!(status, 200);
   assert_eq!(same["windows"], Value::Null);
@@ -227,7 +227,7 @@ async fn a_download_is_analyzed_reported_drawn_and_announced_once() {
     .send(request("GET", &format!("{url}?tile=9"), None))
     .await;
   assert_eq!(past.status, 404);
-  let waveform = format!("/api/v0/transfers/downloads/alice/{id}/analysis/waveform");
+  let waveform = format!("/api/v0/transfers/downloads/{id}/analysis/waveform");
   let waveform = app.send(request("GET", &waveform, None)).await;
   assert_eq!(waveform.status, 200);
   let (header, peaks) = framed(&waveform.body);
@@ -246,7 +246,7 @@ async fn a_download_is_analyzed_reported_drawn_and_announced_once() {
   let (status, _) = app
     .call(
       "POST",
-      &format!("/api/v0/transfers/downloads/alice/{id}/analysis?force=true"),
+      &format!("/api/v0/transfers/downloads/{id}/analysis?force=true"),
       None,
     )
     .await;
@@ -373,7 +373,7 @@ async fn a_report_and_its_judgment_outlive_the_file() {
     .write(move |conn| transfers::insert(conn, &record))
     .await
     .unwrap();
-  let by_download = format!("/api/v0/transfers/downloads/alice/{id}/analysis");
+  let by_download = format!("/api/v0/transfers/downloads/{id}/analysis");
   app.call("POST", &by_download, None).await;
   settled(&app).await;
   let fake = json!({ "verdict": "fake", "note": "a transcode" });

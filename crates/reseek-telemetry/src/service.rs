@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use api_types::Page;
 use api_types::reports::{
-  DirectionSummaries, DirectoriesQuery, DirectoryCount, ExceptionCount, ExceptionsQuery,
-  HistogramQuery, LeaderboardEntry, LeaderboardQuery, ParetoQuery, SummaryQuery, SummaryReport,
-  TransferExceptionDetail, UserReport, UserReportQuery,
+  DirectionSummaries, DirectoriesQuery, DirectoryCount, FailureCount, FailureCountsQuery,
+  FailuresQuery, HistogramQuery, LeaderboardEntry, LeaderboardQuery, SummaryQuery, SummaryReport,
+  TransferFailure, UserReport, UserReportQuery,
 };
 use api_types::telemetry::PrometheusMetric;
 use async_trait::async_trait;
@@ -60,15 +60,15 @@ pub trait ReportService: Send + Sync {
   }
 
   /// Transfers that failed, with why.
-  async fn exceptions(
-    &self,
-    query: ExceptionsQuery,
-  ) -> Result<Page<TransferExceptionDetail>, ServiceError> {
+  async fn failures(&self, query: FailuresQuery) -> Result<Page<TransferFailure>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 
   /// Failed transfers counted by why, most frequent first.
-  async fn pareto(&self, query: ParetoQuery) -> Result<Page<ExceptionCount>, ServiceError> {
+  async fn failure_counts(
+    &self,
+    query: FailureCountsQuery,
+  ) -> Result<Page<FailureCount>, ServiceError> {
     Err(ServiceError::not_implemented(DOMAIN))
   }
 

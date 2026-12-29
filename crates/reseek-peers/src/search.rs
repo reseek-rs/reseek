@@ -275,7 +275,7 @@ async fn answer(
     Told::placed(edges, options, username, Asked::From(to), &placement)
   };
   let figures = told.figures();
-  let average_speed = edges.state.current().user.statistics.average_speed;
+  let upload_speed = edges.state.current().user.statistics.upload_speed;
   trace!(
     username,
     token,
@@ -286,7 +286,7 @@ async fn answer(
   let reply = SearchReply::Matches(
     Reply::new(files)
       .free_upload_slot(figures.free_slot)
-      .upload_speed(told.upload_speed(average_speed))
+      .upload_speed(told.upload_speed(upload_speed))
       .queue_length(figures.queue_length),
   );
   Some(match confined_to {

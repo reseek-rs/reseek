@@ -38,8 +38,8 @@ export const groupProgress = (transfers: Transfer[]): Progress => {
     }
     moved += Math.min(t.bytesTransferred, t.size);
     if (isActive(t.state)) running = true;
-    if (isMoving(t.state) && t.remainingTime !== null && t.remainingTime !== undefined)
-      left = Math.max(left, t.remainingTime);
+    if (isMoving(t.state) && t.remainingMs !== null && t.remainingMs !== undefined)
+      left = Math.max(left, t.remainingMs);
     else known = false;
   }
   return {

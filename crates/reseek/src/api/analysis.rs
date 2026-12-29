@@ -9,7 +9,6 @@ use api_types::analysis::{
   SetAnalysisOverride, TileQuery, WindowSpectrum,
 };
 use api_types::files::FileRoot;
-use api_types::users::UsernameQuery;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -20,7 +19,7 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use super::error::ApiError;
-use super::extract::{Id, Json, NamedUser, Path, Query};
+use super::extract::{Id, Json, Path, Query};
 use super::files::root;
 use super::validate;
 use crate::app::AppState;
@@ -85,9 +84,8 @@ async fn run_file(
 
 /// Queues a succeeded download's file for analysis, again with `force` when it has a report.
 #[utoipa::path(
-  post, path = "/transfers/downloads/{username}/{id}/analysis", tag = "analysis",
+  post, path = "/transfers/downloads/{id}/analysis", tag = "analysis",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id"),
     RunAnalysisQuery
   ),
@@ -101,11 +99,10 @@ async fn run_file(
 async fn run_download(
   State(app): State<AppState>,
   caller: Authorized<ReadWrite>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   Query(query): Query<RunAnalysisQuery>,
 ) -> Result<Response, ApiError> {
-  let target = FileTarget::Download { username, id };
+  let target = FileTarget::Download { id };
   Ok(queued(&app, &caller.principal.subject, target, query.force).await?)
 }
 
@@ -146,9 +143,8 @@ async fn report_file(
 
 /// A succeeded download's analysis report.
 #[utoipa::path(
-  get, path = "/transfers/downloads/{username}/{id}/analysis", tag = "analysis",
+  get, path = "/transfers/downloads/{id}/analysis", tag = "analysis",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id"),
     AnalysisReportQuery
   ),
@@ -161,11 +157,10 @@ async fn report_file(
 async fn report_download(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   Query(query): Query<AnalysisReportQuery>,
 ) -> Result<Json<AudioAnalysis>, ApiError> {
-  let target = FileTarget::Download { username, id };
+  let target = FileTarget::Download { id };
   Ok(Json(app.services.analysis.report(target, query).await?))
 }
 
@@ -204,9 +199,8 @@ async fn spectrogram_file(
 
 /// A succeeded download's spectrogram: the overview, or with `tile` that tile at full detail.
 #[utoipa::path(
-  get, path = "/transfers/downloads/{username}/{id}/analysis/spectrogram", tag = "analysis",
+  get, path = "/transfers/downloads/{id}/analysis/spectrogram", tag = "analysis",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id"),
     TileQuery
   ),
@@ -221,12 +215,11 @@ async fn spectrogram_file(
 async fn spectrogram_download(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   Query(query): Query<TileQuery>,
   headers: HeaderMap,
 ) -> Result<Response<Streamed>, ApiError> {
-  let target = FileTarget::Download { username, id };
+  let target = FileTarget::Download { id };
   app
     .services
     .analysis
@@ -270,9 +263,8 @@ async fn waveform_file(
 
 /// A succeeded download's waveform: the overview, or with `tile` that tile at full detail.
 #[utoipa::path(
-  get, path = "/transfers/downloads/{username}/{id}/analysis/waveform", tag = "analysis",
+  get, path = "/transfers/downloads/{id}/analysis/waveform", tag = "analysis",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id"),
     TileQuery
   ),
@@ -287,12 +279,11 @@ async fn waveform_file(
 async fn waveform_download(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   Query(query): Query<TileQuery>,
   headers: HeaderMap,
 ) -> Result<Response<Streamed>, ApiError> {
-  let target = FileTarget::Download { username, id };
+  let target = FileTarget::Download { id };
   app
     .services
     .analysis
@@ -333,9 +324,8 @@ async fn spectra_file(
 
 /// The spectrum of every analyzed window of a succeeded download.
 #[utoipa::path(
-  get, path = "/transfers/downloads/{username}/{id}/analysis/spectra", tag = "analysis",
+  get, path = "/transfers/downloads/{id}/analysis/spectra", tag = "analysis",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id")
   ),
   responses(
@@ -349,11 +339,10 @@ async fn spectra_file(
 async fn spectra_download(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   headers: HeaderMap,
 ) -> Result<Response<Streamed>, ApiError> {
-  let target = FileTarget::Download { username, id };
+  let target = FileTarget::Download { id };
   app
     .services
     .analysis
@@ -416,10 +405,9 @@ async fn clear_override(
 
 /// Records the user's own verdict on a succeeded download's file.
 #[utoipa::path(
-  put, path = "/transfers/downloads/{username}/{id}/analysis/override", tag = "analysis",
+  put, path = "/transfers/downloads/{id}/analysis/override", tag = "analysis",
   request_body = SetAnalysisOverride,
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id")
   ),
   responses(
@@ -431,11 +419,10 @@ async fn clear_override(
 async fn set_download_override(
   State(app): State<AppState>,
   caller: Authorized<ReadWrite>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   Json(verdict): Json<SetAnalysisOverride>,
 ) -> Result<StatusCode, ApiError> {
-  let target = FileTarget::Download { username, id };
+  let target = FileTarget::Download { id };
   app
     .services
     .analysis
@@ -446,9 +433,8 @@ async fn set_download_override(
 
 /// Takes the user's verdict on a succeeded download's file away.
 #[utoipa::path(
-  delete, path = "/transfers/downloads/{username}/{id}/analysis/override", tag = "analysis",
+  delete, path = "/transfers/downloads/{id}/analysis/override", tag = "analysis",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id")
   ),
   responses(
@@ -460,10 +446,9 @@ async fn set_download_override(
 async fn clear_download_override(
   State(app): State<AppState>,
   _caller: Authorized<ReadWrite>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
 ) -> Result<StatusCode, ApiError> {
-  let target = FileTarget::Download { username, id };
+  let target = FileTarget::Download { id };
   app.services.analysis.clear_override(target).await?;
   Ok(StatusCode::NO_CONTENT)
 }
@@ -509,7 +494,7 @@ async fn run_batch(
       AnalysisTarget::File { root, path } => {
         validate::relative_path(&path, false).map(|path| FileTarget::File { root, path })
       }
-      AnalysisTarget::Download { username, id } => Ok(FileTarget::Download { username, id }),
+      AnalysisTarget::Download { id } => Ok(FileTarget::Download { id }),
     };
     match named {
       Ok(target) => files.push((index, target)),
@@ -617,9 +602,8 @@ struct WindowOf {
 
 /// The spectrum of one window of a succeeded download's analysis.
 #[utoipa::path(
-  get, path = "/transfers/downloads/{username}/{id}/analysis/windows/{index}", tag = "analysis",
+  get, path = "/transfers/downloads/{id}/analysis/windows/{index}", tag = "analysis",
   params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
     ("id" = Uuid, Path, description = "the download's id"),
     ("index" = u32, Path, description = "the window's position in the report's windows")
   ),
@@ -632,9 +616,8 @@ struct WindowOf {
 async fn window_download(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  NamedUser(username): NamedUser,
   Path(WindowOf { id, index }): Path<WindowOf>,
 ) -> Result<Json<WindowSpectrum>, ApiError> {
-  let target = FileTarget::Download { username, id };
+  let target = FileTarget::Download { id };
   Ok(Json(app.services.analysis.window(target, index).await?))
 }

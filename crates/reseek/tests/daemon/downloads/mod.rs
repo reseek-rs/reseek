@@ -10,7 +10,7 @@ use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto;
 use std::task::Poll;
 
-use api_types::transfers::{TransferOutcome, TransferState, UserResponse};
+use api_types::transfers::{TransferOutcome, TransferState, UserTransfers};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -57,42 +57,54 @@ fn done(username: &str, filename: &str) -> Record {
 }
 
 #[tokio::test]
-async fn a_download_is_found_by_its_peer_and_id_with_its_history() {
+async fn a_download_is_found_by_its_id_alone_whatever_its_user_is_named() {
   let app = app(TRUSTED, &[]).await;
-  let record = Record::download("alice", "@@abcde\\Music\\01.flac", 10);
+  // a user named like a word of the transfer routes
+  let record = Record::download("queue", "@@abcde\\Music\\01.flac", 10);
   insert(&app, &record).await;
   let id = record.id;
+  let uri = format!("/api/v0/transfers/downloads/{id}?includeHistory=true");
+  let (status, body) = app.call("GET", &uri, None).await;
+  assert_eq!(status, 200, "{body}");
+  assert_eq!(body["username"], "queue");
+  assert_eq!(body["stateHistory"][0]["state"], "queuedLocally");
+  assert_eq!(body["localPath"], Value::Null);
+  for (method, uri) in [
+    ("GET", format!("/api/v0/transfers/uploads/{id}")),
+    ("GET", format!("/api/v0/transfers/uploads/{id}/why")),
+    ("POST", format!("/api/v0/transfers/uploads/{id}/bump")),
+    ("DELETE", format!("/api/v0/transfers/uploads/{id}")),
+  ] {
+    let (status, _) = app.call(method, &uri, None).await;
+    assert_eq!(status, 404, "a download is no upload: {method} {uri}");
+  }
+  let (status, body) = app
+    .call("GET", "/api/v0/transfers/downloads?username=queue", None)
+    .await;
+  assert_eq!(status, 200);
+  assert_eq!(body["total"], 1);
+  assert_eq!(body["items"][0]["id"], json!(id));
+  let (status, body) = app
+    .call("GET", "/api/v0/transfers/downloads/by-user", None)
+    .await;
+  assert_eq!(status, 200);
+  let users: Vec<UserTransfers> = serde_json::from_value(body).unwrap();
+  assert_eq!(users[0].username, "queue");
+  assert_eq!(users[0].directories[0].directory, "@@abcde\\Music");
+
   let (status, _) = app
     .call(
-      "GET",
-      &format!("/api/v0/transfers/downloads/bob/{id}"),
+      "DELETE",
+      &format!("/api/v0/transfers/downloads/{id}?remove=true"),
       None,
     )
     .await;
-  assert_eq!(status, 404, "the peer is part of the path");
-  let uri = format!("/api/v0/transfers/downloads/alice/{id}?includeHistory=true");
-  let (status, body) = app.call("GET", &uri, None).await;
-  assert_eq!(status, 200);
-  assert_eq!(body["stateHistory"][0]["state"], "queuedLocally");
-  assert_eq!(body["localPath"], Value::Null);
+  assert_eq!(status, 204);
   let (status, body) = app
-    .call("GET", "/api/v0/transfers/downloads/alice", None)
+    .call("GET", &format!("/api/v0/transfers/downloads/{id}"), None)
     .await;
-  assert_eq!(status, 200);
-  let user: UserResponse = serde_json::from_value(body).unwrap();
-  assert_eq!(user.directories[0].directory, "@@abcde\\Music");
-  let (status, _) = app
-    .call("GET", "/api/v0/transfers/downloads/carol", None)
-    .await;
-  assert_eq!(status, 404, "a user without downloads");
-
-  // a name no path segment can hold comes in the query
-  let dots = Record::download("..", "@@abcde\\Music\\02.flac", 10);
-  insert(&app, &dots).await;
-  let uri = format!("/api/v0/transfers/downloads/_/{}?username=..", dots.id);
-  let (status, body) = app.call("GET", &uri, None).await;
-  assert_eq!(status, 200, "{body}");
-  assert_eq!(body["username"], "..");
+  assert_eq!(status, 200, "a removed download is still found by its id");
+  assert_eq!(body["removed"], true);
 }
 
 #[tokio::test]
@@ -116,7 +128,7 @@ async fn canceling_a_download_no_task_runs_ends_its_wait_and_can_remove_it() {
     })
     .await
     .unwrap();
-  let uri = format!("/api/v0/transfers/downloads/alice/{id}?remove=true");
+  let uri = format!("/api/v0/transfers/downloads/{id}?remove=true");
   let (status, _) = app.call("DELETE", &uri, None).await;
   assert_eq!(status, 204);
   let columns: (Option<u32>, Option<String>) = app
@@ -147,12 +159,14 @@ async fn canceling_a_download_no_task_runs_ends_its_wait_and_can_remove_it() {
     (ended.next_attempt_at(), ended.place_in_queue()),
     (None, None)
   );
-  let (_, listed) = app.call("GET", "/api/v0/transfers/downloads", None).await;
+  let (_, listed) = app
+    .call("GET", "/api/v0/transfers/downloads/by-user", None)
+    .await;
   assert_eq!(listed, json!([]), "removed downloads are not listed");
   let (_, listed) = app
     .call(
       "GET",
-      "/api/v0/transfers/downloads?includeRemoved=true",
+      "/api/v0/transfers/downloads/by-user?includeRemoved=true",
       None,
     )
     .await;
@@ -185,17 +199,21 @@ async fn a_finished_downloads_file_is_served_from_where_it_was_moved() {
   let mut moved = done("alice", "@@abcde\\album\\01.flac");
   moved.local_path = Some(file.display().to_string());
   let unmoved = done("alice", "@@abcde\\album\\02.flac");
+  let mut upload = Record::upload("alice", "@@abcde\\album\\01.flac", 3);
+  upload.local_path = Some(file.display().to_string());
   insert(&app, &moved).await;
   insert(&app, &unmoved).await;
-  let content = |user: &str, id: Uuid| format!("/api/v0/transfers/downloads/{user}/{id}/content");
-  let answer = app
-    .send(request("GET", &content("alice", moved.id), None))
-    .await;
+  insert(&app, &upload).await;
+  let content = |id: Uuid| format!("/api/v0/transfers/downloads/{id}/content");
+  let answer = app.send(request("GET", &content(moved.id), None)).await;
   assert_eq!(answer.status, 200);
   assert_eq!(&answer.body[..], b"abc");
-  let (status, _) = app.call("GET", &content("bob", moved.id), None).await;
-  assert_eq!(status, 404, "the peer is part of the path");
-  let (status, _) = app.call("GET", &content("alice", unmoved.id), None).await;
+  let (status, _) = app.call("GET", &content(upload.id), None).await;
+  assert_eq!(
+    status, 404,
+    "an upload's file is not served as a download's"
+  );
+  let (status, _) = app.call("GET", &content(unmoved.id), None).await;
   assert_eq!(status, 404, "a download without a file");
   let token = json!({ "transferId": moved.id });
   let (status, body) = app
@@ -203,14 +221,14 @@ async fn a_finished_downloads_file_is_served_from_where_it_was_moved() {
     .await;
   assert_eq!(status, 200, "{body}");
   let token = body["token"].as_str().unwrap();
-  let linked = format!("{}?t={token}", content("alice", moved.id));
+  let linked = format!("{}?t={token}", content(moved.id));
   let answer = app
     .send_from("192.0.2.1:40000", request("GET", &linked, None))
     .await;
   assert_eq!(answer.status, 200, "the link's token alone lets it in");
   assert_eq!(&answer.body[..], b"abc");
   std::fs::remove_file(&file).unwrap();
-  let (status, _) = app.call("GET", &content("alice", moved.id), None).await;
+  let (status, _) = app.call("GET", &content(moved.id), None).await;
   assert_eq!(status, 404, "a file that is gone");
 }
 
@@ -229,7 +247,7 @@ async fn removals_and_updates_are_pushed_on_the_transfers_topic() {
     .await;
   assert_eq!(stream.next().await.unwrap().event, "hello");
   let (status, _) = app
-    .call("DELETE", "/api/v0/transfers/downloads/all/completed", None)
+    .call("DELETE", "/api/v0/transfers/downloads/completed", None)
     .await;
   assert_eq!(status, 204);
   let removed = stream.next().await.unwrap();
@@ -238,7 +256,7 @@ async fn removals_and_updates_are_pushed_on_the_transfers_topic() {
     removed.data,
     json!({ "id": finished.id, "username": "alice", "direction": "download" })
   );
-  let uri = format!("/api/v0/transfers/downloads/alice/{}", stuck.id);
+  let uri = format!("/api/v0/transfers/downloads/{}", stuck.id);
   app.call("DELETE", &uri, None).await;
   let updated = stream.next().await.unwrap();
   assert_eq!(updated.event, "transfers.updated");
@@ -266,11 +284,8 @@ async fn a_job_is_told_once_by_the_cancel_that_ends_it_and_leaves_out_a_removed_
     )
     .await;
   assert_eq!(stream.next().await.unwrap().event, "hello");
-  let canceled = format!("/api/v0/transfers/downloads/alice/{}", third.id);
-  let removed = format!(
-    "/api/v0/transfers/downloads/alice/{}?remove=true",
-    second.id
-  );
+  let canceled = format!("/api/v0/transfers/downloads/{}", third.id);
+  let removed = format!("/api/v0/transfers/downloads/{}?remove=true", second.id);
   for uri in [canceled, removed] {
     let (status, _) = app.call("DELETE", &uri, None).await;
     assert_eq!(status, 204);
@@ -374,7 +389,7 @@ async fn a_download_job_ends_in_the_list_with_its_files_named_under_its_folder()
   waiting.job_id = Some(job);
   insert(&app, &arrived).await;
   insert(&app, &waiting).await;
-  let uri = format!("/api/v0/transfers/downloads/alice/{}", waiting.id);
+  let uri = format!("/api/v0/transfers/downloads/{}", waiting.id);
   let (status, _) = app.call("DELETE", &uri, None).await;
   assert_eq!(status, 204);
   let (_, detail) = app.call("GET", &format!("/api/v0/jobs/{job}"), None).await;
@@ -680,15 +695,15 @@ async fn the_listings_answer_with_the_other_downloads_when_one_row_holds_an_unkn
       .any(|file| file["filename"] == "@@a\\Album\\1.flac")
   };
 
-  let (status, grouped) = app.call("GET", "/api/v0/transfers/downloads", None).await;
+  let (status, grouped) = app
+    .call("GET", "/api/v0/transfers/downloads/by-user", None)
+    .await;
   assert_eq!(status, 200, "{grouped}");
   assert!(
     named(grouped[0]["directories"][0]["files"].as_array().unwrap()),
     "{grouped}"
   );
-  let (status, page) = app
-    .call("GET", "/api/v0/transfers/downloads/list", None)
-    .await;
+  let (status, page) = app.call("GET", "/api/v0/transfers/downloads", None).await;
   assert_eq!(status, 200, "{page}");
   assert!(named(page["items"].as_array().unwrap()), "{page}");
 }
@@ -1401,12 +1416,7 @@ async fn idle_users_get_no_more_requests_than_there_are_slots() {
     let early = side.next_within(idle).await;
     assert!(early.is_none(), "asked while two move: {early:?}");
   }
-  app
-    .state
-    .downloads
-    .cancel(names[0], ids[0], false)
-    .await
-    .unwrap();
+  app.state.downloads.cancel(ids[0], false).await.unwrap();
   sides[2].asked_for("@@u3\\1.flac").await;
   let next = sides[3].next_within(idle).await;
   assert!(next.is_none(), "one asked per free slot: {next:?}");
@@ -1501,7 +1511,7 @@ async fn a_silent_peer_that_answers_or_offers_is_waited_for_again() {
 
   // a place said to the API's question
   mark();
-  let position = format!("/api/v0/transfers/downloads/alice/{second}/position");
+  let position = format!("/api/v0/transfers/downloads/{second}/position");
   let ((status, _), ()) = tokio::join!(
     app.call("GET", &position, None),
     alice.place_asked(files[1], 7)
@@ -1736,11 +1746,11 @@ async fn an_offer_is_taken_past_the_slots_and_nothing_new_is_asked_until_one_is_
   let early = carol.next_within(idle).await;
   assert!(early.is_none(), "asked while two move: {early:?}");
   let downloads = &app.state.downloads;
-  downloads.cancel("alice", first, false).await.unwrap();
+  downloads.cancel(first, false).await.unwrap();
   read_until(&app, first, Record::is_completed).await;
   let early = carol.next_within(idle).await;
   assert!(early.is_none(), "asked while one moves: {early:?}");
-  downloads.cancel("bob", second, false).await.unwrap();
+  downloads.cancel(second, false).await.unwrap();
   carol.asked_for(carols).await;
 }
 
@@ -1757,7 +1767,7 @@ async fn a_download_whose_row_cannot_be_read_is_taken_out_by_a_cancel_that_remov
     .write(move |conn| conn.execute("UPDATE Transfers SET State = 2 WHERE Id = ?1", [row]))
     .await
     .unwrap();
-  let uri = format!("/api/v0/transfers/downloads/alice/{id}?remove=true");
+  let uri = format!("/api/v0/transfers/downloads/{id}?remove=true");
   let (status, body) = app.call("DELETE", &uri, None).await;
   assert_eq!(status, 204, "{body}");
   let removed: bool = app
@@ -1815,7 +1825,7 @@ async fn a_job_waiting_for_a_login_ends_canceled_once_its_downloads_are_removed(
   assert_eq!(job_now(&app, gone).await, (JobState::Running, None));
   assert_eq!(job_now(&app, kept).await, (JobState::Running, None));
 
-  let uri = format!("/api/v0/transfers/downloads/alice/{id}?remove=true");
+  let uri = format!("/api/v0/transfers/downloads/{id}?remove=true");
   let (status, _) = app.call("DELETE", &uri, None).await;
   assert_eq!(status, 204);
   assert_eq!(
@@ -2015,7 +2025,7 @@ async fn a_cancel_with_removal_ends_and_removes_a_download_being_paused() {
   let config = format!("[transfers.download.retry]\ndelay = \"1h\"\nmax_delay = \"1h\"\n{TRUSTED}");
   let app = app(&config, &[]).await;
   let id = paused_while_running(&app).await;
-  let uri = format!("/api/v0/transfers/downloads/alice/{id}?remove=true");
+  let uri = format!("/api/v0/transfers/downloads/{id}?remove=true");
   let (status, _) = app.call("DELETE", &uri, None).await;
   assert_eq!(status, 204);
   ended_canceled_and_removed(&app, id).await;
@@ -2050,7 +2060,7 @@ async fn clearing_the_completed_downloads_ends_a_job_waiting_for_a_login_cancele
   let app = app(TRUSTED, &[]).await;
   let (job, _) = waiting_for_a_login(&app, "alice", "@@a\\Album\\1.flac").await;
   let (status, _) = app
-    .call("DELETE", "/api/v0/transfers/downloads/all/completed", None)
+    .call("DELETE", "/api/v0/transfers/downloads/completed", None)
     .await;
   assert_eq!(status, 204);
   assert_eq!(job_now(&app, job).await, REMOVED_ALL);
@@ -2148,7 +2158,7 @@ async fn a_pause_after_a_cancel_is_refused_and_the_download_ends_canceled() {
     let app = app(&config, &[]).await;
     let id = waiting_to_retry(&app).await;
     let downloads = &app.state.downloads;
-    assert!(downloads.cancel("alice", id, remove).await.unwrap());
+    assert!(downloads.cancel(id, remove).await.unwrap());
     let paused = downloads.pause(vec![id]).await;
     assert!(matches!(paused[..], [Err(_)]), "{paused:?}");
     ended_canceled(&app, id, remove).await;
@@ -2183,7 +2193,7 @@ async fn a_paused_download_canceled_is_pushed_as_no_longer_paused() {
     )
     .await;
   assert_eq!(stream.next().await.unwrap().event, "hello");
-  let uri = format!("/api/v0/transfers/downloads/alice/{}", paused.id);
+  let uri = format!("/api/v0/transfers/downloads/{}", paused.id);
   let (status, _) = app.call("DELETE", &uri, None).await;
   assert_eq!(status, 204);
   let updated = stream.next().await.unwrap();
@@ -2305,7 +2315,7 @@ async fn the_place_of_a_download_the_client_does_not_run_is_not_asked_of_its_pee
   );
   let id = row.id;
   insert(&app.state.transfers, vec![row]).await;
-  let position = format!("/api/v0/transfers/downloads/alice/{id}/position");
+  let position = format!("/api/v0/transfers/downloads/{id}/position");
   let answer = app.send(request("GET", &position, None)).await;
   assert_eq!(answer.status, 409, "{:?}", answer.body);
   assert_eq!(

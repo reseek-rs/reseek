@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::Transfer;
 
 /// A queued download's place in the peer's queue, the answer of
-/// `GET /transfers/downloads/{username}/{id}/position`.
+/// `GET /transfers/downloads/{id}/position`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct QueuePosition {

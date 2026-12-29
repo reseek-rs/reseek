@@ -372,7 +372,7 @@ async fn a_finished_download_is_copied_to_an_agent_that_asks_for_them() {
   let started = Instant::now();
   let finished = loop {
     let transfer = api
-      .transfer(TransferDirection::Download, &uploader.username, id, true)
+      .transfer(TransferDirection::Download, id, true)
       .await
       .unwrap();
     if transfer.state == TransferState::Completed(TransferOutcome::Succeeded) {

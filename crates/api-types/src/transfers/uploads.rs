@@ -66,11 +66,14 @@ pub struct UploadLimitUsage {
   pub limit: Option<u64>,
 }
 
-/// Files of ours to send to a user who did not ask for them, as `POST /transfers/uploads/{u}`
-/// takes them.
+/// Files of ours to send to a user who did not ask for them, as `POST /transfers/uploads` takes
+/// them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SendFilesRequest {
+  /// the user to send the files to
+  #[schema(example = "alice")]
+  pub username: String,
   /// the files, by the names other users see them under
   #[schema(example = json!(["@@abcde\\Music\\Artist\\Album\\01 - Track.flac"]))]
   pub files: Vec<String>,

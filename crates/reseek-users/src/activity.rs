@@ -86,7 +86,7 @@ fn transfer_entry(transfer: Transfer) -> UserActivity {
       direction: transfer.direction,
       filename: transfer.filename,
       state: transfer.state,
-      exception: transfer.exception,
+      error: transfer.error,
     },
   }
 }
@@ -236,7 +236,7 @@ mod tests {
         direction: TransferDirection::Download,
         filename: "@@a\\b.flac".to_string(),
         state: TransferState::Completed(TransferOutcome::Succeeded),
-        exception: None,
+        error: None,
       },
     }
   }

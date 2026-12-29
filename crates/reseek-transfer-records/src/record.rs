@@ -183,7 +183,7 @@ impl Record {
   /// what is left takes; times of a transfer still running are taken against now.
   pub fn transfer(&self) -> Transfer {
     let bytes_remaining = self.size.saturating_sub(self.bytes_transferred);
-    let elapsed_time = self.started_at.map(|start| {
+    let elapsed_ms = self.started_at.map(|start| {
       let end = self.ended_at.unwrap_or_else(Utc::now);
       u64::try_from((end - start).num_milliseconds()).unwrap_or(0)
     });
@@ -192,7 +192,7 @@ impl Record {
     } else {
       (self.bytes_transferred as f64 / self.size as f64 * 100.0).clamp(0.0, 100.0)
     };
-    let remaining_time = (self.average_speed > 0.0)
+    let remaining_ms = (self.average_speed > 0.0)
       .then_some((bytes_remaining as f64 / self.average_speed * 1000.0) as u64);
     Transfer {
       id: self.id,
@@ -209,13 +209,13 @@ impl Record {
       bytes_transferred: self.bytes_transferred,
       average_speed: self.average_speed,
       place_in_queue: self.place_in_queue(),
-      exception: self.exception.clone(),
+      error: self.exception.clone(),
       attempts: self.attempts,
       next_attempt_at: self.next_attempt_at(),
       removed: self.removed,
-      elapsed_time,
+      elapsed_ms,
       percent_complete,
-      remaining_time,
+      remaining_ms,
       local_path: self.local_path.clone(),
       paused: self.paused,
       waiting_for_user: self.waits_for_user(),
@@ -459,9 +459,9 @@ mod tests {
       read.state,
       TransferState::Completed(TransferOutcome::Succeeded)
     );
-    assert_eq!(read.elapsed_time, Some(32_800));
+    assert_eq!(read.elapsed_ms, Some(32_800));
     assert_eq!(read.percent_complete, 100.0, "never above a hundred");
-    assert_eq!(read.remaining_time, None, "no speed, no estimate");
+    assert_eq!(read.remaining_ms, None, "no speed, no estimate");
     assert_eq!(read.local_path, None);
   }
 }

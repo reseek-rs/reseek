@@ -167,7 +167,7 @@
           {@render facts([
             plural(stats.fileCount, "file", "files"),
             plural(stats.directoryCount, "folder", "folders"),
-            formatSpeed(stats.averageSpeed),
+            formatSpeed(stats.uploadSpeed),
             plural(stats.uploadCount, "upload", "uploads")
           ])}
         {:else}

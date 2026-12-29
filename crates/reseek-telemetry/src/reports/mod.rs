@@ -126,11 +126,11 @@ impl Filter {
     self
   }
 
-  /// Transfers that failed with exactly `exception`, or with anything when `None`.
-  fn exception(mut self, exception: Option<&str>) -> Self {
-    if let Some(exception) = exception {
+  /// Transfers that failed with exactly `error`, or with anything when `None`.
+  fn error(mut self, error: Option<&str>) -> Self {
+    if let Some(error) = error {
       self.conditions.push("Exception = ?".to_string());
-      self.values.push(Value::Text(exception.to_string()));
+      self.values.push(Value::Text(error.to_string()));
     }
     self
   }

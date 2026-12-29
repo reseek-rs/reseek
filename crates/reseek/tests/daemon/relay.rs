@@ -358,11 +358,12 @@ async fn ended_as_gone(app: &TestApp) {
   tokio::time::timeout(Duration::from_secs(10), async {
     loop {
       let (_, body) = app
-        .call("GET", "/api/v0/transfers/uploads/alice", None)
+        .call("GET", "/api/v0/transfers/uploads?username=alice", None)
         .await;
-      let user: api_types::transfers::UserResponse = serde_json::from_value(body).unwrap();
-      let ended = user.directories.into_iter().flat_map(|d| d.files).next();
-      if ended.and_then(|t| t.exception).as_deref() == Some("File could not be found") {
+      let page: api_types::Page<api_types::transfers::Transfer> =
+        serde_json::from_value(body).unwrap();
+      let ended = page.items.into_iter().next();
+      if ended.and_then(|t| t.error).as_deref() == Some("File could not be found") {
         return;
       }
       tokio::time::sleep(Duration::from_millis(10)).await;
@@ -386,9 +387,9 @@ async fn a_file_sent_unasked_that_the_agent_lost_before_its_slot_ends_quietly() 
     log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
   agent_ready(&controller, &to_socket, &mut from_socket).await;
 
-  let files = serde_json::json!({ "files": [AGENT_FILE] });
+  let files = serde_json::json!({ "username": "alice", "files": [AGENT_FILE] });
   let (status, answer) = {
-    let sending = app.call("POST", "/api/v0/transfers/uploads/alice", Some(files));
+    let sending = app.call("POST", "/api/v0/transfers/uploads", Some(files));
     tokio::pin!(sending);
     let id = tokio::select! {
       id = file_info_request(&mut from_socket) => id,
@@ -429,9 +430,9 @@ async fn a_file_sent_unasked_then_asked_for_is_denied_once_the_agent_lost_it() {
     log_in(&controller, [127, 0, 0, 1].into(), SECRET).await;
   agent_ready(&controller, &to_socket, &mut from_socket).await;
 
-  let files = serde_json::json!({ "files": [AGENT_FILE] });
+  let files = serde_json::json!({ "username": "alice", "files": [AGENT_FILE] });
   let (status, answer) = {
-    let sending = app.call("POST", "/api/v0/transfers/uploads/alice", Some(files));
+    let sending = app.call("POST", "/api/v0/transfers/uploads", Some(files));
     tokio::pin!(sending);
     let id = tokio::select! {
       id = file_info_request(&mut from_socket) => id,

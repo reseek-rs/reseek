@@ -117,12 +117,12 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     reason: "File not shared.".into(),
   });
   side.send(&denied.encode()).await;
-  let rejected = download_when(&api, refusing.name(), id, "rejected", ended).await;
+  let rejected = download_when(&api, id, "rejected", ended).await;
   assert_eq!(
     rejected.state,
     TransferState::Completed(TransferOutcome::Rejected)
   );
-  assert_eq!(rejected.exception.as_deref(), Some("File not shared."));
+  assert_eq!(rejected.error.as_deref(), Some("File not shared."));
   assert_eq!(rejected.attempts, 1, "a refusal is not tried again");
 
   let failing = Scripted::start(&server).await;
@@ -140,25 +140,19 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     .encode()
   };
   queued(&mut side, file).await;
-  download_when(&api, failing.name(), id, "queued", |t| {
+  download_when(&api, id, "queued", |t| {
     t.state == TransferState::QueuedRemotely
   })
   .await;
   side.send(&place(5)).await;
-  download_when(&api, failing.name(), id, "placed", |t| {
-    t.place_in_queue == Some(5)
-  })
-  .await;
+  download_when(&api, id, "placed", |t| t.place_in_queue == Some(5)).await;
   let failed_after = chrono::Utc::now();
   side.send(&failed.encode()).await;
-  let waiting = download_when(&api, failing.name(), id, "waiting to retry", |t| {
-    t.attempts == 2
-  })
-  .await;
+  let waiting = download_when(&api, id, "waiting to retry", |t| t.attempts == 2).await;
   let failed_by = chrono::Utc::now();
   assert_eq!(waiting.state, TransferState::QueuedLocally);
   assert_eq!(
-    waiting.exception.as_deref(),
+    waiting.error.as_deref(),
     Some("download reported as failed by remote client"),
     "the reason shows while it waits"
   );
@@ -179,17 +173,14 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     "{next} {failed_by}"
   );
   queued(&mut side, file).await;
-  download_when(&api, failing.name(), id, "queued", |t| {
+  download_when(&api, id, "queued", |t| {
     t.state == TransferState::QueuedRemotely
   })
   .await;
   side.send(&place(4)).await;
-  download_when(&api, failing.name(), id, "placed", |t| {
-    t.place_in_queue == Some(4)
-  })
-  .await;
+  download_when(&api, id, "placed", |t| t.place_in_queue == Some(4)).await;
   side.send(&failed.encode()).await;
-  let errored = download_when(&api, failing.name(), id, "errored", ended).await;
+  let errored = download_when(&api, id, "errored", ended).await;
   assert_eq!(
     errored.state,
     TransferState::Completed(TransferOutcome::Errored)
@@ -226,10 +217,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   queued(&mut side, partial).await;
   offer(&mut side, partial, 8, 100).await;
   send_from(listen, sending.name(), 8, 40, 100).await;
-  let done = download_when(&api, sending.name(), id, "moved", |t| {
-    t.local_path.is_some()
-  })
-  .await;
+  let done = download_when(&api, id, "moved", |t| t.local_path.is_some()).await;
   assert_eq!(
     std::fs::read(done.local_path.unwrap()).unwrap(),
     content(100)
@@ -245,13 +233,13 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     file_size: Some(90),
   });
   side.send(&request.encode()).await;
-  let aborted = download_when(&api, sending.name(), id, "aborted", ended).await;
+  let aborted = download_when(&api, id, "aborted", ended).await;
   assert_eq!(
     aborted.state,
     TransferState::Completed(TransferOutcome::Aborted)
   );
   assert_eq!(
-    aborted.exception.as_deref(),
+    aborted.error.as_deref(),
     Some("the remote size of 90 does not match expected size 100")
   );
   assert_eq!(aborted.attempts, 1, "a size dispute is not tried again");
@@ -261,7 +249,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   let queue = "@@share\\c\\queued.flac";
   let id = enqueue(&api, sending.name(), queue, 100).await;
   queued(&mut side, queue).await;
-  download_when(&api, sending.name(), id, "queued", |t| {
+  download_when(&api, id, "queued", |t| {
     t.state == TransferState::QueuedRemotely
   })
   .await;
@@ -280,14 +268,10 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     })
   );
   side.send(&place(5)).await;
-  download_when(&api, sending.name(), id, "placed", |t| {
-    t.place_in_queue == Some(5)
-  })
-  .await;
-  let peer = sending.name().to_string();
+  download_when(&api, id, "placed", |t| t.place_in_queue == Some(5)).await;
   let api_asks = {
     let api = api.clone();
-    tokio::spawn(async move { api.place_in_queue(&peer, id).await })
+    tokio::spawn(async move { api.place_in_queue(id).await })
   };
   assert_eq!(
     side.read_peer().await,
@@ -298,11 +282,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   side.send(&place(3)).await;
   assert_eq!(api_asks.await.unwrap().unwrap().position, Some(3));
   assert_eq!(
-    api
-      .place_in_queue(sending.name(), id)
-      .await
-      .unwrap()
-      .position,
+    api.place_in_queue(id).await.unwrap().position,
     Some(3),
     "asked again at once, the last answer is given"
   );
@@ -322,21 +302,14 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
     })
   );
   side.send(&place(2)).await;
-  download_when(&api, sending.name(), id, "moved up", |t| {
-    t.place_in_queue == Some(2)
-  })
-  .await;
+  download_when(&api, id, "moved up", |t| t.place_in_queue == Some(2)).await;
   // a -1 read unsigned is a place the peer doesn't know, said unasked or asked
   side.send(&place(u32::MAX)).await;
-  download_when(&api, sending.name(), id, "unknown", |t| {
-    t.place_in_queue.is_none()
-  })
-  .await;
+  download_when(&api, id, "unknown", |t| t.place_in_queue.is_none()).await;
   // with no place known, the peer is asked again at once
-  let peer = sending.name().to_string();
   let api_asks = {
     let api = api.clone();
-    tokio::spawn(async move { api.place_in_queue(&peer, id).await })
+    tokio::spawn(async move { api.place_in_queue(id).await })
   };
   assert_eq!(
     side.read_peer().await,
@@ -367,7 +340,7 @@ async fn a_peer_that_never_answers_times_out() {
     panic!("the daemon asks for the file with a transfer request");
   };
   assert!(matches!(asked, TransferRequest::Download { .. }));
-  let timed_out = download_when(&api, silent.name(), id, "timed out", ended).await;
+  let timed_out = download_when(&api, id, "timed out", ended).await;
   assert_eq!(
     timed_out.state,
     TransferState::Completed(TransferOutcome::TimedOut)
@@ -385,7 +358,7 @@ async fn a_peer_that_never_answers_times_out() {
     message: "Queued.".into(),
   });
   side.send(&queued.encode()).await;
-  download_when(&api, slow.name(), id, "queued", |t| {
+  download_when(&api, id, "queued", |t| {
     t.state == TransferState::QueuedRemotely
   })
   .await;
@@ -395,7 +368,7 @@ async fn a_peer_that_never_answers_times_out() {
     place: 1,
   })
   .encode();
-  let asking = api.place_in_queue(slow.name(), id);
+  let asking = api.place_in_queue(id);
   tokio::pin!(asking);
   let unanswered = loop {
     tokio::select! {
@@ -435,7 +408,7 @@ arglist = ["-c", 'echo "$RESEEK_SCRIPT_RESULT: $RESEEK_SCRIPT_REASON"; test "$RE
     reason: "File not shared.".into(),
   });
   side.send(&denied.encode()).await;
-  download_when(&api, refusing.name(), id, "rejected", ended).await;
+  download_when(&api, id, "rejected", ended).await;
 
   let sending = Scripted::start(&server).await;
   let sent = "@@share\\e\\yes.flac";
@@ -444,10 +417,7 @@ arglist = ["-c", 'echo "$RESEEK_SCRIPT_RESULT: $RESEEK_SCRIPT_REASON"; test "$RE
   queued(&mut side, sent).await;
   offer(&mut side, sent, 9, 20).await;
   send_from(listen, sending.name(), 9, 0, 20).await;
-  download_when(&api, sending.name(), id, "moved", |t| {
-    t.local_path.is_some()
-  })
-  .await;
+  download_when(&api, id, "moved", |t| t.local_path.is_some()).await;
 
   let mut runs = events(&api, "scriptRunCompleted", 2).await;
   runs.sort_by_key(|run| run["eventType"].as_str().unwrap().to_string());

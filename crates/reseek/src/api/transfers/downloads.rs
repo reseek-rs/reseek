@@ -7,9 +7,8 @@ use api_types::Page;
 use api_types::transfers::{
   BulkRequest, BulkResult, CancelQuery, DownloadQueue, EnqueueDownloadGroup,
   EnqueueDownloadJobRequest, EnqueueDownloadJobResponse, IncludeRemovedQuery, MoveQueuedDownloads,
-  QueuePosition, Transfer, TransferListQuery, TransferQuery, UserResponse,
+  QueuePosition, Transfer, TransferListQuery, TransferQuery, UserTransfers,
 };
-use api_types::users::UsernameQuery;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -20,7 +19,7 @@ use uuid::Uuid;
 
 use super::list_query;
 use crate::api::error::ApiError;
-use crate::api::extract::{Id, Json, NamedUser, Query};
+use crate::api::extract::{Id, Json, Query};
 use crate::api::validate::USERNAME_CHARS;
 use crate::app::AppState;
 use crate::http::auth::{AnyRole, Authorized, ReadWrite};
@@ -31,9 +30,8 @@ use reseek_downloads::from_folder;
 /// The downloads routes.
 pub fn routes() -> OpenApiRouter<AppState> {
   OpenApiRouter::new()
-    .routes(routes!(list))
     .routes(routes!(page))
-    .routes(routes!(user_downloads))
+    .routes(routes!(by_user))
     .routes(routes!(download, cancel))
     .routes(routes!(place_in_queue))
     .routes(routes!(enqueue_job))
@@ -80,18 +78,18 @@ async fn move_queued(
 
 /// Every download, grouped by user and remote directory.
 #[utoipa::path(
-  operation_id = "list_downloads",
-  get, path = "/transfers/downloads", tag = "transfers", params(IncludeRemovedQuery),
+  operation_id = "downloads_by_user",
+  get, path = "/transfers/downloads/by-user", tag = "transfers", params(IncludeRemovedQuery),
   responses(
-    (status = 200, body = Vec<UserResponse>), (status = 401, body = api_types::ErrorBody),
+    (status = 200, body = Vec<UserTransfers>), (status = 401, body = api_types::ErrorBody),
     (status = 503, body = api_types::ErrorBody)
   )
 )]
-async fn list(
+async fn by_user(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
   Query(query): Query<IncludeRemovedQuery>,
-) -> Result<Json<Vec<UserResponse>>, ApiError> {
+) -> Result<Json<Vec<UserTransfers>>, ApiError> {
   app
     .services
     .transfers
@@ -103,8 +101,8 @@ async fn list(
 
 /// A page of downloads, flat, filtered and sorted.
 #[utoipa::path(
-  operation_id = "page_downloads",
-  get, path = "/transfers/downloads/list", tag = "transfers", params(TransferListQuery),
+  operation_id = "list_downloads",
+  get, path = "/transfers/downloads", tag = "transfers", params(TransferListQuery),
   responses(
     (status = 200, body = Page<Transfer>), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
@@ -119,37 +117,10 @@ async fn page(
   Ok(Json(app.services.transfers.download_list(query).await?))
 }
 
-/// The downloads from one user, grouped by remote directory.
-#[utoipa::path(
-  get, path = "/transfers/downloads/{username}", tag = "transfers",
-  params(("username" = String, Path, description = "the peer"), UsernameQuery),
-  responses(
-    (status = 200, body = UserResponse), (status = 401, body = api_types::ErrorBody),
-    (status = 404, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)
-  )
-)]
-async fn user_downloads(
-  State(app): State<AppState>,
-  _caller: Authorized<AnyRole>,
-  NamedUser(username): NamedUser,
-) -> Result<Json<UserResponse>, ApiError> {
-  app
-    .services
-    .transfers
-    .user_downloads(&username)
-    .await
-    .map(Json)
-    .map_err(ApiError::from)
-}
-
 /// One download; `includeHistory` adds the states it went through.
 #[utoipa::path(
-  get, path = "/transfers/downloads/{username}/{id}", tag = "transfers",
-  params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
-    ("id" = Uuid, Path, description = "the download's id"),
-    TransferQuery
-  ),
+  get, path = "/transfers/downloads/{id}", tag = "transfers",
+  params(("id" = Uuid, Path, description = "the download's id"), TransferQuery),
   responses(
     (status = 200, body = Transfer), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 404, body = api_types::ErrorBody),
@@ -159,14 +130,13 @@ async fn user_downloads(
 async fn download(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   Query(query): Query<TransferQuery>,
 ) -> Result<Json<Transfer>, ApiError> {
   app
     .services
     .transfers
-    .download(&username, id, query.include_history)
+    .download(id, query.include_history)
     .await
     .map(Json)
     .map_err(ApiError::from)
@@ -175,11 +145,8 @@ async fn download(
 /// Asks the peer for a queued download's place in its queue: null when the peer answers -1, as
 /// some clients do for a place they don't know.
 #[utoipa::path(
-  get, path = "/transfers/downloads/{username}/{id}/position", tag = "transfers",
-  params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
-    ("id" = Uuid, Path, description = "the download's id")
-  ),
+  get, path = "/transfers/downloads/{id}/position", tag = "transfers",
+  params(("id" = Uuid, Path, description = "the download's id")),
   responses(
     (status = 200, body = QueuePosition),
     (status = 400, body = api_types::ErrorBody), (status = 401, body = api_types::ErrorBody),
@@ -190,13 +157,12 @@ async fn download(
 async fn place_in_queue(
   State(app): State<AppState>,
   _caller: Authorized<AnyRole>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
 ) -> Result<Json<QueuePosition>, ApiError> {
   app
     .services
     .transfers
-    .place_in_queue(&username, id)
+    .place_in_queue(id)
     .await
     .map(|position| Json(QueuePosition { position }))
     .map_err(ApiError::from)
@@ -332,12 +298,8 @@ fn group_request(request: &EnqueueDownloadGroup) -> Result<(), ServiceError> {
 /// Cancels a download; `remove` also removes it from the listings once it has completed.
 #[utoipa::path(
   operation_id = "cancel_download",
-  delete, path = "/transfers/downloads/{username}/{id}", tag = "transfers",
-  params(
-    ("username" = String, Path, description = "the peer"), UsernameQuery,
-    ("id" = Uuid, Path, description = "the download's id"),
-    CancelQuery
-  ),
+  delete, path = "/transfers/downloads/{id}", tag = "transfers",
+  params(("id" = Uuid, Path, description = "the download's id"), CancelQuery),
   responses(
     (status = 204, description = "canceled"), (status = 400, body = api_types::ErrorBody),
     (status = 401, body = api_types::ErrorBody), (status = 403, body = api_types::ErrorBody),
@@ -347,23 +309,22 @@ fn group_request(request: &EnqueueDownloadGroup) -> Result<(), ServiceError> {
 async fn cancel(
   State(app): State<AppState>,
   caller: Authorized<ReadWrite>,
-  NamedUser(username): NamedUser,
   Id(id): Id<Uuid>,
   Query(query): Query<CancelQuery>,
 ) -> Result<StatusCode, ApiError> {
   app
     .services
     .transfers
-    .cancel_download(&username, id, query.remove)
+    .cancel_download(id, query.remove)
     .await?;
-  info!(by = caller.principal.subject, username, %id, remove = query.remove, "download canceled");
+  info!(by = caller.principal.subject, %id, remove = query.remove, "download canceled");
   Ok(StatusCode::NO_CONTENT)
 }
 
 /// Removes every completed download from the listings; the reports still count them.
 #[utoipa::path(
   operation_id = "remove_completed_downloads",
-  delete, path = "/transfers/downloads/all/completed", tag = "transfers",
+  delete, path = "/transfers/downloads/completed", tag = "transfers",
   responses(
     (status = 204, description = "removed"), (status = 401, body = api_types::ErrorBody),
     (status = 403, body = api_types::ErrorBody), (status = 503, body = api_types::ErrorBody)

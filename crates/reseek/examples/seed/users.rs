@@ -84,7 +84,7 @@ pub async fn seed(
           (presence, rng.random_bool(0.05))
         }),
         statistics: rng.random_bool(0.85).then(|| UserStatistics {
-          average_speed: peer.speed,
+          upload_speed: peer.speed,
           directory_count: rng.random_range(0..4_000),
           // one in ten shares nothing
           file_count: if rng.random_bool(0.1) {

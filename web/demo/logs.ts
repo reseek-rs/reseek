@@ -82,7 +82,7 @@ const EVENTS: Event[] = (() => {
         transfer,
         remoteFilename: transfer.filename,
         localFilename: null,
-        reason: transfer.exception ?? "failed",
+        reason: transfer.error ?? "failed",
         stage: "download"
       }
     })),

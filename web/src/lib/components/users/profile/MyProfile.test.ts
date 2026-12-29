@@ -42,7 +42,7 @@ describe("your own profile page", () => {
     app.state = {
       user: {
         username: "me",
-        statistics: { averageSpeed: 0, directoryCount: 2, fileCount: 30, uploadCount: 0 }
+        statistics: { uploadSpeed: 0, directoryCount: 2, fileCount: 30, uploadCount: 0 }
       },
       server: { state: "loggedIn" }
     } as never;

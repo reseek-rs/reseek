@@ -74,8 +74,8 @@
           () =>
             call(() =>
               direction === "uploads"
-                ? api.DELETE("/api/v0/transfers/uploads/all/completed")
-                : api.DELETE("/api/v0/transfers/downloads/all/completed")
+                ? api.DELETE("/api/v0/transfers/uploads/completed")
+                : api.DELETE("/api/v0/transfers/downloads/completed")
             ),
           `Finished ${direction} cleared`
         )

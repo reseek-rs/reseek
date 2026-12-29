@@ -11,17 +11,17 @@ use super::{Transfer, TransferState, unknown};
 /// transfers were first asked for.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct UserResponse {
+pub struct UserTransfers {
   /// the peer
   pub username: String,
   /// the remote directories the peer's transfers are in, empty when there are none
-  pub directories: Vec<DirectoryResponse>,
+  pub directories: Vec<DirectoryTransfers>,
 }
 
 /// The transfers of one remote directory.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct DirectoryResponse {
+pub struct DirectoryTransfers {
   /// the remote filename up to its last separator, `/` when the filename has one and `\`
   /// otherwise; empty for a filename without a separator
   #[schema(example = "@@abcde\\Music\\Artist\\Album")]

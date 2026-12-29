@@ -147,8 +147,8 @@ enum Payload {
 fn query(route: &str) -> Option<&'static str> {
   match route {
     "/api/v0/telemetry/reports/transfers/leaderboard"
-    | "/api/v0/telemetry/reports/transfers/exceptions"
-    | "/api/v0/telemetry/reports/transfers/exceptions/pareto" => Some("direction=download"),
+    | "/api/v0/telemetry/reports/transfers/failures"
+    | "/api/v0/telemetry/reports/transfers/failures/counts" => Some("direction=download"),
     "/api/v0/messages/search" => Some("q=hello"),
     route if route.ends_with("/export") => Some("format=json"),
     _ => None,
@@ -166,7 +166,9 @@ fn body(method: &Method, route: &str) -> Option<Payload> {
     })),
     ("POST", r) if r.ends_with("/bulk") => json(json!({ "ids": [ID], "action": "cancel" })),
     ("POST", r) if r == format!("{downloads}/queue") => json(json!({ "ids": [ID] })),
-    ("POST", "/api/v0/transfers/uploads/{username}") => json(json!({ "files": ["@@a\\b.flac"] })),
+    ("POST", "/api/v0/transfers/uploads") => {
+      json(json!({ "username": "alice", "files": ["@@a\\b.flac"] }))
+    }
     ("POST", "/api/v0/searches/wishlist") => json(json!({ "searchText": "animals" })),
     ("POST", "/api/v0/users/{username}/directory") => json(json!({ "directory": "@@a\\Music" })),
     ("PUT", "/api/v0/users/{username}/notes") => json(json!({ "notes": "kind" })),

@@ -69,7 +69,7 @@ async fn another_user_searches_browses_and_asks_the_daemon() {
   assert!(response.has_free_upload_slot);
   assert_eq!(response.queue_length, 0);
   assert_eq!(
-    response.upload_speed, state.user.statistics.average_speed,
+    response.upload_speed, state.user.statistics.upload_speed,
     "the speed the server keeps for us"
   );
   assert!(response.locked_files.is_empty());

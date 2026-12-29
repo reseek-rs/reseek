@@ -557,7 +557,7 @@ impl Downloads {
     let given_up = self.give_up_waiting(job).await;
     let unfinished = self.unfinished_of(job).await?;
     for part in &unfinished {
-      self.cancel(&part.username, part.id, false).await?;
+      self.cancel(part.id, false).await?;
     }
     let ending = given_up.then_some(api_types::jobs::JobEnding::Canceled);
     if unfinished.is_empty() && self.sync_job_as(job, ending).await {

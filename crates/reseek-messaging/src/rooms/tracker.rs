@@ -113,7 +113,7 @@ pub fn room_user(user: &UserData, us: &str) -> RoomUser {
     username: user.username.clone(),
     status: presence_of(user),
     statistics: UserStatistics {
-      average_speed: user.stats.average_speed,
+      upload_speed: user.stats.average_speed,
       directory_count: user.stats.directory_count,
       file_count: user.stats.file_count,
       upload_count: user.stats.upload_count.into(),

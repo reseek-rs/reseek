@@ -65,10 +65,10 @@ pub struct LeaderboardEntry {
   pub summary: TransferSummary,
 }
 
-/// A failed transfer, a row of `GET /telemetry/reports/transfers/exceptions`.
+/// A failed transfer, a row of `GET /telemetry/reports/transfers/failures`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct TransferExceptionDetail {
+pub struct TransferFailure {
   /// the transfer's id
   pub id: Uuid,
   /// the user it was with
@@ -95,17 +95,17 @@ pub struct TransferExceptionDetail {
   pub average_speed: f64,
   /// the error message without its error type, null when none was recorded
   #[schema(example = "File not shared.")]
-  pub exception: Option<String>,
+  pub error: Option<String>,
 }
 
 /// How often one error message occurred, a row of
-/// `GET /telemetry/reports/transfers/exceptions/pareto` and of a user report.
+/// `GET /telemetry/reports/transfers/failures/counts` and of a user report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct ExceptionCount {
+pub struct FailureCount {
   /// the error message without its error type, null for failures without one
   #[schema(example = "File not shared.")]
-  pub exception: Option<String>,
+  pub error: Option<String>,
   /// how many failed transfers had it
   pub count: u64,
   /// how many distinct users they were with
@@ -145,7 +145,7 @@ pub struct UserDirectionReport {
   /// the outcome counts
   pub statistics: UserTransferStatistics,
   /// the most frequent error messages, at most 25
-  pub exceptions: Vec<ExceptionCount>,
+  pub failures: Vec<FailureCount>,
 }
 
 /// Outcome counts of one direction of a user report.
@@ -273,12 +273,12 @@ pub struct LeaderboardQuery {
   pub limit: u32,
 }
 
-/// The query of `GET /telemetry/reports/transfers/exceptions`, which lists failed transfers by
+/// The query of `GET /telemetry/reports/transfers/failures`, which lists failed transfers by
 /// when they ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
-pub struct ExceptionsQuery {
+pub struct FailuresQuery {
   /// the direction to list
   pub direction: TransferDirection,
   /// the start of the window, included, unbounded when left out
@@ -292,7 +292,7 @@ pub struct ExceptionsQuery {
   pub username: Option<String>,
   /// only transfers that failed with exactly this error message
   #[serde(default)]
-  pub exception: Option<String>,
+  pub error: Option<String>,
   /// which way they are listed by end time, `desc` when left out
   #[serde(default = "descending")]
   pub order: SortOrder,
@@ -305,12 +305,12 @@ pub struct ExceptionsQuery {
   pub limit: u32,
 }
 
-/// The query of `GET /telemetry/reports/transfers/exceptions/pareto`, which counts failed
+/// The query of `GET /telemetry/reports/transfers/failures/counts`, which counts failed
 /// transfers by error message, most frequent first.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
-pub struct ParetoQuery {
+pub struct FailureCountsQuery {
   /// the direction to count
   pub direction: TransferDirection,
   /// the start of the window, included, unbounded when left out

@@ -65,7 +65,7 @@ const VALUE: Record<SortKey, (t: Transfer) => number | string> = {
   size: (t) => t.size,
   progress: (t) => t.percentComplete,
   speed: (t) => t.averageSpeed,
-  eta: (t) => t.remainingTime ?? Number.MAX_SAFE_INTEGER,
+  eta: (t) => t.remainingMs ?? Number.MAX_SAFE_INTEGER,
   requested: (t) => time(t.requestedAt),
   started: (t) => time(t.startedAt),
   ended: (t) => time(t.endedAt),

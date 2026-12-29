@@ -1,7 +1,7 @@
 //! The transfers routes: downloads under `/transfers/downloads`, uploads under
-//! `/transfers/uploads` and the switch of the speed limits. Reading takes the ReadOnly role,
-//! changing anything ReadWrite, bumping an upload Administrator. A user literally named `all`,
-//! `batches`, `bulk` or `list` is reached through the listings, not the per-user routes.
+//! `/transfers/uploads` and the switch of the speed limits, each transfer addressed by its id.
+//! Reading takes the ReadOnly role, changing anything ReadWrite, bumping an upload
+//! Administrator.
 
 mod downloads;
 mod speed;

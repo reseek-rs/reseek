@@ -13,7 +13,7 @@ export type Candidate = { target: Target; name: string; finished: boolean };
 
 /** A download as a candidate: its file is there whole once the download has succeeded */
 export const downloadCandidate = (t: Transfer): Candidate => ({
-  target: { kind: "download", username: t.username, id: t.id },
+  target: { kind: "download", id: t.id },
   name: getFileName(t.filename),
   finished: isSucceeded(t.state)
 });
@@ -46,9 +46,7 @@ const CALL_FILES = 5000;
 
 /** A target as the batch call names it */
 const named = (t: Target): Schemas["AnalysisTarget"] =>
-  t.kind === "file"
-    ? { kind: "file", root: t.root, path: t.path }
-    : { kind: "download", username: t.username, id: t.id };
+  t.kind === "file" ? { kind: "file", root: t.root, path: t.path } : { kind: "download", id: t.id };
 
 /**
  * Queues every finished candidate whose extension the analyzer is offered for, in the order they

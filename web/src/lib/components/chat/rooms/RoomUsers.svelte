@@ -317,7 +317,7 @@
                 <span
                   role="gridcell"
                   class="text-right text-xs text-fg-muted tabular-nums @max-[22rem]:hidden">
-                  {formatSpeed(u.averageSpeed)} · {plural(u.fileCount, "file", "files")}
+                  {formatSpeed(u.uploadSpeed)} · {plural(u.fileCount, "file", "files")}
                 </span>
               </span>
               {#if can}

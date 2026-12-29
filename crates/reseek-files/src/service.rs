@@ -26,8 +26,6 @@ pub enum FileTarget {
   },
   /// the file a succeeded download was moved to
   Download {
-    /// the peer
-    username: String,
     /// the download's id
     id: Uuid,
   },

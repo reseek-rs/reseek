@@ -22,7 +22,7 @@ const told = (line: Line): Omit<Entry, "at"> => {
         const done = line.direction === "upload" ? "Uploaded" : "Downloaded";
         return { key, text: `${done} ${name}` };
       }
-      const why = line.exception ? `: ${line.exception}` : "";
+      const why = line.error ? `: ${line.error}` : "";
       return { key, text: `${what} ${name} ${endingText(line.state)}${why}` };
     }
     case "messages":

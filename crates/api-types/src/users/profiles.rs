@@ -523,7 +523,7 @@ pub enum UserActivityKind {
     /// its state
     state: TransferState,
     /// why it failed, null when it did not
-    exception: Option<String>,
+    error: Option<String>,
   },
   /// our private messages with the user on one day, at the time of the last of them
   #[serde(rename_all = "camelCase")]

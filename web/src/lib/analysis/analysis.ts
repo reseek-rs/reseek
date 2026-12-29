@@ -1,4 +1,4 @@
-import { api, byUser, type Schemas } from "#lib/api/client.js";
+import { api, type Schemas } from "#lib/api/client.js";
 import { call, type Outcome } from "#lib/request.js";
 import { encodePath } from "#lib/transfers/content.js";
 
@@ -22,18 +22,14 @@ export const STALE = "Results from an older version of reseek can't be shown";
 /** The file an analysis is about: one under a root, or a finished download's */
 export type Target =
   | { kind: "file"; root: Schemas["FileRoot"]; path: string }
-  | { kind: "download"; username: string; id: string };
+  | { kind: "download"; id: string };
 
 /** The route of a target's analysis, from the daemon's root, and the query it needs */
 export const analysisRoute = (t: Target): { path: string; query: Record<string, string> } => {
   if (t.kind === "file") {
     return { path: `/api/v0/files/${t.root}/files/${encodePath(t.path)}/analysis`, query: {} };
   }
-  const user = byUser(t.username);
-  return {
-    path: `/api/v0/transfers/downloads/${encodeURIComponent(user.path.username)}/${t.id}/analysis`,
-    query: user.query
-  };
+  return { path: `/api/v0/transfers/downloads/${t.id}/analysis`, query: {} };
 };
 
 /** A key that names the same file however the target names it, for one store of reports */
@@ -56,12 +52,7 @@ export const loadReport = async (t: Target): Promise<Outcome<Report | null>> => 
       ? api.GET("/api/v0/files/{root}/files/{path}/analysis", {
           params: { path: { root: t.root, path: encodePath(t.path) } }
         })
-      : api.GET("/api/v0/transfers/downloads/{username}/{id}/analysis", {
-          params: {
-            path: { ...byUser(t.username).path, id: t.id },
-            query: byUser(t.username).query
-          }
-        })
+      : api.GET("/api/v0/transfers/downloads/{id}/analysis", { params: { path: { id: t.id } } })
   );
   // a report is kept after its file is gone, so a 404 means there is none to show
   if (!outcome.ok && outcome.status === 404) return { ok: true, data: null };
@@ -75,11 +66,8 @@ export const queue = (t: Target, force = false) =>
       ? api.POST("/api/v0/files/{root}/files/{path}/analysis", {
           params: { path: { root: t.root, path: encodePath(t.path) }, query: { force } }
         })
-      : api.POST("/api/v0/transfers/downloads/{username}/{id}/analysis", {
-          params: {
-            path: { ...byUser(t.username).path, id: t.id },
-            query: { ...byUser(t.username).query, force }
-          }
+      : api.POST("/api/v0/transfers/downloads/{id}/analysis", {
+          params: { path: { id: t.id }, query: { force } }
         })
   );
 
@@ -91,11 +79,8 @@ export const judge = (t: Target, verdict: Judgment | null, note: string) => {
         ? api.DELETE("/api/v0/files/{root}/files/{path}/analysis/override", {
             params: { path: { root: t.root, path: encodePath(t.path) } }
           })
-        : api.DELETE("/api/v0/transfers/downloads/{username}/{id}/analysis/override", {
-            params: {
-              path: { ...byUser(t.username).path, id: t.id },
-              query: byUser(t.username).query
-            }
+        : api.DELETE("/api/v0/transfers/downloads/{id}/analysis/override", {
+            params: { path: { id: t.id } }
           })
     );
   }
@@ -106,11 +91,8 @@ export const judge = (t: Target, verdict: Judgment | null, note: string) => {
           params: { path: { root: t.root, path: encodePath(t.path) } },
           body
         })
-      : api.PUT("/api/v0/transfers/downloads/{username}/{id}/analysis/override", {
-          params: {
-            path: { ...byUser(t.username).path, id: t.id },
-            query: byUser(t.username).query
-          },
+      : api.PUT("/api/v0/transfers/downloads/{id}/analysis/override", {
+          params: { path: { id: t.id } },
           body
         })
   );

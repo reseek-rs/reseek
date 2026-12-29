@@ -171,7 +171,7 @@
       {#if stats}
         {plural(stats.fileCount, "file", "files")} ·
         {plural(stats.directoryCount, "folder", "folders")} ·
-        {formatSpeed(stats.averageSpeed)}
+        {formatSpeed(stats.uploadSpeed)}
         {#if stats.fetchedAt}
           <span class="text-fg-muted">· <Time at={stats.fetchedAt} /></span>
         {/if}

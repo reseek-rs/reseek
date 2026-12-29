@@ -47,7 +47,7 @@ export const busyRoom = async (page: Page, stream: FakeStream) => {
   const users = Array.from({ length: MEMBERS }, (_, n) => ({
     username: username(n),
     status: n % 3 === 2 ? ("away" as const) : ("online" as const),
-    averageSpeed: between(random, 10_000, 9_000_000),
+    uploadSpeed: between(random, 10_000, 9_000_000),
     uploadCount: between(random, 0, 5_000),
     fileCount: between(random, 0, 90_000),
     directoryCount: between(random, 0, 4_000),

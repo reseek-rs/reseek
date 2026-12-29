@@ -219,7 +219,7 @@ test("the cursor follows playback and a click seeks it", async ({ page }) => {
   // the file as the daemon serves it, whole or the range the browser asks for: a whole file
   // answered to a range leaves it unseekable, and a seek starts it over
   const sound = wav(6);
-  await page.route("**/api/v0/transfers/downloads/alice/*/content**", (route) => {
+  await page.route("**/api/v0/transfers/downloads/*/content**", (route) => {
     const range = route.request().headers()["range"];
     if (!range) {
       return route.fulfill({
@@ -499,7 +499,7 @@ test("a file a link names goes Back to its list, and no file points at the lists
 }) => {
   await fakeDownloads(page);
   await fakeAnalysis(page);
-  await visit(page, `/analysis?file=download%3A${ANALYZED_DOWNLOAD}%3Aalice`);
+  await visit(page, `/analysis?file=download%3A${ANALYZED_DOWNLOAD}`);
   const viewer = page.getByRole("region", { name: "Spectrogram" });
   await expect(viewer.getByRole("slider", { name: "Cursor" })).toBeVisible();
   await viewer.getByRole("button", { name: "Back" }).click();

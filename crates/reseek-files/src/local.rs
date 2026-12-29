@@ -57,9 +57,9 @@ impl Files {
   ) -> Result<(FileRoot, String, Option<Uuid>), ServiceError> {
     Ok(match target {
       FileTarget::File { root, path } => (*root, path.clone(), None),
-      FileTarget::Download { username, id } => (
+      FileTarget::Download { id } => (
         FileRoot::Downloads,
-        self.download_file(Some(username), *id).await?,
+        self.download_file(*id).await?,
         Some(*id),
       ),
     })

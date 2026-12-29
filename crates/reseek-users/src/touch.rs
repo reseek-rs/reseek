@@ -398,7 +398,7 @@ mod tests {
       facts.privileged = true;
       facts.statistics = Some(api_types::users::StatisticsSnapshot {
         statistics: UserStatistics {
-          average_speed: 7,
+          upload_speed: 7,
           directory_count: 1,
           file_count: 1,
           upload_count: 1,
@@ -418,7 +418,7 @@ mod tests {
       .unwrap()
       .unwrap();
     // the statistics carry when they were given; a presence nobody keeps current is not shown
-    assert_eq!(alice.statistics.map(|(s, _)| s.average_speed), Some(7));
+    assert_eq!(alice.statistics.map(|(s, _)| s.upload_speed), Some(7));
     assert_eq!(alice.presence, None);
     assert!(!alice.is_privileged);
   }
@@ -435,7 +435,7 @@ mod tests {
       };
       pending.fold(status, now);
       let statistics = UserStatistics {
-        average_speed: 1,
+        upload_speed: 1,
         directory_count: 1,
         file_count: 1,
         upload_count: 1,

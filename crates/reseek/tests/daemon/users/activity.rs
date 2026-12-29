@@ -105,11 +105,11 @@ async fn a_users_activity_is_merged_newest_first_and_read_on_from_a_page() {
     json!({
       "kind": "transfer", "at": at("12:00:00"), "direction": "download",
       "filename": "@@a\\one.flac", "state": "errored",
-      "exception": "Connection reset"
+      "error": "Connection reset"
     }),
     json!({
       "kind": "transfer", "at": at("09:00:00"), "direction": "upload",
-      "filename": "@@b\\two.flac", "state": "queuedLocally", "exception": null
+      "filename": "@@b\\two.flac", "state": "queuedLocally", "error": null
     }),
     json!({ "kind": "unblocked", "at": at("08:00:00"), "reason": "expired", "by": null }),
   ];

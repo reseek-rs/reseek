@@ -1,4 +1,4 @@
-import { api, byUser } from "#lib/api/client.js";
+import { api } from "#lib/api/client.js";
 import { call } from "#lib/request.js";
 
 /** The page's one dialog that sends the user's files to another user: what it sends, while open */
@@ -17,9 +17,4 @@ export const sending = new Sending();
 
 /** Offers `files` to `username`, queued as uploads they did not ask for */
 export const sendFiles = (username: string, files: string[]) =>
-  call(() =>
-    api.POST("/api/v0/transfers/uploads/{username}", {
-      params: byUser(username),
-      body: { files }
-    })
-  );
+  call(() => api.POST("/api/v0/transfers/uploads", { body: { username, files } }));

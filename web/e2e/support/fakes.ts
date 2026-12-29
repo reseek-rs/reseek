@@ -194,7 +194,7 @@ export const fakeChat = async (page: Page, stream?: FakeStream) => {
         users: MEMBERS.map((username, n) => ({
           username,
           status: n % 3 === 2 ? "away" : "online",
-          averageSpeed: 400_000 * (n + 1),
+          uploadSpeed: 400_000 * (n + 1),
           uploadCount: n,
           fileCount: 1000 * (n + 1),
           directoryCount: 40,
@@ -487,12 +487,12 @@ export const userDownloads = (username: string, files: Schemas["Transfer"][], di
   ({
     username,
     directories: [{ directory, fileCount: files.length, files }]
-  }) satisfies Schemas["UserResponse"];
+  }) satisfies Schemas["UserTransfers"];
 
 /** Answers the list of downloads with `users`, read again on every call */
-export const fakeDownloadList = (page: Page, users: () => Schemas["UserResponse"][]) =>
+export const fakeDownloadList = (page: Page, users: () => Schemas["UserTransfers"][]) =>
   page.route(
-    (url) => url.pathname.endsWith("/api/v0/transfers/downloads"),
+    (url) => url.pathname.endsWith("/api/v0/transfers/downloads/by-user"),
     (route) => route.fulfill({ json: users() })
   );
 

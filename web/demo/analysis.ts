@@ -254,45 +254,43 @@ export const analysisRoutes: Route[] = [
     jobId: "5e1d2c3b-4a59-4687-9a0b-000000000001"
   })),
   get("/api/v0/files/{root}/files/{path}/analysis", ({ path }) => byFile(path.root, path.path)),
-  get("/api/v0/transfers/downloads/{username}/{id}/analysis", ({ path }) => byDownload(path.id)),
+  get("/api/v0/transfers/downloads/{id}/analysis", ({ path }) => byDownload(path.id)),
   json("post", "/api/v0/files/{root}/files/{path}/analysis", () => ({ jobId: QUEUE.jobs[0].id })),
-  json("post", "/api/v0/transfers/downloads/{username}/{id}/analysis", () => ({
+  json("post", "/api/v0/transfers/downloads/{id}/analysis", () => ({
     jobId: QUEUE.jobs[0].id
   })),
   bytes("get", "/api/v0/files/{root}/files/{path}/analysis/spectrogram", ({ path, query }) =>
     octets(spectrogram(DURATION, tile(query), cutoff(byFile(path.root, path.path))))
   ),
-  bytes(
-    "get",
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/spectrogram",
-    ({ path, query }) => octets(spectrogram(DURATION, tile(query), cutoff(byDownload(path.id))))
+  bytes("get", "/api/v0/transfers/downloads/{id}/analysis/spectrogram", ({ path, query }) =>
+    octets(spectrogram(DURATION, tile(query), cutoff(byDownload(path.id))))
   ),
   bytes("get", "/api/v0/files/{root}/files/{path}/analysis/waveform", ({ query }) =>
     octets(waveform(DURATION, tile(query)))
   ),
-  bytes("get", "/api/v0/transfers/downloads/{username}/{id}/analysis/waveform", ({ query }) =>
+  bytes("get", "/api/v0/transfers/downloads/{id}/analysis/waveform", ({ query }) =>
     octets(waveform(DURATION, tile(query)))
   ),
   bytes("get", "/api/v0/files/{root}/files/{path}/analysis/spectra", () =>
     octets(spectra(Math.floor(DURATION)))
   ),
-  bytes("get", "/api/v0/transfers/downloads/{username}/{id}/analysis/spectra", () =>
+  bytes("get", "/api/v0/transfers/downloads/{id}/analysis/spectra", () =>
     octets(spectra(Math.floor(DURATION)))
   ),
   get("/api/v0/files/{root}/files/{path}/analysis/windows/{index}", ({ path }) =>
     windowSpectrum(byFile(path.root, path.path), Number(path.index))
   ),
-  get("/api/v0/transfers/downloads/{username}/{id}/analysis/windows/{index}", ({ path }) =>
+  get("/api/v0/transfers/downloads/{id}/analysis/windows/{index}", ({ path }) =>
     windowSpectrum(byDownload(path.id), Number(path.index))
   ),
   bytes("get", "/api/v0/files/{root}/files/{path}/wav", () => ({
     type: "audio/wav",
     body: wav(DURATION)
   })),
-  bytes("get", "/api/v0/transfers/downloads/{username}/{id}/wav", () => ({
+  bytes("get", "/api/v0/transfers/downloads/{id}/wav", () => ({
     type: "audio/wav",
     body: wav(DURATION)
   })),
   bytes("get", "/api/v0/files/{root}/files/{path}/content", () => octets(wav(DURATION))),
-  bytes("get", "/api/v0/transfers/downloads/{username}/{id}/content", () => octets(wav(DURATION)))
+  bytes("get", "/api/v0/transfers/downloads/{id}/content", () => octets(wav(DURATION)))
 ];

@@ -197,7 +197,7 @@ const roomDetail = (r: RoomFixture): Schemas["Room"] => ({
     ...r.members.map((username, i) => ({
       username,
       status: i % 6 === 5 ? ("away" as const) : ("online" as const),
-      averageSpeed: 150_000 + ((i * 711_013) % 9_000_000),
+      uploadSpeed: 150_000 + ((i * 711_013) % 9_000_000),
       uploadCount: (i * 37) % 900,
       fileCount: (i * 4_219) % 60_000,
       directoryCount: (i * 311) % 5_000,
@@ -208,7 +208,7 @@ const roomDetail = (r: RoomFixture): Schemas["Room"] => ({
     {
       username: ME,
       status: "online",
-      averageSpeed: 2_412_000,
+      uploadSpeed: 2_412_000,
       uploadCount: 3_917,
       fileCount: 18_406,
       directoryCount: 1_284,

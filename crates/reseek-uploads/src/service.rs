@@ -5,7 +5,7 @@ use api_types::Page;
 use api_types::live::LiveFrame;
 use api_types::transfers::{
   BulkAction, BulkFailure, BulkRequest, BulkResult, Transfer, TransferDirection, TransferListQuery,
-  UploadQueueStatus, UploadsQuery, UserResponse,
+  UploadQueueStatus, UploadsQuery, UserTransfers,
 };
 use async_trait::async_trait;
 use chrono::Utc;
@@ -28,7 +28,7 @@ fn internal(error: impl std::fmt::Display) -> ServiceError {
 
 #[async_trait]
 impl TransferService for Uploads {
-  async fn uploads(&self, query: UploadsQuery) -> Result<Vec<UserResponse>, ServiceError> {
+  async fn uploads(&self, query: UploadsQuery) -> Result<Vec<UserTransfers>, ServiceError> {
     let range = Range {
       include_removed: query.include_removed,
       since: query.since,
@@ -45,35 +45,15 @@ impl TransferService for Uploads {
       .map_err(internal)
   }
 
-  async fn user_uploads(&self, username: &str) -> Result<UserResponse, ServiceError> {
-    let listed = listing::grouped(&self.db, UPLOAD, false, Some(username.to_string()))
-      .await
-      .map_err(internal)?;
-    Ok(listed.into_iter().next().unwrap_or_else(|| UserResponse {
-      username: username.to_string(),
-      directories: Vec::new(),
-    }))
-  }
-
-  async fn upload(
-    &self,
-    username: &str,
-    id: Uuid,
-    include_history: bool,
-  ) -> Result<Transfer, ServiceError> {
-    listing::one(&self.db, UPLOAD, username, id, include_history)
+  async fn upload(&self, id: Uuid, include_history: bool) -> Result<Transfer, ServiceError> {
+    listing::one(&self.db, UPLOAD, id, include_history)
       .await
       .map_err(internal)?
-      .ok_or_else(|| super::not_found(username, id))
+      .ok_or_else(|| super::not_found(id))
   }
 
-  async fn cancel_upload(
-    &self,
-    username: &str,
-    id: Uuid,
-    remove: bool,
-  ) -> Result<(), ServiceError> {
-    self.cancel(username, id, remove).await
+  async fn cancel_upload(&self, id: Uuid, remove: bool) -> Result<(), ServiceError> {
+    self.cancel(id, remove).await
   }
 
   async fn remove_completed_uploads(&self) -> Result<(), ServiceError> {
@@ -134,7 +114,7 @@ impl TransferService for Uploads {
         BulkAction::Cancel | BulkAction::Remove => {
           let remove = request.action == BulkAction::Remove;
           self
-            .cancel(&record.username, id, remove)
+            .cancel(id, remove)
             .await
             .map_err(|e| failed(id, e.message()))
         }
@@ -147,18 +127,15 @@ impl TransferService for Uploads {
     Ok(result)
   }
 
-  async fn upload_queue_status(
-    &self,
-    username: &str,
-    id: Uuid,
-  ) -> Result<UploadQueueStatus, ServiceError> {
-    self.record_of(username, id).await?;
+  async fn upload_queue_status(&self, id: Uuid) -> Result<UploadQueueStatus, ServiceError> {
+    let record = self.record_of(id).await?;
+    let username = record.username;
     let standing = self
       .queue
       .standing(id)
-      .unwrap_or_else(|| self.queue.overview(username));
+      .unwrap_or_else(|| self.queue.overview(&username));
     let now = Utc::now();
-    let name = username.to_string();
+    let name = username.clone();
     let figures = self
       .db
       .read(move |conn| limits::statistics(conn, &name, now))
@@ -169,7 +146,7 @@ impl TransferService for Uploads {
       position: standing.place,
       limits: limits::usage(
         &options.values,
-        &self.users.placement(username).limits,
+        &self.users.placement(&username).limits,
         &figures,
       ),
       group: standing.group,
@@ -181,11 +158,11 @@ impl TransferService for Uploads {
     })
   }
 
-  async fn bump(&self, username: &str, id: Uuid) -> Result<(), ServiceError> {
-    let record = self.record_of(username, id).await?;
+  async fn bump(&self, id: Uuid) -> Result<(), ServiceError> {
+    let record = self.record_of(id).await?;
     match self.queue.bump(id) {
       Bumped::Waiting => {
-        info!(username, %id, "upload put in front of its group");
+        info!(username = record.username, %id, "upload put in front of its group");
         self
           .live
           .publish(LiveFrame::TransfersUpdated(Box::new(record.transfer())));

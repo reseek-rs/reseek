@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use api_types::Page;
 use api_types::reports::{
-  DirectionSummaries, DirectoriesQuery, DirectoryCount, ExceptionCount, ExceptionsQuery,
-  HistogramQuery, LeaderboardEntry, LeaderboardQuery, ParetoQuery, SummaryQuery, SummaryReport,
-  TransferExceptionDetail, UserReport, UserReportQuery,
+  DirectionSummaries, DirectoriesQuery, DirectoryCount, FailureCount, FailureCountsQuery,
+  FailuresQuery, HistogramQuery, LeaderboardEntry, LeaderboardQuery, SummaryQuery, SummaryReport,
+  TransferFailure, UserReport, UserReportQuery,
 };
 use api_types::telemetry::PrometheusMetric;
 
@@ -59,17 +59,17 @@ impl Client {
     json(self.get(reports("leaderboard").query(query)?)).await
   }
 
-  /// `GET /telemetry/reports/transfers/exceptions`.
-  pub async fn exceptions_report(
-    &self,
-    query: &ExceptionsQuery,
-  ) -> Result<Page<TransferExceptionDetail>> {
-    json(self.get(reports("exceptions").query(query)?)).await
+  /// `GET /telemetry/reports/transfers/failures`.
+  pub async fn failures_report(&self, query: &FailuresQuery) -> Result<Page<TransferFailure>> {
+    json(self.get(reports("failures").query(query)?)).await
   }
 
-  /// `GET /telemetry/reports/transfers/exceptions/pareto`.
-  pub async fn pareto_report(&self, query: &ParetoQuery) -> Result<Page<ExceptionCount>> {
-    json(self.get(reports("exceptions/pareto").query(query)?)).await
+  /// `GET /telemetry/reports/transfers/failures/counts`.
+  pub async fn failure_counts_report(
+    &self,
+    query: &FailureCountsQuery,
+  ) -> Result<Page<FailureCount>> {
+    json(self.get(reports("failures/counts").query(query)?)).await
   }
 
   /// `GET /telemetry/reports/transfers/directories`.

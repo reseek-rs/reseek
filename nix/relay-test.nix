@@ -319,13 +319,13 @@ in
           return [t["id"] for t in group["enqueued"]]
 
 
-      def finished(node: Any, username: str, download_id: str, seconds: int = 120) -> Any:
-          """The download `download_id` from `username` once it succeeded."""
+      def finished(node: Any, download_id: str, seconds: int = 120) -> Any:
+          """The download `download_id` once it succeeded."""
           return until(
               node,
               f"the download {download_id} succeeding",
               lambda t: t["state"] == "succeeded",
-              f"transfers/downloads/{user(username)}/{download_id}",
+              f"transfers/downloads/{download_id}",
               seconds,
           )
 
@@ -413,7 +413,7 @@ in
           wanted = ["Album/01 small.flac", "Album/Disc 2/02 large.flac", "Ünïcödé Ärtist/03 späces & ñ.flac"]
           ids = download(peer, users["controller"], [(remote(p), agent_files[p]) for p in wanted])
           for path, download_id in zip(wanted, ids):
-              done = finished(peer, users["controller"], download_id)
+              done = finished(peer, download_id)
               assert done["bytesTransferred"] == agent_files[path], f"{path}: {done}"
               got = sha256(peer, done["localPath"])
               sent = sha256(agent, f"/srv/music/{path}")
@@ -421,7 +421,7 @@ in
 
       with subtest("a file in flight when the agent's network is cut arrives once it is back"):
           cut = "Album/04 cut.flac"
-          path = f"transfers/downloads/{user(users['controller'])}"
+          path = "transfers/downloads"
           [cut_id] = download(peer, users["controller"], [(remote(cut), agent_files[cut])])
           until(
               peer,
@@ -443,11 +443,11 @@ in
                   controller,
                   "the cut upload ending",
                   lambda groups: all(u["state"] in finished_states for u in cut_uploads(groups)),
-                  "transfers/uploads",
+                  "transfers/uploads/by-user",
               )
           )
           assert upload["state"] == "errored", f"the cut upload: {upload}"
-          assert upload["exception"] == "the agent disconnected while it sent the file", (
+          assert upload["error"] == "the agent disconnected while it sent the file", (
               f"the cut upload: {upload}"
           )
           # the controller still holds the agent configured, so the peer is told to ask again, not
@@ -459,7 +459,7 @@ in
               f"{path}/{cut_id}",
           )
           agent.unblock()
-          done = finished(peer, users["controller"], cut_id, seconds=300)
+          done = finished(peer, cut_id, seconds=300)
           got = sha256(peer, done["localPath"])
           sent = sha256(agent, f"/srv/music/{cut}")
           assert got == sent, f"{cut} arrived as {got}, the agent has {sent}"
@@ -471,7 +471,7 @@ in
               peer,
               "the download moving bytes",
               lambda t: t["state"] == "inProgress" and t["bytesTransferred"] > 0,
-              f"transfers/downloads/{user(users['controller'])}/{restart_id}",
+              f"transfers/downloads/{restart_id}",
           )
           before = main_pid(agent, "reseek-agent")
           logins = "journalctl -u reseek-agent | grep -cF 'Login succeeded.'"
@@ -487,7 +487,7 @@ in
           assert after == before, f"the agent was restarted: {before} became {after}"
           # the peer asks again while the controller and then the agent are away, the agent's file
           # known from the index kept across the restart, and resumes once the agent is back
-          done = finished(peer, users["controller"], restart_id, seconds=300)
+          done = finished(peer, restart_id, seconds=300)
           # cut and resumed part way, whether the controller offered it again at once or after a
           # wait to retry
           peer.succeed(
@@ -514,7 +514,7 @@ in
               for f in d["files"]
           ]
           [gift_id] = download(controller, users["peer"], [gift])
-          done = finished(controller, users["peer"], gift_id)
+          done = finished(controller, gift_id)
           relative = done["localPath"].removeprefix("/var/lib/reseek/data/downloads/")
           assert relative != done["localPath"], f"downloaded outside the downloads: {done}"
           copy = f"/var/lib/reseek-agent/data/downloads/{relative}"

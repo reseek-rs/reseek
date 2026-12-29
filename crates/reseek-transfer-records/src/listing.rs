@@ -4,8 +4,8 @@
 
 use api_types::Page;
 use api_types::transfers::{
-  DirectoryResponse, SortOrder, Transfer, TransferDirection, TransferListQuery, TransferSort,
-  TransferStateFilter, UserResponse,
+  DirectoryTransfers, SortOrder, Transfer, TransferDirection, TransferListQuery, TransferSort,
+  TransferStateFilter, UserTransfers,
 };
 use chrono::{DateTime, Utc};
 use reseek_shares::db::{Database, DbError, timestamp};
@@ -65,23 +65,21 @@ pub fn common_remote_folder<'a>(filenames: impl IntoIterator<Item = &'a str>) ->
   common_folder(filenames, separator)
 }
 
-/// The transfers of `direction`, of `username` alone when given, grouped by user in the order
-/// each user first asked or was asked, then by remote directory; removed ones only with
-/// `include_removed`.
+/// The transfers of `direction`, grouped by user in the order each user first asked or was
+/// asked, then by remote directory; removed ones only with `include_removed`.
 pub async fn grouped(
   db: &Database,
   direction: TransferDirection,
   include_removed: bool,
-  username: Option<String>,
-) -> Result<Vec<UserResponse>, DbError> {
+) -> Result<Vec<UserTransfers>, DbError> {
   let range = Range {
     include_removed,
     ..Range::default()
   };
-  grouped_rows(db, direction, username, range).await
+  grouped_in(db, direction, range).await
 }
 
-/// Which transfers a grouped listing holds, besides their direction and peer.
+/// Which transfers a grouped listing holds, besides their direction.
 #[derive(Clone, Debug, Default)]
 pub struct Range {
   /// removed ones too
@@ -93,34 +91,24 @@ pub struct Range {
 }
 
 /// The transfers of `direction` in `range`, grouped as [`grouped`] groups them.
+#[tracing::instrument(level = "debug", name = "transfers_list", skip_all)]
 pub async fn grouped_in(
   db: &Database,
   direction: TransferDirection,
   range: Range,
-) -> Result<Vec<UserResponse>, DbError> {
-  grouped_rows(db, direction, None, range).await
-}
-
-#[tracing::instrument(level = "debug", name = "transfers_list", skip_all)]
-async fn grouped_rows(
-  db: &Database,
-  direction: TransferDirection,
-  username: Option<String>,
-  range: Range,
-) -> Result<Vec<UserResponse>, DbError> {
+) -> Result<Vec<UserTransfers>, DbError> {
   let transfers = db
     .read(move |conn| {
       let sql = format!(
         "SELECT {COLUMNS} FROM Transfers WHERE Direction = ?1 AND (?2 OR Removed = 0) \
-         AND (?3 IS NULL OR Username = ?3) AND (?4 IS NULL OR RequestedAt >= ?4) \
-         AND (?5 IS NULL OR RequestedAt < ?5) ORDER BY {ASKED_ORDER}"
+         AND (?3 IS NULL OR RequestedAt >= ?3) AND (?4 IS NULL OR RequestedAt < ?4) \
+         ORDER BY {ASKED_ORDER}"
       );
       let mut statement = conn.prepare_cached(&sql)?;
       let rows = statement.query_map(
         rusqlite::params![
           direction_text(direction),
           range.include_removed,
-          username,
           range.since.map(timestamp),
           range.before.map(timestamp),
         ],
@@ -136,13 +124,13 @@ async fn grouped_rows(
 
 /// `transfers` grouped by user, then remote directory, each in the order first seen.
 #[tracing::instrument(level = "debug", name = "transfers_group", skip_all)]
-fn group(transfers: Vec<Transfer>) -> Vec<UserResponse> {
-  let mut users: Vec<UserResponse> = Vec::new();
+fn group(transfers: Vec<Transfer>) -> Vec<UserTransfers> {
+  let mut users: Vec<UserTransfers> = Vec::new();
   for transfer in transfers {
     let at = match users.iter().position(|u| u.username == transfer.username) {
       Some(at) => at,
       None => {
-        users.push(UserResponse {
+        users.push(UserTransfers {
           username: transfer.username.clone(),
           directories: Vec::new(),
         });
@@ -154,7 +142,7 @@ fn group(transfers: Vec<Transfer>) -> Vec<UserResponse> {
     let directory = match directories.iter().position(|d| d.directory == name) {
       Some(at) => &mut directories[at],
       None => {
-        directories.push(DirectoryResponse {
+        directories.push(DirectoryTransfers {
           directory: name.to_string(),
           file_count: 0,
           files: Vec::new(),
@@ -247,21 +235,19 @@ pub fn order_by(sort: TransferSort, order: SortOrder) -> String {
   format!("{column} {order}, {ASKED_ORDER}")
 }
 
-/// The transfer `id` of `direction` with `username`, removed or not, with the states it went
-/// through when `include_history`.
+/// The transfer `id` of `direction`, removed or not, with the states it went through when
+/// `include_history`.
 pub async fn one(
   db: &Database,
   direction: TransferDirection,
-  username: &str,
   id: Uuid,
   include_history: bool,
 ) -> Result<Option<Transfer>, DbError> {
-  let username = username.to_string();
   db.read(move |conn| {
     let Some(record) = store::get(conn, id)? else {
       return Ok(None);
     };
-    if record.direction != direction || record.username != username {
+    if record.direction != direction {
       return Ok(None);
     }
     let mut transfer = record.transfer();
@@ -301,16 +287,14 @@ pub async fn unfinished(
   .await
 }
 
-/// The record `id` of `direction` with `username`, removed or not.
+/// The record `id` of `direction`, removed or not.
 pub async fn record(
   db: &Database,
   direction: TransferDirection,
-  username: &str,
   id: Uuid,
 ) -> Result<Option<Record>, DbError> {
-  let username = username.to_string();
   let record = db.read(move |conn| store::get(conn, id)).await?;
-  Ok(record.filter(|r| r.direction == direction && r.username == username))
+  Ok(record.filter(|r| r.direction == direction))
 }
 
 #[cfg(test)]
@@ -399,7 +383,7 @@ mod tests {
     let mut upload = Row::new("bob", TransferDirection::Upload, TransferState::InProgress);
     upload.filename = "b\\upload.mp3".to_string();
     insert(&db, vec![upload]).await;
-    let listed = grouped(&db, TransferDirection::Download, false, None)
+    let listed = grouped(&db, TransferDirection::Download, false)
       .await
       .unwrap();
     let shape: Vec<(&str, Vec<(&str, u32)>)> = listed
@@ -419,7 +403,7 @@ mod tests {
       shape,
       [("bob", vec![("b", 2)]), ("alice", vec![("c", 1), ("a", 2)]),]
     );
-    let with_removed = grouped(&db, TransferDirection::Download, true, None)
+    let with_removed = grouped(&db, TransferDirection::Download, true)
       .await
       .unwrap();
     assert_eq!(with_removed.last().unwrap().username, "carol");
@@ -444,7 +428,7 @@ mod tests {
       since: Some("2026-01-01T00:02:00Z".parse().unwrap()),
       before: Some("2026-01-01T00:04:00Z".parse().unwrap()),
     };
-    let names = |users: Vec<UserResponse>| -> Vec<String> {
+    let names = |users: Vec<UserTransfers>| -> Vec<String> {
       users
         .into_iter()
         .flat_map(|u| u.directories)

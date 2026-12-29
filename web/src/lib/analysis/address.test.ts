@@ -14,13 +14,13 @@ const restored = (link: string) => {
 describe("the spectrogram screen's address", () => {
   it("restores the file, whatever a path or a name holds", () => {
     const file: Target = { kind: "file", root: "downloads", path: "Album: Live?/01 & 02 #1.flac" };
-    const download: Target = { kind: "download", username: "a:b c", id: "2f1ac000-0000" };
+    const download: Target = { kind: "download", id: "2f1ac000-0000" };
     expect(restored(analysisHref(file))).toEqual({ path: "/analysis", file });
     expect(restored(analysisHref(download))).toEqual({ path: "/analysis", file: download });
   });
 
   it("reads anything else as no file", () => {
-    for (const text of ["", "downloads:", "download:id", "download::bob", "download:id:", "x"]) {
+    for (const text of ["", "downloads:", "download:", "x"]) {
       expect(parseTarget(text)).toBeNull();
     }
     expect(parseTarget(null)).toBeNull();

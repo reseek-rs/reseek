@@ -32,20 +32,17 @@ pub(super) struct SentPlace {
 }
 
 impl Downloads {
-  /// The place of the download `id` of `username` in the peer's queue, asked of the peer and
+  /// The place of the download `id` in its peer's queue, asked of the peer and
   /// kept on the record; None when the peer answered -1, as some clients do for a place they
   /// don't know. A download not queued by its peer is a conflict and a peer that does not
   /// answer in time a 504; within `ASK_EVERY` of the last known answer that answer is given
   /// again.
-  pub async fn place_in_queue(
-    &self,
-    username: &str,
-    id: Uuid,
-  ) -> Result<Option<u32>, ServiceError> {
+  pub async fn place_in_queue(&self, id: Uuid) -> Result<Option<u32>, ServiceError> {
+    let record = self.record_of(id).await?;
+    let username = record.username.as_str();
     if self.users.is_blocked(username, None, BlockScope::Downloads) {
-      return Err(super::not_found(username, id));
+      return Err(super::not_found(id));
     }
-    let record = self.record_of(username, id).await?;
     if record.state.kind() != TransferState::QueuedRemotely {
       return Err(ServiceError::conflict(
         "Transfer is not queued remotely",

@@ -12,11 +12,11 @@ use reseek_transfer_records::categories::{COMPLETED, SUCCESSFUL};
 use reseek_transfer_records::direction_at;
 use rusqlite::{Connection, params_from_iter};
 
-use super::failures::pareto_rows;
+use super::failures::failure_count_rows;
 use super::{Filter, Reports, SUMMARY, Window, outcome_at, summary_at};
 
 /// How many error messages a user report lists.
-const USER_EXCEPTIONS: u32 = 25;
+const USER_FAILURES: u32 = 25;
 
 impl Reports {
   /// Finished transfers in the window by direction and outcome, with how many distinct users
@@ -74,11 +74,11 @@ impl Reports {
             TransferDirection::Download => summaries.download,
             TransferDirection::Upload => summaries.upload,
           };
-          let exceptions = pareto_rows(conn, &filter(), USER_EXCEPTIONS, 0)?;
+          let failures = failure_count_rows(conn, &filter(), USER_FAILURES, 0)?;
           Ok(UserDirectionReport {
             statistics: statistics(&summary),
             summary,
-            exceptions,
+            failures,
           })
         };
         Ok(UserReport {

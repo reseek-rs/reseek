@@ -385,7 +385,7 @@ impl Network {
     self.state.update(|state| {
       let user = &mut state.user;
       user.statistics = UserStatistics {
-        average_speed: stats.average_speed,
+        upload_speed: stats.average_speed,
         directory_count: stats.directory_count,
         file_count: stats.file_count,
         upload_count: stats.upload_count.into(),

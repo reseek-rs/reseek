@@ -37,17 +37,17 @@
   let { span, data }: { span: Window; data: Point[] } = $props();
 
   type Which = Direction | "All";
-  type Pareto = Schemas["ExceptionCount"] & { direction: Direction };
-  type Recent = Schemas["TransferExceptionDetail"];
+  type Count = Schemas["FailureCount"] & { direction: Direction };
+  type Recent = Schemas["TransferFailure"];
 
   let hidden = $state<Direction[]>([]);
-  let paretoWhich = $state<Which>("All");
+  let countsWhich = $state<Which>("All");
   let recentWhich = $state<Which>("All");
-  let exception = $state<string | null>(null);
+  let picked = $state<string | null>(null);
   /** both null until their first answer, when a table with no lines is not yet an empty one */
-  let pareto = $state.raw<Pareto[] | null>(null);
+  let counts = $state.raw<Count[] | null>(null);
   let recent = $state.raw<Recent[] | null>(null);
-  let paretoError = $state("");
+  let countsError = $state("");
   let recentError = $state("");
   let detail = $state<Recent | null>(null);
   const opened = kept(() => detail);
@@ -55,19 +55,19 @@
   const directions = (which: Which): Direction[] =>
     which === "All" ? ["upload", "download"] : [which];
 
-  let paretoAsk = 0;
+  let countsAsk = 0;
   $effect(() => {
     const w = span;
-    const which = paretoWhich;
-    const at = ++paretoAsk;
+    const which = countsWhich;
+    const at = ++countsAsk;
     untrack(async () => {
-      const answers = await Promise.all(directions(which).map((d) => reports.pareto(w, d)));
-      if (at !== paretoAsk) return;
+      const answers = await Promise.all(directions(which).map((d) => reports.failureCounts(w, d)));
+      if (at !== countsAsk) return;
       const failed = answers.find((o) => !o.ok);
-      if (failed && !failed.ok) return void (paretoError = failed.error);
-      paretoError = "";
+      if (failed && !failed.ok) return void (countsError = failed.error);
+      countsError = "";
       const [first, second] = answers.map((o) => (o.ok ? o.data.items : []));
-      pareto =
+      counts =
         which === "All"
           ? merged(first, second, (a, b) => b.count - a.count)
           : first.map((r) => ({ ...r, direction: which }));
@@ -78,11 +78,11 @@
   $effect(() => {
     const w = span;
     const which = recentWhich;
-    const only = exception;
+    const only = picked;
     const at = ++recentAsk;
     untrack(async () => {
       const answers = await Promise.all(
-        directions(which).map((direction) => reports.exceptions(w, direction, only ?? undefined))
+        directions(which).map((direction) => reports.failures(w, direction, only ?? undefined))
       );
       if (at !== recentAsk) return;
       const failed = answers.find((o) => !o.ok);
@@ -95,7 +95,7 @@
     });
   });
 
-  const top = $derived(pareto?.[0]?.count || 1);
+  const top = $derived(counts?.[0]?.count || 1);
 
   /** the direction toggles' words, the values being the API's directions */
   const WHICH: Record<Which, string> = { upload: "Uploads", download: "Downloads", All: "All" };
@@ -124,10 +124,10 @@
 <section class="flex flex-col gap-2">
   <div class="flex flex-wrap items-center gap-inline">
     <h3 class="text-sm font-medium">Top {TOP} errors by type</h3>
-    {@render which(paretoWhich, (w) => (paretoWhich = w), "Direction of the error counts")}
+    {@render which(countsWhich, (w) => (countsWhich = w), "Direction of the error counts")}
   </div>
-  {#if paretoError}
-    <p class="text-sm text-danger">Could not load errors by type: {paretoError}</p>
+  {#if countsError}
+    <p class="text-sm text-danger">Could not load errors by type: {countsError}</p>
   {/if}
   <!-- a phone scrolls the table sideways, so the messages keep their width -->
   <div class="overflow-x-auto">
@@ -142,16 +142,16 @@
         </tr>
       </thead>
       <tbody>
-        {#each pareto ?? [] as row (`${row.direction}-${row.exception}`)}
-          <tr class={[exception !== null && exception === row.exception && "bg-accent-soft/60"]}>
+        {#each counts ?? [] as row (`${row.direction}-${row.error}`)}
+          <tr class={[picked !== null && picked === row.error && "bg-accent-soft/60"]}>
             <td>{DIRECTION_NAME[row.direction]}</td>
             <td class="whitespace-normal">
               <!-- the reports can ask for one message but not for none, so an error without a
                    message is no filter -->
-              {#if typeof row.exception !== "string"}
+              {#if typeof row.error !== "string"}
                 <span class="text-fg-muted">(no message)</span>
               {:else}
-                {const message = $derived(row.exception)}
+                {const message = $derived(row.error)}
                 <!-- the whole message where it is cut, which a click also shows in recent errors -->
                 <Tooltip
                   text={message.length > CUT ? message : "Show only this error in recent errors"}>
@@ -160,7 +160,7 @@
                       {...props}
                       type="button"
                       class="text-left hover:underline"
-                      onclick={() => (exception = exception === message ? null : message)}>
+                      onclick={() => (picked = picked === message ? null : message)}>
                       {truncate(message, CUT)}
                     </button>
                   {/snippet}
@@ -178,7 +178,7 @@
             <td class="text-right tabular-nums">{formatCount(row.distinctUsers)}</td>
           </tr>
         {:else}
-          {#if pareto}<EmptyRow colspan={5} text="No errors in this range" />{/if}
+          {#if counts}<EmptyRow colspan={5} text="No errors in this range" />{/if}
         {/each}
       </tbody>
     </table>
@@ -189,8 +189,8 @@
   <div class="flex flex-wrap items-center gap-inline">
     <h3 class="text-sm font-medium">Latest {TOP} errors</h3>
     {@render which(recentWhich, (w) => (recentWhich = w), "Direction of the recent errors")}
-    {#if exception}
-      <Button size="sm" variant="ghost" onclick={() => (exception = null)}>Show all errors</Button>
+    {#if picked}
+      <Button size="sm" variant="ghost" onclick={() => (picked = null)}>Show all errors</Button>
     {/if}
   </div>
   {#if recentError}
@@ -238,10 +238,10 @@
             </td>
             <td class="wrap-anywhere whitespace-normal">
               <span class="font-medium">{endingWord(row.state)}</span>
-              {#if row.exception}
-                <Tooltip text={row.exception.length > CUT ? row.exception : undefined} dense spoken>
+              {#if row.error}
+                <Tooltip text={row.error.length > CUT ? row.error : undefined} dense spoken>
                   {#snippet child({ props })}
-                    <span {...props} class="text-fg-muted">{truncate(row.exception, CUT)}</span>
+                    <span {...props} class="text-fg-muted">{truncate(row.error, CUT)}</span>
                   {/snippet}
                 </Tooltip>
               {/if}
@@ -286,9 +286,9 @@
       <dd><Time at={d.endedAt} as="full" /></dd>
       <dt class="text-fg-muted">Speed</dt>
       <dd>{formatSpeed(d.averageSpeed)}</dd>
-      {#if d.exception}
+      {#if d.error}
         <dt class="text-fg-muted">Error</dt>
-        <dd class="cursor-text font-mono text-xs wrap-anywhere">{d.exception}</dd>
+        <dd class="cursor-text font-mono text-xs wrap-anywhere">{d.error}</dd>
       {/if}
     </dl>
   {/if}

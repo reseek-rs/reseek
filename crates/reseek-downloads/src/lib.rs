@@ -416,44 +416,43 @@ impl Downloads {
     }
   }
 
-  /// The download `id` of `username`, removed or not; 404 when there is none.
-  async fn record_of(&self, username: &str, id: Uuid) -> Result<Record, ServiceError> {
-    listing::record(&self.db, TransferDirection::Download, username, id)
+  /// The download `id`, removed or not; 404 when there is none.
+  async fn record_of(&self, id: Uuid) -> Result<Record, ServiceError> {
+    listing::record(&self.db, TransferDirection::Download, id)
       .await
       .map_err(ServiceError::internal)?
-      .ok_or_else(|| not_found(username, id))
+      .ok_or_else(|| not_found(id))
   }
 
-  /// Cancels the download `id` of `username`: a running one stops wherever it is and ends
+  /// Cancels the download `id`: a running one stops wherever it is and ends
   /// canceled; one whose task is gone without ending it is ended canceled here. With
   /// `remove` it leaves the listings once it has ended, and one whose row cannot be read leaves
   /// them at once. False when the download has completed, its task included completing it
   /// meanwhile, or its file arrived and is being moved, and `remove` is not set; with `remove`
   /// such a download is only taken out of the listings, and the answer is true. 404 when there
   /// is no such download.
-  pub async fn cancel(&self, username: &str, id: Uuid, remove: bool) -> Result<bool, ServiceError> {
-    self.end_canceled(username, id, remove, None).await
+  pub async fn cancel(&self, id: Uuid, remove: bool) -> Result<bool, ServiceError> {
+    self.end_canceled(id, remove, None).await
   }
 
   /// [`Downloads::cancel`], noting `reason` on the download in place of the cancel's own.
   async fn end_canceled(
     &self,
-    username: &str,
     id: Uuid,
     remove: bool,
     reason: Option<&'static str>,
   ) -> Result<bool, ServiceError> {
-    let read = listing::record(&self.db, TransferDirection::Download, username, id).await;
+    let read = listing::record(&self.db, TransferDirection::Download, id).await;
     let record = match read {
       Ok(Some(record)) => record,
-      Ok(None) => return Err(not_found(username, id)),
+      Ok(None) => return Err(not_found(id)),
       Err(DbError::Sqlite(e)) if remove && unreadable(&e) => {
         let direction = TransferDirection::Download;
-        let removed = removal::remove_unreadable(&self.db, direction, username, id, &e)
+        let removed = removal::remove_unreadable(&self.db, direction, id, &e)
           .await
           .map_err(internal)?;
         if removed.is_empty() {
-          return Err(not_found(username, id));
+          return Err(not_found(id));
         }
         self.taken_out(&removed).await;
         return Ok(true);
@@ -608,7 +607,7 @@ impl Downloads {
     };
     let mut canceled = 0;
     for id in ids {
-      match self.end_canceled(username, id, false, Some(BLOCKED)).await {
+      match self.end_canceled(id, false, Some(BLOCKED)).await {
         Ok(true) => canceled += 1,
         Ok(false) => {}
         Err(e) => {
@@ -660,7 +659,7 @@ impl Downloads {
       .map_err(internal)?;
     let mut canceled = 0;
     for id in ids {
-      match self.cancel(username, id, true).await {
+      match self.cancel(id, true).await {
         Ok(_) => canceled += 1,
         Err(e) => {
           let error = e.reason().unwrap_or(e.message());
@@ -723,7 +722,7 @@ fn internal(error: DbError) -> ServiceError {
   ServiceError::internal(error)
 }
 
-/// The answer for a download `id` of `username` there is none of.
-fn not_found(username: &str, id: Uuid) -> ServiceError {
-  ServiceError::not_found(format!("No download {id} from {username}"))
+/// The answer for a download `id` there is none of.
+fn not_found(id: Uuid) -> ServiceError {
+  ServiceError::not_found(format!("No download {id}"))
 }

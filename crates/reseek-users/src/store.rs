@@ -131,7 +131,7 @@ pub fn stored(row: &Row) -> rusqlite::Result<Stored> {
   let statistics = match time(row, 10)? {
     Some(at) => Some((
       UserStatistics {
-        average_speed: row.get::<_, Option<u32>>(6)?.unwrap_or(0),
+        upload_speed: row.get::<_, Option<u32>>(6)?.unwrap_or(0),
         upload_count: row
           .get::<_, Option<i64>>(7)?
           .unwrap_or(0)
@@ -262,7 +262,7 @@ pub fn write_statistics(
      directory_count = ?5, statistics_at = ?6 WHERE username = ?1",
     params![
       username,
-      statistics.average_speed,
+      statistics.upload_speed,
       // SQLite integers are signed; a count past them is kept at the largest
       i64::try_from(statistics.upload_count).unwrap_or(i64::MAX),
       statistics.file_count,

@@ -458,7 +458,7 @@ mod tests {
   fn sharing(files: u32) -> Option<StatisticsSnapshot> {
     Some(StatisticsSnapshot {
       statistics: UserStatistics {
-        average_speed: 0,
+        upload_speed: 0,
         directory_count: 4,
         file_count: files,
         upload_count: 0,

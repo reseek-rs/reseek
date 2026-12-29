@@ -131,7 +131,7 @@ fn initial(loaded: &Loaded<Options>, paths: &Paths) -> State {
         privileged_until: None,
       },
       statistics: UserStatistics {
-        average_speed: 0,
+        upload_speed: 0,
         directory_count: 0,
         file_count: 0,
         upload_count: 0,

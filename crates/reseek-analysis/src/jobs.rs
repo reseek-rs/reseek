@@ -59,10 +59,7 @@ impl Target {
           root: *root,
           path: path.clone(),
         },
-        FileTarget::Download { username, id } => AnalysisTarget::Download {
-          username: username.clone(),
-          id: *id,
-        },
+        FileTarget::Download { id } => AnalysisTarget::Download { id: *id },
       },
       root: file.root,
       relative: file.relative.clone(),
@@ -78,10 +75,7 @@ impl Target {
         root: *root,
         path: path.clone(),
       },
-      AnalysisTarget::Download { username, id } => FileTarget::Download {
-        username: username.clone(),
-        id: *id,
-      },
+      AnalysisTarget::Download { id } => FileTarget::Download { id: *id },
     }
   }
 
@@ -316,7 +310,7 @@ impl Analysis {
     result
   }
 
-  /// Queues the file the download `id` from `username` of the download job `job` finished into
+  /// Queues the file the download `id` of the download job `job` finished into
   /// at `path`, when `analysis.on_download` is on and the file's extension is in
   /// `analysis.extensions`: a part of the one analysis job that follows the download job.
   /// `analysis` is the options read when the download's completion began, before its move, so a
@@ -324,7 +318,6 @@ impl Analysis {
   pub async fn downloaded(
     &self,
     analysis: &AnalysisOptions,
-    username: &str,
     id: Uuid,
     job: Option<Uuid>,
     path: &std::path::Path,
@@ -332,10 +325,7 @@ impl Analysis {
     if !analysis.on_download || !listed(&analysis.extensions, path) {
       return;
     }
-    let target = FileTarget::Download {
-      username: username.to_string(),
-      id,
-    };
+    let target = FileTarget::Download { id };
     let file = match self.files.local_file(&target).await {
       Ok(file) => file,
       Err(e) => {

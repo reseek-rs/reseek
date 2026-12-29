@@ -57,7 +57,7 @@ describe("the transfers store", () => {
     const running = transfer({ state: "inProgress" });
     let listed = [running];
     const net = connected((url) =>
-      url.pathname.endsWith("/transfers/downloads")
+      url.pathname.endsWith("/transfers/downloads/by-user")
         ? [{ username: running.username, directories: [{ files: listed }] }]
         : url.pathname.endsWith("/queue")
           ? { ids: [] }
@@ -65,7 +65,7 @@ describe("the transfers store", () => {
     );
     const downloads = new Transfers("download");
     const listings = () =>
-      net.requests.filter((r) => r.url.pathname.endsWith("/transfers/downloads")).length;
+      net.requests.filter((r) => r.url.pathname.endsWith("/transfers/downloads/by-user")).length;
     // a store nothing read yet is read by the screen that needs it; frames are taken in order,
     // so once the queue's is in, the lag before it was taken
     net.frame("lagged", {});
@@ -97,7 +97,7 @@ describe("the transfers store", () => {
         return new Promise((resolve) => (answerOrder = resolve));
       }
       if (url.pathname.endsWith("/queue")) return { ids: ["b", "a"] };
-      if (url.pathname.endsWith("/transfers/downloads")) return [];
+      if (url.pathname.endsWith("/transfers/downloads/by-user")) return [];
       return undefined;
     });
     const downloads = new Transfers("download");
@@ -124,7 +124,7 @@ describe("the transfers store", () => {
       if (url.pathname.endsWith("/queue")) {
         return up ? { ids: [] } : { status: 503, body: { error: "unreachable" } };
       }
-      return url.pathname.endsWith("/transfers/downloads") ? [] : undefined;
+      return url.pathname.endsWith("/transfers/downloads/by-user") ? [] : undefined;
     });
     const downloads = new Transfers("download");
     const said = () => toasts.filter((t) => t.text.includes("queue order")).length;

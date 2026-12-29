@@ -385,7 +385,7 @@ export const state = (): Schemas["State"] => ({
       privilegesRemaining: 3_542_400
     },
     statistics: {
-      averageSpeed: 2_412_000,
+      uploadSpeed: 2_412_000,
       directoryCount: 1_284,
       fileCount: 18_406,
       uploadCount: 3_917

@@ -58,16 +58,16 @@ const queries = {
     limit: TOP
   }),
   directories: (w: Window) => ({ since: w.since, before: w.before, offset: 0, limit: TOP }),
-  exceptions: (w: Window, direction: Direction, exception?: string) => ({
+  failures: (w: Window, direction: Direction, error?: string) => ({
     direction,
     since: w.since,
     before: w.before,
-    exception,
+    error,
     order: "desc" as const,
     offset: 0,
     limit: TOP
   }),
-  pareto: (w: Window, direction: Direction) => ({
+  failureCounts: (w: Window, direction: Direction) => ({
     direction,
     since: w.since,
     before: w.before,
@@ -92,15 +92,15 @@ export const reports = {
     ),
   directories: (w: Window) =>
     call(() => api.GET(`${base}/directories`, { params: { query: queries.directories(w) } })),
-  exceptions: (w: Window, direction: Direction, exception?: string) =>
+  failures: (w: Window, direction: Direction, error?: string) =>
     call(() =>
-      api.GET(`${base}/exceptions`, {
-        params: { query: queries.exceptions(w, direction, exception) }
-      })
+      api.GET(`${base}/failures`, { params: { query: queries.failures(w, direction, error) } })
     ),
-  pareto: (w: Window, direction: Direction) =>
+  failureCounts: (w: Window, direction: Direction) =>
     call(() =>
-      api.GET(`${base}/exceptions/pareto`, { params: { query: queries.pareto(w, direction) } })
+      api.GET(`${base}/failures/counts`, {
+        params: { query: queries.failureCounts(w, direction) }
+      })
     )
 };
 

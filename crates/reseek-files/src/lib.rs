@@ -153,35 +153,24 @@ impl Files {
   }
 
   /// The path under the downloads directory of the file the succeeded download `id` was moved
-  /// to, `/`-separated; `username`, when given, must be the download's peer. 404 when there is
-  /// no such download, it has no file, or its file is no longer under the downloads directory.
-  async fn download_file(&self, username: Option<&str>, id: Uuid) -> Result<String, ServiceError> {
+  /// to, `/`-separated. 404 when there is no such download, it has no file, or its file is no
+  /// longer under the downloads directory.
+  async fn download_file(&self, id: Uuid) -> Result<String, ServiceError> {
     let found = self
       .transfers
       .read(move |conn| {
         conn
           .query_row(
-            "SELECT Username, LocalPath FROM Transfers WHERE Id = ?1 AND Direction = 'Download'",
+            "SELECT LocalPath FROM Transfers WHERE Id = ?1 AND Direction = 'Download'",
             [id.to_string()],
-            |row| {
-              Ok((
-                row.get::<_, Option<String>>(0)?,
-                row.get::<_, Option<String>>(1)?,
-              ))
-            },
+            |row| row.get::<_, Option<String>>(0),
           )
           .optional()
       })
       .await
       .map_err(ServiceError::internal)?;
     let missing = || ServiceError::not_found(format!("No file for the download {id}"));
-    let Some((peer, local)) = found else {
-      return Err(missing());
-    };
-    if username.is_some_and(|username| peer.as_deref() != Some(username)) {
-      return Err(missing());
-    }
-    let local = PathBuf::from(local.ok_or_else(missing)?);
+    let local = PathBuf::from(found.flatten().ok_or_else(missing)?);
     let relative = local.strip_prefix(&self.downloads).map_err(|_| {
       debug!(path = %local.display(), "a download's file outside the downloads directory");
       missing()
@@ -206,10 +195,7 @@ impl Files {
     };
     let (root, path) = match target {
       FileTarget::File { root, path } => (root, path),
-      FileTarget::Download { username, id } => (
-        FileRoot::Downloads,
-        self.download_file(Some(&username), id).await?,
-      ),
+      FileTarget::Download { id } => (FileRoot::Downloads, self.download_file(id).await?),
     };
     if let Some(token) = link {
       let claimed = link::claimed(&root.to_string(), &path);
@@ -470,7 +456,7 @@ impl FileService for Files {
     principal: &Principal,
     id: Uuid,
   ) -> Result<FileToken, ServiceError> {
-    let relative = self.download_file(None, id).await?;
+    let relative = self.download_file(id).await?;
     self
       .link_token(principal, FileRoot::Downloads, &relative)
       .await

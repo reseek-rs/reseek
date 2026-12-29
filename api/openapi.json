@@ -10447,13 +10447,13 @@
         }
       }
     },
-    "/api/v0/telemetry/reports/transfers/exceptions": {
+    "/api/v0/telemetry/reports/transfers/failures": {
       "get": {
         "tags": [
           "telemetry"
         ],
         "summary": "Transfers in one direction that failed, ordered by when they ended. The window is\nunbounded unless given.",
-        "operationId": "exceptions",
+        "operationId": "failures",
         "parameters": [
           {
             "name": "direction",
@@ -10494,7 +10494,7 @@
             }
           },
           {
-            "name": "exception",
+            "name": "error",
             "in": "query",
             "description": "only transfers that failed with exactly this error message",
             "required": false,
@@ -10541,7 +10541,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_TransferExceptionDetail"
+                  "$ref": "#/components/schemas/Page_TransferFailure"
                 }
               }
             }
@@ -10576,13 +10576,13 @@
         }
       }
     },
-    "/api/v0/telemetry/reports/transfers/exceptions/pareto": {
+    "/api/v0/telemetry/reports/transfers/failures/counts": {
       "get": {
         "tags": [
           "telemetry"
         ],
         "summary": "Failed transfers in one direction counted by why they failed, most frequent first. The\nwindow is unbounded unless given.",
-        "operationId": "pareto",
+        "operationId": "failure_counts",
         "parameters": [
           {
             "name": "direction",
@@ -10652,7 +10652,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ExceptionCount"
+                  "$ref": "#/components/schemas/Page_FailureCount"
                 }
               }
             }
@@ -11338,260 +11338,8 @@
         "tags": [
           "transfers"
         ],
-        "summary": "Every download, grouped by user and remote directory.",
-        "operationId": "list_downloads",
-        "parameters": [
-          {
-            "name": "includeRemoved",
-            "in": "query",
-            "description": "also list transfers that were removed",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/UserResponse"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/transfers/downloads/all/completed": {
-      "delete": {
-        "tags": [
-          "transfers"
-        ],
-        "summary": "Removes every completed download from the listings; the reports still count them.",
-        "operationId": "remove_completed_downloads",
-        "responses": {
-          "204": {
-            "description": "removed"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/transfers/downloads/bulk": {
-      "post": {
-        "tags": [
-          "transfers"
-        ],
-        "summary": "Cancels, removes or retries several downloads in one call.",
-        "operationId": "bulk_downloads",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BulkRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BulkResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/transfers/downloads/jobs": {
-      "post": {
-        "tags": [
-          "transfers"
-        ],
-        "summary": "Enqueues files as one download job, in groups of files from one user each, told of once when\nevery download of it has ended. The job is refused whole when a group is not valid; a group\nrefused when it is enqueued, such as one whose user is offline, carries why and leaves the\nothers enqueued. Answered 201 when every file was enqueued, 207 when some were, and 200 when\nnone was.",
-        "operationId": "enqueue_job",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EnqueueDownloadJobRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EnqueueDownloadJobResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EnqueueDownloadJobResponse"
-                }
-              }
-            }
-          },
-          "207": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EnqueueDownloadJobResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/transfers/downloads/list": {
-      "get": {
-        "tags": [
-          "transfers"
-        ],
         "summary": "A page of downloads, flat, filtered and sorted.",
-        "operationId": "page_downloads",
+        "operationId": "list_downloads",
         "parameters": [
           {
             "name": "state",
@@ -11716,6 +11464,258 @@
         }
       }
     },
+    "/api/v0/transfers/downloads/bulk": {
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "summary": "Cancels, removes or retries several downloads in one call.",
+        "operationId": "bulk_downloads",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/transfers/downloads/by-user": {
+      "get": {
+        "tags": [
+          "transfers"
+        ],
+        "summary": "Every download, grouped by user and remote directory.",
+        "operationId": "downloads_by_user",
+        "parameters": [
+          {
+            "name": "includeRemoved",
+            "in": "query",
+            "description": "also list transfers that were removed",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserTransfers"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/transfers/downloads/completed": {
+      "delete": {
+        "tags": [
+          "transfers"
+        ],
+        "summary": "Removes every completed download from the listings; the reports still count them.",
+        "operationId": "remove_completed_downloads",
+        "responses": {
+          "204": {
+            "description": "removed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/transfers/downloads/jobs": {
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "summary": "Enqueues files as one download job, in groups of files from one user each, told of once when\nevery download of it has ended. The job is refused whole when a group is not valid; a group\nrefused when it is enqueued, such as one whose user is offline, carries why and leaves the\nothers enqueued. Answered 201 when every file was enqueued, 207 when some were, and 200 when\nnone was.",
+        "operationId": "enqueue_job",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnqueueDownloadJobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueueDownloadJobResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueueDownloadJobResponse"
+                }
+              }
+            }
+          },
+          "207": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueueDownloadJobResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v0/transfers/downloads/queue": {
       "get": {
         "tags": [
@@ -11791,74 +11791,7 @@
         }
       }
     },
-    "/api/v0/transfers/downloads/{username}": {
-      "get": {
-        "tags": [
-          "transfers"
-        ],
-        "summary": "The downloads from one user, grouped by remote directory.",
-        "operationId": "user_downloads",
-        "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/transfers/downloads/{username}/{id}": {
+    "/api/v0/transfers/downloads/{id}": {
       "get": {
         "tags": [
           "transfers"
@@ -11866,24 +11799,6 @@
         "summary": "One download; `includeHistory` adds the states it went through.",
         "operationId": "download",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -11960,24 +11875,6 @@
         "operationId": "cancel_download",
         "parameters": [
           {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "id",
             "in": "path",
             "description": "the download's id",
@@ -12049,7 +11946,7 @@
         }
       }
     },
-    "/api/v0/transfers/downloads/{username}/{id}/analysis": {
+    "/api/v0/transfers/downloads/{id}/analysis": {
       "get": {
         "tags": [
           "analysis"
@@ -12057,24 +11954,6 @@
         "summary": "A succeeded download's analysis report.",
         "operationId": "report_download",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -12150,24 +12029,6 @@
         "summary": "Queues a succeeded download's file for analysis, again with `force` when it has a report.",
         "operationId": "run_download",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -12255,7 +12116,7 @@
         }
       }
     },
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/override": {
+    "/api/v0/transfers/downloads/{id}/analysis/override": {
       "put": {
         "tags": [
           "analysis"
@@ -12263,24 +12124,6 @@
         "summary": "Records the user's own verdict on a succeeded download's file.",
         "operationId": "set_download_override",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -12361,24 +12204,6 @@
         "operationId": "clear_download_override",
         "parameters": [
           {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "id",
             "in": "path",
             "description": "the download's id",
@@ -12441,7 +12266,7 @@
         }
       }
     },
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/spectra": {
+    "/api/v0/transfers/downloads/{id}/analysis/spectra": {
       "get": {
         "tags": [
           "analysis"
@@ -12449,24 +12274,6 @@
         "summary": "The spectrum of every analyzed window of a succeeded download.",
         "operationId": "spectra_download",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -12531,7 +12338,7 @@
         }
       }
     },
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/spectrogram": {
+    "/api/v0/transfers/downloads/{id}/analysis/spectrogram": {
       "get": {
         "tags": [
           "analysis"
@@ -12539,24 +12346,6 @@
         "summary": "A succeeded download's spectrogram: the overview, or with `tile` that tile at full detail.",
         "operationId": "spectrogram_download",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -12632,7 +12421,7 @@
         }
       }
     },
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/waveform": {
+    "/api/v0/transfers/downloads/{id}/analysis/waveform": {
       "get": {
         "tags": [
           "analysis"
@@ -12640,24 +12429,6 @@
         "summary": "A succeeded download's waveform: the overview, or with `tile` that tile at full detail.",
         "operationId": "waveform_download",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -12733,7 +12504,7 @@
         }
       }
     },
-    "/api/v0/transfers/downloads/{username}/{id}/analysis/windows/{index}": {
+    "/api/v0/transfers/downloads/{id}/analysis/windows/{index}": {
       "get": {
         "tags": [
           "analysis"
@@ -12741,24 +12512,6 @@
         "summary": "The spectrum of one window of a succeeded download's analysis.",
         "operationId": "window_download",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -12830,7 +12583,7 @@
         }
       }
     },
-    "/api/v0/transfers/downloads/{username}/{id}/content": {
+    "/api/v0/transfers/downloads/{id}/content": {
       "get": {
         "tags": [
           "files"
@@ -12838,24 +12591,6 @@
         "summary": "The file a succeeded download was moved to, served as a file is.",
         "operationId": "download_content",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -12980,24 +12715,6 @@
         "operationId": "download_content_head",
         "parameters": [
           {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "id",
             "in": "path",
             "description": "the download's id",
@@ -13054,7 +12771,7 @@
         }
       }
     },
-    "/api/v0/transfers/downloads/{username}/{id}/position": {
+    "/api/v0/transfers/downloads/{id}/position": {
       "get": {
         "tags": [
           "transfers"
@@ -13062,24 +12779,6 @@
         "summary": "Asks the peer for a queued download's place in its queue: null when the peer answers -1, as\nsome clients do for a place they don't know.",
         "operationId": "place_in_queue",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -13167,7 +12866,7 @@
         }
       }
     },
-    "/api/v0/transfers/downloads/{username}/{id}/wav": {
+    "/api/v0/transfers/downloads/{id}/wav": {
       "get": {
         "tags": [
           "files"
@@ -13175,24 +12874,6 @@
         "summary": "The file a succeeded download was moved to as a WAV, served as a file's is.",
         "operationId": "download_wav",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -13326,24 +13007,6 @@
         "operationId": "download_wav_head",
         "parameters": [
           {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "id",
             "in": "path",
             "description": "the download's id",
@@ -13448,196 +13111,8 @@
         "tags": [
           "transfers"
         ],
-        "summary": "Every upload, grouped by user and remote directory; `since` and `before` bound it.",
-        "operationId": "list_uploads",
-        "parameters": [
-          {
-            "name": "includeRemoved",
-            "in": "query",
-            "description": "also list uploads that were removed",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "since",
-            "in": "query",
-            "description": "only uploads requested at or after this time, null for no lower bound",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "description": "only uploads requested before this time, null for no upper bound",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/UserResponse"
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/transfers/uploads/all/completed": {
-      "delete": {
-        "tags": [
-          "transfers"
-        ],
-        "summary": "Removes every completed upload from the listings; the reports still count them.",
-        "operationId": "remove_completed_uploads",
-        "responses": {
-          "204": {
-            "description": "removed"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/transfers/uploads/bulk": {
-      "post": {
-        "tags": [
-          "transfers"
-        ],
-        "summary": "Cancels or removes several uploads in one call; the other actions are refused per upload.",
-        "operationId": "bulk_uploads",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BulkRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BulkResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v0/transfers/uploads/list": {
-      "get": {
-        "tags": [
-          "transfers"
-        ],
         "summary": "A page of uploads, flat, filtered and sorted.",
-        "operationId": "page_uploads",
+        "operationId": "list_uploads",
         "parameters": [
           {
             "name": "state",
@@ -13760,64 +13235,6 @@
             }
           }
         }
-      }
-    },
-    "/api/v0/transfers/uploads/{username}": {
-      "get": {
-        "tags": [
-          "transfers"
-        ],
-        "summary": "The uploads to one user, grouped by remote directory; no directories when there are none.",
-        "operationId": "user_uploads",
-        "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
       },
       "post": {
         "tags": [
@@ -13825,26 +13242,6 @@
         ],
         "summary": "Sends files we share to a user who did not ask for them: each is queued as an upload under\nthe usual queue and limits, as one the user asked for would be, and offered to them when its\nturn comes; their client decides whether to take it. A file not shared with the user is\nrefused, and one queued or being sent to them already is answered apart and left as it is.",
         "operationId": "send_files",
-        "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the user to send the files to",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -13895,7 +13292,195 @@
         }
       }
     },
-    "/api/v0/transfers/uploads/{username}/{id}": {
+    "/api/v0/transfers/uploads/bulk": {
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "summary": "Cancels or removes several uploads in one call; the other actions are refused per upload.",
+        "operationId": "bulk_uploads",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/transfers/uploads/by-user": {
+      "get": {
+        "tags": [
+          "transfers"
+        ],
+        "summary": "Every upload, grouped by user and remote directory; `since` and `before` bound it.",
+        "operationId": "uploads_by_user",
+        "parameters": [
+          {
+            "name": "includeRemoved",
+            "in": "query",
+            "description": "also list uploads that were removed",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "only uploads requested at or after this time, null for no lower bound",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "only uploads requested before this time, null for no upper bound",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserTransfers"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/transfers/uploads/completed": {
+      "delete": {
+        "tags": [
+          "transfers"
+        ],
+        "summary": "Removes every completed upload from the listings; the reports still count them.",
+        "operationId": "remove_completed_uploads",
+        "responses": {
+          "204": {
+            "description": "removed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v0/transfers/uploads/{id}": {
       "get": {
         "tags": [
           "transfers"
@@ -13903,24 +13488,6 @@
         "summary": "One upload; `includeHistory` adds the states it went through.",
         "operationId": "upload",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -13997,24 +13564,6 @@
         "operationId": "cancel_upload",
         "parameters": [
           {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "id",
             "in": "path",
             "description": "the upload's id",
@@ -14086,7 +13635,7 @@
         }
       }
     },
-    "/api/v0/transfers/uploads/{username}/{id}/bump": {
+    "/api/v0/transfers/uploads/{id}/bump": {
       "post": {
         "tags": [
           "transfers"
@@ -14094,24 +13643,6 @@
         "summary": "Moves a queued upload to the front of its group's queue.",
         "operationId": "bump",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -14184,7 +13715,7 @@
         }
       }
     },
-    "/api/v0/transfers/uploads/{username}/{id}/why": {
+    "/api/v0/transfers/uploads/{id}/why": {
       "get": {
         "tags": [
           "transfers"
@@ -14192,24 +13723,6 @@
         "summary": "Why a queued upload waits: its place, its group's slots, the global slots and the user's\nlimits.",
         "operationId": "why",
         "parameters": [
-          {
-            "name": "username",
-            "in": "path",
-            "description": "the peer",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "description": "the username, exactly, for one a path segment cannot carry such as `..`; wins over the\npath's, which can then be any placeholder",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
           {
             "name": "id",
             "in": "path",
@@ -17341,7 +16854,6 @@
             "type": "object",
             "description": "the file a succeeded download was moved to",
             "required": [
-              "username",
               "id",
               "kind"
             ],
@@ -17356,11 +16868,6 @@
                 "enum": [
                   "download"
                 ]
-              },
-              "username": {
-                "type": "string",
-                "description": "the peer",
-                "example": "alice"
               }
             }
           }
@@ -19052,7 +18559,7 @@
           }
         }
       },
-      "DirectoryResponse": {
+      "DirectoryTransfers": {
         "type": "object",
         "description": "The transfers of one remote directory.",
         "required": [
@@ -20131,9 +19638,17 @@
           "noop"
         ]
       },
-      "ExceptionCount": {
+      "ExportFormat": {
+        "type": "string",
+        "description": "What form an export is written in.",
+        "enum": [
+          "json",
+          "text"
+        ]
+      },
+      "FailureCount": {
         "type": "object",
-        "description": "How often one error message occurred, a row of\n`GET /telemetry/reports/transfers/exceptions/pareto` and of a user report.",
+        "description": "How often one error message occurred, a row of\n`GET /telemetry/reports/transfers/failures/counts` and of a user report.",
         "required": [
           "count",
           "distinctUsers"
@@ -20151,7 +19666,7 @@
             "description": "how many distinct users they were with",
             "minimum": 0
           },
-          "exception": {
+          "error": {
             "type": [
               "string",
               "null"
@@ -20160,14 +19675,6 @@
             "example": "File not shared."
           }
         }
-      },
-      "ExportFormat": {
-        "type": "string",
-        "description": "What form an export is written in.",
-        "enum": [
-          "json",
-          "text"
-        ]
       },
       "FieldView": {
         "type": "object",
@@ -24252,7 +23759,7 @@
           }
         }
       },
-      "Page_ExceptionCount": {
+      "Page_FailureCount": {
         "type": "object",
         "description": "One page of a list, with how many items the whole list has.",
         "required": [
@@ -24264,7 +23771,7 @@
             "type": "array",
             "items": {
               "type": "object",
-              "description": "How often one error message occurred, a row of\n`GET /telemetry/reports/transfers/exceptions/pareto` and of a user report.",
+              "description": "How often one error message occurred, a row of\n`GET /telemetry/reports/transfers/failures/counts` and of a user report.",
               "required": [
                 "count",
                 "distinctUsers"
@@ -24282,7 +23789,7 @@
                   "description": "how many distinct users they were with",
                   "minimum": 0
                 },
-                "exception": {
+                "error": {
                   "type": [
                     "string",
                     "null"
@@ -24461,7 +23968,7 @@
                   "$ref": "#/components/schemas/TransferDirection",
                   "description": "which way the file moves"
                 },
-                "elapsedTime": {
+                "elapsedMs": {
                   "type": [
                     "integer",
                     "null"
@@ -24486,7 +23993,7 @@
                   "format": "date-time",
                   "description": "when the peer queued our download or the upload entered our queue, null until then"
                 },
-                "exception": {
+                "error": {
                   "type": [
                     "string",
                     "null"
@@ -24541,10 +24048,10 @@
                     "null"
                   ],
                   "format": "int32",
-                  "description": "the last place in the peer's queue the peer reported for a download, null when not asked\nor once the download left the peer's queue. Null for an upload, whose place in our queue\nmoves whenever an upload starts or ends: `GET /api/v0/transfers/uploads/{username}/{id}/why`\ngives it",
+                  "description": "the last place in the peer's queue the peer reported for a download, null when not asked\nor once the download left the peer's queue. Null for an upload, whose place in our queue\nmoves whenever an upload starts or ends: `GET /api/v0/transfers/uploads/{id}/why` gives it",
                   "minimum": 0
                 },
-                "remainingTime": {
+                "remainingMs": {
                   "type": [
                     "integer",
                     "null"
@@ -24611,7 +24118,7 @@
           }
         }
       },
-      "Page_TransferExceptionDetail": {
+      "Page_TransferFailure": {
         "type": "object",
         "description": "One page of a list, with how many items the whole list has.",
         "required": [
@@ -24623,7 +24130,7 @@
             "type": "array",
             "items": {
               "type": "object",
-              "description": "A failed transfer, a row of `GET /telemetry/reports/transfers/exceptions`.",
+              "description": "A failed transfer, a row of `GET /telemetry/reports/transfers/failures`.",
               "required": [
                 "id",
                 "username",
@@ -24665,7 +24172,7 @@
                   "format": "date-time",
                   "description": "when it was queued, null when it never was"
                 },
-                "exception": {
+                "error": {
                   "type": [
                     "string",
                     "null"
@@ -25405,7 +24912,7 @@
       },
       "QueuePosition": {
         "type": "object",
-        "description": "A queued download's place in the peer's queue, the answer of\n`GET /transfers/downloads/{username}/{id}/position`.",
+        "description": "A queued download's place in the peer's queue, the answer of\n`GET /transfers/downloads/{id}/position`.",
         "properties": {
           "position": {
             "type": [
@@ -26659,8 +26166,9 @@
       },
       "SendFilesRequest": {
         "type": "object",
-        "description": "Files of ours to send to a user who did not ask for them, as `POST /transfers/uploads/{u}`\ntakes them.",
+        "description": "Files of ours to send to a user who did not ask for them, as `POST /transfers/uploads` takes\nthem.",
         "required": [
+          "username",
           "files"
         ],
         "properties": {
@@ -26673,6 +26181,11 @@
             "example": [
               "@@abcde\\Music\\Artist\\Album\\01 - Track.flac"
             ]
+          },
+          "username": {
+            "type": "string",
+            "description": "the user to send the files to",
+            "example": "alice"
           }
         }
       },
@@ -27963,7 +27476,7 @@
             "$ref": "#/components/schemas/TransferDirection",
             "description": "which way the file moves"
           },
-          "elapsedTime": {
+          "elapsedMs": {
             "type": [
               "integer",
               "null"
@@ -27988,7 +27501,7 @@
             "format": "date-time",
             "description": "when the peer queued our download or the upload entered our queue, null until then"
           },
-          "exception": {
+          "error": {
             "type": [
               "string",
               "null"
@@ -28043,10 +27556,10 @@
               "null"
             ],
             "format": "int32",
-            "description": "the last place in the peer's queue the peer reported for a download, null when not asked\nor once the download left the peer's queue. Null for an upload, whose place in our queue\nmoves whenever an upload starts or ends: `GET /api/v0/transfers/uploads/{username}/{id}/why`\ngives it",
+            "description": "the last place in the peer's queue the peer reported for a download, null when not asked\nor once the download left the peer's queue. Null for an upload, whose place in our queue\nmoves whenever an upload starts or ends: `GET /api/v0/transfers/uploads/{id}/why` gives it",
             "minimum": 0
           },
-          "remainingTime": {
+          "remainingMs": {
             "type": [
               "integer",
               "null"
@@ -28147,9 +27660,9 @@
           "upload"
         ]
       },
-      "TransferExceptionDetail": {
+      "TransferFailure": {
         "type": "object",
-        "description": "A failed transfer, a row of `GET /telemetry/reports/transfers/exceptions`.",
+        "description": "A failed transfer, a row of `GET /telemetry/reports/transfers/failures`.",
         "required": [
           "id",
           "username",
@@ -28191,7 +27704,7 @@
             "format": "date-time",
             "description": "when it was queued, null when it never was"
           },
-          "exception": {
+          "error": {
             "type": [
               "string",
               "null"
@@ -28661,7 +28174,7 @@
                 "$ref": "#/components/schemas/TransferDirection",
                 "description": "which way it goes"
               },
-              "exception": {
+              "error": {
                 "type": [
                   "string",
                   "null"
@@ -28873,13 +28386,13 @@
         "required": [
           "summary",
           "statistics",
-          "exceptions"
+          "failures"
         ],
         "properties": {
-          "exceptions": {
+          "failures": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ExceptionCount"
+              "$ref": "#/components/schemas/FailureCount"
             },
             "description": "the most frequent error messages, at most 25"
           },
@@ -29194,27 +28707,6 @@
           }
         }
       },
-      "UserResponse": {
-        "type": "object",
-        "description": "One peer's transfers in one direction, grouped by remote directory, in the order the\ntransfers were first asked for.",
-        "required": [
-          "username",
-          "directories"
-        ],
-        "properties": {
-          "directories": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DirectoryResponse"
-            },
-            "description": "the remote directories the peer's transfers are in, empty when there are none"
-          },
-          "username": {
-            "type": "string",
-            "description": "the peer"
-          }
-        }
-      },
       "UserSort": {
         "type": "string",
         "description": "What the user directory is sorted by.",
@@ -29260,18 +28752,12 @@
         "type": "object",
         "description": "A user's statistics as the Soulseek server keeps them.",
         "required": [
-          "averageSpeed",
+          "uploadSpeed",
           "directoryCount",
           "fileCount",
           "uploadCount"
         ],
         "properties": {
-          "averageSpeed": {
-            "type": "integer",
-            "format": "int32",
-            "description": "average upload speed in bytes per second",
-            "minimum": 0
-          },
           "directoryCount": {
             "type": "integer",
             "format": "int32",
@@ -29288,6 +28774,12 @@
             "type": "integer",
             "format": "int64",
             "description": "uploads made",
+            "minimum": 0
+          },
+          "uploadSpeed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "average upload speed in bytes per second, as the server measured it",
             "minimum": 0
           }
         }
@@ -29403,6 +28895,27 @@
             "format": "int64",
             "description": "every finished transfer",
             "minimum": 0
+          }
+        }
+      },
+      "UserTransfers": {
+        "type": "object",
+        "description": "One peer's transfers in one direction, grouped by remote directory, in the order the\ntransfers were first asked for.",
+        "required": [
+          "username",
+          "directories"
+        ],
+        "properties": {
+          "directories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryTransfers"
+            },
+            "description": "the remote directories the peer's transfers are in, empty when there are none"
+          },
+          "username": {
+            "type": "string",
+            "description": "the peer"
           }
         }
       },

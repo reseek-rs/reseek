@@ -627,7 +627,7 @@ async fn a_message_touch_queued_before_a_forget_is_dropped_whatever_comes_after_
   users.remove("alice", false).await.unwrap();
   // statistics asked for before the forget and answered after it
   let statistics = api_types::state::UserStatistics {
-    average_speed: 1,
+    upload_speed: 1,
     directory_count: 1,
     file_count: 1,
     upload_count: 1,

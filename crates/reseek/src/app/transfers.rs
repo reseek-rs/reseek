@@ -6,7 +6,7 @@ use std::sync::Arc;
 use api_types::Page;
 use api_types::transfers::{
   BulkRequest, BulkResult, DebugTransfers, EnqueueDownloadJobRequest, EnqueueDownloadJobResponse,
-  Transfer, TransferListQuery, UploadQueueStatus, UploadsQuery, UserResponse,
+  Transfer, TransferListQuery, UploadQueueStatus, UploadsQuery, UserTransfers,
 };
 use async_trait::async_trait;
 use uuid::Uuid;
@@ -26,7 +26,7 @@ pub struct Transfers {
 
 #[async_trait]
 impl TransferService for Transfers {
-  async fn downloads(&self, include_removed: bool) -> Result<Vec<UserResponse>, ServiceError> {
+  async fn downloads(&self, include_removed: bool) -> Result<Vec<UserTransfers>, ServiceError> {
     self.downloads.downloads(include_removed).await
   }
 
@@ -34,21 +34,12 @@ impl TransferService for Transfers {
     self.downloads.download_list(query).await
   }
 
-  async fn user_downloads(&self, username: &str) -> Result<UserResponse, ServiceError> {
-    self.downloads.user_downloads(username).await
+  async fn download(&self, id: Uuid, include_history: bool) -> Result<Transfer, ServiceError> {
+    TransferService::download(&*self.downloads, id, include_history).await
   }
 
-  async fn download(
-    &self,
-    username: &str,
-    id: Uuid,
-    include_history: bool,
-  ) -> Result<Transfer, ServiceError> {
-    TransferService::download(&*self.downloads, username, id, include_history).await
-  }
-
-  async fn place_in_queue(&self, username: &str, id: Uuid) -> Result<Option<u32>, ServiceError> {
-    TransferService::place_in_queue(&*self.downloads, username, id).await
+  async fn place_in_queue(&self, id: Uuid) -> Result<Option<u32>, ServiceError> {
+    TransferService::place_in_queue(&*self.downloads, id).await
   }
 
   async fn enqueue_job(
@@ -58,13 +49,8 @@ impl TransferService for Transfers {
     self.downloads.enqueue_job(request).await
   }
 
-  async fn cancel_download(
-    &self,
-    username: &str,
-    id: Uuid,
-    remove: bool,
-  ) -> Result<(), ServiceError> {
-    self.downloads.cancel_download(username, id, remove).await
+  async fn cancel_download(&self, id: Uuid, remove: bool) -> Result<(), ServiceError> {
+    self.downloads.cancel_download(id, remove).await
   }
 
   async fn remove_completed_downloads(&self) -> Result<(), ServiceError> {
@@ -75,7 +61,7 @@ impl TransferService for Transfers {
     self.downloads.bulk_downloads(request).await
   }
 
-  async fn uploads(&self, query: UploadsQuery) -> Result<Vec<UserResponse>, ServiceError> {
+  async fn uploads(&self, query: UploadsQuery) -> Result<Vec<UserTransfers>, ServiceError> {
     self.uploads.uploads(query).await
   }
 
@@ -83,26 +69,12 @@ impl TransferService for Transfers {
     self.uploads.upload_list(query).await
   }
 
-  async fn user_uploads(&self, username: &str) -> Result<UserResponse, ServiceError> {
-    self.uploads.user_uploads(username).await
+  async fn upload(&self, id: Uuid, include_history: bool) -> Result<Transfer, ServiceError> {
+    self.uploads.upload(id, include_history).await
   }
 
-  async fn upload(
-    &self,
-    username: &str,
-    id: Uuid,
-    include_history: bool,
-  ) -> Result<Transfer, ServiceError> {
-    self.uploads.upload(username, id, include_history).await
-  }
-
-  async fn cancel_upload(
-    &self,
-    username: &str,
-    id: Uuid,
-    remove: bool,
-  ) -> Result<(), ServiceError> {
-    self.uploads.cancel_upload(username, id, remove).await
+  async fn cancel_upload(&self, id: Uuid, remove: bool) -> Result<(), ServiceError> {
+    self.uploads.cancel_upload(id, remove).await
   }
 
   async fn remove_completed_uploads(&self) -> Result<(), ServiceError> {
@@ -113,16 +85,12 @@ impl TransferService for Transfers {
     self.uploads.bulk_uploads(request).await
   }
 
-  async fn upload_queue_status(
-    &self,
-    username: &str,
-    id: Uuid,
-  ) -> Result<UploadQueueStatus, ServiceError> {
-    self.uploads.upload_queue_status(username, id).await
+  async fn upload_queue_status(&self, id: Uuid) -> Result<UploadQueueStatus, ServiceError> {
+    self.uploads.upload_queue_status(id).await
   }
 
-  async fn bump(&self, username: &str, id: Uuid) -> Result<(), ServiceError> {
-    self.uploads.bump(username, id).await
+  async fn bump(&self, id: Uuid) -> Result<(), ServiceError> {
+    self.uploads.bump(id).await
   }
 
   async fn client_transfers(&self) -> Result<DebugTransfers, ServiceError> {

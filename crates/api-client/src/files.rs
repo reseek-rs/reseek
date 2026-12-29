@@ -26,8 +26,8 @@ use super::{Client, Framed, Result, Route, bytes, done, framed, json, send};
 pub enum LocalFile<'a> {
   /// a file under a root, by its `/`-separated path relative to the root
   Under(FileRoot, &'a str),
-  /// the file of a succeeded download
-  Download(&'a str, Uuid),
+  /// the file of a succeeded download, by the download's id
+  Download(Uuid),
 }
 
 /// The route of a root's `kind`, `directories` or `files`, at `path` when it is not the root.
@@ -43,9 +43,7 @@ fn under(root: FileRoot, kind: &str, path: &str) -> Route {
 fn file(target: LocalFile<'_>) -> Route {
   match target {
     LocalFile::Under(root, path) => under(root, "files", path),
-    LocalFile::Download(username, id) => Route::new("transfers/downloads")
-      .user(username)
-      .segment(&id.to_string()),
+    LocalFile::Download(id) => Route::new("transfers/downloads").segment(&id.to_string()),
   }
 }
 

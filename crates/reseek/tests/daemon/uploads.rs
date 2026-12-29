@@ -8,7 +8,8 @@ use soulseek_client::soulseek_proto;
 use std::path::Path;
 use std::task::Poll;
 
-use api_types::transfers::{TransferDirection, TransferOutcome, TransferState, UserResponse};
+use api_types::Page;
+use api_types::transfers::{Transfer, TransferDirection, TransferOutcome, TransferState};
 use serde_json::{Value, json};
 use soulseek_proto::RemoteFilename;
 use tokio_util::sync::CancellationToken;
@@ -450,14 +451,15 @@ async fn one_address_queues_its_share_of_users_and_more_once_they_leave() {
   assert_eq!(ask("one-more".into()).await.as_deref(), Some("Queue full"));
 
   // they all leave the queue
-  let (status, listed) = app.call("GET", "/api/v0/transfers/uploads", None).await;
+  let (status, listed) = app
+    .call("GET", "/api/v0/transfers/uploads/by-user", None)
+    .await;
   assert_eq!(status, 200);
   for user in listed.as_array().unwrap() {
-    let username = user["username"].as_str().unwrap();
     for directory in user["directories"].as_array().unwrap() {
       for file in directory["files"].as_array().unwrap() {
         let id = file["id"].as_str().unwrap();
-        let path = format!("/api/v0/transfers/uploads/{username}/{id}");
+        let path = format!("/api/v0/transfers/uploads/{id}");
         app.call("DELETE", &path, None).await;
       }
     }
@@ -509,17 +511,17 @@ async fn a_file_gone_while_its_upload_waits_for_its_slot_fails_it_when_the_slot_
   .expect("bob's upload waits for its slot in the client");
   std::fs::remove_file(silent.files.path().join("music/Album/02.mp3")).unwrap();
 
-  let listed = async |username: &str| -> Vec<api_types::transfers::Transfer> {
-    let path = format!("/api/v0/transfers/uploads/{username}");
+  let listed = async |username: &str| -> Vec<Transfer> {
+    let path = format!("/api/v0/transfers/uploads?username={username}");
     let (_, body) = app.call("GET", &path, None).await;
-    let user: UserResponse = serde_json::from_value(body).unwrap();
-    user.directories.into_iter().flat_map(|d| d.files).collect()
+    let page: Page<Transfer> = serde_json::from_value(body).unwrap();
+    page.items
   };
   let alices = listed("alice").await[0].id;
   let (status, _) = app
     .call(
       "DELETE",
-      &format!("/api/v0/transfers/uploads/alice/{alices}"),
+      &format!("/api/v0/transfers/uploads/{alices}"),
       None,
     )
     .await;
@@ -539,7 +541,7 @@ async fn a_file_gone_while_its_upload_waits_for_its_slot_fails_it_when_the_slot_
   .await
   .expect("bob's upload ends");
   assert_eq!(
-    (ended.state, ended.exception.as_deref()),
+    (ended.state, ended.error.as_deref()),
     (
       TransferState::Completed(TransferOutcome::Aborted),
       Some("File could not be found")
@@ -583,14 +585,12 @@ async fn a_privileged_user_is_queued_past_the_limits() {
   );
   app.state.users.privileged_listed(&["vip".to_string()]);
   assert_eq!(asked(&app, "vip", SHARED).await, None);
-  let (status, body) = app.call("GET", "/api/v0/transfers/uploads/vip", None).await;
+  let (status, body) = app
+    .call("GET", "/api/v0/transfers/uploads?username=vip", None)
+    .await;
   assert_eq!(status, 200);
-  let user: UserResponse = serde_json::from_value(body).unwrap();
-  let files: Vec<&str> = user.directories[0]
-    .files
-    .iter()
-    .map(|f| f.filename.as_str())
-    .collect();
+  let page: Page<Transfer> = serde_json::from_value(body).unwrap();
+  let files: Vec<&str> = page.items.iter().map(|f| f.filename.as_str()).collect();
   assert!(files.contains(&SHARED), "{files:?}");
   assert_eq!(metric(&app, "reseek_enqueue_requests_accepted"), "1");
 }
@@ -745,14 +745,10 @@ async fn a_running_upload_stands_for_a_new_request_and_an_ended_one_is_supersede
   uploads.in_flight(old, CancellationToken::new(), true);
   let listed = async || -> Vec<Uuid> {
     let (_, body) = app
-      .call("GET", "/api/v0/transfers/uploads/alice", None)
+      .call("GET", "/api/v0/transfers/uploads?username=alice", None)
       .await;
-    let user: UserResponse = serde_json::from_value(body).unwrap();
-    user
-      .directories
-      .iter()
-      .flat_map(|d| d.files.iter().map(|f| f.id))
-      .collect()
+    let page: Page<Transfer> = serde_json::from_value(body).unwrap();
+    page.items.iter().map(|f| f.id).collect()
   };
   assert_eq!(asked(&app, "alice", SHARED).await, None);
   assert_eq!(listed().await, [old], "the running upload stands for it");
@@ -792,15 +788,10 @@ async fn a_peer_first_in_line_is_told_place_one() {
 }
 
 #[tokio::test]
-async fn the_upload_calls_find_an_upload_by_its_user_and_id() {
+async fn the_upload_calls_find_an_upload_by_its_id_alone() {
   let (_files, app) = shared_app("").await;
-  let (status, body) = app
-    .call("GET", "/api/v0/transfers/uploads/nobody", None)
-    .await;
-  assert_eq!(status, 200, "a user without uploads has none");
-  assert_eq!(body, json!({ "username": "nobody", "directories": [] }));
-
-  let mut done = Record::upload("alice", SHARED, 3);
+  // a user named like a word of the transfer routes
+  let mut done = Record::upload("bulk", SHARED, 3);
   done.state = State::Completed(TransferOutcome::Succeeded);
   done.ended_at = Some(chrono::Utc::now());
   let written = done.clone();
@@ -811,16 +802,27 @@ async fn the_upload_calls_find_an_upload_by_its_user_and_id() {
     .await
     .unwrap();
   let id = done.id;
-  let (status, _) = app
-    .call("GET", &format!("/api/v0/transfers/uploads/bob/{id}"), None)
+  for (method, uri) in [
+    ("GET", format!("/api/v0/transfers/downloads/{id}")),
+    ("GET", format!("/api/v0/transfers/downloads/{id}/position")),
+    ("GET", format!("/api/v0/transfers/downloads/{id}/content")),
+    ("DELETE", format!("/api/v0/transfers/downloads/{id}")),
+  ] {
+    let (status, _) = app.call(method, &uri, None).await;
+    assert_eq!(status, 404, "an upload is no download: {method} {uri}");
+  }
+  let (status, body) = app
+    .call("GET", "/api/v0/transfers/uploads?username=bulk", None)
     .await;
-  assert_eq!(status, 404, "another user's id");
+  assert_eq!(status, 200);
+  assert_eq!(body["items"][0]["id"], json!(id));
+  let (status, body) = app
+    .call("GET", &format!("/api/v0/transfers/uploads/{id}"), None)
+    .await;
+  assert_eq!(status, 200);
+  assert_eq!(body["username"], "bulk");
   let (status, why) = app
-    .call(
-      "GET",
-      &format!("/api/v0/transfers/uploads/alice/{id}/why"),
-      None,
-    )
+    .call("GET", &format!("/api/v0/transfers/uploads/{id}/why"), None)
     .await;
   assert_eq!(status, 200);
   assert_eq!(why["position"], Value::Null, "not in the queue");
@@ -833,7 +835,7 @@ async fn the_upload_calls_find_an_upload_by_its_user_and_id() {
   let (status, _) = app
     .call(
       "POST",
-      &format!("/api/v0/transfers/uploads/alice/{id}/bump"),
+      &format!("/api/v0/transfers/uploads/{id}/bump"),
       None,
     )
     .await;
@@ -842,19 +844,16 @@ async fn the_upload_calls_find_an_upload_by_its_user_and_id() {
   let (status, _) = app
     .call(
       "DELETE",
-      &format!("/api/v0/transfers/uploads/alice/{id}?remove=true"),
+      &format!("/api/v0/transfers/uploads/{id}?remove=true"),
       None,
     )
     .await;
   assert_eq!(status, 204);
-  let removed = app
-    .state
-    .transfers
-    .read(move |conn| store::get(conn, id))
-    .await
-    .unwrap()
-    .unwrap();
-  assert!(removed.removed);
+  let (status, body) = app
+    .call("GET", &format!("/api/v0/transfers/uploads/{id}"), None)
+    .await;
+  assert_eq!(status, 200, "a removed upload is still found by its id");
+  assert_eq!(body["removed"], true);
 }
 
 #[tokio::test]
@@ -911,8 +910,8 @@ async fn a_file_sent_to_a_user_unasked_is_refused_unless_it_is_shared() {
   let (status, answer) = app
     .call(
       "POST",
-      "/api/v0/transfers/uploads/alice",
-      Some(json!({ "files": [SHARED, "@@nope\\a.flac"] })),
+      "/api/v0/transfers/uploads",
+      Some(json!({ "username": "alice", "files": [SHARED, "@@nope\\a.flac"] })),
     )
     .await;
   assert_eq!(status, 200, "{answer}");
@@ -948,8 +947,8 @@ async fn send_to_alice(app: &TestApp, files: &[&str]) -> Value {
   let (status, answer) = app
     .call(
       "POST",
-      "/api/v0/transfers/uploads/alice",
-      Some(json!({ "files": files })),
+      "/api/v0/transfers/uploads",
+      Some(json!({ "username": "alice", "files": files })),
     )
     .await;
   assert_eq!(status, 200, "{answer}");
@@ -1084,7 +1083,7 @@ async fn a_send_dropped_before_its_record_is_written_still_queues_the_file() {
   assert_eq!(written.len(), 1);
   let id = written[0].id;
 
-  let uri = format!("/api/v0/transfers/uploads/alice/{id}");
+  let uri = format!("/api/v0/transfers/uploads/{id}");
   let (status, _) = app.call("DELETE", &uri, None).await;
   assert_eq!(status, 204);
   let sent = uploads.send("alice", vec![SHARED.to_string()]).await;
@@ -1107,7 +1106,7 @@ async fn canceling_an_upload_no_task_runs_ends_it() {
   );
   let id = waiting.id;
   insert(&app.state.transfers, vec![waiting]).await;
-  let uri = format!("/api/v0/transfers/uploads/alice/{id}");
+  let uri = format!("/api/v0/transfers/uploads/{id}");
   let (status, _) = app.call("DELETE", &uri, None).await;
   assert_eq!(status, 204);
   let ended = app
@@ -1198,7 +1197,7 @@ async fn an_upload_whose_row_cannot_be_read_is_taken_out_by_a_cancel_that_remove
   assert_eq!(body["ok"], json!([known]), "{body}");
   assert_eq!(body["failed"][0]["id"], json!(odd), "{body}");
 
-  let uri = format!("/api/v0/transfers/uploads/alice/{odd}?remove=true");
+  let uri = format!("/api/v0/transfers/uploads/{odd}?remove=true");
   let (status, body) = app.call("DELETE", &uri, None).await;
   assert_eq!(status, 204, "{body}");
   let id = odd.to_string();

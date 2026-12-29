@@ -5,7 +5,7 @@ use api_types::Page;
 use api_types::transfers::{
   BulkAction, BulkFailure, BulkRequest, BulkResult, ClientTransfers, DebugTransfers,
   EnqueueDownloadGroup, EnqueueDownloadJobRequest, EnqueueDownloadJobResponse,
-  EnqueuedDownloadGroup, Transfer, TransferDirection, TransferListQuery, UserResponse,
+  EnqueuedDownloadGroup, Transfer, TransferDirection, TransferListQuery, UserTransfers,
 };
 use async_trait::async_trait;
 use chrono::Utc;
@@ -42,7 +42,7 @@ fn client_transfer(transfer: &soulseek_client::transfer::Transfer) -> serde_json
     "startTime": time(transfer.start_time),
     "endTime": time(transfer.end_time),
     "ipEndPoint": transfer.address.map(|e| e.to_string()),
-    "exception": transfer.error.as_ref().map(ToString::to_string),
+    "error": transfer.error.as_ref().map(ToString::to_string),
   })
 }
 
@@ -204,8 +204,8 @@ fn group(request: EnqueueDownloadGroup) -> Group {
 
 #[async_trait]
 impl TransferService for Downloads {
-  async fn downloads(&self, include_removed: bool) -> Result<Vec<UserResponse>, ServiceError> {
-    listing::grouped(&self.db, TransferDirection::Download, include_removed, None)
+  async fn downloads(&self, include_removed: bool) -> Result<Vec<UserTransfers>, ServiceError> {
+    listing::grouped(&self.db, TransferDirection::Download, include_removed)
       .await
       .map_err(internal)
   }
@@ -216,39 +216,15 @@ impl TransferService for Downloads {
       .map_err(internal)
   }
 
-  async fn user_downloads(&self, username: &str) -> Result<UserResponse, ServiceError> {
-    listing::grouped(
-      &self.db,
-      TransferDirection::Download,
-      false,
-      Some(username.to_string()),
-    )
-    .await
-    .map_err(internal)?
-    .pop()
-    .ok_or_else(|| ServiceError::not_found(format!("No downloads from {username}")))
+  async fn download(&self, id: Uuid, include_history: bool) -> Result<Transfer, ServiceError> {
+    listing::one(&self.db, TransferDirection::Download, id, include_history)
+      .await
+      .map_err(internal)?
+      .ok_or_else(|| super::not_found(id))
   }
 
-  async fn download(
-    &self,
-    username: &str,
-    id: Uuid,
-    include_history: bool,
-  ) -> Result<Transfer, ServiceError> {
-    listing::one(
-      &self.db,
-      TransferDirection::Download,
-      username,
-      id,
-      include_history,
-    )
-    .await
-    .map_err(internal)?
-    .ok_or_else(|| super::not_found(username, id))
-  }
-
-  async fn place_in_queue(&self, username: &str, id: Uuid) -> Result<Option<u32>, ServiceError> {
-    Downloads::place_in_queue(self, username, id).await
+  async fn place_in_queue(&self, id: Uuid) -> Result<Option<u32>, ServiceError> {
+    Downloads::place_in_queue(self, id).await
   }
 
   async fn enqueue_job(
@@ -291,14 +267,9 @@ impl TransferService for Downloads {
     Ok(EnqueueDownloadJobResponse { id: job, groups })
   }
 
-  async fn cancel_download(
-    &self,
-    username: &str,
-    id: Uuid,
-    remove: bool,
-  ) -> Result<(), ServiceError> {
+  async fn cancel_download(&self, id: Uuid, remove: bool) -> Result<(), ServiceError> {
     // a download that completed is left as it is, which is what a cancel asks
-    self.cancel(username, id, remove).await.map(drop)
+    self.cancel(id, remove).await.map(drop)
   }
 
   async fn remove_completed_downloads(&self) -> Result<(), ServiceError> {
@@ -359,7 +330,7 @@ impl TransferService for Downloads {
         let mut outcomes = Vec::new();
         for record in records {
           outcomes.push(
-            match self.cancel(&record.username, record.id, remove).await {
+            match self.cancel(record.id, remove).await {
               Ok(true) => Ok(record.id),
               Ok(false) => Err(BulkFailure {
                 id: record.id,

@@ -59,9 +59,9 @@ use reseek_users::Directory;
 /// Why an upload fails once the client is gone, as the daemon stops.
 const SHUT_DOWN: &str = "the client has been shut down";
 
-/// The answer to a call for the upload `id` to `username` when there is none.
-fn not_found(username: &str, id: Uuid) -> ServiceError {
-  ServiceError::not_found(format!("No upload {id} to {username}"))
+/// The answer to a call for the upload `id` when there is none.
+fn not_found(id: Uuid) -> ServiceError {
+  ServiceError::not_found(format!("No upload {id}"))
 }
 
 /// What is kept for an upload whose task runs.
@@ -285,30 +285,30 @@ impl Uploads {
     }
   }
 
-  /// The upload `id` to `username`, removed or not; 404 when there is none.
-  async fn record_of(&self, username: &str, id: Uuid) -> Result<Record, ServiceError> {
-    reseek_transfer_records::listing::record(&self.db, TransferDirection::Upload, username, id)
+  /// The upload `id`, removed or not; 404 when there is none.
+  async fn record_of(&self, id: Uuid) -> Result<Record, ServiceError> {
+    reseek_transfer_records::listing::record(&self.db, TransferDirection::Upload, id)
       .await
       .map_err(ServiceError::internal)?
-      .ok_or_else(|| not_found(username, id))
+      .ok_or_else(|| not_found(id))
   }
 
-  /// Cancels the upload `id` to `username`: a running one stops wherever it is and ends
+  /// Cancels the upload `id`: a running one stops wherever it is and ends
   /// canceled; one that has not ended though no task runs it is ended canceled here. With
   /// `remove` it leaves the listings, once it has ended when it still runs, and so does one
   /// whose row cannot be read. 404 when there is no such upload.
-  pub async fn cancel(&self, username: &str, id: Uuid, remove: bool) -> Result<(), ServiceError> {
+  pub async fn cancel(&self, id: Uuid, remove: bool) -> Result<(), ServiceError> {
     let direction = TransferDirection::Upload;
-    let read = reseek_transfer_records::listing::record(&self.db, direction, username, id).await;
+    let read = reseek_transfer_records::listing::record(&self.db, direction, id).await;
     let record = match read {
       Ok(Some(record)) => record,
-      Ok(None) => return Err(not_found(username, id)),
+      Ok(None) => return Err(not_found(id)),
       Err(DbError::Sqlite(e)) if remove && reseek_transfer_records::unreadable(&e) => {
-        let removed = removal::remove_unreadable(&self.db, direction, username, id, &e)
+        let removed = removal::remove_unreadable(&self.db, direction, id, &e)
           .await
           .map_err(ServiceError::internal)?;
         if removed.is_empty() {
-          return Err(not_found(username, id));
+          return Err(not_found(id));
         }
         removal::push(&self.live, direction, &removed);
         return Ok(());
@@ -375,7 +375,7 @@ impl Uploads {
       .map_err(ServiceError::internal)?;
     let mut canceled = 0;
     for id in ids {
-      match self.cancel(username, id, true).await {
+      match self.cancel(id, true).await {
         Ok(()) => canceled += 1,
         Err(e) => {
           let error = e.reason().unwrap_or(e.message());
@@ -476,7 +476,7 @@ mod tests {
     let reported = reseek_users::testing::reported(users);
     let shares_nothing = StatisticsSnapshot {
       statistics: UserStatistics {
-        average_speed: 0,
+        upload_speed: 0,
         directory_count: 0,
         file_count: 0,
         upload_count: 0,

@@ -161,10 +161,7 @@ async fn a_second_request_waits_its_place_and_starts_once_the_first_ends() {
     place, 2,
     "behind the upload running in the group, counted from 1"
   );
-  let why = api
-    .upload_queue_status(&second.username, waiting.id)
-    .await
-    .unwrap();
+  let why = api.upload_queue_status(waiting.id).await.unwrap();
   assert_eq!(
     (
       why.position,
@@ -208,7 +205,6 @@ async fn a_second_request_waits_its_place_and_starts_once_the_first_ends() {
   api
     .cancel_transfer(
       api_types::transfers::TransferDirection::Upload,
-      &second.username,
       waiting.id,
       true,
     )
