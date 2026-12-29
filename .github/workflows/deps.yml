@@ -48,6 +48,12 @@ jobs:
       - uses: tetra-fox/ci/setup-nix@main
         with:
           free-disk-space: "true"
+      # the dev shell's toolchain and soulfind, which cache.nixos.org does not have
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        if: vars.CACHIX_CACHE_NAME != ''
+        with:
+          name: ${{ vars.CACHIX_CACHE_NAME }}
+          skipPush: true
       # the web hash follows the lockfile, which dependabot does not update; nix reports it when empty
       - name: Update the web dependency hash
         id: hash
