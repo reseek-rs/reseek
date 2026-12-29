@@ -8994,7 +8994,7 @@ export interface components {
          * @description What a transfer listing is sorted by: the flat one, or a user's transfers.
          * @enum {string}
          */
-        TransferSort: "requestedAt" | "endedAt" | "username" | "filename" | "size";
+        TransferSort: "requestedAt" | "endedAt" | "username" | "filename" | "size" | "progress";
         /**
          * @description A named set of transfer states.
          * @enum {string}

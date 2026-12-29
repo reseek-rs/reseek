@@ -143,7 +143,10 @@ pub async fn page(
     query.sort,
     query.order.unwrap_or(match query.sort {
       TransferSort::Username | TransferSort::Filename => SortOrder::Asc,
-      TransferSort::RequestedAt | TransferSort::EndedAt | TransferSort::Size => SortOrder::Desc,
+      TransferSort::RequestedAt
+      | TransferSort::EndedAt
+      | TransferSort::Size
+      | TransferSort::Progress => SortOrder::Desc,
     }),
   );
   transfers
@@ -285,6 +288,8 @@ mod tests {
         TransferStates::Completed(TransferOutcome::Succeeded),
       );
       row.size = size;
+      // 150 of 300, 100 of 100, 150 of 200
+      row.bytes = size.min(150);
       row.requested_at = format!("2026-01-{day:02}T00:00:00Z").parse().unwrap();
       row
     };
@@ -314,6 +319,11 @@ mod tests {
     assert_eq!(
       sizes(TransferSort::Size, Some(SortOrder::Asc)).await,
       [100, 200]
+    );
+    assert_eq!(
+      sizes(TransferSort::Progress, None).await,
+      [100, 200],
+      "the most complete first, whatever the size"
     );
   }
 }

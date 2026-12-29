@@ -205,6 +205,8 @@ pub enum TransferSort {
   Filename,
   /// the file's size
   Size,
+  /// how much of the file has been transferred, as a share of its size
+  Progress,
 }
 
 /// Which way a listing is sorted.

@@ -27869,7 +27869,8 @@
           "endedAt",
           "username",
           "filename",
-          "size"
+          "size",
+          "progress"
         ]
       },
       "TransferStateCategory": {

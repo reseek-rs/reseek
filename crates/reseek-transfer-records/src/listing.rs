@@ -239,6 +239,10 @@ pub fn order_by(sort: TransferSort, order: SortOrder) -> String {
     TransferSort::Username => "Username",
     TransferSort::Filename => "Filename",
     TransferSort::Size => "Size",
+    // as `percentComplete` is worked out, so the order is the one the figures show
+    TransferSort::Progress => {
+      "CASE WHEN Size = 0 THEN 0.0 ELSE MIN(1.0, CAST(BytesTransferred AS REAL) / Size) END"
+    }
   };
   let order = match order {
     SortOrder::Asc => "ASC",

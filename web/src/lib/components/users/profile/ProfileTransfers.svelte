@@ -3,7 +3,12 @@
   import { gridView } from "#lib/lists/table.svelte.js";
 
   /** the columns the daemon sorts a user's transfers by, and what it calls each sort */
-  const SORTS = { file: "filename", size: "size", requested: "requestedAt" } as const;
+  const SORTS = {
+    file: "filename",
+    size: "size",
+    progress: "progress",
+    requested: "requestedAt"
+  } as const;
 
   /**
    * the sort and column widths of a user's transfers, kept in this browser; unsorted, they are

@@ -451,7 +451,8 @@ const TRANSFER_SORTS: Record<
   endedAt: { by: (t) => t.endedAt ?? "", order: "desc" },
   username: { by: (t) => t.username, order: "asc" },
   filename: { by: (t) => t.filename, order: "asc" },
-  size: { by: (t) => t.size, order: "desc" }
+  size: { by: (t) => t.size, order: "desc" },
+  progress: { by: (t) => t.percentComplete, order: "desc" }
 };
 
 /** The state categories a user's transfers are read in by the profile's activity */
