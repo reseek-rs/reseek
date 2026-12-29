@@ -222,7 +222,7 @@ impl Directory {
 mod tests {
   use super::*;
   use api_types::events::UnblockReason;
-  use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
+  use api_types::transfers::{TransferDirection, TransferOutcome, TransferState};
 
   fn at(minute: i64) -> DateTime<Utc> {
     "2026-01-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap() + chrono::Duration::minutes(minute)
@@ -235,7 +235,7 @@ mod tests {
         id: format!("{id:032x}").parse().unwrap(),
         direction: TransferDirection::Download,
         filename: "@@a\\b.flac".to_string(),
-        state: TransferStates::Completed(TransferOutcome::Succeeded),
+        state: TransferState::Completed(TransferOutcome::Succeeded),
         exception: None,
       },
     }

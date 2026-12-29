@@ -3620,8 +3620,8 @@ export interface components {
             bytes: number;
             /** @description the file, as they named it */
             filename: string;
-            /** @description the final state, such as `Completed, Succeeded` */
-            state: components["schemas"]["TransferStates"];
+            /** @description the final state, such as `succeeded` */
+            state: components["schemas"]["TransferState"];
             /** @enum {string} */
             type: "uploadEnded";
         } | {
@@ -4665,11 +4665,11 @@ export interface components {
          */
         DirectionSummaries: {
             /** @description downloads by outcome */
-            Download: {
+            download: {
                 [key: string]: components["schemas"]["TransferSummary"];
             };
             /** @description uploads by outcome */
-            Upload: {
+            upload: {
                 [key: string]: components["schemas"]["TransferSummary"];
             };
         };
@@ -6536,7 +6536,7 @@ export interface components {
          * @description Which way a private message went.
          * @enum {string}
          */
-        MessageDirection: "In" | "Out";
+        MessageDirection: "in" | "out";
         /** @description One stored message matching a message search. */
         MessageHit: {
             /** @description where the message is */
@@ -6820,7 +6820,7 @@ export interface components {
          * @description Whether we are at the keyboard, as other users see it.
          * @enum {string}
          */
-        OwnStatus: "Online" | "Away";
+        OwnStatus: "online" | "away";
         /** @description One page of a list, with how many items the whole list has. */
         Page_AudioAnalysis: {
             /** @description the items on this page, in the order asked for */
@@ -7064,7 +7064,7 @@ export interface components {
                  */
                 startedAt?: string | null;
                 /** @description where the transfer is */
-                state: components["schemas"]["TransferStates"];
+                state: components["schemas"]["TransferState"];
                 /** @description the states the transfer went through, oldest first; null unless asked for */
                 stateHistory?: components["schemas"]["TransferStateChange"][] | null;
                 /**
@@ -8099,7 +8099,7 @@ export interface components {
          * @description The state of a search
          * @enum {string}
          */
-        SearchState: "Requested" | "Queued" | "InProgress" | "Completed, Cancelled" | "Completed, TimedOut" | "Completed, ResponseLimitReached" | "Completed, FileLimitReached" | "Completed, Errored";
+        SearchState: "requested" | "queued" | "inProgress" | "canceled" | "timedOut" | "responseLimitReached" | "fileLimitReached" | "errored";
         /**
          * @description How long a search waits for another response: a number of milliseconds, or a duration such
          *     as `"15s"` or `"1m 30s"`.
@@ -8131,7 +8131,7 @@ export interface components {
          * @description The state of the connection to the Soulseek server.
          * @enum {string}
          */
-        ServerConnectionState: "Disconnected" | "Connecting" | "Connected" | "Connected, LoggingIn" | "Connected, LoggedIn" | "Disconnecting";
+        ServerConnectionState: "disconnected" | "connecting" | "connected" | "loggingIn" | "loggedIn" | "disconnecting";
         /**
          * @description A message from the Soulseek server itself, a broadcast to every user or a notice to us,
          *     the data of an `application.server_message` frame.
@@ -8154,16 +8154,6 @@ export interface components {
              * @example 1.2.3.4:2271
              */
             ipEndPoint?: string | null;
-            /** @description `state` is `Connected`, `Connected, LoggingIn` or `Connected, LoggedIn` */
-            isConnected: boolean;
-            /** @description `state` is `Connecting` */
-            isConnecting: boolean;
-            /** @description `state` is `Connected, LoggedIn` */
-            isLoggedIn: boolean;
-            /** @description `state` is `Connected, LoggingIn` */
-            isLoggingIn: boolean;
-            /** @description `state` is `Connecting`, `Connected, LoggingIn` or `Disconnecting` */
-            isTransitioning: boolean;
             /** @description how other users reach our peer listener */
             listen: components["schemas"]["ListenState"];
             /** @description where the connection stands */
@@ -8886,7 +8876,7 @@ export interface components {
              */
             startedAt?: string | null;
             /** @description where the transfer is */
-            state: components["schemas"]["TransferStates"];
+            state: components["schemas"]["TransferState"];
             /** @description the states the transfer went through, oldest first; null unless asked for */
             stateHistory?: components["schemas"]["TransferStateChange"][] | null;
             /**
@@ -8927,7 +8917,7 @@ export interface components {
          * @description Which way a transfer moves its file, seen from this daemon.
          * @enum {string}
          */
-        TransferDirection: "Download" | "Upload";
+        TransferDirection: "download" | "upload";
         /** @description A failed transfer, a row of `GET /telemetry/reports/transfers/exceptions`. */
         TransferExceptionDetail: {
             /**
@@ -8980,7 +8970,7 @@ export interface components {
              */
             startedAt?: string | null;
             /** @description the final state */
-            state: components["schemas"]["TransferStates"];
+            state: components["schemas"]["TransferState"];
             /** @description the user it was with */
             username: string;
         };
@@ -9017,10 +9007,15 @@ export interface components {
          */
         TransferSort: "requestedAt" | "endedAt" | "username" | "filename" | "size" | "progress";
         /**
+         * @description where a transfer is
+         * @enum {string}
+         */
+        TransferState: "requested" | "queuedLocally" | "queuedRemotely" | "initializing" | "inProgress" | "succeeded" | "canceled" | "timedOut" | "errored" | "rejected" | "aborted";
+        /**
          * @description A named set of transfer states.
          * @enum {string}
          */
-        TransferStateCategory: "Queued" | "InProgress" | "Completed" | "Successful" | "Failed" | "Errored" | "Cancelled";
+        TransferStateCategory: "queued" | "inProgress" | "completed" | "successful" | "failed" | "faulted" | "canceled";
         /** @description One state a transfer entered, and when. */
         TransferStateChange: {
             /**
@@ -9029,18 +9024,13 @@ export interface components {
              */
             at: string;
             /** @description the state entered */
-            state: components["schemas"]["TransferStates"];
+            state: components["schemas"]["TransferState"];
         };
         /**
-         * @description A transfer state filter: a category name such as `"Failed"`, or an exact state such as
-         *     `"Queued, Remotely"`. A name that is both, such as `"InProgress"`, is the category.
+         * @description A transfer state filter: a category name such as `"failed"`, or an exact state such as
+         *     `"queuedRemotely"`. A name that is both, such as `"inProgress"`, is the category.
          */
-        TransferStateFilter: components["schemas"]["TransferStateCategory"] | components["schemas"]["TransferStates"];
-        /**
-         * @description where a transfer is
-         * @enum {string}
-         */
-        TransferStates: "Requested" | "Queued, Locally" | "Queued, Remotely" | "Initializing" | "InProgress" | "Completed, Succeeded" | "Completed, Cancelled" | "Completed, TimedOut" | "Completed, Errored" | "Completed, Rejected" | "Completed, Aborted";
+        TransferStateFilter: components["schemas"]["TransferStateCategory"] | components["schemas"]["TransferState"];
         /** @description Aggregate figures over a set of finished transfers. */
         TransferSummary: {
             /**
@@ -9214,7 +9204,7 @@ export interface components {
             /** @enum {string} */
             kind: "transfer";
             /** @description its state */
-            state: components["schemas"]["TransferStates"];
+            state: components["schemas"]["TransferState"];
         } | {
             /**
              * Format: int32
@@ -9424,7 +9414,7 @@ export interface components {
          * @description A user's online state.
          * @enum {string}
          */
-        UserPresence: "Offline" | "Away" | "Online";
+        UserPresence: "offline" | "away" | "online";
         /** @description Everything known about a user, the reply of `GET /users/{username}/profile`. */
         UserProfile: components["schemas"]["KnownUser"] & {
             /** @description what we did with the user */
@@ -9442,9 +9432,9 @@ export interface components {
         /** @description The answer to `GET /telemetry/reports/transfers/users/{username}`. */
         UserReport: {
             /** @description downloads from the user */
-            Download: components["schemas"]["UserDirectionReport"];
+            download: components["schemas"]["UserDirectionReport"];
             /** @description uploads to the user */
-            Upload: components["schemas"]["UserDirectionReport"];
+            upload: components["schemas"]["UserDirectionReport"];
         };
         /**
          * @description One peer's transfers in one direction, grouped by remote directory, in the order the
@@ -9535,7 +9525,7 @@ export interface components {
              * Format: int64
              * @description the ones canceled
              */
-            cancelled: number;
+            canceled: number;
             /**
              * Format: int64
              * @description the ones that errored, timed out, were rejected or aborted
@@ -18071,7 +18061,7 @@ export interface operations {
     exceptions: {
         parameters: {
             query: {
-                /** @description the direction to list, `Download` or `Upload` in any case */
+                /** @description the direction to list */
                 direction: components["schemas"]["TransferDirection"];
                 /** @description the start of the window, unbounded when left out */
                 start?: string;
@@ -18131,7 +18121,7 @@ export interface operations {
     pareto: {
         parameters: {
             query: {
-                /** @description the direction to count, `Download` or `Upload` in any case */
+                /** @description the direction to count */
                 direction: components["schemas"]["TransferDirection"];
                 /** @description the start of the window, unbounded when left out */
                 start?: string;
@@ -18204,7 +18194,7 @@ export interface operations {
                  *     than 100,000 buckets
                  */
                 interval?: number;
-                /** @description only this direction, `Download` or `Upload` in any case; both when left out */
+                /** @description only this direction, both when left out */
                 direction?: components["schemas"]["TransferDirection"];
                 /** @description only transfers with this user */
                 username?: string;
@@ -18254,7 +18244,7 @@ export interface operations {
     leaderboard: {
         parameters: {
             query: {
-                /** @description the direction to rank, `Download` or `Upload` in any case */
+                /** @description the direction to rank */
                 direction: components["schemas"]["TransferDirection"];
                 /** @description the start of the window, the first release when left out */
                 start?: string;
@@ -18316,7 +18306,7 @@ export interface operations {
                 start?: string;
                 /** @description the end of the window, inclusive, now when left out */
                 end?: string;
-                /** @description only this direction, `Download` or `Upload` in any case; both when left out */
+                /** @description only this direction, both when left out */
                 direction?: components["schemas"]["TransferDirection"];
                 /** @description only transfers with this user */
                 username?: string;

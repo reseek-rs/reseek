@@ -11,8 +11,8 @@ use uuid::Uuid;
 
 use crate::transfers::SortOrder;
 
-/// The state of a search: `"Requested"`, `"Queued"`, `"InProgress"`, and once it is over
-/// `"Completed, <outcome>"`, such as `"Completed, TimedOut"`.
+/// The state of a search: `"requested"`, `"queued"`, `"inProgress"`, and once it is over its
+/// outcome, such as `"timedOut"`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SearchState {
   /// the record exists and the request is not sent yet
@@ -29,7 +29,7 @@ pub enum SearchState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SearchOutcome {
   /// canceled here
-  Cancelled,
+  Canceled,
   /// no response was accepted for the search's timeout
   TimedOut,
   /// the response limit was reached
@@ -46,7 +46,7 @@ impl SearchState {
     Self::Requested,
     Self::Queued,
     Self::InProgress,
-    Self::Completed(SearchOutcome::Cancelled),
+    Self::Completed(SearchOutcome::Canceled),
     Self::Completed(SearchOutcome::TimedOut),
     Self::Completed(SearchOutcome::ResponseLimitReached),
     Self::Completed(SearchOutcome::FileLimitReached),
@@ -56,14 +56,14 @@ impl SearchState {
   /// The state as it is written.
   pub fn as_str(self) -> &'static str {
     match self {
-      Self::Requested => "Requested",
-      Self::Queued => "Queued",
-      Self::InProgress => "InProgress",
-      Self::Completed(SearchOutcome::Cancelled) => "Completed, Cancelled",
-      Self::Completed(SearchOutcome::TimedOut) => "Completed, TimedOut",
-      Self::Completed(SearchOutcome::ResponseLimitReached) => "Completed, ResponseLimitReached",
-      Self::Completed(SearchOutcome::FileLimitReached) => "Completed, FileLimitReached",
-      Self::Completed(SearchOutcome::Errored) => "Completed, Errored",
+      Self::Requested => "requested",
+      Self::Queued => "queued",
+      Self::InProgress => "inProgress",
+      Self::Completed(SearchOutcome::Canceled) => "canceled",
+      Self::Completed(SearchOutcome::TimedOut) => "timedOut",
+      Self::Completed(SearchOutcome::ResponseLimitReached) => "responseLimitReached",
+      Self::Completed(SearchOutcome::FileLimitReached) => "fileLimitReached",
+      Self::Completed(SearchOutcome::Errored) => "errored",
     }
   }
 
@@ -563,19 +563,20 @@ mod tests {
     assert_eq!(
       written,
       [
-        "\"Requested\"",
-        "\"Queued\"",
-        "\"InProgress\"",
-        "\"Completed, Cancelled\"",
-        "\"Completed, TimedOut\"",
-        "\"Completed, ResponseLimitReached\"",
-        "\"Completed, FileLimitReached\"",
-        "\"Completed, Errored\"",
+        "\"requested\"",
+        "\"queued\"",
+        "\"inProgress\"",
+        "\"canceled\"",
+        "\"timedOut\"",
+        "\"responseLimitReached\"",
+        "\"fileLimitReached\"",
+        "\"errored\"",
       ]
     );
     for (state, json) in SearchState::ALL.into_iter().zip(&written) {
       assert_eq!(serde_json::from_str::<SearchState>(json).unwrap(), state);
     }
-    assert!(serde_json::from_str::<SearchState>("\"Completed\"").is_err());
+    assert!(serde_json::from_str::<SearchState>("\"completed\"").is_err());
+    assert!(serde_json::from_str::<SearchState>("\"Completed, TimedOut\"").is_err());
   }
 }

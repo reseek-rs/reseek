@@ -36,6 +36,7 @@
   import { keepCurrent } from "#lib/live/keep.svelte.js";
   import { session } from "#lib/session.svelte.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
+  import { PRESENCE_NAME } from "#lib/users/presenceName.js";
   import { users } from "#lib/users/users.svelte.js";
 
   import ChatMenuItems from "./ChatMenuItems.svelte";
@@ -195,7 +196,9 @@
       <Presence presence={summary?.presence} worded={!!summary?.presence} />
       <div class="name-count flex-1 gap-2">
         <Username name={target.name} class="text-base" />
-        <span class="text-xs text-fg-muted"><span>{summary?.presence ?? ""}</span></span>
+        <span class="text-xs text-fg-muted">
+          <span>{summary?.presence ? PRESENCE_NAME[summary.presence] : ""}</span>
+        </span>
       </div>
     {:else}
       {#if members?.room?.isPrivate}

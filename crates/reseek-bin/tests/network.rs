@@ -88,7 +88,7 @@ async fn the_watchdog_reconnects_once_the_server_is_back() {
 
   server.stop();
   let waiting = until(&client, "waiting to reconnect", |s| {
-    !s.server.is_connected
+    !s.server.state.is_connected()
       && s.connection_watchdog.is_enabled
       && s.connection_watchdog.next_attempt_at.is_some()
   })
@@ -139,7 +139,7 @@ async fn a_refused_login_is_not_tried_again() {
   let client = signed_in(&daemon).await;
   // the watchdog stopped is what keeps it from trying again
   until(&client, "refused and stopped", |s| {
-    !s.server.is_connected
+    !s.server.state.is_connected()
       && !s.connection_watchdog.is_enabled
       && !s.connection_watchdog.is_attempting_connection
   })
@@ -176,7 +176,7 @@ async fn an_option_change_that_needs_it_is_flagged_until_a_reconnect() {
   until(
     &client,
     "disconnected, which ends what waited for it",
-    |s| !s.server.is_connected && !s.pending_reconnect,
+    |s| !s.server.state.is_connected() && !s.pending_reconnect,
   )
   .await;
   client.connect().await.unwrap();

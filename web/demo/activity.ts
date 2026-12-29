@@ -36,7 +36,7 @@ const kind = (i: number): Kind => {
         type: "uploadEnded",
         filename,
         bytes: 9_000_000 + i * 131_071,
-        state: i % 3 === 0 ? "Completed, Cancelled" : "Completed, Succeeded"
+        state: i % 3 === 0 ? "canceled" : "succeeded"
       };
     default:
       return { type: "privateRoom", room: "lossless only", change: i % 2 ? "added" : "operator" };

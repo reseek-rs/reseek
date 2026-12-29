@@ -128,7 +128,7 @@ describe("the transfers table", () => {
     };
 
     // a frame patches one row
-    net.frame("transfers.updated", { ...a, state: "InProgress", percentComplete: 40 });
+    net.frame("transfers.updated", { ...a, state: "inProgress", percentComplete: 40 });
     await flushFaked();
     expect(row(a.id)).toBe(first);
     expect(first.querySelector("button")).toBe(name);
@@ -137,7 +137,7 @@ describe("the transfers table", () => {
 
     // a reconcile with a new row: the old rows keep their nodes
     const c = transfer({ filename: "x\\d.flac" });
-    listing = [{ ...a, state: "InProgress", percentComplete: 55 }, b, c];
+    listing = [{ ...a, state: "inProgress", percentComplete: 55 }, b, c];
     await downloads.load();
     await flushFaked();
     expect(row(a.id)).toBe(first);
@@ -164,7 +164,7 @@ describe("the transfers table", () => {
 
   it("shows a row's tooltips to a mouse", async () => {
     signIn();
-    const a = transfer({ filename: "x\\a.flac", state: "Completed, Succeeded" });
+    const a = transfer({ filename: "x\\a.flac", state: "succeeded" });
     listing = [a];
     await start();
     const host = mount(TooltipHost, { target: document.body });
@@ -182,7 +182,7 @@ describe("the transfers table", () => {
       c.id === "queue" ? { ...c, visible: true } : c
     );
     Object.assign(views.upload, defaults("upload"), { layout: "list", columns });
-    const t = transfer({ direction: "Upload", state: "Queued, Locally" });
+    const t = transfer({ direction: "upload", state: "queuedLocally" });
     const net = connected((url) =>
       url.pathname.endsWith("/api/v0/transfers/uploads") ? grouped([t]) : undefined
     );
@@ -242,7 +242,7 @@ describe("the transfers table", () => {
 
     it("leave Ctrl, Cmd and Alt shortcuts to the browser on a focused row", async () => {
       signIn();
-      const a = transfer({ state: "InProgress", percentComplete: 10 });
+      const a = transfer({ state: "inProgress", percentComplete: 10 });
       listing = [a];
       const net = await start();
       press(grid(), "ArrowDown");
@@ -261,8 +261,8 @@ describe("the transfers table", () => {
 
     it("leave Enter and Space to a focused checkbox and act on its row with the rest", async () => {
       signIn();
-      const a = transfer({ filename: "x\\a.flac", state: "Completed, Succeeded" });
-      const b = transfer({ filename: "x\\b.flac", state: "Completed, Succeeded" });
+      const a = transfer({ filename: "x\\a.flac", state: "succeeded" });
+      const b = transfer({ filename: "x\\b.flac", state: "succeeded" });
       listing = [a, b];
       await start();
       const box = row(a.id)!.querySelector('[role="checkbox"]')!;
@@ -285,7 +285,7 @@ describe("the transfers table", () => {
 
     it("download a finished download again with r, as its menu does", async () => {
       signIn();
-      const a = transfer({ filename: "x\\a.flac", state: "Completed, Succeeded" });
+      const a = transfer({ filename: "x\\a.flac", state: "succeeded" });
       listing = [a];
       const net = await start();
       press(grid(), "ArrowDown");
@@ -296,9 +296,9 @@ describe("the transfers table", () => {
 
     it("remove the focused row alone when it is outside the selection, and undo it", async () => {
       signIn();
-      const a = transfer({ filename: "x\\a.flac", state: "Completed, Succeeded" });
-      const b = transfer({ filename: "x\\b.flac", state: "Completed, Succeeded" });
-      const c = transfer({ filename: "x\\c.flac", state: "Completed, Succeeded" });
+      const a = transfer({ filename: "x\\a.flac", state: "succeeded" });
+      const b = transfer({ filename: "x\\b.flac", state: "succeeded" });
+      const c = transfer({ filename: "x\\c.flac", state: "succeeded" });
       listing = [a, b, c];
       const net = await start();
       press(grid(), "ArrowDown");
@@ -348,7 +348,7 @@ describe("the transfers table", () => {
     it("show a group header's tooltips to a mouse", async () => {
       signIn();
       Object.assign(views.download, { layout: "tree", groupBy: "user" });
-      listing = [transfer({ username: "alice", state: "Completed, Succeeded" })];
+      listing = [transfer({ username: "alice", state: "succeeded" })];
       await start();
       const host = mount(TooltipHost, { target: document.body });
       const header = row("user:alice")!.querySelector("[role=rowheader]")!;
@@ -452,8 +452,8 @@ describe("the transfers table", () => {
     it("give focus to the table when a confirm closes onto a control that left", async () => {
       signIn();
       Object.assign(views.download, { layout: "tree", groupBy: "user" });
-      const a = transfer({ filename: "x\\a.flac", state: "InProgress", percentComplete: 5 });
-      const b = transfer({ filename: "x\\b.flac", state: "InProgress", percentComplete: 5 });
+      const a = transfer({ filename: "x\\a.flac", state: "inProgress", percentComplete: 5 });
+      const b = transfer({ filename: "x\\b.flac", state: "inProgress", percentComplete: 5 });
       const other = transfer({ username: "bob", filename: "y\\c.flac" });
       listing = [a, b, other];
       const net = await start();
@@ -469,7 +469,7 @@ describe("the transfers table", () => {
         (x) => x.textContent === "Cancel"
       )!;
       for (const t of [a, b]) {
-        net.frame("transfers.removed", { id: t.id, username: t.username, direction: "Download" });
+        net.frame("transfers.removed", { id: t.id, username: t.username, direction: "download" });
       }
       await flushFaked();
       dismiss.click();
@@ -539,7 +539,7 @@ describe("the transfers table", () => {
       const a = transfer({
         username: "alice",
         filename: "x\\a.flac",
-        state: "Completed, Succeeded"
+        state: "succeeded"
       });
       listing = [a];
       await start();
@@ -606,7 +606,7 @@ describe("the transfers table", () => {
 
     it("leave the keys in the table after an action in the inspector", async () => {
       vi.stubGlobal("open", vi.fn());
-      const done = { state: "Completed, Succeeded", localPath: "/downloads/x" } as const;
+      const done = { state: "succeeded", localPath: "/downloads/x" } as const;
       const a = transfer({ filename: "x\\a.flac", ...done });
       const b = transfer({ filename: "x\\b.flac", ...done });
       listing = [a, b];
@@ -675,7 +675,7 @@ describe("the transfers table", () => {
   });
 
   it("asks for a transfer's history again when it moves to a new state", async () => {
-    const a = transfer({ state: "Queued, Remotely" });
+    const a = transfer({ state: "queuedRemotely" });
     listing = [a];
     const net = await start();
     press(grid(), "ArrowDown");
@@ -687,7 +687,7 @@ describe("the transfers table", () => {
     net.frame("transfers.updated", { ...a, percentComplete: 0 });
     await settle();
     expect(asks()).toBe(1);
-    net.frame("transfers.updated", { ...a, state: "InProgress" });
+    net.frame("transfers.updated", { ...a, state: "inProgress" });
     await settle();
     expect(asks()).toBe(2);
   });
@@ -740,8 +740,8 @@ describe("the transfers table", () => {
   };
 
   it("filters by the states its address names, and writes one picked into it", async () => {
-    const moving = transfer({ id: "a", state: "InProgress" });
-    const waiting = transfer({ id: "b", state: "Queued, Remotely" });
+    const moving = transfer({ id: "a", state: "inProgress" });
+    const waiting = transfer({ id: "b", state: "queuedRemotely" });
     listing = [moving, waiting];
     await start("state=queued");
     expect(row("a")).toBeNull();
@@ -768,7 +768,7 @@ describe("the transfers table", () => {
         .find((text) => text.startsWith("Queued"));
     expect(queued()).toBe("Queued2");
     const release = downloads.list.freeze.hold();
-    net.frame("transfers.removed", { id: a.id, username: a.username, direction: "Download" });
+    net.frame("transfers.removed", { id: a.id, username: a.username, direction: "download" });
     await flushFaked();
     expect(row(a.id)).not.toBeNull();
     expect(queued()).toBe("Queued1");

@@ -13,7 +13,7 @@ mod summary;
 pub use histogram::{HistogramError, Width};
 
 use api_types::reports::TransferSummary;
-use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
+use api_types::transfers::{TransferDirection, TransferOutcome, TransferState};
 use chrono::{DateTime, Utc};
 use reseek_shares::db::{self, Database};
 use reseek_transfer_records::categories::Condition;
@@ -60,7 +60,7 @@ impl Reports {
 /// is not finished is an error, since the reports only read finished ones.
 fn outcome_at(row: &rusqlite::Row, i: usize) -> rusqlite::Result<TransferOutcome> {
   match state_at(row, i)? {
-    TransferStates::Completed(outcome) => Ok(outcome),
+    TransferState::Completed(outcome) => Ok(outcome),
     other => Err(rusqlite::Error::FromSqlConversionFailure(
       i,
       rusqlite::types::Type::Integer,
@@ -185,7 +185,7 @@ pub(super) mod tests {
   pub fn row(
     username: &str,
     direction: TransferDirection,
-    state: TransferStates,
+    state: TransferState,
     ended: DateTime<Utc>,
   ) -> Row {
     let mut row = Row::new(username, direction, state);

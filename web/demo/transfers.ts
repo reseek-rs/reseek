@@ -18,7 +18,15 @@ import {
 import { get, json, type Route } from "./router.ts";
 
 type Transfer = Schemas["Transfer"];
-type State = Schemas["TransferStates"];
+
+/** A transfer in `state` has ended, however it went */
+export const isEnded = (state: Transfer["state"]) =>
+  !["requested", "queuedLocally", "queuedRemotely", "initializing", "inProgress"].includes(state);
+
+/** A transfer in `state` waits to start, here or at the peer */
+export const isWaiting = (state: Transfer["state"]) =>
+  state === "requested" || state === "queuedLocally" || state === "queuedRemotely";
+type State = Schemas["TransferState"];
 type Direction = Schemas["TransferDirection"];
 
 /** Where the downloads land */
@@ -38,10 +46,10 @@ type Made = Transfer & { motion?: Motion; retryEvery?: number };
 const minutes = (n: number) => 5 + n * 13;
 
 const FAILURES: Partial<Record<State, string>> = {
-  "Completed, Errored": "the peer closed the connection after 3.1 MB",
-  "Completed, TimedOut": "the peer did not connect back within 30 s",
-  "Completed, Rejected": "File not shared.",
-  "Completed, Aborted": "the file on disk changed while it was read"
+  errored: "the peer closed the connection after 3.1 MB",
+  timedOut: "the peer did not connect back within 30 s",
+  rejected: "File not shared.",
+  aborted: "the file on disk changed while it was read"
 };
 
 /** One track of `album` with `username`, in `state`, the `n`th made so times spread out */
@@ -57,9 +65,9 @@ const made = (
   const t = album.tracks[track];
   const filename = remotePath(username, album, t);
   const size = trackSize(album, t);
-  const done = state.startsWith("Completed");
-  const succeeded = state === "Completed, Succeeded";
-  const queued = state.startsWith("Queued") || state === "Requested";
+  const done = isEnded(state);
+  const succeeded = state === "succeeded";
+  const queued = isWaiting(state);
   const speed = 400_000 + ((n * 7919) % 2_600_000);
   return {
     id: transferId(direction, username, filename),
@@ -70,21 +78,21 @@ const made = (
     size,
     state,
     requestedAt: ago(minutes(n) + 30),
-    enqueuedAt: state === "Requested" ? null : ago(minutes(n) + 29),
+    enqueuedAt: state === "requested" ? null : ago(minutes(n) + 29),
     startedAt: queued ? null : ago(minutes(n) + 2),
     endedAt: done ? ago(minutes(n)) : null,
     bytesTransferred: succeeded ? size : done ? Math.round(size * 0.37) : 0,
     averageSpeed: succeeded ? speed : 0,
     placeInQueue: null,
     exception: FAILURES[state] ?? null,
-    attempts: direction === "Upload" ? 0 : state === "Completed, Errored" ? 3 : 1,
+    attempts: direction === "upload" ? 0 : state === "errored" ? 3 : 1,
     nextAttemptAt: null,
     removed: false,
     elapsedTime: done && !queued ? Math.round((size / speed) * 1000) : null,
     percentComplete: succeeded ? 100 : done ? 37 : 0,
     remainingTime: null,
     localPath:
-      succeeded && direction === "Download"
+      succeeded && direction === "download"
         ? `${DOWNLOADS}/${album.artist}/${albumFolder(album)}/${trackFile(album, t)}`
         : null,
     paused: false,
@@ -105,7 +113,7 @@ const shelf = (
   album.tracks.map((_, i) => {
     const state = states(i);
     const motion =
-      state === "InProgress"
+      state === "inProgress"
         ? { from: ((i * 0.23 + album.year * 0.01) % 0.8) + 0.05, speed: 350_000 + i * 410_000 }
         : undefined;
     return made(direction, username, album, i, state, (album.year % 17) + i, {
@@ -115,68 +123,61 @@ const shelf = (
   });
 
 const DOWNLOADED: Made[] = [
-  ...shelf("Download", USERS[0], ALBUMS[0], (i) =>
-    i < 6 ? "Completed, Succeeded" : i === 6 ? "InProgress" : "Queued, Remotely"
+  ...shelf("download", USERS[0], ALBUMS[0], (i) =>
+    i < 6 ? "succeeded" : i === 6 ? "inProgress" : "queuedRemotely"
   ).map((t, i) => (i > 6 ? { ...t, placeInQueue: i - 6 } : t)),
-  ...shelf("Download", USERS[2], ALBUMS[3], (i) => (i < 2 ? "InProgress" : "Queued, Locally")),
-  ...shelf("Download", USERS[1], ALBUMS[1], (i) =>
-    i === 0 ? "InProgress" : i === 1 ? "Initializing" : i < 4 ? "Requested" : "Queued, Remotely"
+  ...shelf("download", USERS[2], ALBUMS[3], (i) => (i < 2 ? "inProgress" : "queuedLocally")),
+  ...shelf("download", USERS[1], ALBUMS[1], (i) =>
+    i === 0 ? "inProgress" : i === 1 ? "initializing" : i < 4 ? "requested" : "queuedRemotely"
   ).map((t, i) => (i >= 4 ? { ...t, placeInQueue: 40 + i } : t)),
   ...shelf(
-    "Download",
+    "download",
     USERS[10],
     ALBUMS[7],
-    (i) =>
-      i < 2 ? "Completed, Errored" : i === 2 ? "Completed, TimedOut" : "Completed, Succeeded",
+    (i) => (i < 2 ? "errored" : i === 2 ? "timedOut" : "succeeded"),
     (i) => (i < 2 ? { retryEvery: i + 2 } : {})
   ),
   ...shelf(
-    "Download",
+    "download",
     USERS[4],
     ALBUMS[4],
-    () => "Queued, Locally",
+    () => "queuedLocally",
     () => ({ waitingForUser: true, exception: "the user is offline" })
   ),
   ...shelf(
-    "Download",
+    "download",
     USERS[5],
     ALBUMS[8],
-    (i) => (i < 3 ? "Queued, Locally" : i === 3 ? "Completed, Cancelled" : "Completed, Succeeded"),
+    (i) => (i < 3 ? "queuedLocally" : i === 3 ? "canceled" : "succeeded"),
     (i) => (i < 3 ? { paused: true, bytesTransferred: 1_200_000 * (i + 1) } : {})
   ),
-  ...shelf("Download", USERS[13], ALBUMS[14], (i) =>
-    i === 0 ? "Completed, Rejected" : i === 1 ? "Completed, Aborted" : "Completed, Succeeded"
+  ...shelf("download", USERS[13], ALBUMS[14], (i) =>
+    i === 0 ? "rejected" : i === 1 ? "aborted" : "succeeded"
   ),
-  ...shelf("Download", USERS[27], ALBUMS[12], () => "Completed, Succeeded"),
-  ...shelf("Download", USERS[24], ALBUMS[10], (i) =>
-    i < 9 ? "Completed, Succeeded" : i === 9 ? "InProgress" : "Queued, Remotely"
+  ...shelf("download", USERS[27], ALBUMS[12], () => "succeeded"),
+  ...shelf("download", USERS[24], ALBUMS[10], (i) =>
+    i < 9 ? "succeeded" : i === 9 ? "inProgress" : "queuedRemotely"
   ).map((t, i) => (i > 9 ? { ...t, placeInQueue: i - 9 } : t)),
-  ...shelf("Download", USERS[19], ALBUMS[16], () => "Completed, Succeeded"),
-  ...shelf("Download", USERS[35], ALBUMS[18], (i) => (i < 4 ? "InProgress" : "Queued, Remotely"))
+  ...shelf("download", USERS[19], ALBUMS[16], () => "succeeded"),
+  ...shelf("download", USERS[35], ALBUMS[18], (i) => (i < 4 ? "inProgress" : "queuedRemotely"))
 ];
 
 const UPLOADED: Made[] = [
-  ...shelf("Upload", USERS[6], ALBUMS[5], (i) =>
-    i < 3 ? "Completed, Succeeded" : i === 3 ? "InProgress" : "Queued, Locally"
+  ...shelf("upload", USERS[6], ALBUMS[5], (i) =>
+    i < 3 ? "succeeded" : i === 3 ? "inProgress" : "queuedLocally"
   ),
-  ...shelf("Upload", USERS[8], ALBUMS[2], (i) =>
-    i < 1 ? "InProgress" : i < 4 ? "Completed, Succeeded" : "Queued, Locally"
+  ...shelf("upload", USERS[8], ALBUMS[2], (i) =>
+    i < 1 ? "inProgress" : i < 4 ? "succeeded" : "queuedLocally"
   ),
-  ...shelf("Upload", USERS[15], ALBUMS[19], (i) =>
-    i % 4 === 0
-      ? "Completed, Cancelled"
-      : i % 4 === 1
-        ? "Completed, Errored"
-        : "Completed, Succeeded"
+  ...shelf("upload", USERS[15], ALBUMS[19], (i) =>
+    i % 4 === 0 ? "canceled" : i % 4 === 1 ? "errored" : "succeeded"
   ),
-  ...shelf("Upload", USERS[21], ALBUMS[9], (i) => (i < 2 ? "InProgress" : "Queued, Locally")),
-  ...shelf("Upload", USERS[30], ALBUMS[6], () => "Completed, Succeeded"),
-  ...shelf("Upload", USERS[44], ALBUMS[11], (i) =>
-    i === 0 ? "Initializing" : i === 1 ? "Requested" : "Queued, Locally"
+  ...shelf("upload", USERS[21], ALBUMS[9], (i) => (i < 2 ? "inProgress" : "queuedLocally")),
+  ...shelf("upload", USERS[30], ALBUMS[6], () => "succeeded"),
+  ...shelf("upload", USERS[44], ALBUMS[11], (i) =>
+    i === 0 ? "initializing" : i === 1 ? "requested" : "queuedLocally"
   ),
-  ...shelf("Upload", USERS[17], ALBUMS[17], (i) =>
-    i < 5 ? "Completed, Succeeded" : "Completed, TimedOut"
-  )
+  ...shelf("upload", USERS[17], ALBUMS[17], (i) => (i < 5 ? "succeeded" : "timedOut"))
 ];
 
 /** `t` as it is now: a running transfer moves on, coming round again once it is done */
@@ -232,18 +233,14 @@ const listing = (transfers: Transfer[]): Schemas["UserResponse"][] => {
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 const figures = (transfers: Transfer[]): Schemas["DirectionMetrics"] => {
-  const running = transfers.filter((t) => t.state === "InProgress");
-  const waiting = transfers.filter(
-    (t) => !t.state.startsWith("Completed") && t.state !== "InProgress"
-  );
+  const running = transfers.filter((t) => t.state === "inProgress");
+  const waiting = transfers.filter((t) => !isEnded(t.state) && t.state !== "inProgress");
   const total = sum(running.map((t) => t.averageSpeed));
   return {
     completed: {
-      bytes: sum(transfers.filter((t) => t.state === "Completed, Succeeded").map((t) => t.size)),
-      succeeded: transfers.filter((t) => t.state === "Completed, Succeeded").length,
-      failed: transfers.filter(
-        (t) => t.state.startsWith("Completed") && t.state !== "Completed, Succeeded"
-      ).length
+      bytes: sum(transfers.filter((t) => t.state === "succeeded").map((t) => t.size)),
+      succeeded: transfers.filter((t) => t.state === "succeeded").length,
+      failed: transfers.filter((t) => isEnded(t.state) && t.state !== "succeeded").length
     },
     inProgress: {
       files: running.length,
@@ -267,15 +264,15 @@ export const metrics = (): Schemas["TransferMetrics"] => ({
 
 /** The order of the downloads waiting here */
 const queue = (): Schemas["DownloadQueue"] => ({
-  ids: DOWNLOADED.filter((t) => t.state === "Queued, Locally").map((t) => t.id)
+  ids: DOWNLOADED.filter((t) => t.state === "queuedLocally").map((t) => t.id)
 });
 
 /** The states `t` went through, as the details ask for */
 const history = (t: Transfer): Schemas["TransferStateChange"][] => {
-  const steps: Schemas["TransferStateChange"][] = [{ state: "Requested", at: t.requestedAt }];
-  if (t.enqueuedAt) steps.push({ state: "Queued, Remotely", at: t.enqueuedAt });
-  if (t.startedAt) steps.push({ state: "Initializing", at: t.startedAt });
-  if (t.startedAt) steps.push({ state: "InProgress", at: t.startedAt });
+  const steps: Schemas["TransferStateChange"][] = [{ state: "requested", at: t.requestedAt }];
+  if (t.enqueuedAt) steps.push({ state: "queuedRemotely", at: t.enqueuedAt });
+  if (t.startedAt) steps.push({ state: "initializing", at: t.startedAt });
+  if (t.startedAt) steps.push({ state: "inProgress", at: t.startedAt });
   if (t.endedAt) steps.push({ state: t.state, at: t.endedAt });
   return steps;
 };
@@ -310,7 +307,7 @@ export const transferRoutes: Route[] = [
     groupSlots: 2,
     groupSlotsUsed: 2,
     position:
-      UPLOADED.filter((t) => t.state === "Queued, Locally").findIndex((t) => t.id === path.id) + 1,
+      UPLOADED.filter((t) => t.state === "queuedLocally").findIndex((t) => t.id === path.id) + 1,
     userActive: 1,
     limits: {
       queued: { files: usage(9, 500), bytes: usage(310_000_000, 10_000_000_000) },
@@ -327,8 +324,8 @@ export const transferRoutes: Route[] = [
       error: null,
       failures: [],
       enqueued: group.files.map((file) => ({
-        ...made("Download", group.username, ALBUMS[0], 0, "Queued, Locally", 0),
-        id: transferId("Download", group.username, file.filename),
+        ...made("download", group.username, ALBUMS[0], 0, "queuedLocally", 0),
+        id: transferId("download", group.username, file.filename),
         filename: file.filename,
         size: file.size ?? 0,
         requestedAt: new Date().toISOString()

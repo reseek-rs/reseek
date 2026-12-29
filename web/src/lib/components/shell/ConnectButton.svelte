@@ -10,7 +10,7 @@
   import { app } from "#lib/app.svelte.js";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { Busy } from "#lib/feedback/busy.svelte.js";
-  import { UNREACHABLE_HINT } from "#lib/reachability.js";
+  import { isConnected, UNREACHABLE_HINT } from "#lib/reachability.js";
   import { call } from "#lib/request.js";
   import { session } from "#lib/session.svelte.js";
 
@@ -23,7 +23,7 @@
     const state = app.state;
     const server = state?.server;
     const watchdog = state?.connectionWatchdog;
-    if (server?.isConnected) {
+    if (server && isConnected(server.state)) {
       const cut = server.listen.reachable === "no";
       return {
         label: cut ? "Connected, unreachable" : "Connected",
@@ -40,7 +40,7 @@
       label: "Disconnected",
       plug: "text-fg-subtle",
       badge:
-        server?.isConnecting || server?.isLoggingIn
+        server?.state === "connecting" || server?.state === "loggingIn"
           ? ("connecting" as const)
           : watchdog?.isAttemptingConnection
             ? ("waiting" as const)

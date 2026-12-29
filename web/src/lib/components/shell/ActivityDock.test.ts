@@ -70,7 +70,7 @@ describe("the activity dock", () => {
             entry(2, "bob", {
               type: "uploadEnded",
               filename: "a.flac",
-              state: "Completed, Succeeded",
+              state: "succeeded",
               bytes: 9
             })
           ]

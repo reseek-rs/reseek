@@ -20,6 +20,7 @@ use crate::state::UserStatistics;
 
 /// A user's online state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub enum UserPresence {
   /// not logged in
   Offline,

@@ -181,7 +181,7 @@
     filters: parseFilters(text),
     hideLocked: on("hideLocked"),
     hideNoFreeSlots: on("hideNoFreeSlots"),
-    offline: on("hideOffline") ? (u: string) => users.get(u)?.presence === "Offline" : undefined,
+    offline: on("hideOffline") ? (u: string) => users.get(u)?.presence === "offline" : undefined,
     maxQueue: on("hideLongQueues") ? LONG_QUEUE : null,
     sort
   });
@@ -497,9 +497,9 @@
   {:else if !complete}
     <div class="flex items-center gap-2 text-sm text-fg-muted" role="status">
       <Spinner class="size-4" />
-      {search.state === "InProgress"
+      {search.state === "inProgress"
         ? "Searching..."
-        : search.state === "Queued"
+        : search.state === "queued"
           ? "Waiting for another search to finish"
           : "Starting search..."}
     </div>

@@ -16,11 +16,11 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// Where a transfer is, written as one of `"Requested"`, `"Queued, Locally"`,
-/// `"Queued, Remotely"`, `"Initializing"`, `"InProgress"`, or `"Completed, <outcome>"` with one
-/// of the outcomes `Succeeded`, `Cancelled`, `TimedOut`, `Errored`, `Rejected` or `Aborted`.
+/// Where a transfer is, written as one of `"requested"`, `"queuedLocally"`, `"queuedRemotely"`,
+/// `"initializing"`, `"inProgress"`, or once it finished its outcome: `"succeeded"`,
+/// `"canceled"`, `"timedOut"`, `"errored"`, `"rejected"` or `"aborted"`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TransferStates {
+pub enum TransferState {
   /// our request was written to the peer and is not acknowledged yet
   Requested,
   /// waiting in this process for a slot, a retry or the enqueue throttle
@@ -36,14 +36,12 @@ pub enum TransferStates {
 }
 
 /// How a finished transfer ended.
-#[derive(
-  Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ToSchema,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TransferOutcome {
   /// the whole file arrived
   Succeeded,
   /// canceled here
-  Cancelled,
+  Canceled,
   /// a connect or inactivity timeout
   TimedOut,
   /// any other failure
@@ -54,7 +52,7 @@ pub enum TransferOutcome {
   Aborted,
 }
 
-impl TransferStates {
+impl TransferState {
   /// Every state, in the order a transfer goes through them.
   pub const ALL: [Self; 11] = [
     Self::Requested,
@@ -63,7 +61,7 @@ impl TransferStates {
     Self::Initializing,
     Self::InProgress,
     Self::Completed(TransferOutcome::Succeeded),
-    Self::Completed(TransferOutcome::Cancelled),
+    Self::Completed(TransferOutcome::Canceled),
     Self::Completed(TransferOutcome::TimedOut),
     Self::Completed(TransferOutcome::Errored),
     Self::Completed(TransferOutcome::Rejected),
@@ -73,17 +71,12 @@ impl TransferStates {
   /// The state as it is written.
   pub fn as_str(self) -> &'static str {
     match self {
-      Self::Requested => "Requested",
-      Self::QueuedLocally => "Queued, Locally",
-      Self::QueuedRemotely => "Queued, Remotely",
-      Self::Initializing => "Initializing",
-      Self::InProgress => "InProgress",
-      Self::Completed(TransferOutcome::Succeeded) => "Completed, Succeeded",
-      Self::Completed(TransferOutcome::Cancelled) => "Completed, Cancelled",
-      Self::Completed(TransferOutcome::TimedOut) => "Completed, TimedOut",
-      Self::Completed(TransferOutcome::Errored) => "Completed, Errored",
-      Self::Completed(TransferOutcome::Rejected) => "Completed, Rejected",
-      Self::Completed(TransferOutcome::Aborted) => "Completed, Aborted",
+      Self::Requested => "requested",
+      Self::QueuedLocally => "queuedLocally",
+      Self::QueuedRemotely => "queuedRemotely",
+      Self::Initializing => "initializing",
+      Self::InProgress => "inProgress",
+      Self::Completed(outcome) => outcome.as_str(),
     }
   }
 
@@ -93,13 +86,37 @@ impl TransferStates {
   }
 }
 
-impl std::fmt::Display for TransferStates {
+impl TransferOutcome {
+  /// Every outcome.
+  pub const ALL: [Self; 6] = [
+    Self::Succeeded,
+    Self::Canceled,
+    Self::TimedOut,
+    Self::Errored,
+    Self::Rejected,
+    Self::Aborted,
+  ];
+
+  /// The outcome as it is written, the name of the state a transfer that ended with it is in.
+  pub fn as_str(self) -> &'static str {
+    match self {
+      Self::Succeeded => "succeeded",
+      Self::Canceled => "canceled",
+      Self::TimedOut => "timedOut",
+      Self::Errored => "errored",
+      Self::Rejected => "rejected",
+      Self::Aborted => "aborted",
+    }
+  }
+}
+
+impl std::fmt::Display for TransferState {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.write_str(self.as_str())
   }
 }
 
-impl std::str::FromStr for TransferStates {
+impl std::str::FromStr for TransferState {
   type Err = String;
 
   fn from_str(text: &str) -> Result<Self, Self::Err> {
@@ -119,20 +136,20 @@ fn unknown<'a>(what: &str, text: &str, valid: impl IntoIterator<Item = &'a str>)
   )
 }
 
-impl Serialize for TransferStates {
+impl Serialize for TransferState {
   fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(self.as_str())
   }
 }
 
-impl<'de> Deserialize<'de> for TransferStates {
+impl<'de> Deserialize<'de> for TransferState {
   fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
     let text = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
     text.parse().map_err(serde::de::Error::custom)
   }
 }
 
-impl utoipa::PartialSchema for TransferStates {
+impl utoipa::PartialSchema for TransferState {
   fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
     utoipa::openapi::ObjectBuilder::new()
       .schema_type(utoipa::openapi::schema::Type::String)
@@ -142,10 +159,47 @@ impl utoipa::PartialSchema for TransferStates {
   }
 }
 
-impl utoipa::ToSchema for TransferStates {}
+impl utoipa::ToSchema for TransferState {}
+
+impl std::str::FromStr for TransferOutcome {
+  type Err = String;
+
+  fn from_str(text: &str) -> Result<Self, Self::Err> {
+    Self::ALL
+      .into_iter()
+      .find(|outcome| outcome.as_str() == text)
+      .ok_or_else(|| unknown("transfer outcome", text, Self::ALL.map(Self::as_str)))
+  }
+}
+
+impl Serialize for TransferOutcome {
+  fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(self.as_str())
+  }
+}
+
+impl<'de> Deserialize<'de> for TransferOutcome {
+  fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+    let text = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
+    text.parse().map_err(serde::de::Error::custom)
+  }
+}
+
+impl utoipa::PartialSchema for TransferOutcome {
+  fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+    utoipa::openapi::ObjectBuilder::new()
+      .schema_type(utoipa::openapi::schema::Type::String)
+      .description(Some("How a finished transfer ended."))
+      .enum_values(Some(Self::ALL.map(Self::as_str)))
+      .into()
+  }
+}
+
+impl utoipa::ToSchema for TransferOutcome {}
 
 /// Which way a transfer moves its file, seen from this daemon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub enum TransferDirection {
   /// a peer sends the file to us
   Download,
@@ -184,7 +238,7 @@ pub struct Transfer {
   /// the file's size in bytes, 0 when the caller did not know it
   pub size: u64,
   /// where the transfer is
-  pub state: TransferStates,
+  pub state: TransferState,
   /// when the transfer was asked for: by us for a download, by the peer for an upload
   pub requested_at: DateTime<Utc>,
   /// when the peer queued our download or the upload entered our queue, null until then
@@ -242,7 +296,7 @@ pub struct Transfer {
 #[serde(rename_all = "camelCase")]
 pub struct TransferStateChange {
   /// the state entered
-  pub state: TransferStates,
+  pub state: TransferState,
   /// when it was entered
   pub at: DateTime<Utc>,
 }
@@ -316,10 +370,10 @@ mod tests {
       "id": "6f1c1bb4-3c56-4a49-9d3c-2b8e8a7f1d10",
       "jobId": null,
       "username": "alice",
-      "direction": "Download",
+      "direction": "download",
       "filename": "@@a\\Album\\01.flac",
       "size": 1,
-      "state": "Completed, Succeeded",
+      "state": "succeeded",
       "requestedAt": "2026-11-05T04:05:00Z",
       "enqueuedAt": null,
       "startedAt": null,
@@ -345,36 +399,33 @@ mod tests {
   #[test]
   fn transfer_states_are_written_exactly_and_read_back() {
     let names = [
-      "Requested",
-      "Queued, Locally",
-      "Queued, Remotely",
-      "Initializing",
-      "InProgress",
-      "Completed, Succeeded",
-      "Completed, Cancelled",
-      "Completed, TimedOut",
-      "Completed, Errored",
-      "Completed, Rejected",
-      "Completed, Aborted",
+      "requested",
+      "queuedLocally",
+      "queuedRemotely",
+      "initializing",
+      "inProgress",
+      "succeeded",
+      "canceled",
+      "timedOut",
+      "errored",
+      "rejected",
+      "aborted",
     ];
-    for (state, name) in TransferStates::ALL.into_iter().zip(names) {
+    for (state, name) in TransferState::ALL.into_iter().zip(names) {
       let json = format!("\"{name}\"");
       assert_eq!(serde_json::to_string(&state).unwrap(), json);
-      assert_eq!(
-        serde_json::from_str::<TransferStates>(&json).unwrap(),
-        state
-      );
+      assert_eq!(serde_json::from_str::<TransferState>(&json).unwrap(), state);
     }
     for text in [
       "None",
-      "Queued",
-      "Completed",
-      "Completed,Succeeded",
-      "completed, succeeded",
+      "queued",
+      "completed",
+      "Completed, Succeeded",
+      "Succeeded",
       "",
     ] {
       assert!(
-        serde_json::from_str::<TransferStates>(&format!("\"{text}\"")).is_err(),
+        serde_json::from_str::<TransferState>(&format!("\"{text}\"")).is_err(),
         "{text}"
       );
     }

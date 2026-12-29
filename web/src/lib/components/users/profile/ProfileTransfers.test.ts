@@ -18,7 +18,7 @@ describe("a user's transfers", () => {
   });
 
   it("marks a listed transfer removed when it is removed", async () => {
-    const t = transfer({ state: "Completed, Succeeded", endedAt: "2026-10-26T10:05:00Z" });
+    const t = transfer({ state: "succeeded", endedAt: "2026-10-26T10:05:00Z" });
     const net = connected((url) =>
       url.pathname.endsWith("/users/alice/transfers") ? { items: [t], total: 1 } : undefined
     );
@@ -29,7 +29,7 @@ describe("a user's transfers", () => {
     await flush();
     const row = () => document.querySelector("[role=rowgroup] [role=row]")!;
     expect(row().classList.contains("opacity-40")).toBe(false);
-    net.frame("transfers.removed", { id: t.id, username: "alice", direction: "Download" });
+    net.frame("transfers.removed", { id: t.id, username: "alice", direction: "download" });
     await flush();
     expect(row().classList.contains("opacity-40")).toBe(true);
     unmount(component);
@@ -38,7 +38,7 @@ describe("a user's transfers", () => {
   it("asks the daemon for the page and the sort shown, so the sort covers every page", async () => {
     const net = connected((url) =>
       url.pathname.endsWith("/users/alice/transfers")
-        ? { items: [transfer({ direction: "Upload" })], total: 300 }
+        ? { items: [transfer({ direction: "upload" })], total: 300 }
         : undefined
     );
     const component = mount(ProfileTransfers, {
@@ -53,7 +53,7 @@ describe("a user's transfers", () => {
     const asked = () =>
       net.requests.filter((r) => r.url.pathname.endsWith("/transfers")).at(-1)!.url.searchParams;
     expect(Object.fromEntries(asked())).toMatchObject({
-      direction: "Upload",
+      direction: "upload",
       offset: "50",
       limit: "25"
     });

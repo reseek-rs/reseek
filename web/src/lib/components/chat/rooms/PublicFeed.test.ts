@@ -26,7 +26,7 @@ describe("the public room feed", () => {
   });
 
   it("follows the feed only while it is open, and filters what came", async () => {
-    app.state = { server: { isConnected: true } } as never;
+    app.state = { server: { state: "loggedIn" } } as never;
     const net = connected(() => undefined, "Administrator");
     const feed = mount(PublicFeed, { target: document.body, props: {} });
     await flush();
@@ -58,7 +58,7 @@ describe("the public room feed", () => {
   });
 
   it("stays where it is while a name's card in it is open, and follows the newest after", async () => {
-    app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
+    app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
     const net = connected(() => undefined, "Administrator");
     const feed = mount(PublicFeed, { target: document.body, props: {} });
     await flush();
@@ -96,7 +96,7 @@ describe("the public room feed", () => {
   });
 
   it("counts the messages that come while scrolled up, and no change of the filter", async () => {
-    app.state = { server: { isConnected: true } } as never;
+    app.state = { server: { state: "loggedIn" } } as never;
     const net = connected(() => undefined, "Administrator");
     const feed = mount(PublicFeed, { target: document.body, props: {} });
     await flush();

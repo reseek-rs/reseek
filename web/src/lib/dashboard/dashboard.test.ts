@@ -27,10 +27,10 @@ describe("the dashboard's reports", () => {
 
   it("makes the chart's points in time order with rates and the ratio", () => {
     const points = chartData({
-      "2026-10-26T12:00:00Z": { Upload: {}, Download: {} },
+      "2026-10-26T12:00:00Z": { upload: {}, download: {} },
       "2026-10-26T11:00:00Z": {
-        Upload: { Succeeded: summary(3, 300), Errored: summary(1, 50) },
-        Download: { Succeeded: summary(2, 150) }
+        upload: { succeeded: summary(3, 300), errored: summary(1, 50) },
+        download: { succeeded: summary(2, 150) }
       }
     });
     expect(points.map((p) => p.timestamp)).toEqual([
@@ -44,8 +44,8 @@ describe("the dashboard's reports", () => {
 
   it("tiles count succeeded transfers only and have no ratio without downloads", () => {
     const t = tiles({
-      Upload: { Succeeded: summary(2, 500), Errored: summary(9, 9000) },
-      Download: {},
+      upload: { succeeded: summary(2, 500), errored: summary(9, 9000) },
+      download: {},
       distinctUsers: 4
     });
     expect(t).toEqual({
@@ -69,8 +69,8 @@ describe("the outcome bars", () => {
     const n = (count: number) => ({ count }) as never;
     expect(
       outcomes({
-        Download: { Succeeded: n(10), Errored: n(2), TimedOut: n(1), Cancelled: n(3) },
-        Upload: { Rejected: n(4), Aborted: n(1) },
+        download: { succeeded: n(10), errored: n(2), timedOut: n(1), canceled: n(3) },
+        upload: { rejected: n(4), aborted: n(1) },
         distinctUsers: 0
       } as never)
     ).toEqual([
@@ -91,7 +91,7 @@ describe("chart axes", () => {
 describe("the history chart's views", () => {
   it("draw every field of a point on one axis, in exactly one place", () => {
     const keys = [...VIEWS, ERRORS].flatMap((v) => v.series.map((s) => s.key));
-    const point = chartData({ "2026-10-26T10:00:00Z": { Upload: {}, Download: {} } })[0];
+    const point = chartData({ "2026-10-26T10:00:00Z": { upload: {}, download: {} } })[0];
     const { timestamp: _, ...fields } = point;
     expect(keys.toSorted()).toEqual(Object.keys(fields).toSorted());
   });
@@ -99,9 +99,9 @@ describe("the history chart's views", () => {
   it("have the toggles of both directions or none", () => {
     for (const view of [...VIEWS, ERRORS]) {
       const directions = view.series.map((s) => s.direction).filter(Boolean);
-      expect(directions.length ? directions : ["Upload", "Download"]).toEqual([
-        "Upload",
-        "Download"
+      expect(directions.length ? directions : ["upload", "download"]).toEqual([
+        "upload",
+        "download"
       ]);
     }
   });
@@ -174,19 +174,19 @@ describe("the history chart's views", () => {
 
 describe("the dashboard's saved choices", () => {
   it("keep what is valid", () => {
-    expect(readPrefs({ range: "7d", view: "speed", hidden: ["Upload"] })).toEqual({
+    expect(readPrefs({ range: "7d", view: "speed", hidden: ["upload"] })).toEqual({
       range: "7d",
       view: "speed",
-      hidden: ["Upload"]
+      hidden: ["upload"]
     });
   });
 
   it.each([
     null,
     [],
-    { view: "bytes", hidden: "Upload" },
+    { view: "bytes", hidden: "upload" },
     { view: 1, hidden: [1, null] },
-    { hidden: ["Upload", "Download"] }
+    { hidden: ["upload", "download"] }
   ])("fall back from %j", (saved) => {
     expect(readPrefs(saved)).toEqual({ range: "30d", view: "size", hidden: [] });
   });

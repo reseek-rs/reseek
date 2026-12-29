@@ -24,7 +24,14 @@ use crate::keyset::Before;
 use reseek_shares::db::{self, Database, DbError, Location, Schema};
 
 /// `events.db`: one table of every event raised.
-pub static SCHEMA: Schema = db::schema!("events", ["0001_initial", "0002_sample_transfer_state"]);
+pub static SCHEMA: Schema = db::schema!(
+  "events",
+  [
+    "0001_initial",
+    "0002_sample_transfer_state",
+    "0003_state_names"
+  ]
+);
 
 static NOT_WRITTEN: LogLimiter = LogLimiter::new();
 static NOT_READ: LogLimiter = LogLimiter::new();
@@ -335,6 +342,7 @@ fn record(
 mod tests {
   use super::*;
   use api_types::events::{NoFields, UserBlocked};
+  use api_types::transfers::{TransferOutcome, TransferState};
   use api_types::users::blocking::BlockScope;
 
   async fn log() -> (Arc<EventLog>, EventBus) {
@@ -423,6 +431,86 @@ mod tests {
     bus.raise_at(event.clone(), now);
     written(&log, 1).await;
     assert_eq!(log.page(query()).await.unwrap().items[0].event, event);
+  }
+
+  #[tokio::test]
+  async fn events_logged_with_the_old_state_names_read_back_with_the_new_ones() {
+    static BEFORE: Schema = Schema {
+      name: SCHEMA.name,
+      migrations: SCHEMA.migrations.split_at(2).0,
+      private: SCHEMA.private,
+    };
+    let now: DateTime<Utc> = "2025-03-01T12:00:00Z".parse().unwrap();
+    let mut events: Vec<Event> = [
+      EventType::DownloadFileComplete,
+      EventType::PrivateMessageReceived,
+      EventType::BuddyPresenceChanged,
+    ]
+    .into_iter()
+    .map(|kind| samples::sample(kind, "x-", now).unwrap())
+    .collect();
+    let Event::DownloadFileComplete(complete) = &mut events[0] else {
+      unreachable!("the sample is of the type asked for");
+    };
+    complete.transfer.state = TransferState::Completed(TransferOutcome::Succeeded);
+    // each event's data in the spellings the log held before its third migration
+    let old = |event: &Event| {
+      let mut data = data_of(event);
+      match event {
+        Event::DownloadFileComplete(_) => {
+          data["transfer"]["state"] = "Completed, Succeeded".into();
+          data["transfer"]["direction"] = "Download".into();
+        }
+        Event::PrivateMessageReceived(_) => data["message"]["direction"] = "In".into(),
+        Event::BuddyPresenceChanged(_) => {
+          data["presence"] = "Online".into();
+          data["previous"] = "Offline".into();
+        }
+        _ => unreachable!("only the events made above"),
+      }
+      data
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let location = Location::on_disk(dir.path());
+    let db = Database::open(&BEFORE, &location).await.unwrap();
+    let rows: Vec<(String, &'static str, String)> = events
+      .iter()
+      .enumerate()
+      .map(|(i, event)| {
+        (
+          format!("00000000-0000-0000-0000-00000000000{i}"),
+          event.event_type().name(),
+          old(event).to_string(),
+        )
+      })
+      .collect();
+    db.write(move |conn| {
+      for (id, kind, data) in &rows {
+        conn.execute(
+          "INSERT INTO Events (Id, Timestamp, Type, Username, Data) VALUES (?1, ?2, ?3, NULL, ?4)",
+          params![id, db::timestamp(now), kind, data],
+        )?;
+      }
+      Ok(())
+    })
+    .await
+    .unwrap();
+    db.close().await;
+    drop(db);
+
+    let log = EventLog::open(&location, &EventBus::new()).await.unwrap();
+    let mut read: Vec<_> = log
+      .page(query())
+      .await
+      .unwrap()
+      .items
+      .into_iter()
+      .map(|record| record.event)
+      .collect();
+    read.sort_by_key(|event| event.event_type().name());
+    let mut expected = events;
+    expected.sort_by_key(|event| event.event_type().name());
+    assert_eq!(read, expected);
   }
 
   #[test]

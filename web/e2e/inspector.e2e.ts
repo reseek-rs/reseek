@@ -35,7 +35,7 @@ test.describe("on a wide screen", () => {
 
     // the raw values are folded away, each with its copy button
     await technical.click();
-    await expect(pane(page).getByText("Completed, Succeeded", { exact: true })).toBeVisible();
+    await expect(pane(page).getByText("succeeded", { exact: true })).toBeVisible();
     await expect(pane(page).getByText("@@a\\Music\\Two\\2.flac", { exact: true })).toBeVisible();
     await expect(pane(page).getByRole("button", { name: "Copy remote path" })).toBeVisible();
 

@@ -55,9 +55,9 @@ async fn person(app: &TestApp) -> Stream {
 #[tokio::test(start_paused = true)]
 async fn nobody_at_the_ui_sets_away_until_someone_opens_it() {
   let (app, mut script) = watched().await;
-  shown(&mut script, "Away").await;
+  shown(&mut script, "away").await;
   let _someone = person(&app).await;
-  shown(&mut script, "Online").await;
+  shown(&mut script, "online").await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -71,7 +71,7 @@ async fn streams_of_scripts_opening_and_closing_do_not_hold_off_away() {
     }
   };
   tokio::select! {
-    () = shown(&mut script, "Away") => {}
+    () = shown(&mut script, "away") => {}
     () = churn => unreachable!("the churn runs until away"),
   }
 }
@@ -82,34 +82,34 @@ async fn streams_of_scripts_opening_and_closing_do_not_hold_off_away() {
 async fn ending_an_away_set_by_hand_with_nobody_at_the_ui_waits_again() {
   let (app, mut script) = watched().await;
   // the wait armed at the start runs out first, so the test takes that away as its first step
-  shown(&mut script, "Away").await;
+  shown(&mut script, "away").await;
   let someone = person(&app).await;
-  shown(&mut script, "Online").await;
-  set(&app, "Away").await;
-  shown(&mut script, "Away").await;
+  shown(&mut script, "online").await;
+  set(&app, "away").await;
+  shown(&mut script, "away").await;
   drop(someone);
   tokio::time::sleep(Duration::from_millis(600)).await;
-  set(&app, "Online").await;
-  shown(&mut script, "Online").await;
-  shown(&mut script, "Away").await;
+  set(&app, "online").await;
+  shown(&mut script, "online").await;
+  shown(&mut script, "away").await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_script_setting_us_online_again_and_again_does_not_hold_off_away() {
   let (app, mut script) = watched().await;
-  shown(&mut script, "Away").await;
+  shown(&mut script, "away").await;
   let someone = person(&app).await;
-  shown(&mut script, "Online").await;
+  shown(&mut script, "online").await;
   drop(someone);
   // a period that does not divide the 300 ms wait, so no set falls on the tick it runs out
   let again = async {
     loop {
-      set(&app, "Online").await;
+      set(&app, "online").await;
       tokio::time::sleep(Duration::from_millis(70)).await;
     }
   };
   tokio::select! {
-    () = shown(&mut script, "Away") => {}
+    () = shown(&mut script, "away") => {}
     () = again => unreachable!("setting goes on until away"),
   }
 }

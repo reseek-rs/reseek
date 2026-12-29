@@ -17,7 +17,7 @@ const notice = {
   id: 3,
   timestamp: "2026-10-26T10:00:00Z",
   username: "server",
-  direction: "In",
+  direction: "in",
   message: "user bob has not enabled private room add",
   isAcknowledged: false,
   wasReplayed: false,

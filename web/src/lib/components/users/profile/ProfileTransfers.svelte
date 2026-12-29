@@ -49,7 +49,7 @@
   import { act, storeOf } from "#lib/transfers/actions.js";
   import { type ColumnId, COLUMNS, PHONE_COLUMNS } from "#lib/transfers/grid/columns.js";
   import { onScreen } from "#lib/transfers/grid/grid.svelte.js";
-  import { isActive, isCancelable, type Transfer } from "#lib/transfers/states.js";
+  import { DIRECTION_NAME, isActive, isCancelable, type Transfer } from "#lib/transfers/states.js";
   import { uploads } from "#lib/transfers/transfers.svelte.js";
   import { viewport } from "#lib/ui/viewport.svelte.js";
   import { blocking } from "#lib/users/block.svelte.js";
@@ -80,12 +80,7 @@
     query: () => {
       const sort = view.sort && SORTS[view.sort.id as keyof typeof SORTS];
       return {
-        direction:
-          direction === "download"
-            ? ("Download" as const)
-            : direction === "upload"
-              ? ("Upload" as const)
-              : undefined,
+        direction: direction || undefined,
         ...(sort && view.sort ? { sort, order: view.sort.dir } : {})
       };
     },
@@ -162,7 +157,6 @@
         : (["transfer", "transfers"] as const)
   );
 
-  const directionOf = (t: Transfer) => (t.direction === "Upload" ? "upload" : "download");
   const remove = (t: Transfer) => {
     if (!isActive(t.state)) return void act(storeOf(t), "remove", [t.id]);
     removing = t;
@@ -172,7 +166,7 @@
   /** Cancels the user's unfinished uploads listed here, then asks to block them */
   const denyAndBlock = async () => {
     const ids = shown
-      .filter((t) => t.direction === "Upload" && isCancelable(t.state))
+      .filter((t) => t.direction === "upload" && isCancelable(t.state))
       .map((t) => t.id);
     await act(uploads, "cancel", ids);
     blocking.ask(username, ["uploads"]);
@@ -225,10 +219,10 @@
           style={grid.row}>
           <span role="gridcell" class="flex px-2">
             {#if t.removed || rows.removed.has(t.id)}<span class="sr-only">Removed</span>{/if}
-            <Tooltip text={t.direction} dense spoken>
+            <Tooltip text={DIRECTION_NAME[t.direction]} dense spoken>
               {#snippet child({ props })}
                 <span {...props} class="inline-flex">
-                  {#if t.direction === "Upload"}
+                  {#if t.direction === "upload"}
                     <ArrowUpIcon class="size-4 text-upload" />
                   {:else}
                     <ArrowDownIcon class="size-4 text-download" />
@@ -239,7 +233,7 @@
           </span>
           <TransferRow
             transfer={t}
-            direction={directionOf(t)}
+            direction={t.direction}
             {columns}
             depth={0}
             showFolder

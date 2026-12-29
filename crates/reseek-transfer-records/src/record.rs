@@ -381,7 +381,7 @@ pub(super) fn time_text(time: Option<DateTime<Utc>>) -> Option<String> {
 mod tests {
   use super::*;
   use crate::fixtures::{Row as Fixture, insert, transfers};
-  use api_types::transfers::{TransferOutcome, TransferStates};
+  use api_types::transfers::{TransferOutcome, TransferState};
 
   #[test]
   fn waiting_again_clears_the_last_try_and_completing_stamps_the_end() {
@@ -435,7 +435,7 @@ mod tests {
     let mut row = Fixture::new(
       "alice",
       TransferDirection::Download,
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
     );
     row.size = 1000;
     row.bytes = 1200;
@@ -457,7 +457,7 @@ mod tests {
     assert_eq!(read.id, id);
     assert_eq!(
       read.state,
-      TransferStates::Completed(TransferOutcome::Succeeded)
+      TransferState::Completed(TransferOutcome::Succeeded)
     );
     assert_eq!(read.elapsed_time, Some(32_800));
     assert_eq!(read.percent_complete, 100.0, "never above a hundred");

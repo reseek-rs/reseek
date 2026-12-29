@@ -369,15 +369,15 @@ mod tests {
         400,
       ),
       (
-        format!("{reports}/leaderboard?direction=Upload&limit=0"),
+        format!("{reports}/leaderboard?direction=upload&limit=0"),
         400,
       ),
       (
-        format!("{reports}/exceptions?direction=Upload&limit=0"),
+        format!("{reports}/exceptions?direction=upload&limit=0"),
         400,
       ),
       (
-        format!("{reports}/exceptions/pareto?direction=Upload&limit=0"),
+        format!("{reports}/exceptions/pareto?direction=upload&limit=0"),
         400,
       ),
       (format!("{reports}/directories?limit=0"), 400),

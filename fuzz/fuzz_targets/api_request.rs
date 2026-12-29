@@ -9,7 +9,7 @@ use api_types::messaging::rooms::JoinRoom;
 use api_types::messaging::{MessageText, NotifySetting};
 use api_types::options::{FilePatch, FileReplace, FileValidate, OptionsPatch};
 use api_types::search::SearchRequest;
-use api_types::transfers::{BulkRequest, EnqueueDownloadJobRequest, TransferStates};
+use api_types::transfers::{BulkRequest, EnqueueDownloadJobRequest, TransferState};
 use api_types::users::blocking::{Block, BlockRequest};
 use api_types::users::{GroupMove, UserGroups};
 use libfuzzer_sys::fuzz_target;
@@ -36,7 +36,7 @@ fuzz_target!(|data: &[u8]| {
     1 => round_trip::<FilePatch>(rest),
     2 => round_trip::<FileReplace>(rest),
     3 => round_trip::<FileValidate>(rest),
-    4 => round_trip::<TransferStates>(rest),
+    4 => round_trip::<TransferState>(rest),
     5 => round_trip::<LoginRequest>(rest),
     6 => round_trip::<CreateToken>(rest),
     7 => round_trip::<UpdateToken>(rest),

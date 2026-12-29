@@ -10,7 +10,7 @@ use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto;
 use std::task::Poll;
 
-use api_types::transfers::{TransferOutcome, TransferStates, UserResponse};
+use api_types::transfers::{TransferOutcome, TransferState, UserResponse};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -73,7 +73,7 @@ async fn a_download_is_found_by_its_peer_and_id_with_its_history() {
   let uri = format!("/api/v0/transfers/downloads/alice/{id}?includeHistory=true");
   let (status, body) = app.call("GET", &uri, None).await;
   assert_eq!(status, 200);
-  assert_eq!(body["stateHistory"][0]["state"], "Queued, Locally");
+  assert_eq!(body["stateHistory"][0]["state"], "queuedLocally");
   assert_eq!(body["localPath"], Value::Null);
   let (status, body) = app
     .call("GET", "/api/v0/transfers/downloads/alice", None)
@@ -139,7 +139,7 @@ async fn canceling_a_download_no_task_runs_ends_its_wait_and_can_remove_it() {
   let ended = read(&app, id).await;
   assert_eq!(
     ended.state.kind(),
-    TransferStates::Completed(TransferOutcome::Cancelled)
+    TransferState::Completed(TransferOutcome::Canceled)
   );
   assert_eq!(ended.exception.as_deref(), Some(CANCELED));
   assert!(ended.ended_at.is_some() && ended.removed);
@@ -236,13 +236,13 @@ async fn removals_and_updates_are_pushed_on_the_transfers_topic() {
   assert_eq!(removed.event, "transfers.removed");
   assert_eq!(
     removed.data,
-    json!({ "id": finished.id, "username": "alice", "direction": "Download" })
+    json!({ "id": finished.id, "username": "alice", "direction": "download" })
   );
   let uri = format!("/api/v0/transfers/downloads/alice/{}", stuck.id);
   app.call("DELETE", &uri, None).await;
   let updated = stream.next().await.unwrap();
   assert_eq!(updated.event, "transfers.updated");
-  assert_eq!(updated.data["state"], "Completed, Cancelled");
+  assert_eq!(updated.data["state"], "canceled");
 }
 
 #[tokio::test]
@@ -333,7 +333,7 @@ async fn a_paused_download_holds_its_job_paused_and_stays_paused_across_a_stop()
   assert_eq!(answer["ok"][0], waiting.id.to_string());
   let paused = read(&app, waiting.id).await;
   assert!(paused.paused);
-  assert_eq!(paused.state.kind(), TransferStates::QueuedLocally);
+  assert_eq!(paused.state.kind(), TransferState::QueuedLocally);
   let listed = app.state.jobs.get(job).await.unwrap().unwrap();
   assert_eq!(listed.state, api_types::jobs::JobState::Paused);
   assert_eq!(listed.counts.paused, 1);
@@ -436,7 +436,7 @@ async fn a_download_paused_while_its_task_runs_waits_here_without_failing() {
     .await;
   assert_eq!(answer["ok"][0], id.to_string(), "{answer}");
   let paused = read_until(&app, id, |r| r.paused).await;
-  assert_eq!(paused.state.kind(), TransferStates::QueuedLocally);
+  assert_eq!(paused.state.kind(), TransferState::QueuedLocally);
   assert_eq!(
     (
       paused.exception.as_deref(),
@@ -585,7 +585,7 @@ async fn a_pause_or_cancel_during_the_move_says_the_download_has_completed() {
   let moved = read_until(&app, id, |r| r.local_path.is_some()).await;
   assert_eq!(
     moved.state.kind(),
-    TransferStates::Completed(TransferOutcome::Succeeded)
+    TransferState::Completed(TransferOutcome::Succeeded)
   );
   assert!(!moved.paused);
 }
@@ -615,7 +615,7 @@ async fn a_stop_waits_past_its_limit_for_a_download_moving_its_file() {
   let moved = read(&app, id).await;
   assert_eq!(
     moved.state.kind(),
-    TransferStates::Completed(TransferOutcome::Succeeded)
+    TransferState::Completed(TransferOutcome::Succeeded)
   );
   assert!(
     moved.local_path.is_some(),
@@ -1172,7 +1172,7 @@ async fn a_download_whose_user_goes_offline_waits_for_them_without_spending_its_
   let mut bob = peers.connected("bob").await;
   bob.asked_for(file).await;
   read_until(&app, id, |r| {
-    r.state.kind() == TransferStates::QueuedRemotely
+    r.state.kind() == TransferState::QueuedRemotely
   })
   .await;
 
@@ -1939,7 +1939,7 @@ async fn a_purge_stops_and_removes_every_transfer_of_the_user_and_leaves_the_oth
   for id in [running.id, paused.id, queued_upload.id] {
     assert_eq!(
       read(&app, id).await.state,
-      State::Completed(TransferOutcome::Cancelled),
+      State::Completed(TransferOutcome::Canceled),
       "{id}"
     );
   }
@@ -1986,7 +1986,7 @@ async fn ended_canceled(app: &TestApp, id: Uuid, removed: bool) {
   assert_eq!(
     (ended.state.kind(), ended.removed, ended.paused),
     (
-      TransferStates::Completed(TransferOutcome::Cancelled),
+      TransferState::Completed(TransferOutcome::Canceled),
       removed,
       false
     )
@@ -2190,7 +2190,7 @@ async fn a_paused_download_canceled_is_pushed_as_no_longer_paused() {
   assert_eq!(updated.event, "transfers.updated");
   assert_eq!(
     (&updated.data["state"], &updated.data["paused"]),
-    (&json!("Completed, Cancelled"), &json!(false))
+    (&json!("canceled"), &json!(false))
   );
   assert!(!read(&app, paused.id).await.paused);
 }
@@ -2210,7 +2210,7 @@ async fn blocking_a_user_from_downloads_ends_their_paused_download_canceled() {
   assert_eq!(
     (ended.state.kind(), ended.exception.as_deref(), ended.paused),
     (
-      TransferStates::Completed(TransferOutcome::Cancelled),
+      TransferState::Completed(TransferOutcome::Canceled),
       Some("Blocked"),
       false
     )
@@ -2301,7 +2301,7 @@ async fn the_place_of_a_download_the_client_does_not_run_is_not_asked_of_its_pee
   let row = Row::new(
     "alice",
     TransferDirection::Download,
-    TransferStates::QueuedRemotely,
+    TransferState::QueuedRemotely,
   );
   let id = row.id;
   insert(&app.state.transfers, vec![row]).await;

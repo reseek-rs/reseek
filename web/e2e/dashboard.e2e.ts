@@ -8,8 +8,8 @@ test("the dashboard shows more at a glance, each figure a link to its list", asy
   await page.route("**/api/v0/telemetry/reports/transfers/summary**", (route) =>
     route.fulfill({
       json: {
-        Download: { Succeeded: summary(40), Errored: summary(3), Cancelled: summary(2) },
-        Upload: { Succeeded: summary(25), TimedOut: summary(1) },
+        download: { succeeded: summary(40), errored: summary(3), canceled: summary(2) },
+        upload: { succeeded: summary(25), timedOut: summary(1) },
         distinctUsers: 9
       } satisfies Schemas["SummaryReport"]
     })
@@ -92,11 +92,11 @@ test("a screen that fails says what went wrong", async ({ page }) => {
         {
           id: "0b3c6f9e-1d1e-4c43-9d55-3a1f0b6e7a10",
           username: "alice",
-          direction: "Download",
+          direction: "download",
           filename: "@@a\\Music\\01.flac",
           size: 1,
           bytesTransferred: 0,
-          state: "Completed, Errored",
+          state: "errored",
           requestedAt: "2026-10-27T18:00:00Z",
           endedAt: "2026-10-27T18:01:00Z",
           averageSpeed: 0,

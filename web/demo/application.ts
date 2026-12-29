@@ -351,12 +351,7 @@ export const state = (): Schemas["State"] => ({
   server: {
     address: "server.soulseek.example:2271",
     ipEndPoint: `${address(3)}:2271`,
-    isConnected: true,
-    isConnecting: false,
-    isLoggedIn: true,
-    isLoggingIn: false,
-    isTransitioning: false,
-    state: "Connected, LoggedIn",
+    state: "loggedIn",
     listen: {
       port: 50300,
       reachable: "yes",
@@ -383,7 +378,7 @@ export const state = (): Schemas["State"] => ({
   startedAt: new Date(STARTED - 3 * 86_400_000 - 5 * 3_600_000).toISOString(),
   user: {
     username: ME,
-    status: "Online",
+    status: "online",
     privileges: {
       isPrivileged: true,
       privilegedUntil: ahead(60 * 24 * 41),

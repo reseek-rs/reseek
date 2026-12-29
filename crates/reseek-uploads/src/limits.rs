@@ -243,7 +243,7 @@ pub fn usage(options: &Options, own: &Limits, figures: &Statistics) -> UploadLim
 
 #[cfg(test)]
 mod tests {
-  use api_types::transfers::{TransferOutcome, TransferStates};
+  use api_types::transfers::{TransferOutcome, TransferState};
 
   use super::*;
   use reseek_config::DEFAULT_GROUP;
@@ -454,7 +454,7 @@ mod tests {
   async fn the_figures_count_by_when_an_upload_started_removed_ones_too() {
     let db = transfers().await;
     let now: DateTime<Utc> = "2026-05-10T12:00:00Z".parse().unwrap();
-    let row = |state: TransferStates, started_hours_ago: Option<i64>, size: i64| {
+    let row = |state: TransferState, started_hours_ago: Option<i64>, size: i64| {
       let mut row = Row::new("alice", TransferDirection::Upload, state);
       row.size = size;
       row.started_at = started_hours_ago.map(|h| now - Duration::hours(h));
@@ -462,14 +462,14 @@ mod tests {
       row
     };
     let mut removed = row(
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
       Some(30),
       7,
     );
     removed.removed = true;
     let errored = |exception: Option<&str>| {
       let mut row = row(
-        TransferStates::Completed(TransferOutcome::Errored),
+        TransferState::Completed(TransferOutcome::Errored),
         Some(5),
         1,
       );
@@ -479,28 +479,28 @@ mod tests {
     let mut download = Row::new(
       "alice",
       TransferDirection::Download,
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
     );
     download.started_at = Some(now);
     download.ended_at = Some(now);
     insert(
       &db,
       vec![
-        row(TransferStates::QueuedLocally, None, 100),
-        row(TransferStates::InProgress, Some(1), 50),
+        row(TransferState::QueuedLocally, None, 100),
+        row(TransferState::InProgress, Some(1), 50),
         row(
-          TransferStates::Completed(TransferOutcome::Succeeded),
+          TransferState::Completed(TransferOutcome::Succeeded),
           Some(2),
           10,
         ),
         removed,
         row(
-          TransferStates::Completed(TransferOutcome::Cancelled),
+          TransferState::Completed(TransferOutcome::Canceled),
           Some(3),
           1,
         ),
         row(
-          TransferStates::Completed(TransferOutcome::Rejected),
+          TransferState::Completed(TransferOutcome::Rejected),
           Some(100),
           1,
         ),
@@ -510,17 +510,17 @@ mod tests {
         errored(Some(crate::SHUT_DOWN)),
         // its file gone here: counts nowhere
         row(
-          TransferStates::Completed(TransferOutcome::Aborted),
+          TransferState::Completed(TransferOutcome::Aborted),
           Some(4),
           1,
         ),
         row(
-          TransferStates::Completed(TransferOutcome::Succeeded),
+          TransferState::Completed(TransferOutcome::Succeeded),
           Some(200),
           1000,
         ),
         // failed before it started: counts nowhere
-        row(TransferStates::Completed(TransferOutcome::Aborted), None, 1),
+        row(TransferState::Completed(TransferOutcome::Aborted), None, 1),
         download,
       ],
     )

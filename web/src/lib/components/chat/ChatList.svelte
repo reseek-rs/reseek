@@ -300,7 +300,7 @@
         {const preview = $derived(
           last
             ? {
-                author: last.direction === "Out" ? (app.state?.user.username ?? "") : t.name,
+                author: last.direction === "out" ? (app.state?.user.username ?? "") : t.name,
                 text: last.message,
                 at: last.timestamp
               }

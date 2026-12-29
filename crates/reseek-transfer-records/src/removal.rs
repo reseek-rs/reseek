@@ -210,7 +210,7 @@ pub fn push(live: &Live, direction: TransferDirection, removed: &[Removed]) {
 mod tests {
   use super::*;
   use crate::fixtures::{Row, insert, transfers};
-  use api_types::transfers::{TransferOutcome, TransferStates};
+  use api_types::transfers::{TransferOutcome, TransferState};
 
   #[tokio::test]
   async fn only_completed_transfers_of_the_direction_are_removed() {
@@ -218,17 +218,17 @@ mod tests {
     let done = Row::new(
       "alice",
       TransferDirection::Download,
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
     );
     let running = Row::new(
       "alice",
       TransferDirection::Download,
-      TransferStates::InProgress,
+      TransferState::InProgress,
     );
     let upload = Row::new(
       "bob",
       TransferDirection::Upload,
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
     );
     insert(&db, vec![done.clone(), running.clone(), upload.clone()]).await;
     let download = TransferDirection::Download;
@@ -244,7 +244,7 @@ mod tests {
       vec![Row::new(
         "carol",
         TransferDirection::Download,
-        TransferStates::Completed(TransferOutcome::Cancelled),
+        TransferState::Completed(TransferOutcome::Canceled),
       )],
     )
     .await;

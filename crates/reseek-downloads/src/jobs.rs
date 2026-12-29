@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use api_types::jobs::{JobCounts, JobKind, JobPart, JobPartState, JobStarter, JobState};
 use api_types::live::LiveFrame;
-use api_types::transfers::{DownloadJobFinished, TransferOutcome, TransferStates};
+use api_types::transfers::{DownloadJobFinished, TransferOutcome, TransferState};
 use reseek_shares::lock;
 use rusqlite::{Connection, OptionalExtension};
 use tracing::{debug, info, warn};
@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use super::{Downloads, Group};
 use reseek_jobs::{Ended, NewJob, NewPart};
-use reseek_transfer_records::categories::{CANCELLED, ERRORED, SUCCESSFUL, UNFINISHED};
+use reseek_transfer_records::categories::{CANCELED, ERRORED, SUCCESSFUL, UNFINISHED};
 use reseek_transfer_records::listing::common_remote_folder;
 use reseek_transfer_records::state::state_at;
 use reseek_transfer_records::{ASKED_ORDER, Record, readable, text_at};
@@ -121,7 +121,7 @@ fn finished(
 }
 
 /// What the job `job` came to, from its downloads in the order they were asked for.
-fn summary(job: Uuid, rows: &[(String, String, TransferStates)]) -> Option<DownloadJobFinished> {
+fn summary(job: Uuid, rows: &[(String, String, TransferState)]) -> Option<DownloadJobFinished> {
   let (_, first, _) = rows.first()?;
   let mut usernames: Vec<String> = Vec::new();
   let (mut succeeded, mut failed, mut canceled) = (0, 0, 0);
@@ -130,8 +130,8 @@ fn summary(job: Uuid, rows: &[(String, String, TransferStates)]) -> Option<Downl
       usernames.push(username.clone());
     }
     match state {
-      TransferStates::Completed(TransferOutcome::Succeeded) => succeeded += 1,
-      TransferStates::Completed(TransferOutcome::Cancelled) => canceled += 1,
+      TransferState::Completed(TransferOutcome::Succeeded) => succeeded += 1,
+      TransferState::Completed(TransferOutcome::Canceled) => canceled += 1,
       _ => failed += 1,
     }
   }
@@ -202,7 +202,7 @@ fn counts(conn: &Connection, job: Uuid) -> rusqlite::Result<JobCounts> {
       "SELECT COUNT(*), \
        COALESCE(SUM({SUCCESSFUL}), 0), \
        COALESCE(SUM({ERRORED}), 0), \
-       COALESCE(SUM({CANCELLED}), 0), \
+       COALESCE(SUM({CANCELED}), 0), \
        COALESCE(SUM({UNFINISHED} AND Paused = 1), 0) \
        FROM Transfers WHERE JobId = ?1 AND Removed = 0"
     ))?
@@ -225,7 +225,7 @@ pub(super) struct Part {
   id: Uuid,
   username: String,
   filename: String,
-  state: TransferStates,
+  state: TransferState,
   paused: bool,
   exception: Option<String>,
 }
@@ -233,14 +233,14 @@ pub(super) struct Part {
 impl Part {
   fn state(&self) -> JobPartState {
     match self.state {
-      TransferStates::Completed(TransferOutcome::Succeeded) => JobPartState::Succeeded,
-      TransferStates::Completed(TransferOutcome::Cancelled) => JobPartState::Canceled,
-      TransferStates::Completed(_) => JobPartState::Failed,
+      TransferState::Completed(TransferOutcome::Succeeded) => JobPartState::Succeeded,
+      TransferState::Completed(TransferOutcome::Canceled) => JobPartState::Canceled,
+      TransferState::Completed(_) => JobPartState::Failed,
       _ if self.paused => JobPartState::Paused,
-      TransferStates::Initializing | TransferStates::InProgress => JobPartState::Running,
-      TransferStates::Requested
-      | TransferStates::QueuedLocally
-      | TransferStates::QueuedRemotely => JobPartState::Waiting,
+      TransferState::Initializing | TransferState::InProgress => JobPartState::Running,
+      TransferState::Requested | TransferState::QueuedLocally | TransferState::QueuedRemotely => {
+        JobPartState::Waiting
+      }
     }
   }
 
@@ -664,7 +664,7 @@ mod tests {
 
   const DONE: TransferOutcome = TransferOutcome::Succeeded;
   const FAILED: TransferOutcome = TransferOutcome::Rejected;
-  const CANCELED: TransferOutcome = TransferOutcome::Cancelled;
+  const CANCELED: TransferOutcome = TransferOutcome::Canceled;
 
   fn queued(job: Uuid, username: &str, filename: &str) -> Record {
     let mut record = Record::download(username, filename, 1);

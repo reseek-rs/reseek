@@ -36,7 +36,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, Weak};
 
 use api_types::live::LiveFrame;
-use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
+use api_types::transfers::{TransferDirection, TransferOutcome, TransferState};
 use cascade::Watcher;
 use chrono::Utc;
 use reseek_shares::lock;
@@ -492,9 +492,9 @@ impl Downloads {
     reason: &'static str,
   ) -> Result<bool, ServiceError> {
     let id = record.id;
-    let canceled = TransferStates::Completed(TransferOutcome::Cancelled);
+    let canceled = TransferState::Completed(TransferOutcome::Canceled);
     let unfinished = record
-      .complete(TransferOutcome::Cancelled, Some(reason.to_string()))
+      .complete(TransferOutcome::Canceled, Some(reason.to_string()))
       .is_ok();
     // as the end writes it: a download ended is no longer paused
     record.paused = false;

@@ -178,7 +178,7 @@ describe("search results", () => {
       "search.update",
       search({
         id: ID,
-        state: "Completed, TimedOut",
+        state: "timedOut",
         endedAt: "2026-10-26T10:00:15Z",
         responseCount: 3,
         fileCount: 6
@@ -223,7 +223,7 @@ describe("search results", () => {
       "search.update",
       search({
         id: ID,
-        state: "Completed, TimedOut",
+        state: "timedOut",
         endedAt: "2026-10-26T10:00:15Z",
         responseCount: 3
       })
@@ -594,7 +594,7 @@ describe("search results", () => {
   /** A search page with write access, showing `responses` */
   const writable = async (responses: Schemas["SearchResponse"][]) => {
     session.principal = { name: "a", role: "Administrator", session: null } as never;
-    app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
+    app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
     const net = await open(responses);
     for (const response of responses) net.frame("search.response", { searchId: ID, response });
     await streamed();

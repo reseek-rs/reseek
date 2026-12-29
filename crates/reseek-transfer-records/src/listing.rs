@@ -319,7 +319,7 @@ pub async fn record(
 
 #[cfg(test)]
 mod tests {
-  use api_types::transfers::{TransferOutcome, TransferStateCategory, TransferStates};
+  use api_types::transfers::{TransferOutcome, TransferState, TransferStateCategory};
 
   use super::*;
   use crate::fixtures::{Row, insert, transfers};
@@ -381,7 +381,7 @@ mod tests {
       let mut row = Row::new(
         user,
         TransferDirection::Download,
-        TransferStates::QueuedLocally,
+        TransferState::QueuedLocally,
       );
       row.filename = file.to_string();
       row.requested_at = format!("2026-01-01T00:{minute:02}:00Z").parse().unwrap();
@@ -400,7 +400,7 @@ mod tests {
       ],
     )
     .await;
-    let mut upload = Row::new("bob", TransferDirection::Upload, TransferStates::InProgress);
+    let mut upload = Row::new("bob", TransferDirection::Upload, TransferState::InProgress);
     upload.filename = "b\\upload.mp3".to_string();
     insert(&db, vec![upload]).await;
     let listed = grouped(&db, TransferDirection::Download, false, None)
@@ -436,7 +436,7 @@ mod tests {
       let mut row = Row::new(
         "alice",
         TransferDirection::Upload,
-        TransferStates::Completed(TransferOutcome::Succeeded),
+        TransferState::Completed(TransferOutcome::Succeeded),
       );
       row.filename = format!("d\\{minute}.flac");
       row.requested_at = format!("2026-01-01T00:{minute:02}:00Z").parse().unwrap();
@@ -474,7 +474,7 @@ mod tests {
   #[tokio::test]
   async fn a_page_filters_sorts_and_counts_every_match() {
     let db = transfers().await;
-    let row = |user: &str, state: TransferStates, size: i64| {
+    let row = |user: &str, state: TransferState, size: i64| {
       let mut row = Row::new(user, TransferDirection::Download, state);
       row.size = size;
       row
@@ -484,20 +484,20 @@ mod tests {
       vec![
         row(
           "alice",
-          TransferStates::Completed(TransferOutcome::Succeeded),
+          TransferState::Completed(TransferOutcome::Succeeded),
           3,
         ),
         row(
           "alice",
-          TransferStates::Completed(TransferOutcome::Errored),
+          TransferState::Completed(TransferOutcome::Errored),
           1,
         ),
         row(
           "bob",
-          TransferStates::Completed(TransferOutcome::Cancelled),
+          TransferState::Completed(TransferOutcome::Canceled),
           2,
         ),
-        row("bob", TransferStates::QueuedRemotely, 9),
+        row("bob", TransferState::QueuedRemotely, 9),
       ],
     )
     .await;
@@ -521,7 +521,7 @@ mod tests {
       .await
       .unwrap();
     assert_eq!(second.items[0].size, 1);
-    let exact = vec![TransferStateFilter::State(TransferStates::QueuedRemotely)];
+    let exact = vec![TransferStateFilter::State(TransferState::QueuedRemotely)];
     let queued = page(&db, TransferDirection::Download, query(exact, 0))
       .await
       .unwrap();

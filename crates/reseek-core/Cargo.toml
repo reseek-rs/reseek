@@ -33,6 +33,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 reseek-shares = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [features]

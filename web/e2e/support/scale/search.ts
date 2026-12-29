@@ -52,7 +52,7 @@ export const streamedSearch = async (page: Page, stream: FakeStream) => {
     search.responseCount = sent;
     search.fileCount = sent * FILES;
     if (sent === USERS) {
-      search.state = "Completed, TimedOut";
+      search.state = "timedOut";
       search.endedAt = new Date().toISOString();
     }
     if (sent === USERS || sent % COUNTED_EVERY === 0) {
@@ -70,7 +70,7 @@ export const streamedSearch = async (page: Page, stream: FakeStream) => {
           id: asked.id ?? "00000000-0000-4000-8000-000000000000",
           searchText: asked.searchText,
           token: 1,
-          state: "InProgress",
+          state: "inProgress",
           startedAt: new Date().toISOString(),
           endedAt: null,
           responseCount: 0,

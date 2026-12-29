@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use api_types::jobs::{JobEnding, JobKind, JobStarter, JobState};
-use api_types::transfers::{TransferOutcome, TransferStates};
+use api_types::transfers::{TransferOutcome, TransferState};
 use reseek_config::safety::Os;
 use reseek_core::wording::CANCELED;
 use reseek_jobs::NewJob;
@@ -98,7 +98,7 @@ async fn a_cancel_that_loses_the_race_to_completion_says_the_download_completed(
   let kept = harness.read(finished.id).await;
   assert_eq!(
     kept.state.kind(),
-    TransferStates::Completed(TransferOutcome::Succeeded)
+    TransferState::Completed(TransferOutcome::Succeeded)
   );
   assert_eq!(kept.local_path.as_deref(), Some("/music/a.flac"));
 }
@@ -145,17 +145,17 @@ async fn a_folder_download_skips_the_files_the_filters_match_before_asking_its_u
 #[tokio::test]
 async fn the_gauges_count_the_downloads_waiting_here_but_not_the_paused_ones() {
   let harness = downloads("").await;
-  let with = |username: &str, state: TransferStates, paused: bool| {
+  let with = |username: &str, state: TransferState, paused: bool| {
     let mut record = Record::download(username, &format!("{username}.flac"), 100);
     record.state = State::of(state);
     record.paused = paused;
     record
   };
   for record in [
-    with("alice", TransferStates::QueuedLocally, false),
-    with("bob", TransferStates::QueuedRemotely, false),
-    with("carol", TransferStates::QueuedLocally, true),
-    with("dave", TransferStates::InProgress, false),
+    with("alice", TransferState::QueuedLocally, false),
+    with("bob", TransferState::QueuedRemotely, false),
+    with("carol", TransferState::QueuedLocally, true),
+    with("dave", TransferState::InProgress, false),
     done("erin", "e.flac"),
   ] {
     harness.insert(&record).await;
@@ -187,7 +187,7 @@ async fn an_interrupted_download_whole_here_is_moved_though_its_user_cannot_be_r
   let moved = read_until(&harness, id, |r| r.local_path.is_some()).await;
   assert_eq!(
     moved.state.kind(),
-    TransferStates::Completed(TransferOutcome::Succeeded)
+    TransferState::Completed(TransferOutcome::Succeeded)
   );
   assert_eq!(
     listed(&harness, "@@a\\Album\\2.flac").await,
@@ -229,7 +229,7 @@ async fn a_resume_that_loses_the_race_to_a_cancel_fails_and_starts_no_task() {
     queuing.send(()).unwrap();
     transfers
       .write(move |conn| {
-        let state = TransferStates::Completed(TransferOutcome::Cancelled);
+        let state = TransferState::Completed(TransferOutcome::Canceled);
         store::end_unless_ended(conn, id, state, chrono::Utc::now(), CANCELED)
       })
       .await
@@ -256,7 +256,7 @@ async fn a_resume_that_loses_the_race_to_a_cancel_fails_and_starts_no_task() {
   assert!(!reseek_shares::lock(&harness.downloads.in_flight).contains_key(&id));
   assert_eq!(
     harness.read(id).await.state.kind(),
-    TransferStates::Completed(TransferOutcome::Cancelled)
+    TransferState::Completed(TransferOutcome::Canceled)
   );
 }
 
@@ -414,5 +414,5 @@ async fn a_download_waiting_for_its_turn_after_a_stopped_try_reads_as_waiting_he
     .await
     .unwrap();
   let last = history.last().map(|change| change.state);
-  assert_eq!(last, Some(TransferStates::QueuedLocally));
+  assert_eq!(last, Some(TransferState::QueuedLocally));
 }

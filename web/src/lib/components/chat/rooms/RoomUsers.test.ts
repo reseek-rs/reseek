@@ -44,7 +44,7 @@ describe("a room's users", () => {
       tickers: [],
       messages: null
     } as never;
-    for (const u of [member("zed", "Online"), member("amy", "Away"), member("olga", "Offline")]) {
+    for (const u of [member("zed", "online"), member("amy", "away"), member("olga", "offline")]) {
       members.users.upsert(u);
     }
     component = mount(RoomUsers, { target: document.body, props: { members } });
@@ -63,7 +63,7 @@ describe("a room's users", () => {
   it("holds its order while text in it is selected", () => {
     fakeNetwork(() => undefined);
     const members = new RoomMembers("indie");
-    for (const u of [member("amy", "Online"), member("zed", "Online")]) members.users.upsert(u);
+    for (const u of [member("amy", "online"), member("zed", "online")]) members.users.upsert(u);
     component = mount(RoomUsers, { target: document.body, props: { members } });
     flushSync();
     const names = () =>
@@ -73,7 +73,7 @@ describe("a room's users", () => {
     const selection = document.getSelection()!;
     selection.selectAllChildren(document.querySelector("[data-line='amy']")!);
     document.dispatchEvent(new Event("selectionchange"));
-    members.users.upsert(member("amy", "Away"));
+    members.users.upsert(member("amy", "away"));
     flushSync();
     expect(names()).toEqual(["amy", "zed"]);
     selection.removeAllRanges();

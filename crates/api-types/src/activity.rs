@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::transfers::TransferStates;
+use crate::transfers::TransferState;
 
 /// One line of the activity log.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -56,8 +56,8 @@ pub enum ActivityKind {
   UploadEnded {
     /// the file, as they named it
     filename: String,
-    /// the final state, such as `Completed, Succeeded`
-    state: TransferStates,
+    /// the final state, such as `succeeded`
+    state: TransferState,
     /// how many bytes were sent
     bytes: u64,
   },

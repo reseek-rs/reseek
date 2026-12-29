@@ -21,7 +21,7 @@ import {
 } from "./names.ts";
 import { bytes, empty, get, json, type Route } from "./router.ts";
 import { file } from "./searches.ts";
-import { downloads, uploads } from "./transfers.ts";
+import { downloads, isEnded, isWaiting, uploads } from "./transfers.ts";
 
 type Summary = Schemas["UserSummary"];
 type Transfer = Schemas["Transfer"];
@@ -105,7 +105,7 @@ const rulesOf = (group: Configured): Schemas["GroupRule"][] => [
 
 const BUDDIES = [USERS[0], USERS[2], USERS[3], USERS[6], USERS[12], USERS[24], USERS[40]];
 const BLOCKED = [USERS[57], USERS[58]];
-const PRESENCE: Schemas["UserPresence"][] = ["Online", "Online", "Away", "Offline"];
+const PRESENCE: Schemas["UserPresence"][] = ["online", "online", "away", "offline"];
 
 /** What we moved with the `n`th user before the transfers listed now, which a cleanup took away */
 const earlier = (n: number) => ({ succeeded: (n * 37) % 120, failed: (n * 7) % 9 });
@@ -114,13 +114,10 @@ const counts = (
   list: Transfer[],
   before = { succeeded: 0, failed: 0 }
 ): Schemas["TransferCounts"] => ({
-  succeeded: before.succeeded + list.filter((t) => t.state === "Completed, Succeeded").length,
-  failed:
-    before.failed +
-    list.filter((t) => t.state.startsWith("Completed") && t.state !== "Completed, Succeeded")
-      .length,
-  active: list.filter((t) => t.state === "InProgress" || t.state === "Initializing").length,
-  queued: list.filter((t) => t.state.startsWith("Queued") || t.state === "Requested").length
+  succeeded: before.succeeded + list.filter((t) => t.state === "succeeded").length,
+  failed: before.failed + list.filter((t) => isEnded(t.state) && t.state !== "succeeded").length,
+  active: list.filter((t) => t.state === "inProgress" || t.state === "initializing").length,
+  queued: list.filter((t) => isWaiting(t.state)).length
 });
 
 const withBytes = (
@@ -205,7 +202,7 @@ const known = (username: string, n: number) => {
     known: true,
     firstSeenAt: ago(60 * 24 * (5 + ((n * 37) % 300))),
     lastSeenAt: ago((n * 53) % 3_000),
-    presence: blocked >= 0 ? "Offline" : PRESENCE[n % PRESENCE.length],
+    presence: blocked >= 0 ? "offline" : PRESENCE[n % PRESENCE.length],
     presenceAt: ago((n * 17) % 600),
     isPrivileged,
     countryCode,
@@ -274,7 +271,7 @@ const summary = (username: string, n: number): Summary => {
       lastMessageAt: said.lastAt
     },
     unreadMessages: said.counts.unread,
-    activeTransfers: [...theirDownloads, ...theirUploads].filter((t) => t.state === "InProgress")
+    activeTransfers: [...theirDownloads, ...theirUploads].filter((t) => t.state === "inProgress")
       .length
   };
 };

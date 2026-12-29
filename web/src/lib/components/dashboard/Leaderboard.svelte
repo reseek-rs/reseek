@@ -42,7 +42,7 @@
   // a new range starts over at Count; a background reload of the same range keeps the column
   const sortBy = $derived(picked?.range === range ? picked.by : "Count");
   /** null until the first answer, when a table with no lines is not yet an empty one */
-  let rows = $state.raw<{ Download: Entry[]; Upload: Entry[] } | null>(null);
+  let rows = $state.raw<{ download: Entry[]; upload: Entry[] } | null>(null);
   let loading = $state(true);
   let error = $state("");
 
@@ -55,8 +55,8 @@
     untrack(async () => {
       loading = true;
       const [down, up] = await Promise.all([
-        reports.leaderboard(w, "Download", by),
-        reports.leaderboard(w, "Upload", by)
+        reports.leaderboard(w, "download", by),
+        reports.leaderboard(w, "upload", by)
       ]);
       if (at !== asked) return;
       loading = false;
@@ -64,7 +64,7 @@
       if (!down.ok) error = down.error;
       else if (!up.ok) error = up.error;
       else {
-        rows = { Download: down.data, Upload: up.data };
+        rows = { download: down.data, upload: up.data };
         error = "";
       }
     });
@@ -119,13 +119,13 @@
   ];
   const DIRECTIONS = [
     {
-      direction: "Download" as const,
+      direction: "download" as const,
       title: `Top ${TOP} downloaded from`,
       noun: "downloads",
       Icon: DownloadIcon
     },
     {
-      direction: "Upload" as const,
+      direction: "upload" as const,
       title: `Top ${TOP} uploaded to`,
       noun: "uploads",
       Icon: UploadIcon
@@ -134,7 +134,7 @@
   type Direction = (typeof DIRECTIONS)[number]["direction"];
 
   /** each table's width, which says whether it is narrow */
-  const widths = $state<Record<Direction, number>>({ Download: 0, Upload: 0 });
+  const widths = $state<Record<Direction, number>>({ download: 0, upload: 0 });
   const narrow = (d: Direction) => widths[d] > 0 && widths[d] < NARROW_REM * rem.px;
   const columnsOf = (d: Direction) =>
     COLUMNS.flatMap((c) => {

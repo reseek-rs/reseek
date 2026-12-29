@@ -7,7 +7,7 @@ import { diagnostics, latestProblems, PROBLEMS } from "./diagnostics";
 const state = {
   version: { full: "0.1.0+abc", latest: "0.2.0", isUpdateAvailable: true },
   server: {
-    state: "Connected, LoggedIn",
+    state: "loggedIn",
     address: "server.slsknet.org",
     ipEndPoint: "203.0.113.9:2242",
     listen: {

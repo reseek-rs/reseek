@@ -94,7 +94,7 @@ export class FakeStream {
       server.closeAllConnections();
       await new Promise((done) => server.close(done));
     });
-    const connected = { ...state, server: { ...state.server, isConnected: true } };
+    const connected = { ...state, server: { ...state.server, state: "loggedIn" as const } };
     stream.snapshot("application", () => [
       { type: "application.state", data: connected },
       { type: "application.options", data: options }

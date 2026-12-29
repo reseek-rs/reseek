@@ -8,27 +8,27 @@ import type { Transfer, TransferState } from "#lib/transfers/states.js";
  * fails the type check until it is listed here
  */
 export const TRANSFER_STATES = Object.keys({
-  "Requested": true,
-  "Queued, Locally": true,
-  "Queued, Remotely": true,
-  "Initializing": true,
-  "InProgress": true,
-  "Completed, Succeeded": true,
-  "Completed, Cancelled": true,
-  "Completed, TimedOut": true,
-  "Completed, Errored": true,
-  "Completed, Rejected": true,
-  "Completed, Aborted": true
+  requested: true,
+  queuedLocally: true,
+  queuedRemotely: true,
+  initializing: true,
+  inProgress: true,
+  succeeded: true,
+  canceled: true,
+  timedOut: true,
+  errored: true,
+  rejected: true,
+  aborted: true
 } satisfies Record<TransferState, true>) as TransferState[];
 
 /** A queued download from alice, with `fields` over it */
 export const transfer = (fields: Partial<Transfer> = {}): Transfer => ({
   id: newId(),
   username: "alice",
-  direction: "Download",
+  direction: "download",
   filename: "@@a\\Music\\Album\\01 One.flac",
   size: 1000,
-  state: "Queued, Remotely",
+  state: "queuedRemotely",
   requestedAt: "2026-10-26T10:00:00Z",
   bytesTransferred: 0,
   averageSpeed: 0,
@@ -95,7 +95,7 @@ export const search = (fields: Partial<Schemas["Search"]> = {}): Schemas["Search
   id: newId(),
   searchText: "album",
   token: 1,
-  state: "InProgress",
+  state: "inProgress",
   startedAt: "2026-10-26T10:00:00Z",
   endedAt: null,
   responseCount: 0,

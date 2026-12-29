@@ -54,7 +54,7 @@
 
   let { transfer: t, facts = [], onremove }: Props = $props();
 
-  const direction = $derived<Direction>(t.direction === "Upload" ? "upload" : "download");
+  const direction = $derived<Direction>(t.direction);
   const store = $derived(storeOf(t));
   const can = $derived(rowActions(t, direction));
   const write = $derived(session.can("ReadWrite"));

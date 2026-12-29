@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use api_types::transfers::{TransferDirection, TransferStates};
+use api_types::transfers::{TransferDirection, TransferState};
 use api_types::users::blocking::BlockScope;
 use reseek_shares::lock;
 use soulseek_client::soulseek_proto::queue_count;
@@ -46,7 +46,7 @@ impl Downloads {
       return Err(super::not_found(username, id));
     }
     let record = self.record_of(username, id).await?;
-    if record.state.kind() != TransferStates::QueuedRemotely {
+    if record.state.kind() != TransferState::QueuedRemotely {
       return Err(ServiceError::conflict(
         "Transfer is not queued remotely",
         None,
@@ -150,7 +150,7 @@ impl Downloads {
             rusqlite::params![
               name,
               file,
-              column(TransferStates::QueuedRemotely),
+              column(TransferState::QueuedRemotely),
               direction_text(TransferDirection::Download)
             ],
             |row| row.get::<_, String>(0),
@@ -180,7 +180,7 @@ impl Downloads {
   /// Writes `place` on the download `id` while it is queued by its peer, and pushes it; None
   /// writes it as unknown.
   async fn place(&self, id: Uuid, place: Option<u32>) {
-    let remotely = column(TransferStates::QueuedRemotely);
+    let remotely = column(TransferState::QueuedRemotely);
     let written = self
       .db
       .write(move |conn| {

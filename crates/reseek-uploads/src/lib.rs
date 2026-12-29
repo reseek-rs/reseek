@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
 
 use api_types::live::LiveFrame;
-use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
+use api_types::transfers::{TransferDirection, TransferOutcome, TransferState};
 use cascade::Watcher;
 use reseek_shares::lock;
 use soulseek_client::Client;
@@ -326,10 +326,10 @@ impl Uploads {
   /// until it has written how it ended, so none can be writing this one.
   async fn cancel_unrun(&self, mut record: Record, remove: bool) -> Result<(), ServiceError> {
     let id = record.id;
-    let canceled = TransferStates::Completed(TransferOutcome::Cancelled);
+    let canceled = TransferState::Completed(TransferOutcome::Canceled);
     let exception = reseek_core::wording::CANCELED.to_string();
     let unfinished = record
-      .complete(TransferOutcome::Cancelled, Some(exception.clone()))
+      .complete(TransferOutcome::Canceled, Some(exception.clone()))
       .is_ok();
     if !unfinished && !remove {
       return Ok(());

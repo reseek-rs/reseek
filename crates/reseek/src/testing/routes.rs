@@ -143,7 +143,7 @@ fn query(route: &str) -> Option<&'static str> {
   match route {
     "/api/v0/telemetry/reports/transfers/leaderboard"
     | "/api/v0/telemetry/reports/transfers/exceptions"
-    | "/api/v0/telemetry/reports/transfers/exceptions/pareto" => Some("direction=Download"),
+    | "/api/v0/telemetry/reports/transfers/exceptions/pareto" => Some("direction=download"),
     "/api/v0/messages/search" => Some("q=hello"),
     route if route.ends_with("/export") => Some("format=json"),
     _ => None,

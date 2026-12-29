@@ -431,7 +431,7 @@ describe("a conversation's pane", () => {
     id: localId,
     timestamp: new Date(Date.UTC(2026, 9, 27, 18, 0, localId)).toISOString(),
     username: "alice",
-    direction: "In",
+    direction: "in",
     message: `line ${localId}`,
     isAcknowledged,
     wasReplayed: false,

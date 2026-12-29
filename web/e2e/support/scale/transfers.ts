@@ -14,14 +14,14 @@ const TRACKS = 10;
 const moves = (album: number, track: number) => track === 0 && album < 2;
 
 const ENDED = [
-  "Completed, Succeeded",
-  "Completed, Succeeded",
-  "Completed, Succeeded",
-  "Completed, Succeeded",
-  "Completed, Errored",
-  "Completed, Cancelled",
-  "Queued, Remotely",
-  "Queued, Locally"
+  "succeeded",
+  "succeeded",
+  "succeeded",
+  "succeeded",
+  "errored",
+  "canceled",
+  "queuedRemotely",
+  "queuedLocally"
 ] as const;
 
 /** How often the moving downloads say how far they are, as the daemon does */
@@ -44,7 +44,7 @@ export const manyDownloads = async (page: Page, stream: FakeStream) => {
       const name = sharedFile(user, album, track);
       if (!moves(album, track)) return transfer(name, pick(random, ENDED), size, user);
       const made: Transfer = {
-        ...transfer(name, "InProgress", size, user),
+        ...transfer(name, "inProgress", size, user),
         averageSpeed: between(random, 200_000, 4_000_000),
         startedAt: "2026-10-26T10:00:05Z"
       };

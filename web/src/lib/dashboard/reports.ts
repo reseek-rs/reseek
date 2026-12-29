@@ -1,9 +1,8 @@
 import { api, type Schemas } from "#lib/api/client.js";
 import { call } from "#lib/request.js";
-import { FAILED_OUTCOMES } from "#lib/transfers/states.js";
+import { type Direction, FAILED_OUTCOMES } from "#lib/transfers/states.js";
 
-export type Direction = "Upload" | "Download";
-export type Summaries = Schemas["DirectionSummaries"]["Upload"];
+export type Summaries = Schemas["DirectionSummaries"]["upload"];
 export type Window = { start: string; end: string };
 
 /** The ranges the dashboard offers: how many days back, and how many buckets the chart has */
@@ -135,8 +134,8 @@ export type Point = {
 export const chartData = (histogram: Record<string, Schemas["DirectionSummaries"]>): Point[] =>
   Object.entries(histogram)
     .map(([at, bucket]): Point => {
-      const u = bucket.Upload;
-      const d = bucket.Download;
+      const u = bucket.upload;
+      const d = bucket.download;
       const uploadCount = sumCounts(u);
       const downloadCount = sumCounts(d);
       const uploadErrors = errorCount(u);
@@ -153,9 +152,9 @@ export const chartData = (histogram: Record<string, Schemas["DirectionSummaries"
         downloadErrors,
         uploadErrorRate: uploadCount ? (uploadErrors / uploadCount) * 100 : 0,
         downloadErrorRate: downloadCount ? (downloadErrors / downloadCount) * 100 : 0,
-        uploadSpeed: u.Succeeded?.averageSpeed ?? 0,
-        downloadSpeed: d.Succeeded?.averageSpeed ?? 0,
-        uploadWait: u.Succeeded?.averageWait ?? 0,
+        uploadSpeed: u.succeeded?.averageSpeed ?? 0,
+        downloadSpeed: d.succeeded?.averageSpeed ?? 0,
+        uploadWait: u.succeeded?.averageWait ?? 0,
         shareRatio: downloadBytes ? uploadBytes / downloadBytes : 0
       };
     })
@@ -163,8 +162,8 @@ export const chartData = (histogram: Record<string, Schemas["DirectionSummaries"
 
 /** The four tiles: bytes and files moved by succeeded transfers, the ratio, the peers */
 export const tiles = (summary: Schemas["SummaryReport"]) => {
-  const down = summary.Download.Succeeded;
-  const up = summary.Upload.Succeeded;
+  const down = summary.download.succeeded;
+  const up = summary.upload.succeeded;
   const downloaded = down?.totalBytes ?? 0;
   const uploaded = up?.totalBytes ?? 0;
   return {
@@ -189,8 +188,8 @@ export const merged = <T>(
   n = TOP
 ): (T & { direction: Direction })[] =>
   [
-    ...upload.map((r) => ({ ...r, direction: "Upload" as const })),
-    ...download.map((r) => ({ ...r, direction: "Download" as const }))
+    ...upload.map((r) => ({ ...r, direction: "upload" as const })),
+    ...download.map((r) => ({ ...r, direction: "download" as const }))
   ]
     .toSorted(rank)
     .slice(0, n);
@@ -206,12 +205,12 @@ export type Outcome = { direction: string; succeeded: number; failed: number; ca
 export const outcomes = (summary: Schemas["SummaryReport"]): Outcome[] =>
   (
     [
-      ["Downloads", summary.Download],
-      ["Uploads", summary.Upload]
+      ["Downloads", summary.download],
+      ["Uploads", summary.upload]
     ] as const
   ).map(([direction, d]) => ({
     direction,
-    succeeded: d.Succeeded?.count ?? 0,
+    succeeded: d.succeeded?.count ?? 0,
     failed: errorCount(d),
-    canceled: d.Cancelled?.count ?? 0
+    canceled: d.canceled?.count ?? 0
   }));

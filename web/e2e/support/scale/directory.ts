@@ -8,7 +8,7 @@ const USERS = 5_000;
 /** The most users the daemon gives in one page */
 const PAGE_MAX = 500;
 
-const PRESENCE = ["Offline", "Offline", "Away", "Online"] as const;
+const PRESENCE = ["offline", "offline", "away", "online"] as const;
 const COUNTRIES = ["NL", "DE", "US", "FR", "JP", "BR"] as const;
 
 /**

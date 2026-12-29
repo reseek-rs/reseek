@@ -40,7 +40,7 @@ const privateMessages = (username: string, n: number, count: number): PrivateMes
     id: n * 1000 + i + 1,
     username,
     timestamp: ago((count - i) * (7 + n) + n * 40),
-    direction: (i + n) % 3 === 0 ? "Out" : "In",
+    direction: (i + n) % 3 === 0 ? "out" : "in",
     message: SAID[(i * 5 + n * 3) % SAID.length],
     isAcknowledged: i < count - (n % 4),
     wasReplayed: false,
@@ -66,7 +66,7 @@ const NOTICES: PrivateMessage[] = [
   id: 9000 + i,
   username: SERVER,
   timestamp: ago(600 - i * 200),
-  direction: "In",
+  direction: "in",
   message,
   isAcknowledged: true,
   wasReplayed: false,
@@ -75,7 +75,7 @@ const NOTICES: PrivateMessage[] = [
 
 const conversation = (username: string, n: number): Schemas["Conversation"] => {
   const messages = MESSAGES.get(username) ?? [];
-  const unread = messages.filter((m) => !m.isAcknowledged && m.direction === "In").length;
+  const unread = messages.filter((m) => !m.isAcknowledged && m.direction === "in").length;
   return {
     username,
     isActive: true,
@@ -95,9 +95,9 @@ export const conversations = () => PEERS.map(conversation);
 export const messageFigures = (username: string) => {
   const messages = MESSAGES.get(username) ?? [];
   const counts: Schemas["MessageCounts"] = {
-    in: messages.filter((m) => m.direction === "In").length,
-    out: messages.filter((m) => m.direction === "Out").length,
-    unread: messages.filter((m) => !m.isAcknowledged && m.direction === "In").length
+    in: messages.filter((m) => m.direction === "in").length,
+    out: messages.filter((m) => m.direction === "out").length,
+    unread: messages.filter((m) => !m.isAcknowledged && m.direction === "in").length
   };
   return { counts, lastAt: messages.at(-1)?.timestamp ?? null };
 };
@@ -196,7 +196,7 @@ const roomDetail = (r: RoomFixture): Schemas["Room"] => ({
   users: [
     ...r.members.map((username, i) => ({
       username,
-      status: i % 6 === 5 ? ("Away" as const) : ("Online" as const),
+      status: i % 6 === 5 ? ("away" as const) : ("online" as const),
       averageSpeed: 150_000 + ((i * 711_013) % 9_000_000),
       uploadCount: (i * 37) % 900,
       fileCount: (i * 4_219) % 60_000,
@@ -207,7 +207,7 @@ const roomDetail = (r: RoomFixture): Schemas["Room"] => ({
     })),
     {
       username: ME,
-      status: "Online",
+      status: "online",
       averageSpeed: 2_412_000,
       uploadCount: 3_917,
       fileCount: 18_406,
@@ -356,7 +356,7 @@ const saveAs = (kind: string, name: string, query: URLSearchParams) => ({
 const conversationExport = (username: string) => {
   const messages = username === SERVER ? NOTICES : (MESSAGES.get(username) ?? []);
   return exported(
-    messages.map((m) => ({ ...m, author: m.direction === "In" ? m.username : ME })),
+    messages.map((m) => ({ ...m, author: m.direction === "in" ? m.username : ME })),
     messages
   );
 };

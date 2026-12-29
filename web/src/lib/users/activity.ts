@@ -16,10 +16,10 @@ const told = (line: Line): Omit<Entry, "at"> => {
     case "transfer": {
       const key = `t:${line.id}`;
       const name = getFileName(line.filename);
-      const what = line.direction === "Upload" ? "Upload of" : "Download of";
+      const what = line.direction === "upload" ? "Upload of" : "Download of";
       if (!isEnded(line.state)) return { key, text: `${what} ${name} requested` };
       if (isSucceeded(line.state)) {
-        const done = line.direction === "Upload" ? "Uploaded" : "Downloaded";
+        const done = line.direction === "upload" ? "Uploaded" : "Downloaded";
         return { key, text: `${done} ${name}` };
       }
       const why = line.exception ? `: ${line.exception}` : "";

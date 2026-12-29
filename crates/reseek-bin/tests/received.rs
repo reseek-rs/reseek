@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use api_client::Client;
 use api_types::options::OptionsPatch;
-use api_types::transfers::{Transfer, TransferDirection, TransferOutcome, TransferStates};
+use api_types::transfers::{Transfer, TransferDirection, TransferOutcome, TransferState};
 use api_types::users::BuddyChange;
 use serde_json::json;
 use soulseek_client::{Config, ErrorKind};
@@ -155,7 +155,7 @@ async fn a_file_sent_unasked_is_taken_only_from_a_buddy_on_their_own_address() {
   let received = download_of(&api, &sender.username, GIFT, "landed", moved).await;
   assert_eq!(
     received.state,
-    TransferStates::Completed(TransferOutcome::Succeeded)
+    TransferState::Completed(TransferOutcome::Succeeded)
   );
   let path = dir
     .path()
@@ -176,7 +176,7 @@ async fn a_file_sent_unasked_is_taken_only_from_a_buddy_on_their_own_address() {
     .await
     .unwrap();
   download_when(&api, &sender.username, id, "canceled", |t| {
-    t.state == TransferStates::Completed(TransferOutcome::Cancelled)
+    t.state == TransferState::Completed(TransferOutcome::Canceled)
   })
   .await;
   assert!(
@@ -266,7 +266,7 @@ async fn a_file_sent_unasked_never_replaces_a_file_and_keeps_its_size() {
   .await;
   assert_eq!(
     disputed.state,
-    TransferStates::Completed(TransferOutcome::Aborted)
+    TransferState::Completed(TransferOutcome::Aborted)
   );
   assert_eq!(
     disputed.exception.as_deref(),

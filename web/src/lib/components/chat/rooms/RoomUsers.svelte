@@ -51,7 +51,7 @@
   const filters = $derived(typedFilter(typed, () => (typed = "")));
   let adding = $state("");
 
-  const PRESENCE = { Online: 0, Away: 1, Offline: 2 } as const;
+  const PRESENCE = { online: 0, away: 1, offline: 2 } as const;
   const blocked = (name: string) => users.blocked.has(name);
   const order = (a: RoomUser, b: RoomUser) =>
     Number(blocked(a.username)) - Number(blocked(b.username)) ||
@@ -59,7 +59,7 @@
     byName.compare(a.username, b.username);
 
   const all = $derived(members.users.rows);
-  const online = $derived(all.filter((u) => u.status === "Online").length);
+  const online = $derived(all.filter((u) => u.status === "online").length);
   const us = $derived(app.state?.user.username ?? "");
   const role = $derived(session.can("ReadWrite") ? members.roleOf(us) : null);
   const room = $derived(members.room);

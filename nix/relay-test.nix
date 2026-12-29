@@ -244,6 +244,8 @@ in
       users = {"controller": "${users.controller}", "peer": "${users.peer}"}
       agent_files = ${builtins.toJSON agentFiles}
       secrets = ${builtins.toJSON (lib.attrValues secrets)}
+      # the states a transfer ends in
+      finished_states = {"succeeded", "canceled", "timedOut", "errored", "rejected", "aborted"}
 
 
       def api(node: Any, path: str, method: str = "GET", body: Any = None) -> Any:
@@ -322,7 +324,7 @@ in
           return until(
               node,
               f"the download {download_id} succeeding",
-              lambda t: t["state"] == "Completed, Succeeded",
+              lambda t: t["state"] == "succeeded",
               f"transfers/downloads/{user(username)}/{download_id}",
               seconds,
           )
@@ -359,10 +361,10 @@ in
           controller.wait_until_succeeds(
               "curl -sSf --cacert /tmp/pebble.pem https://${host}/health", timeout=180
           )
-          until(controller, "the controller logged in", lambda s: s["server"]["isLoggedIn"])
+          until(controller, "the controller logged in", lambda s: s["server"]["state"] == "loggedIn")
           peer.wait_for_unit("reseek.service")
           peer.wait_for_open_port(5030)
-          until(peer, "the peer logged in", lambda s: s["server"]["isLoggedIn"])
+          until(peer, "the peer logged in", lambda s: s["server"]["state"] == "loggedIn")
           # the agent's machine trusts the test CA as update-ca-certificates would make it: in the
           # system bundle
           pem = controller.succeed("cat /tmp/pebble.pem")
@@ -424,7 +426,7 @@ in
           until(
               peer,
               "the download moving bytes",
-              lambda t: t["state"] == "InProgress" and t["bytesTransferred"] > 0,
+              lambda t: t["state"] == "inProgress" and t["bytesTransferred"] > 0,
               f"{path}/{cut_id}",
           )
           agent.block()
@@ -440,11 +442,11 @@ in
               until(
                   controller,
                   "the cut upload ending",
-                  lambda groups: all(u["state"].startswith("Completed") for u in cut_uploads(groups)),
+                  lambda groups: all(u["state"] in finished_states for u in cut_uploads(groups)),
                   "transfers/uploads",
               )
           )
-          assert upload["state"] == "Completed, Errored", f"the cut upload: {upload}"
+          assert upload["state"] == "errored", f"the cut upload: {upload}"
           assert upload["exception"] == "the agent disconnected while it sent the file", (
               f"the cut upload: {upload}"
           )
@@ -453,7 +455,7 @@ in
           until(
               peer,
               "the download asking again while the agent is away",
-              lambda t: t["attempts"] >= 3 and not t["state"].startswith("Completed"),
+              lambda t: t["attempts"] >= 3 and t["state"] not in finished_states,
               f"{path}/{cut_id}",
           )
           agent.unblock()
@@ -468,7 +470,7 @@ in
           until(
               peer,
               "the download moving bytes",
-              lambda t: t["state"] == "InProgress" and t["bytesTransferred"] > 0,
+              lambda t: t["state"] == "inProgress" and t["bytesTransferred"] > 0,
               f"transfers/downloads/{user(users['controller'])}/{restart_id}",
           )
           before = main_pid(agent, "reseek-agent")

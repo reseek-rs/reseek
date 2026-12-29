@@ -300,13 +300,13 @@ async fn requests_are_checked_before_any_service_is_asked() {
     ),
     (
       "GET",
-      "/api/v0/transfers/downloads/list?state=failed".into(),
+      "/api/v0/transfers/downloads/list?state=Failed".into(),
       None,
       400,
     ),
     (
       "GET",
-      "/api/v0/transfers/downloads/list?state=Failed&state=Queued%2C%20Remotely".into(),
+      "/api/v0/transfers/downloads/list?state=failed&state=queuedRemotely".into(),
       None,
       200,
     ),
@@ -317,7 +317,7 @@ async fn requests_are_checked_before_any_service_is_asked() {
       None,
       400,
     ),
-    ("GET", "/api/v0/users?presence=online".into(), None, 400),
+    ("GET", "/api/v0/users?presence=Online".into(), None, 400),
     (
       "GET",
       "/api/v0/users/alice/browse?username=".into(),
@@ -436,7 +436,13 @@ async fn requests_are_checked_before_any_service_is_asked() {
     ),
     (
       "GET",
-      format!("{leaderboard}?direction=Download&sortBy=bogus"),
+      format!("{leaderboard}?direction=download&sortBy=bogus"),
+      None,
+      400,
+    ),
+    (
+      "GET",
+      format!("{leaderboard}?direction=Download"),
       None,
       400,
     ),
@@ -484,16 +490,16 @@ async fn a_method_a_route_does_not_take_is_answered_405_with_an_error_body() {
 
 #[tokio::test]
 async fn a_transfer_listing_takes_every_state_and_refuses_one_it_does_not_know() {
-  use api_types::transfers::{TransferStateCategory, TransferStates};
+  use api_types::transfers::{TransferState, TransferStateCategory};
 
   let app = app(CONFIG, &[]).await;
   let names: Vec<&str> = TransferStateCategory::ALL
     .map(TransferStateCategory::as_str)
     .into_iter()
-    .chain(TransferStates::ALL.map(TransferStates::as_str))
+    .chain(TransferState::ALL.map(TransferState::as_str))
     .collect();
   for direction in ["downloads", "uploads"] {
-    let uri = format!("/api/v0/transfers/{direction}/list?state=Failed&state=Bogus");
+    let uri = format!("/api/v0/transfers/{direction}/list?state=failed&state=Bogus");
     let answer = app.send(request("GET", &uri, None)).await;
     assert_eq!(answer.status, 400, "{uri}");
     let body = answer.json();

@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
+use api_types::transfers::{TransferDirection, TransferOutcome, TransferState};
 use chrono::Utc;
 use reseek_shares::db::{Database, DbError, timestamp};
 use rusqlite::params;
@@ -27,10 +27,10 @@ pub const SHUT_DOWN: &str = "Application shut down";
 pub type Resumable = BTreeMap<Uuid, Vec<Group>>;
 
 /// Ends every transfer left unfinished but the paused downloads, removed ones included, as
-/// `Completed, Errored` with [`SHUT_DOWN`] at the time of this call, adding the state to each
+/// `errored` with [`SHUT_DOWN`] at the time of this call, adding the state to each
 /// one's history and marking the downloads among them resumable. Returns how many it ended.
 pub async fn end_unfinished(db: &Database) -> Result<usize, DbError> {
-  let errored = TransferStates::Completed(TransferOutcome::Errored);
+  let errored = TransferState::Completed(TransferOutcome::Errored);
   let now = timestamp(Utc::now());
   let ended = db
     .write(move |conn| {
@@ -213,7 +213,7 @@ mod tests {
   use crate::{Record, store};
 
   /// the state a transfer left unfinished ends in
-  const STOPPED: TransferStates = TransferStates::Completed(TransferOutcome::Errored);
+  const STOPPED: TransferState = TransferState::Completed(TransferOutcome::Errored);
 
   #[tokio::test]
   async fn unfinished_transfers_end_errored_and_finished_ones_stay() {
@@ -221,30 +221,26 @@ mod tests {
     let queued = Row::new(
       "alice",
       TransferDirection::Download,
-      TransferStates::QueuedRemotely,
+      TransferState::QueuedRemotely,
     );
     let removed = Row {
       removed: true,
       ..Row::new(
         "alice",
         TransferDirection::Download,
-        TransferStates::InProgress,
+        TransferState::InProgress,
       )
     };
-    let uploading = Row::new("bob", TransferDirection::Upload, TransferStates::InProgress);
+    let uploading = Row::new("bob", TransferDirection::Upload, TransferState::InProgress);
     let done = Row {
       ended_at: Some(Utc::now()),
       ..Row::new(
         "carol",
         TransferDirection::Download,
-        TransferStates::Completed(TransferOutcome::Succeeded),
+        TransferState::Completed(TransferOutcome::Succeeded),
       )
     };
-    let odd = Row::new(
-      "dave",
-      TransferDirection::Upload,
-      TransferStates::InProgress,
-    );
+    let odd = Row::new("dave", TransferDirection::Upload, TransferState::InProgress);
     insert(
       &db,
       vec![
@@ -267,7 +263,7 @@ mod tests {
     .await
     .unwrap();
     assert_eq!(end_unfinished(&db).await.unwrap(), 4);
-    let rows: Vec<(String, TransferStates, Option<String>, bool)> = db
+    let rows: Vec<(String, TransferState, Option<String>, bool)> = db
       .read(|conn| {
         conn
           .prepare("SELECT Id, State, Exception, EndedAt IS NOT NULL FROM Transfers")?
@@ -293,7 +289,7 @@ mod tests {
     for row in [&queued, &removed, &uploading, &odd] {
       let id = row.id;
       let history = db.read(move |conn| store::history(conn, id)).await.unwrap();
-      let states: Vec<TransferStates> = history.iter().map(|change| change.state).collect();
+      let states: Vec<TransferState> = history.iter().map(|change| change.state).collect();
       assert_eq!(states, [STOPPED], "{id}");
     }
     let id = done.id;
@@ -323,7 +319,7 @@ mod tests {
     let mut kept = Row::new(
       "alice",
       TransferDirection::Download,
-      TransferStates::QueuedLocally,
+      TransferState::QueuedLocally,
     );
     kept.filename = "a\\one.flac".to_string();
     let removed = Row {
@@ -331,7 +327,7 @@ mod tests {
       ..Row::new(
         "alice",
         TransferDirection::Download,
-        TransferStates::InProgress,
+        TransferState::InProgress,
       )
     };
     insert(&db, vec![kept, removed]).await;

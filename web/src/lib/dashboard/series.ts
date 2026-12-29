@@ -1,5 +1,7 @@
+import type { Direction } from "#lib/transfers/states.js";
+
 import type { Unit } from "./chart";
-import type { Direction, Point } from "./reports";
+import type { Point } from "./reports";
 
 /** A line of a history chart: what it plots, its name and color token */
 export type Series = {
@@ -28,13 +30,13 @@ export const VIEWS: (ChartView & { id: ViewId; label: string })[] = [
       {
         key: "uploadBytes",
         name: "Upload size",
-        direction: "Upload",
+        direction: "upload",
         color: UPLOAD
       },
       {
         key: "downloadBytes",
         name: "Download size",
-        direction: "Download",
+        direction: "download",
         color: DOWNLOAD
       }
     ]
@@ -47,13 +49,13 @@ export const VIEWS: (ChartView & { id: ViewId; label: string })[] = [
       {
         key: "uploadCount",
         name: "Upload count",
-        direction: "Upload",
+        direction: "upload",
         color: UPLOAD
       },
       {
         key: "downloadCount",
         name: "Download count",
-        direction: "Download",
+        direction: "download",
         color: DOWNLOAD
       }
     ]
@@ -66,13 +68,13 @@ export const VIEWS: (ChartView & { id: ViewId; label: string })[] = [
       {
         key: "uploadSpeed",
         name: "Upload speed",
-        direction: "Upload",
+        direction: "upload",
         color: UPLOAD
       },
       {
         key: "downloadSpeed",
         name: "Download speed",
-        direction: "Download",
+        direction: "download",
         color: DOWNLOAD
       }
     ]
@@ -85,13 +87,13 @@ export const VIEWS: (ChartView & { id: ViewId; label: string })[] = [
       {
         key: "uploadErrorRate",
         name: "Upload error rate",
-        direction: "Upload",
+        direction: "upload",
         color: UPLOAD
       },
       {
         key: "downloadErrorRate",
         name: "Download error rate",
-        direction: "Download",
+        direction: "download",
         color: DOWNLOAD
       }
     ]
@@ -117,13 +119,13 @@ export const ERRORS: ChartView = {
     {
       key: "uploadErrors",
       name: "Upload errors",
-      direction: "Upload",
+      direction: "upload",
       color: UPLOAD
     },
     {
       key: "downloadErrors",
       name: "Download errors",
-      direction: "Download",
+      direction: "download",
       color: DOWNLOAD
     }
   ]

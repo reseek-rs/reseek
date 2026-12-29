@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use super::{Transfer, TransferStates, unknown};
+use super::{Transfer, TransferState, unknown};
 
 /// One peer's transfers in one direction, grouped by remote directory, in the order the
 /// transfers were first asked for.
@@ -71,20 +71,20 @@ pub struct TransferQuery {
 /// A named set of transfer states.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TransferStateCategory {
-  /// `Requested` and every `Queued` state
+  /// `requested`, `queuedLocally` and `queuedRemotely`
   Queued,
-  /// `Initializing` and `InProgress`
+  /// `initializing` and `inProgress`
   InProgress,
-  /// every `Completed` state
+  /// every finished state
   Completed,
-  /// `Completed, Succeeded`
+  /// `succeeded`
   Successful,
-  /// every `Completed` state other than `Completed, Succeeded`
+  /// every finished state other than `succeeded`
   Failed,
-  /// `Completed` with `TimedOut`, `Errored`, `Rejected` or `Aborted`
-  Errored,
-  /// `Completed, Cancelled`
-  Cancelled,
+  /// `timedOut`, `errored`, `rejected` and `aborted`
+  Faulted,
+  /// `canceled`
+  Canceled,
 }
 
 impl TransferStateCategory {
@@ -95,20 +95,20 @@ impl TransferStateCategory {
     Self::Completed,
     Self::Successful,
     Self::Failed,
-    Self::Errored,
-    Self::Cancelled,
+    Self::Faulted,
+    Self::Canceled,
   ];
 
   /// The category as it is written.
   pub fn as_str(self) -> &'static str {
     match self {
-      Self::Queued => "Queued",
-      Self::InProgress => "InProgress",
-      Self::Completed => "Completed",
-      Self::Successful => "Successful",
-      Self::Failed => "Failed",
-      Self::Errored => "Errored",
-      Self::Cancelled => "Cancelled",
+      Self::Queued => "queued",
+      Self::InProgress => "inProgress",
+      Self::Completed => "completed",
+      Self::Successful => "successful",
+      Self::Failed => "failed",
+      Self::Faulted => "faulted",
+      Self::Canceled => "canceled",
     }
   }
 }
@@ -149,15 +149,15 @@ impl utoipa::PartialSchema for TransferStateCategory {
 
 impl ToSchema for TransferStateCategory {}
 
-/// A transfer state filter: a category name such as `"Failed"`, or an exact state such as
-/// `"Queued, Remotely"`. A name that is both, such as `"InProgress"`, is the category.
+/// A transfer state filter: a category name such as `"failed"`, or an exact state such as
+/// `"queuedRemotely"`. A name that is both, such as `"inProgress"`, is the category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, ToSchema)]
 #[serde(untagged)]
 pub enum TransferStateFilter {
   /// every state in the category
   Category(TransferStateCategory),
   /// exactly this state
-  State(TransferStates),
+  State(TransferState),
 }
 
 impl std::str::FromStr for TransferStateFilter {
@@ -171,8 +171,8 @@ impl std::str::FromStr for TransferStateFilter {
       return Ok(Self::State(state));
     }
     let categories = TransferStateCategory::ALL.map(TransferStateCategory::as_str);
-    let states = TransferStates::ALL
-      .map(TransferStates::as_str)
+    let states = TransferState::ALL
+      .map(TransferState::as_str)
       .into_iter()
       .filter(|state| !categories.contains(state));
     Err(unknown(
@@ -260,33 +260,38 @@ fn default_list_limit() -> u32 {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::transfers::TransferOutcome;
 
   #[test]
   fn state_filters_read_categories_before_exact_states() {
     let read = |text: &str| serde_json::from_str::<TransferStateFilter>(text).unwrap();
     assert_eq!(
-      read("\"Failed\""),
+      read("\"failed\""),
       TransferStateFilter::Category(TransferStateCategory::Failed)
     );
     assert_eq!(
-      read("\"InProgress\""),
+      read("\"inProgress\""),
       TransferStateFilter::Category(TransferStateCategory::InProgress)
     );
     assert_eq!(
-      read("\"Queued, Remotely\""),
-      TransferStateFilter::State(TransferStates::QueuedRemotely)
+      read("\"errored\""),
+      TransferStateFilter::State(TransferState::Completed(TransferOutcome::Errored))
     );
     assert_eq!(
-      read("\"Requested\""),
-      TransferStateFilter::State(TransferStates::Requested)
+      read("\"queuedRemotely\""),
+      TransferStateFilter::State(TransferState::QueuedRemotely)
     );
-    assert!(serde_json::from_str::<TransferStateFilter>("\"failed\"").is_err());
+    assert_eq!(
+      read("\"requested\""),
+      TransferStateFilter::State(TransferState::Requested)
+    );
+    assert!(serde_json::from_str::<TransferStateFilter>("\"Failed\"").is_err());
   }
 
   #[test]
   fn an_unknown_state_category_or_filter_is_refused_naming_the_valid_ones() {
     let refused = [
-      "x".parse::<TransferStates>().unwrap_err(),
+      "x".parse::<TransferState>().unwrap_err(),
       "x".parse::<TransferStateCategory>().unwrap_err(),
       "x".parse::<TransferStateFilter>().unwrap_err(),
     ];
@@ -301,7 +306,7 @@ mod tests {
         "unknown transfer state `x`"
       ]
     );
-    assert!(refused[0].ends_with("`Completed, Rejected`, `Completed, Aborted`"));
-    assert!(refused[1].ends_with("`Errored`, `Cancelled`"));
+    assert!(refused[0].ends_with("`rejected`, `aborted`"));
+    assert!(refused[1].ends_with("`faulted`, `canceled`"));
   }
 }

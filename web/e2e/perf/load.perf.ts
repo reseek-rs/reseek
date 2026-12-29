@@ -34,7 +34,9 @@ const read = async <T>(page: Page, path: string): Promise<T> => {
 /** The results of a search the daemon holds that has finished, if it holds one */
 const finishedSearch = async (page: Page): Promise<Screen | null> => {
   const searches = await read<Schemas["Search"][]>(page, "searches");
-  const search = searches.find((s) => s.state.startsWith("Completed") && s.responseCount > 0);
+  const search = searches.find(
+    (s) => !["requested", "queued", "inProgress"].includes(s.state) && s.responseCount > 0
+  );
   return search ? { name: "search results", path: `/searches/${search.id}`, content: "h2" } : null;
 };
 

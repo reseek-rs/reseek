@@ -1,7 +1,7 @@
 //! A user's activity through the API: the kinds merged newest first, and read on page by page.
 
 use api_types::events::{Event, UnblockReason, UserBlocked, UserUnblocked};
-use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
+use api_types::transfers::{TransferDirection, TransferOutcome, TransferState};
 use api_types::users::blocking::BlockScope;
 use chrono::{DateTime, Utc};
 use reseek::testing::{TRUSTED, app};
@@ -26,7 +26,7 @@ async fn a_users_activity_is_merged_newest_first_and_read_on_from_a_page() {
   let mut ended = Row::new(
     "alice",
     TransferDirection::Download,
-    TransferStates::Completed(TransferOutcome::Errored),
+    TransferState::Completed(TransferOutcome::Errored),
   );
   ended.filename = "@@a\\one.flac".to_string();
   ended.requested_at = at("07:00:00");
@@ -36,11 +36,11 @@ async fn a_users_activity_is_merged_newest_first_and_read_on_from_a_page() {
   let mut waiting = Row::new(
     "alice",
     TransferDirection::Upload,
-    TransferStates::QueuedLocally,
+    TransferState::QueuedLocally,
   );
   waiting.filename = "@@b\\two.flac".to_string();
   waiting.requested_at = at("09:00:00");
-  let other = Row::new("bob", TransferDirection::Upload, TransferStates::InProgress);
+  let other = Row::new("bob", TransferDirection::Upload, TransferState::InProgress);
   insert(&app.state.transfers, vec![ended, waiting, other]).await;
 
   // late in the evening and past midnight in Tokyo, nine hours ahead
@@ -103,13 +103,13 @@ async fn a_users_activity_is_merged_newest_first_and_read_on_from_a_page() {
 
   let rest = [
     json!({
-      "kind": "transfer", "at": at("12:00:00"), "direction": "Download",
-      "filename": "@@a\\one.flac", "state": "Completed, Errored",
+      "kind": "transfer", "at": at("12:00:00"), "direction": "download",
+      "filename": "@@a\\one.flac", "state": "errored",
       "exception": "Connection reset"
     }),
     json!({
-      "kind": "transfer", "at": at("09:00:00"), "direction": "Upload",
-      "filename": "@@b\\two.flac", "state": "Queued, Locally", "exception": null
+      "kind": "transfer", "at": at("09:00:00"), "direction": "upload",
+      "filename": "@@b\\two.flac", "state": "queuedLocally", "exception": null
     }),
     json!({ "kind": "unblocked", "at": at("08:00:00"), "reason": "expired", "by": null }),
   ];

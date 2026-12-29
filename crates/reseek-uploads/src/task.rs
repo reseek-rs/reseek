@@ -12,7 +12,7 @@ use std::time::Duration;
 use api_types::events::{Event, UploadFileComplete};
 use api_types::live::LiveFrame;
 use api_types::relay::RelayUploadOutcome;
-use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
+use api_types::transfers::{TransferDirection, TransferOutcome, TransferState};
 use chrono::Utc;
 use reseek_shares::LogLimiter;
 use reseek_shares::lock;
@@ -66,7 +66,7 @@ fn outcome(failed: &Failed) -> TransferOutcome {
     Failed::Gone => return TransferOutcome::Aborted,
   };
   match error.kind() {
-    ErrorKind::Canceled => TransferOutcome::Cancelled,
+    ErrorKind::Canceled => TransferOutcome::Canceled,
     ErrorKind::Timeout => TransferOutcome::TimedOut,
     ErrorKind::TransferRejected => TransferOutcome::Rejected,
     ErrorKind::FileNotFound => TransferOutcome::Aborted,
@@ -193,7 +193,7 @@ impl Uploads {
         let ended = ended.map(|snapshot| {
           let snapshot = *snapshot;
           let outcome = match state::reported(snapshot.state) {
-            TransferStates::Completed(outcome) if !gone => outcome,
+            TransferState::Completed(outcome) if !gone => outcome,
             _ => outcome(&failed),
           };
           (snapshot, outcome)
@@ -380,7 +380,7 @@ impl Uploads {
   /// the task to write.
   async fn state_changed(&self, record: &mut Record, snapshot: Snapshot) {
     let state = state::reported(snapshot.state);
-    if let TransferStates::Completed(_) = state {
+    if let TransferState::Completed(_) = state {
       return;
     }
     // records are left as they are once the daemon stops
@@ -392,11 +392,11 @@ impl Uploads {
       return warn!(%refused, "upload state not recorded");
     }
     record.take_figures(&snapshot);
-    if state == TransferStates::Initializing && previous != state {
+    if state == TransferState::Initializing && previous != state {
       // the server never pushes what a user shares, and their group depends on it
       self.users.refetch_statistics(&record.username);
     }
-    if state == TransferStates::InProgress && previous != state {
+    if state == TransferState::InProgress && previous != state {
       info!(
         filename = record.filename,
         start = snapshot.start_offset,
@@ -481,7 +481,7 @@ impl Uploads {
       .and_then(|entry| entry.reason);
     let outcome = ended.map_or_else(|| outcome(failed), |(_, outcome)| *outcome);
     let exception = match canceled_for {
-      Some(why) if outcome == TransferOutcome::Cancelled => why.to_string(),
+      Some(why) if outcome == TransferOutcome::Canceled => why.to_string(),
       _ => reason(failed),
     };
     if let Err(refused) = record.complete(outcome, Some(exception)) {
@@ -555,7 +555,7 @@ mod tests {
       ),
       (
         Failed::Client(canceled),
-        TransferOutcome::Cancelled,
+        TransferOutcome::Canceled,
         CANCELED,
       ),
     ] {

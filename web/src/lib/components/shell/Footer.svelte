@@ -25,14 +25,14 @@
 
   const connected = $derived(app.isServerConnected);
   const username = $derived(app.state?.user.username);
-  const away = $derived(app.state?.user.status === "Away");
+  const away = $derived(app.state?.user.status === "away");
   const canSet = $derived(session.can("ReadWrite"));
   const setting = new Busy();
   const setStatus = () =>
     setting.run(() =>
       call(() =>
         api.PUT("/api/v0/application/status", {
-          body: { status: away ? "Online" : "Away" }
+          body: { status: away ? "online" : "away" }
         })
       )
     );

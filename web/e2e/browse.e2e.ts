@@ -113,7 +113,7 @@ test("a file downloaded from its row shows it queued, then done", async ({ page 
   await expect(row).toContainText("Queued");
 
   // the daemon lists it finished, and the screen reads the list again
-  const done = transfer(`${MUSIC}\\Bootlegs\\B01.flac`, "Completed, Succeeded", 1000, "carol");
+  const done = transfer(`${MUSIC}\\Bootlegs\\B01.flac`, "succeeded", 1000, "carol");
   downloads = [{ ...done, id: "d1", percentComplete: 100, bytesTransferred: 1000 }];
   await page.mouse.move(0, 0);
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

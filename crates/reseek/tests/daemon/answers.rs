@@ -3,7 +3,7 @@
 //! queue, and the reason a download is refused, asked as members, as a stranger in a member's name
 //! and as a blocked user.
 
-use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates};
+use api_types::transfers::{TransferDirection, TransferOutcome, TransferState};
 use chrono::Utc;
 use reseek::testing::soulseek::Server;
 use reseek::testing::{SCAN, TRUSTED, TestApp};
@@ -118,7 +118,7 @@ impl Asked {
     let mut sent = Row::new(
       username,
       TransferDirection::Upload,
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
     );
     let now = Utc::now();
     (sent.started_at, sent.ended_at) = (Some(now), Some(now));
@@ -130,7 +130,7 @@ impl Asked {
     let queued = Row::new(
       username,
       TransferDirection::Upload,
-      TransferStates::QueuedLocally,
+      TransferState::QueuedLocally,
     );
     insert(&self.app.state.transfers, vec![queued]).await;
   }

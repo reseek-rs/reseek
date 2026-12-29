@@ -151,7 +151,7 @@ mod tests {
   use super::*;
   use crate::reports::tests::{at, row};
   use api_types::transfers::TransferDirection::Upload;
-  use api_types::transfers::{TransferOutcome, TransferStates};
+  use api_types::transfers::{TransferOutcome, TransferState};
   use reseek_transfer_records::fixtures::{insert, transfers};
 
   async fn cut(
@@ -207,7 +207,7 @@ mod tests {
     let mut old = row(
       "alice",
       Upload,
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
       at(5, 0),
     );
     old.requested_at = at(4, 10);

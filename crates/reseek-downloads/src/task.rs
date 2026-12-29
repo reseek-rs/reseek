@@ -489,7 +489,7 @@ impl Downloads {
     let Some(mut record) = record else {
       return warn!(reason = failure.message, "download without a record failed");
     };
-    let canceled = failure.outcome == TransferOutcome::Cancelled;
+    let canceled = failure.outcome == TransferOutcome::Canceled;
     if canceled && self.take_pause(record.id) {
       if let Err(refused) = record.enter(State::WAITING) {
         return debug!(%refused, "download ended already");

@@ -6,7 +6,7 @@
 import type { Schemas } from "../src/lib/api/client.ts";
 import { ALBUMS, remotePath, USERS } from "./names.ts";
 import { get, type Route } from "./router.ts";
-import { downloads, uploads } from "./transfers.ts";
+import { downloads, isEnded, uploads } from "./transfers.ts";
 
 type Direction = Schemas["TransferDirection"];
 type Summary = Schemas["TransferSummary"];
@@ -23,7 +23,7 @@ const perHour = (at: number, direction: Direction) => {
   // a fixed jitter per hour, so no two days look alike
   const hourNumber = Math.floor(at / HOUR);
   const jitter = 0.5 + ((hourNumber * 2_654_435_761) % 1_000) / 1_000;
-  return (direction === "Download" ? 2.2 : 3.1) * evening * weekend * drift * jitter;
+  return (direction === "download" ? 2.2 : 3.1) * evening * weekend * drift * jitter;
 };
 
 const outcome = (count: number, bytesEach: number, speed: number): Summary => ({
@@ -36,19 +36,19 @@ const outcome = (count: number, bytesEach: number, speed: number): Summary => ({
 });
 
 /** What finished of `direction` between `from` and `to`, by outcome */
-const between = (from: number, to: number, direction: Direction): Summaries["Upload"] => {
+const between = (from: number, to: number, direction: Direction): Summaries["upload"] => {
   let count = 0;
   for (let at = from; at < to; at += HOUR)
     count += perHour(at, direction) * Math.min(1, (to - at) / HOUR);
   if (count < 0.5) return {};
-  const size = direction === "Download" ? 34_000_000 : 21_000_000;
-  const speed = direction === "Download" ? 2_300_000 : 1_100_000;
+  const size = direction === "download" ? 34_000_000 : 21_000_000;
+  const speed = direction === "download" ? 2_300_000 : 1_100_000;
   return {
-    Succeeded: outcome(count * 0.86, size, speed),
-    Cancelled: outcome(count * 0.06, size * 0.4, speed),
-    Errored: outcome(count * 0.04, size * 0.3, speed * 0.6),
-    TimedOut: outcome(count * 0.03, 0, speed),
-    Rejected: outcome(count * 0.01, 0, speed)
+    succeeded: outcome(count * 0.86, size, speed),
+    canceled: outcome(count * 0.06, size * 0.4, speed),
+    errored: outcome(count * 0.04, size * 0.3, speed * 0.6),
+    timedOut: outcome(count * 0.03, 0, speed),
+    rejected: outcome(count * 0.01, 0, speed)
   };
 };
 
@@ -65,8 +65,8 @@ const window = (query: URLSearchParams) => {
 const summary = (query: URLSearchParams): Schemas["SummaryReport"] => {
   const { start, end } = window(query);
   return {
-    Download: between(start, end, "Download"),
-    Upload: between(start, end, "Upload"),
+    download: between(start, end, "download"),
+    upload: between(start, end, "upload"),
     distinctUsers: Math.min(USERS.length * 9, 40 + Math.round((end - start) / (HOUR * 6)))
   };
 };
@@ -81,8 +81,8 @@ const histogram = (query: URLSearchParams): Record<string, Summaries> => {
       return [
         new Date(from).toISOString(),
         {
-          Download: between(from, from + width, "Download"),
-          Upload: between(from, from + width, "Upload")
+          download: between(from, from + width, "download"),
+          upload: between(from, from + width, "upload")
         }
       ];
     })
@@ -92,7 +92,7 @@ const histogram = (query: URLSearchParams): Record<string, Summaries> => {
 const leaderboard = (query: URLSearchParams): Schemas["LeaderboardEntry"][] => {
   const { start, end } = window(query);
   const days = Math.max(1, (end - start) / (HOUR * 24));
-  const up = query.get("direction") === "Upload";
+  const up = query.get("direction") === "upload";
   const rows = USERS.map((username, i) => {
     const count = Math.round(((USERS.length - i) * (up ? 1.4 : 0.9) * days) / 6 + (i % 5));
     return {
@@ -119,8 +119,8 @@ const directories = (query: URLSearchParams): Schemas["DirectoryCount"][] => {
 };
 
 const failed = (direction: string | null) =>
-  (direction === "Upload" ? uploads() : downloads()).filter(
-    (t) => t.state.startsWith("Completed") && t.state !== "Completed, Succeeded"
+  (direction === "upload" ? uploads() : downloads()).filter(
+    (t) => isEnded(t.state) && t.state !== "succeeded"
   );
 
 const exceptions = (query: URLSearchParams): Schemas["TransferExceptionDetail"][] => {
@@ -157,28 +157,26 @@ const pareto = (direction: string | null): Schemas["ExceptionCount"][] => {
 
 const userReport = (username: string): Schemas["UserReport"] => {
   const of = (direction: Direction): Schemas["UserDirectionReport"] => {
-    const theirs = (direction === "Upload" ? uploads() : downloads()).filter(
+    const theirs = (direction === "upload" ? uploads() : downloads()).filter(
       (t) => t.username === username
     );
-    const done = theirs.filter((t) => t.state === "Completed, Succeeded");
-    const errored = theirs.filter(
-      (t) => t.state === "Completed, Errored" || t.state === "Completed, TimedOut"
-    );
-    const cancelled = theirs.filter((t) => t.state === "Completed, Cancelled");
+    const done = theirs.filter((t) => t.state === "succeeded");
+    const errored = theirs.filter((t) => t.state === "errored" || t.state === "timedOut");
+    const cancelled = theirs.filter((t) => t.state === "canceled");
     return {
       summary: done.length
-        ? { Succeeded: outcome(done.length, done[0].size, done[0].averageSpeed || 1_000_000) }
+        ? { succeeded: outcome(done.length, done[0].size, done[0].averageSpeed || 1_000_000) }
         : {},
       statistics: {
         total: theirs.length,
         successful: done.length,
         errored: errored.length,
-        cancelled: cancelled.length
+        canceled: cancelled.length
       },
       exceptions: pareto(direction).slice(0, errored.length ? 2 : 0)
     };
   };
-  return { Download: of("Download"), Upload: of("Upload") };
+  return { download: of("download"), upload: of("upload") };
 };
 
 export const telemetryRoutes: Route[] = [

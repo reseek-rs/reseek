@@ -44,7 +44,7 @@ describe("your own profile page", () => {
         username: "me",
         statistics: { averageSpeed: 0, directoryCount: 2, fileCount: 30, uploadCount: 0 }
       },
-      server: { isLoggedIn: true }
+      server: { state: "loggedIn" }
     } as never;
     vi.stubGlobal(
       "URL",

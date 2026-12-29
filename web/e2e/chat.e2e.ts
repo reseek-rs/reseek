@@ -21,7 +21,7 @@ test("a room reads like a chat: names, actions, links, the wall and the activity
     await opened;
     const joined = frameText(2, "rooms.user_joined", {
       roomName: "indie",
-      user: { username: "guest", status: "Online", self: false }
+      user: { username: "guest", status: "online", self: false }
     });
     const body = helloFrame(topics) + (joinSent ? "" : joined);
     joinSent = true;

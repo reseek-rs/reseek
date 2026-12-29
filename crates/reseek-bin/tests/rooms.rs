@@ -165,7 +165,7 @@ async fn a_room_is_joined_once_left_and_joined_again_but_not_while_logged_out() 
   assert!(api.join_room(&room, false).await.unwrap().is_some());
 
   api.disconnect("away").await.unwrap();
-  until(&api, "logged out", |s| !s.server.is_connected).await;
+  until(&api, "logged out", |s| !s.server.state.is_connected()).await;
   let refused = api.join_room("elsewhere", false).await.unwrap_err();
   assert_eq!(refused.status().map(|s| s.as_u16()), Some(409));
 }

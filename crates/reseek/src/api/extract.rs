@@ -331,8 +331,8 @@ mod tests {
 
   #[test]
   fn query_lists_repeat_and_errors_name_the_field() {
-    let query: TransferListQuery = read_query("state=Failed&state=Queued%2C%20Remotely&limit=5")
-      .unwrap_or_else(|e| panic!("{e:?}"));
+    let query: TransferListQuery =
+      read_query("state=failed&state=queuedRemotely&limit=5").unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(query.limit, 5);
     assert_eq!(
       query.state[0],
@@ -422,7 +422,7 @@ mod tests {
     assert_eq!(query.group, None);
     assert_eq!(query.limit, 5);
     let query: TransferListQuery =
-      read_query("since=&state=&state=Failed").unwrap_or_else(|e| panic!("{e:?}"));
+      read_query("since=&state=&state=failed").unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(query.since, None);
     assert_eq!(query.state.len(), 1);
   }

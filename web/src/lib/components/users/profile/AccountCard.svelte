@@ -28,7 +28,7 @@
 
   let { name, allowed, notice, fixedBy }: Props = $props();
 
-  const online = $derived(app.state?.server.isLoggedIn === true);
+  const online = $derived(app.state?.server.state === "loggedIn");
   let open = $state(false);
   let password = $state("");
   let repeated = $state("");

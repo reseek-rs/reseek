@@ -130,12 +130,12 @@ impl SentTotals {
 
 #[cfg(test)]
 mod tests {
-  use api_types::transfers::TransferStates;
+  use api_types::transfers::TransferState;
 
   use super::*;
   use crate::fixtures::{Row, insert, transfers};
 
-  const SUCCEEDED: TransferStates = TransferStates::Completed(TransferOutcome::Succeeded);
+  const SUCCEEDED: TransferState = TransferState::Completed(TransferOutcome::Succeeded);
 
   fn sent(files: u64, bytes: u64) -> Sent {
     Sent { files, bytes }
@@ -161,11 +161,11 @@ mod tests {
         row(
           "carol",
           upload,
-          TransferStates::Completed(TransferOutcome::Aborted),
+          TransferState::Completed(TransferOutcome::Aborted),
           50,
           false,
         ),
-        row("dave", upload, TransferStates::InProgress, 60, false),
+        row("dave", upload, TransferState::InProgress, 60, false),
       ],
     )
     .await;

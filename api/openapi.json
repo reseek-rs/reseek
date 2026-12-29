@@ -10466,7 +10466,7 @@
           {
             "name": "direction",
             "in": "query",
-            "description": "the direction to list, `Download` or `Upload` in any case",
+            "description": "the direction to list",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/TransferDirection"
@@ -10596,7 +10596,7 @@
           {
             "name": "direction",
             "in": "query",
-            "description": "the direction to count, `Download` or `Upload` in any case",
+            "description": "the direction to count",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/TransferDirection"
@@ -10751,7 +10751,7 @@
           {
             "name": "direction",
             "in": "query",
-            "description": "only this direction, `Download` or `Upload` in any case; both when left out",
+            "description": "only this direction, both when left out",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/TransferDirection"
@@ -10824,7 +10824,7 @@
           {
             "name": "direction",
             "in": "query",
-            "description": "the direction to rank, `Download` or `Upload` in any case",
+            "description": "the direction to rank",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/TransferDirection"
@@ -10965,7 +10965,7 @@
           {
             "name": "direction",
             "in": "query",
-            "description": "only this direction, `Download` or `Upload` in any case; both when left out",
+            "description": "only this direction, both when left out",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/TransferDirection"
@@ -16893,8 +16893,8 @@
                 "description": "the file, as they named it"
               },
               "state": {
-                "$ref": "#/components/schemas/TransferStates",
-                "description": "the final state, such as `Completed, Succeeded`"
+                "$ref": "#/components/schemas/TransferState",
+                "description": "the final state, such as `succeeded`"
               },
               "type": {
                 "type": "string",
@@ -18901,11 +18901,11 @@
         "type": "object",
         "description": "The per-outcome figures of both directions. Both keys are always present; an outcome\nappears only when a transfer ended with it.",
         "required": [
-          "Download",
-          "Upload"
+          "download",
+          "upload"
         ],
         "properties": {
-          "Download": {
+          "download": {
             "type": "object",
             "description": "downloads by outcome",
             "additionalProperties": {
@@ -18915,16 +18915,16 @@
               "type": "string",
               "description": "How a finished transfer ended.",
               "enum": [
-                "Succeeded",
-                "Cancelled",
-                "TimedOut",
-                "Errored",
-                "Rejected",
-                "Aborted"
+                "succeeded",
+                "canceled",
+                "timedOut",
+                "errored",
+                "rejected",
+                "aborted"
               ]
             }
           },
-          "Upload": {
+          "upload": {
             "type": "object",
             "description": "uploads by outcome",
             "additionalProperties": {
@@ -18934,12 +18934,12 @@
               "type": "string",
               "description": "How a finished transfer ended.",
               "enum": [
-                "Succeeded",
-                "Cancelled",
-                "TimedOut",
-                "Errored",
-                "Rejected",
-                "Aborted"
+                "succeeded",
+                "canceled",
+                "timedOut",
+                "errored",
+                "rejected",
+                "aborted"
               ]
             }
           }
@@ -23267,8 +23267,8 @@
         "type": "string",
         "description": "Which way a private message went.",
         "enum": [
-          "In",
-          "Out"
+          "in",
+          "out"
         ]
       },
       "MessageHit": {
@@ -23928,8 +23928,8 @@
         "type": "string",
         "description": "Whether we are at the keyboard, as other users see it.",
         "enum": [
-          "Online",
-          "Away"
+          "online",
+          "away"
         ]
       },
       "Page_AudioAnalysis": {
@@ -24391,7 +24391,7 @@
                   "description": "when the current attempt started moving bytes, null until it does"
                 },
                 "state": {
-                  "$ref": "#/components/schemas/TransferStates",
+                  "$ref": "#/components/schemas/TransferState",
                   "description": "where the transfer is"
                 },
                 "stateHistory": {
@@ -26298,14 +26298,14 @@
         "type": "string",
         "description": "The state of a search",
         "enum": [
-          "Requested",
-          "Queued",
-          "InProgress",
-          "Completed, Cancelled",
-          "Completed, TimedOut",
-          "Completed, ResponseLimitReached",
-          "Completed, FileLimitReached",
-          "Completed, Errored"
+          "requested",
+          "queued",
+          "inProgress",
+          "canceled",
+          "timedOut",
+          "responseLimitReached",
+          "fileLimitReached",
+          "errored"
         ]
       },
       "SearchTimeout": {
@@ -26378,12 +26378,12 @@
         "type": "string",
         "description": "The state of the connection to the Soulseek server.",
         "enum": [
-          "Disconnected",
-          "Connecting",
-          "Connected",
-          "Connected, LoggingIn",
-          "Connected, LoggedIn",
-          "Disconnecting"
+          "disconnected",
+          "connecting",
+          "connected",
+          "loggingIn",
+          "loggedIn",
+          "disconnecting"
         ]
       },
       "ServerMessage": {
@@ -26410,11 +26410,6 @@
         "description": "The connection to the Soulseek server.",
         "required": [
           "state",
-          "isConnected",
-          "isConnecting",
-          "isLoggedIn",
-          "isLoggingIn",
-          "isTransitioning",
           "listen"
         ],
         "properties": {
@@ -26432,26 +26427,6 @@
             ],
             "description": "the server's resolved `ip:port` while connected",
             "example": "1.2.3.4:2271"
-          },
-          "isConnected": {
-            "type": "boolean",
-            "description": "`state` is `Connected`, `Connected, LoggingIn` or `Connected, LoggedIn`"
-          },
-          "isConnecting": {
-            "type": "boolean",
-            "description": "`state` is `Connecting`"
-          },
-          "isLoggedIn": {
-            "type": "boolean",
-            "description": "`state` is `Connected, LoggedIn`"
-          },
-          "isLoggingIn": {
-            "type": "boolean",
-            "description": "`state` is `Connected, LoggingIn`"
-          },
-          "isTransitioning": {
-            "type": "boolean",
-            "description": "`state` is `Connecting`, `Connected, LoggingIn` or `Disconnecting`"
           },
           "listen": {
             "$ref": "#/components/schemas/ListenState",
@@ -27748,7 +27723,7 @@
             "description": "when the current attempt started moving bytes, null until it does"
           },
           "state": {
-            "$ref": "#/components/schemas/TransferStates",
+            "$ref": "#/components/schemas/TransferState",
             "description": "where the transfer is"
           },
           "stateHistory": {
@@ -27812,8 +27787,8 @@
         "type": "string",
         "description": "Which way a transfer moves its file, seen from this daemon.",
         "enum": [
-          "Download",
-          "Upload"
+          "download",
+          "upload"
         ]
       },
       "TransferExceptionDetail": {
@@ -27897,7 +27872,7 @@
             "description": "when bytes started to flow, null when they never did"
           },
           "state": {
-            "$ref": "#/components/schemas/TransferStates",
+            "$ref": "#/components/schemas/TransferState",
             "description": "the final state"
           },
           "username": {
@@ -27983,17 +27958,34 @@
           "progress"
         ]
       },
+      "TransferState": {
+        "type": "string",
+        "description": "where a transfer is",
+        "enum": [
+          "requested",
+          "queuedLocally",
+          "queuedRemotely",
+          "initializing",
+          "inProgress",
+          "succeeded",
+          "canceled",
+          "timedOut",
+          "errored",
+          "rejected",
+          "aborted"
+        ]
+      },
       "TransferStateCategory": {
         "type": "string",
         "description": "A named set of transfer states.",
         "enum": [
-          "Queued",
-          "InProgress",
-          "Completed",
-          "Successful",
-          "Failed",
-          "Errored",
-          "Cancelled"
+          "queued",
+          "inProgress",
+          "completed",
+          "successful",
+          "failed",
+          "faulted",
+          "canceled"
         ]
       },
       "TransferStateChange": {
@@ -28010,7 +28002,7 @@
             "description": "when it was entered"
           },
           "state": {
-            "$ref": "#/components/schemas/TransferStates",
+            "$ref": "#/components/schemas/TransferState",
             "description": "the state entered"
           }
         }
@@ -28022,28 +28014,11 @@
             "description": "every state in the category"
           },
           {
-            "$ref": "#/components/schemas/TransferStates",
+            "$ref": "#/components/schemas/TransferState",
             "description": "exactly this state"
           }
         ],
-        "description": "A transfer state filter: a category name such as `\"Failed\"`, or an exact state such as\n`\"Queued, Remotely\"`. A name that is both, such as `\"InProgress\"`, is the category."
-      },
-      "TransferStates": {
-        "type": "string",
-        "description": "where a transfer is",
-        "enum": [
-          "Requested",
-          "Queued, Locally",
-          "Queued, Remotely",
-          "Initializing",
-          "InProgress",
-          "Completed, Succeeded",
-          "Completed, Cancelled",
-          "Completed, TimedOut",
-          "Completed, Errored",
-          "Completed, Rejected",
-          "Completed, Aborted"
-        ]
+        "description": "A transfer state filter: a category name such as `\"failed\"`, or an exact state such as\n`\"queuedRemotely\"`. A name that is both, such as `\"inProgress\"`, is the category."
       },
       "TransferSummary": {
         "type": "object",
@@ -28354,7 +28329,7 @@
                 ]
               },
               "state": {
-                "$ref": "#/components/schemas/TransferStates",
+                "$ref": "#/components/schemas/TransferState",
                 "description": "its state"
               }
             }
@@ -28566,12 +28541,12 @@
               "type": "string",
               "description": "How a finished transfer ended.",
               "enum": [
-                "Succeeded",
-                "Cancelled",
-                "TimedOut",
-                "Errored",
-                "Rejected",
-                "Aborted"
+                "succeeded",
+                "canceled",
+                "timedOut",
+                "errored",
+                "rejected",
+                "aborted"
               ]
             }
           }
@@ -28790,9 +28765,9 @@
         "type": "string",
         "description": "A user's online state.",
         "enum": [
-          "Offline",
-          "Away",
-          "Online"
+          "offline",
+          "away",
+          "online"
         ]
       },
       "UserProfile": {
@@ -28849,15 +28824,15 @@
         "type": "object",
         "description": "The answer to `GET /telemetry/reports/transfers/users/{username}`.",
         "required": [
-          "Download",
-          "Upload"
+          "download",
+          "upload"
         ],
         "properties": {
-          "Download": {
+          "download": {
             "$ref": "#/components/schemas/UserDirectionReport",
             "description": "downloads from the user"
           },
-          "Upload": {
+          "upload": {
             "$ref": "#/components/schemas/UserDirectionReport",
             "description": "uploads to the user"
           }
@@ -29046,10 +29021,10 @@
           "total",
           "successful",
           "errored",
-          "cancelled"
+          "canceled"
         ],
         "properties": {
-          "cancelled": {
+          "canceled": {
             "type": "integer",
             "format": "int64",
             "description": "the ones canceled",

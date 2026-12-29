@@ -88,8 +88,8 @@ export class RoomMembers {
         if (!user || user.status === status) return;
         const was = user.status;
         this.users.assign(username, { status });
-        if (status === "Away" && was === "Online") this.#note("away", username);
-        else if (status === "Online" && was === "Away") this.#note("returned", username);
+        if (status === "away" && was === "online") this.#note("away", username);
+        else if (status === "online" && was === "away") this.#note("returned", username);
       })
     );
   }

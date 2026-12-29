@@ -1,5 +1,6 @@
 import type { Schemas } from "#lib/api/client.js";
 import { getFileName, plural } from "#lib/format.js";
+import { PRESENCE_NAME } from "#lib/users/presenceName.js";
 
 /** how long the events page waits after a raised event, so a burst of them is read once */
 export const RAISED_SETTLE_MS = 250;
@@ -80,7 +81,10 @@ export const eventSummary = (e: Schemas["Event"]): EventSummary => {
     case "UserUnblocked":
       return say(e.data.reason === "expired" ? "block expired" : "unblocked", e.data.username);
     case "BuddyPresenceChanged":
-      return say(`${e.data.previous} to ${e.data.presence}`, e.data.username);
+      return say(
+        `${PRESENCE_NAME[e.data.previous]} to ${PRESENCE_NAME[e.data.presence]}`,
+        e.data.username
+      );
     case "TokenCreated":
     case "TokenRevoked":
       return say(`${e.data.name}, ${e.data.role}`);

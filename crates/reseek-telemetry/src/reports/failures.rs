@@ -138,7 +138,7 @@ mod tests {
   use super::*;
   use crate::reports::tests::{all, at, row};
   use api_types::transfers::TransferDirection::Download;
-  use api_types::transfers::{TransferOutcome, TransferStates};
+  use api_types::transfers::{TransferOutcome, TransferState};
   use reseek_transfer_records::fixtures::{insert, transfers};
 
   #[tokio::test]
@@ -153,12 +153,12 @@ mod tests {
       &db,
       vec![
         failed(
-          TransferStates::Completed(TransferOutcome::Errored),
+          TransferState::Completed(TransferOutcome::Errored),
           1,
           "Remote file not found: C:\\x",
         ),
         failed(
-          TransferStates::Completed(TransferOutcome::Rejected),
+          TransferState::Completed(TransferOutcome::Rejected),
           2,
           "File not shared.",
         ),
@@ -178,9 +178,6 @@ mod tests {
     };
     let found = reports.exceptions(all(), query).await.unwrap();
     assert_eq!(found.len(), 1);
-    assert_eq!(
-      serde_json::to_value(found[0].state).unwrap(),
-      "Completed, Rejected"
-    );
+    assert_eq!(serde_json::to_value(found[0].state).unwrap(), "rejected");
   }
 }

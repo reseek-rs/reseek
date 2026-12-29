@@ -4,6 +4,7 @@
   import { clock } from "#lib/ui/clock.svelte.js";
   import { queueOf } from "#lib/users/groups.js";
   import { nameParts, type UserFound } from "#lib/users/match.js";
+  import { presenceName } from "#lib/users/presenceName.js";
   import { pictureOf } from "#lib/users/profile.svelte.js";
   import { users } from "#lib/users/users.svelte.js";
 
@@ -32,7 +33,7 @@
   {#if summary}
     <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-muted">
       <span class="flex items-center gap-1.5">
-        <Presence presence={summary.presence} worded />{summary.presence ?? "Unknown"}
+        <Presence presence={summary.presence} worded />{presenceName(summary.presence)}
       </span>
       {#if queue}<GroupBadge group={queue} queue class="max-w-full" />{/if}
       <Tooltip text={summary.lastSeenAt ? exactTime(summary.lastSeenAt) : undefined} dense>

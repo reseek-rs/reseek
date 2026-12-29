@@ -32,7 +32,7 @@ use reseek_config::{DEFAULT_GROUP, Received};
 use reseek_jobs::NewJob;
 use reseek_shares::db::timestamp;
 use reseek_shares::lock;
-use reseek_transfer_records::categories::{CANCELLED, UNFINISHED};
+use reseek_transfer_records::categories::{CANCELED, UNFINISHED};
 use reseek_transfer_records::{CANCEL_REMEMBERED, NEWEST_FIRST, Record, direction_text};
 use senders::{Joined, Sender};
 pub(super) use senders::{Senders, Sending};
@@ -186,7 +186,7 @@ impl Downloads {
       .read(move |conn| {
         conn
           .prepare_cached(&format!(
-            "SELECT {UNFINISHED}, {CANCELLED} AND EndedAt > ?4 FROM Transfers \
+            "SELECT {UNFINISHED}, {CANCELED} AND EndedAt > ?4 FROM Transfers \
              WHERE Username = ?1 AND Direction = ?2 AND Filename = ?3 \
              ORDER BY {NEWEST_FIRST} LIMIT 1"
           ))?

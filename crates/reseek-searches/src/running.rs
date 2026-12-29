@@ -90,7 +90,7 @@ fn state(state: ClientState) -> SearchState {
     ClientState::Requested => SearchState::Requested,
     ClientState::InProgress => SearchState::InProgress,
     ClientState::Completed(outcome) => SearchState::Completed(match outcome {
-      ClientOutcome::Canceled => SearchOutcome::Cancelled,
+      ClientOutcome::Canceled => SearchOutcome::Canceled,
       // no search here has a maximum duration; one that had would have run out of time
       ClientOutcome::Ended | ClientOutcome::MaximumDurationReached => SearchOutcome::TimedOut,
       ClientOutcome::ResponseLimitReached => SearchOutcome::ResponseLimitReached,
@@ -160,7 +160,7 @@ impl Running {
     lock(&self.progress).responses.clone()
   }
 
-  /// The search waits for a slot: it is taken, and waits as `Queued`.
+  /// The search waits for a slot: it is taken, and waits as `queued`.
   pub fn queued(&self) {
     self.moved(SearchState::Queued);
   }
@@ -293,7 +293,7 @@ impl Searches {
     let ended = match result {
       Ok(ended) => state(ended),
       Err(NotRun::Canceled) if running.canceled.load(Ordering::Relaxed) => {
-        SearchState::Completed(SearchOutcome::Cancelled)
+        SearchState::Completed(SearchOutcome::Canceled)
       }
       Err(error) => {
         warn!(%error, "search failed");
@@ -413,32 +413,23 @@ mod tests {
   fn every_client_state_is_shown_by_the_name_the_daemon_keeps() {
     use soulseek_client::search::Outcome;
     let rows = [
-      (ClientState::Requested, "Requested"),
-      (ClientState::InProgress, "InProgress"),
-      (
-        ClientState::Completed(Outcome::Canceled),
-        "Completed, Cancelled",
-      ),
-      (
-        ClientState::Completed(Outcome::Ended),
-        "Completed, TimedOut",
-      ),
+      (ClientState::Requested, "requested"),
+      (ClientState::InProgress, "inProgress"),
+      (ClientState::Completed(Outcome::Canceled), "canceled"),
+      (ClientState::Completed(Outcome::Ended), "timedOut"),
       (
         ClientState::Completed(Outcome::MaximumDurationReached),
-        "Completed, TimedOut",
+        "timedOut",
       ),
       (
         ClientState::Completed(Outcome::ResponseLimitReached),
-        "Completed, ResponseLimitReached",
+        "responseLimitReached",
       ),
       (
         ClientState::Completed(Outcome::FileLimitReached),
-        "Completed, FileLimitReached",
+        "fileLimitReached",
       ),
-      (
-        ClientState::Completed(Outcome::Errored),
-        "Completed, Errored",
-      ),
+      (ClientState::Completed(Outcome::Errored), "errored"),
     ];
     let named = reseek_core::testing::contract_values("SearchState");
     for (client, name) in rows {
@@ -555,7 +546,7 @@ mod tests {
     let stored = searches.get(id, false).await.unwrap();
     assert_eq!(
       stored.state,
-      SearchState::Completed(SearchOutcome::Cancelled)
+      SearchState::Completed(SearchOutcome::Canceled)
     );
   }
 

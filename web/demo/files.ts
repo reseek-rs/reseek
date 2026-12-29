@@ -33,7 +33,7 @@ const ROOTS: Record<string, Stored[]> = {
   ],
   incomplete: [
     ...downloads()
-      .filter((t) => t.state === "InProgress" || t.paused)
+      .filter((t) => t.state === "inProgress" || t.paused)
       .map((t) => ({
         path: `${t.username}/${t.filename.split(/[\\/]/).slice(-2).join("/")}.part`,
         length: t.bytesTransferred,

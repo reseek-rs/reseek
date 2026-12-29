@@ -12,7 +12,7 @@
 //! let client = api_client::Client::new("http://127.0.0.1:5030").await?;
 //! client.login("admin", "hunter2").await?;
 //! let state = client.application().await?;
-//! println!("connected: {}", state.server.is_connected);
+//! println!("connected: {}", state.server.state.is_connected());
 //! # Ok(())
 //! # }
 //! ```

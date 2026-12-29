@@ -400,7 +400,7 @@ pub async fn until(client: &Client, what: &str, ready: impl Fn(&State) -> bool) 
 
 /// Whether the daemon is logged in to the server.
 pub fn logged_in(state: &State) -> bool {
-  state.server.is_logged_in
+  state.server.state == api_types::state::ServerConnectionState::LoggedIn
 }
 
 /// The daemon in `dir` logged in to the client harness's scripted server as its user, with the

@@ -67,10 +67,14 @@
   // our own presence and share counts come from the daemon's state, which the directory has no
   // row for
   const presence = $derived.by(() => {
-    const p = own ? (app.state?.server.isLoggedIn ? "Online" : "Offline") : user?.presence;
+    const p = own
+      ? app.state?.server.state === "loggedIn"
+        ? "online"
+        : "offline"
+      : user?.presence;
     if (!p) return { dot: "bg-fg-subtle/40", text: "Unknown" };
-    if (p === "Online") return { dot: DOTS.success, text: "Online" };
-    if (p === "Away") {
+    if (p === "online") return { dot: DOTS.success, text: "Online" };
+    if (p === "away") {
       return {
         dot: DOTS.warning,
         text: user?.presenceAt ? "Away since" : "Away",

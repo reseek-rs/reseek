@@ -40,7 +40,7 @@ async fn a_search_refused_offline_is_kept_ended_and_its_id_stays_taken() {
     .send(request("GET", &format!("/api/v0/searches/{id}"), None))
     .await
     .json();
-  assert_eq!(kept["state"], "Completed, Errored");
+  assert_eq!(kept["state"], "errored");
   assert_eq!(kept["searchText"], "pink floyd -live");
   assert_eq!(kept["endedAt"], kept["startedAt"]);
   assert_eq!(app.send(start()).await.status, 409, "the id is taken");
@@ -146,12 +146,12 @@ async fn a_search_past_the_bound_waits_queued_until_a_slot_frees_or_the_session_
   let (first, _) = start("first one").await;
   assert_eq!(server.received(sent).await, "first one");
   let (second, told) = start("second one").await;
-  assert_eq!(told, "Queued");
+  assert_eq!(told, "queued");
   assert!(
     !server.receives(Duration::from_millis(500), any_sent).await,
     "the second waits for the first"
   );
-  assert_eq!(state(second).await, "Queued");
+  assert_eq!(state(second).await, "queued");
   let cancel = request("PUT", &format!("/api/v0/searches/{first}"), None);
   assert_eq!(app.send(cancel).await.status, 200);
   assert_eq!(server.received(sent).await, "second one");
@@ -163,7 +163,7 @@ async fn a_search_past_the_bound_waits_queued_until_a_slot_frees_or_the_session_
   let (third, _) = start("third one").await;
   server.drop_session(&app).await;
   let ended = tokio::time::timeout(Duration::from_secs(5), async {
-    while state(third).await != "Completed, Errored" {
+    while state(third).await != "errored" {
       tokio::time::sleep(Duration::from_millis(10)).await;
     }
   })
@@ -209,7 +209,7 @@ async fn a_search_waiting_for_a_slot_is_cancelled_at_once_and_never_sent() {
       .clone()
   };
   let ended = tokio::time::timeout(ENDING, async {
-    while state().await != "Completed, Cancelled" {
+    while state().await != "canceled" {
       tokio::time::sleep(Duration::from_millis(10)).await;
     }
   })

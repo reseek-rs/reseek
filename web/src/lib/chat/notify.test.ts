@@ -55,7 +55,7 @@ const message = {
   id: 1,
   timestamp: "2026-10-26T10:00:00Z",
   username: "alice",
-  direction: "In",
+  direction: "in",
   message: "hi",
   isAcknowledged: false,
   wasReplayed: false,

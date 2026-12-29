@@ -23,7 +23,7 @@ use api_types::files::FileRoot;
 use api_types::jobs::{JobCounts, JobEnding, JobKind, JobStarter};
 use api_types::messaging::conversations::{MessageDirection, PrivateMessage};
 use api_types::messaging::rooms::RoomMessage;
-use api_types::transfers::{Transfer, TransferDirection, TransferStates};
+use api_types::transfers::{Transfer, TransferDirection, TransferState};
 use api_types::users::UserPresence;
 use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
@@ -201,7 +201,7 @@ fn blank_transfer() -> Transfer {
     direction: TransferDirection::Download,
     filename: String::new(),
     size: 0,
-    state: TransferStates::QueuedLocally,
+    state: TransferState::QueuedLocally,
     requested_at: year_one,
     enqueued_at: None,
     started_at: None,

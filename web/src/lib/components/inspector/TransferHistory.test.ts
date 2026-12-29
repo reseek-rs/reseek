@@ -26,7 +26,7 @@ describe("a transfer's history", () => {
         return new Promise(
           (resolve) =>
             (answerA = () =>
-              resolve({ ...a, stateHistory: [{ at: "2026-10-26T10:00:00Z", state: "Requested" }] }))
+              resolve({ ...a, stateHistory: [{ at: "2026-10-26T10:00:00Z", state: "requested" }] }))
         );
       }
       if (url.pathname.endsWith(b.id)) {

@@ -8,7 +8,7 @@ use soulseek_client::soulseek_proto;
 use std::path::Path;
 use std::task::Poll;
 
-use api_types::transfers::{TransferDirection, TransferOutcome, TransferStates, UserResponse};
+use api_types::transfers::{TransferDirection, TransferOutcome, TransferState, UserResponse};
 use serde_json::{Value, json};
 use soulseek_proto::RemoteFilename;
 use tokio_util::sync::CancellationToken;
@@ -112,13 +112,13 @@ async fn every_refusal_a_peer_can_be_told_and_what_triggers_it() {
   let mut queued = Row::new(
     "carol",
     TransferDirection::Upload,
-    TransferStates::QueuedLocally,
+    TransferState::QueuedLocally,
   );
   queued.filename = "Music\\Album\\02.mp3".to_string();
   let mut failed = Row::new(
     "dave",
     TransferDirection::Upload,
-    TransferStates::Completed(TransferOutcome::TimedOut),
+    TransferState::Completed(TransferOutcome::TimedOut),
   );
   failed.started_at = Some(chrono::Utc::now());
   failed.ended_at = failed.started_at;
@@ -541,7 +541,7 @@ async fn a_file_gone_while_its_upload_waits_for_its_slot_fails_it_when_the_slot_
   assert_eq!(
     (ended.state, ended.exception.as_deref()),
     (
-      TransferStates::Completed(TransferOutcome::Aborted),
+      TransferState::Completed(TransferOutcome::Aborted),
       Some("File could not be found")
     )
   );
@@ -573,7 +573,7 @@ async fn a_privileged_user_is_queued_past_the_limits() {
   let mut queued = Row::new(
     "vip",
     TransferDirection::Upload,
-    TransferStates::QueuedLocally,
+    TransferState::QueuedLocally,
   );
   queued.filename = "Music\\Album\\02.mp3".to_string();
   insert(&app.state.transfers, vec![queued]).await;
@@ -602,7 +602,7 @@ async fn a_privileged_user_is_held_to_the_limits_their_group_sets() {
   let mut queued = Row::new(
     "vip",
     TransferDirection::Upload,
-    TransferStates::QueuedLocally,
+    TransferState::QueuedLocally,
   );
   queued.filename = "Music\\Album\\02.mp3".to_string();
   insert(&app.state.transfers, vec![queued]).await;
@@ -669,7 +669,7 @@ async fn a_request_in_a_buddys_name_from_another_address_is_a_strangers() {
   let mut queued = Row::new(
     "bob",
     TransferDirection::Upload,
-    TransferStates::QueuedLocally,
+    TransferState::QueuedLocally,
   );
   queued.filename = "Music\\Album\\02.mp3".to_string();
   insert(&app.state.transfers, vec![queued]).await;
@@ -710,7 +710,7 @@ async fn a_strangers_request_for_a_buddys_queued_hidden_file_is_not_shared() {
   let mut queued = Row::new(
     "bob",
     TransferDirection::Upload,
-    TransferStates::QueuedLocally,
+    TransferState::QueuedLocally,
   );
   queued.filename = SHARED.to_string();
   let id = queued.id;
@@ -736,7 +736,7 @@ async fn a_running_upload_stands_for_a_new_request_and_an_ended_one_is_supersede
   let mut queued = Row::new(
     "alice",
     TransferDirection::Upload,
-    TransferStates::QueuedLocally,
+    TransferState::QueuedLocally,
   );
   queued.filename = SHARED.to_string();
   let old = queued.id;
@@ -1103,7 +1103,7 @@ async fn canceling_an_upload_no_task_runs_ends_it() {
   let waiting = Row::new(
     "alice",
     TransferDirection::Upload,
-    TransferStates::QueuedLocally,
+    TransferState::QueuedLocally,
   );
   let id = waiting.id;
   insert(&app.state.transfers, vec![waiting]).await;
@@ -1119,7 +1119,7 @@ async fn canceling_an_upload_no_task_runs_ends_it() {
     .unwrap();
   assert_eq!(
     ended.state.kind(),
-    TransferStates::Completed(TransferOutcome::Cancelled)
+    TransferState::Completed(TransferOutcome::Canceled)
   );
   assert!(ended.ended_at.is_some());
   assert_eq!(ended.exception.as_deref(), Some(CANCELED));
@@ -1171,7 +1171,7 @@ async fn a_queued_user_the_cache_does_not_know_is_asked_about_again() {
 async fn an_upload_whose_row_cannot_be_read_is_taken_out_by_a_cancel_that_removes_it() {
   let (_files, app) = shared_app("").await;
   let ended = || {
-    let state = TransferStates::Completed(TransferOutcome::Succeeded);
+    let state = TransferState::Completed(TransferOutcome::Succeeded);
     let mut row = Row::new("alice", TransferDirection::Upload, state);
     row.ended_at = Some(chrono::Utc::now());
     row

@@ -4,11 +4,9 @@ import { type Direction, isFailed, isSucceeded, type Transfer } from "./states";
 
 type Counts = { succeeded: number; failed: number };
 
-const DIRECTIONS = { Download: "download", Upload: "upload" } as const;
-
 /**
  * What finished and what failed in each direction while its screen was not open, for the
- * navigation's badges: transfers that reach `Completed, Succeeded` or a failure, told by the
+ * navigation's badges: transfers that reach `succeeded` or a failure, told by the
  * `transfers` topic or found by a reload, each transfer counted once per outcome. Opening the
  * screen clears its counts
  */
@@ -48,8 +46,8 @@ class Unseen {
   /** Counts `t` when it reached an outcome not counted for it yet */
   count(t: Transfer) {
     const outcome = isSucceeded(t.state) ? "succeeded" : isFailed(t.state) ? "failed" : null;
-    const direction = DIRECTIONS[t.direction as keyof typeof DIRECTIONS];
-    if (!outcome || !direction) return;
+    const direction = t.direction;
+    if (!outcome) return;
     const key = `${t.id}:${outcome}`;
     if (this.#counted.has(key)) return;
     this.#counted.add(key);

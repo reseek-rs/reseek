@@ -12,7 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::transfers::{SortOrder, TransferDirection, TransferOutcome, TransferStates};
+use crate::transfers::{SortOrder, TransferDirection, TransferOutcome, TransferState};
 
 /// Aggregate figures over a set of finished transfers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -38,10 +38,8 @@ pub struct TransferSummary {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct DirectionSummaries {
   /// downloads by outcome
-  #[serde(rename = "Download")]
   pub download: BTreeMap<TransferOutcome, TransferSummary>,
   /// uploads by outcome
-  #[serde(rename = "Upload")]
   pub upload: BTreeMap<TransferOutcome, TransferSummary>,
 }
 
@@ -82,7 +80,7 @@ pub struct TransferExceptionDetail {
   /// the file's size in bytes
   pub size: u64,
   /// the final state
-  pub state: TransferStates,
+  pub state: TransferState,
   /// when it was requested
   pub requested_at: DateTime<Utc>,
   /// when it was queued, null when it never was
@@ -133,10 +131,8 @@ pub struct DirectoryCount {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct UserReport {
   /// downloads from the user
-  #[serde(rename = "Download")]
   pub download: UserDirectionReport,
   /// uploads to the user
-  #[serde(rename = "Upload")]
   pub upload: UserDirectionReport,
 }
 
@@ -163,7 +159,7 @@ pub struct UserTransferStatistics {
   /// the ones that errored, timed out, were rejected or aborted
   pub errored: u64,
   /// the ones canceled
-  pub cancelled: u64,
+  pub canceled: u64,
 }
 
 /// The column a leaderboard is ordered by.
@@ -194,27 +190,6 @@ impl<'de> Deserialize<'de> for LeaderboardSort {
       ))
     }
   }
-}
-
-/// Reads `Download` or `Upload` ignoring case.
-fn direction<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TransferDirection, D::Error> {
-  let text = <Cow<'de, str>>::deserialize(deserializer)?;
-  if text.eq_ignore_ascii_case("Download") {
-    Ok(TransferDirection::Download)
-  } else if text.eq_ignore_ascii_case("Upload") {
-    Ok(TransferDirection::Upload)
-  } else {
-    Err(serde::de::Error::custom(
-      "invalid direction; expected one of: Download, Upload",
-    ))
-  }
-}
-
-/// Reads an optional direction ignoring case.
-fn optional_direction<'de, D: Deserializer<'de>>(
-  deserializer: D,
-) -> Result<Option<TransferDirection>, D::Error> {
-  direction(deserializer).map(Some)
 }
 
 /// Reads `ASC` or `DESC` ignoring case.
@@ -264,8 +239,8 @@ pub struct SummaryQuery {
   /// the end of the window, inclusive, now when left out
   #[serde(default, deserialize_with = "report_time")]
   pub end: Option<DateTime<Utc>>,
-  /// only this direction, `Download` or `Upload` in any case; both when left out
-  #[serde(default, deserialize_with = "optional_direction")]
+  /// only this direction, both when left out
+  #[serde(default)]
   pub direction: Option<TransferDirection>,
   /// only transfers with this user
   #[serde(default)]
@@ -296,8 +271,8 @@ pub struct HistogramQuery {
   #[serde(default)]
   #[param(minimum = 1)]
   pub interval: Option<u32>,
-  /// only this direction, `Download` or `Upload` in any case; both when left out
-  #[serde(default, deserialize_with = "optional_direction")]
+  /// only this direction, both when left out
+  #[serde(default)]
   pub direction: Option<TransferDirection>,
   /// only transfers with this user
   #[serde(default)]
@@ -310,8 +285,7 @@ pub struct HistogramQuery {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct LeaderboardQuery {
-  /// the direction to rank, `Download` or `Upload` in any case
-  #[serde(deserialize_with = "direction")]
+  /// the direction to rank
   pub direction: TransferDirection,
   /// the start of the window, the first release when left out
   #[serde(default, deserialize_with = "report_time")]
@@ -340,8 +314,7 @@ pub struct LeaderboardQuery {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct ExceptionsQuery {
-  /// the direction to list, `Download` or `Upload` in any case
-  #[serde(deserialize_with = "direction")]
+  /// the direction to list
   pub direction: TransferDirection,
   /// the start of the window, unbounded when left out
   #[serde(default, deserialize_with = "report_time")]
@@ -373,8 +346,7 @@ pub struct ExceptionsQuery {
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct ParetoQuery {
-  /// the direction to count, `Download` or `Upload` in any case
-  #[serde(deserialize_with = "direction")]
+  /// the direction to count
   pub direction: TransferDirection,
   /// the start of the window, unbounded when left out
   #[serde(default, deserialize_with = "report_time")]
@@ -444,10 +416,11 @@ mod tests {
     assert_eq!(query.sort_by, LeaderboardSort::TotalBytes);
     assert_eq!(query.sort_order, SortOrder::Asc);
     assert_eq!(query.limit, 25);
-    let defaults: LeaderboardQuery = serde_json::from_str(r#"{"direction":"Download"}"#).unwrap();
+    let defaults: LeaderboardQuery = serde_json::from_str(r#"{"direction":"download"}"#).unwrap();
     assert_eq!(defaults.sort_by, LeaderboardSort::Count);
     assert_eq!(defaults.sort_order, SortOrder::Desc);
     assert!(serde_json::from_str::<LeaderboardQuery>(r#"{"direction":"sideways"}"#).is_err());
+    assert!(serde_json::from_str::<LeaderboardQuery>(r#"{"direction":"Upload"}"#).is_err());
     assert!(serde_json::from_str::<LeaderboardQuery>("{}").is_err());
   }
 

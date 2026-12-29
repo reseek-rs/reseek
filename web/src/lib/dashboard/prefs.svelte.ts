@@ -1,9 +1,10 @@
 import { fields, stored } from "#lib/stored.svelte.js";
+import type { Direction } from "#lib/transfers/states.js";
 
-import { type Direction, RANGES, type RangeLabel } from "./reports";
+import { RANGES, type RangeLabel } from "./reports";
 import { VIEWS } from "./series";
 
-const DIRECTIONS: Direction[] = ["Upload", "Download"];
+const DIRECTIONS: Direction[] = ["upload", "download"];
 
 /** The dashboard's choices from what was saved, a default for whatever is not a valid one */
 export const readPrefs = (saved: unknown) => {

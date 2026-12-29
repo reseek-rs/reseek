@@ -16,8 +16,6 @@ import { unseen } from "./unseen.svelte";
 /** How many speed samples a row's sparkline keeps */
 export const SPARK_POINTS = 20;
 
-const NAMES = { download: "Download", upload: "Upload" } as const;
-
 /** What finds a transfer of one user's file: the user and the file's full remote path */
 export const fileKey = (username: string, path: string) => `${username}\u0000${path}`;
 
@@ -66,7 +64,7 @@ export class Transfers {
 
   constructor(direction: Direction) {
     this.direction = direction;
-    const mine = (t: { direction: string }) => t.direction === NAMES[direction];
+    const mine = (t: { direction: Direction }) => t.direction === direction;
     live.on("transfers.added", (t) => mine(t) && void this.list.upsert(t));
     live.on("transfers.updated", (t) => {
       if (!mine(t)) return;

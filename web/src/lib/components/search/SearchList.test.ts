@@ -70,7 +70,7 @@ describe("the searches list", () => {
   });
 
   it("deletes the finished searches of a selection and leaves one still running", async () => {
-    const done = { state: "Completed, TimedOut" } as const;
+    const done = { state: "timedOut" } as const;
     fakeNetwork((url) =>
       url.pathname.endsWith("/api/v0/searches")
         ? [listed("a", 1, done), listed("b", 2, done), listed("c", 3)]
@@ -98,7 +98,7 @@ describe("the searches list", () => {
   });
 
   it("deletes the focused finished search on Delete and leaves a running one", async () => {
-    const done = { state: "Completed, TimedOut" } as const;
+    const done = { state: "timedOut" } as const;
     fakeNetwork((url) =>
       url.pathname.endsWith("/api/v0/searches") ? [listed("a", 1, done), listed("b", 2)] : undefined
     );

@@ -5,7 +5,7 @@ import { userHref } from "#lib/nav.js";
 
 /** What a buddy's new presence says, as a notification's title */
 export const presenceNotice = (change: Schemas["BuddyPresenceChanged"]) => {
-  const now = { Online: "is online", Away: "is away", Offline: "went offline" }[change.presence];
+  const now = { online: "is online", away: "is away", offline: "went offline" }[change.presence];
   return `${change.username} ${now}`;
 };
 

@@ -1,7 +1,7 @@
 import type { Schemas } from "#lib/api/client.js";
 import { choiceField, type Field, flagField, textField } from "#lib/lists/address.svelte.js";
 
-const PRESENCES: Schemas["UserPresence"][] = ["Online", "Away", "Offline"];
+const PRESENCES: Schemas["UserPresence"][] = ["online", "away", "offline"];
 
 /** A group's name as written, which may be any text the configuration gives it */
 const groupField: Field<string> = {

@@ -26,7 +26,7 @@ const privateMessage = (localId: number, fields: Partial<Schemas["PrivateMessage
     id: localId,
     timestamp: minute(localId),
     username: "alice",
-    direction: "In",
+    direction: "in",
     message: `hello ${localId}`,
     isAcknowledged: true,
     wasReplayed: false,
@@ -67,7 +67,7 @@ describe("a chat pane", () => {
 
   beforeEach(() => {
     session.principal = { name: "me", role: "Administrator" } as never;
-    app.state = { user: { username: "me" }, server: { isConnected: true } } as never;
+    app.state = { user: { username: "me" }, server: { state: "loggedIn" } } as never;
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
   });
   afterEach(() => {
@@ -180,7 +180,7 @@ describe("a chat pane", () => {
     expect(net.requests.find((r) => r.method === "POST")?.body).toBe("hi back");
     net.frame("conversations.message", {
       username: "alice",
-      message: privateMessage(4, { direction: "Out", id: null, message: "hi back" })
+      message: privateMessage(4, { direction: "out", id: null, message: "hi back" })
     });
     await flush();
     expect(ids()).toEqual(["1", "2", "3", "4"]);
@@ -331,7 +331,7 @@ describe("a chat pane", () => {
     const joined = (username: string) =>
       net.frame("rooms.user_joined", {
         roomName: "indie",
-        user: { username, status: "Online" } as Schemas["RoomUser"]
+        user: { username, status: "online" } as Schemas["RoomUser"]
       });
     joined("carol");
     await flush();

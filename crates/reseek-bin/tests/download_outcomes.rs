@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use api_client::Client;
-use api_types::transfers::{Transfer, TransferOutcome, TransferStates};
+use api_types::transfers::{Transfer, TransferOutcome, TransferState};
 use reseek_config::safety::Os;
 use reseek_downloads::incomplete_path;
 use serde_json::json;
@@ -120,7 +120,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   let rejected = download_when(&api, refusing.name(), id, "rejected", ended).await;
   assert_eq!(
     rejected.state,
-    TransferStates::Completed(TransferOutcome::Rejected)
+    TransferState::Completed(TransferOutcome::Rejected)
   );
   assert_eq!(rejected.exception.as_deref(), Some("File not shared."));
   assert_eq!(rejected.attempts, 1, "a refusal is not tried again");
@@ -141,7 +141,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   };
   queued(&mut side, file).await;
   download_when(&api, failing.name(), id, "queued", |t| {
-    t.state == TransferStates::QueuedRemotely
+    t.state == TransferState::QueuedRemotely
   })
   .await;
   side.send(&place(5)).await;
@@ -156,7 +156,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   })
   .await;
   let failed_by = chrono::Utc::now();
-  assert_eq!(waiting.state, TransferStates::QueuedLocally);
+  assert_eq!(waiting.state, TransferState::QueuedLocally);
   assert_eq!(
     waiting.exception.as_deref(),
     Some("download reported as failed by remote client"),
@@ -180,7 +180,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   );
   queued(&mut side, file).await;
   download_when(&api, failing.name(), id, "queued", |t| {
-    t.state == TransferStates::QueuedRemotely
+    t.state == TransferState::QueuedRemotely
   })
   .await;
   side.send(&place(4)).await;
@@ -192,7 +192,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   let errored = download_when(&api, failing.name(), id, "errored", ended).await;
   assert_eq!(
     errored.state,
-    TransferStates::Completed(TransferOutcome::Errored)
+    TransferState::Completed(TransferOutcome::Errored)
   );
   assert_eq!(
     errored.place_in_queue, None,
@@ -248,7 +248,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   let aborted = download_when(&api, sending.name(), id, "aborted", ended).await;
   assert_eq!(
     aborted.state,
-    TransferStates::Completed(TransferOutcome::Aborted)
+    TransferState::Completed(TransferOutcome::Aborted)
   );
   assert_eq!(
     aborted.exception.as_deref(),
@@ -262,7 +262,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   let id = enqueue(&api, sending.name(), queue, 100).await;
   queued(&mut side, queue).await;
   download_when(&api, sending.name(), id, "queued", |t| {
-    t.state == TransferStates::QueuedRemotely
+    t.state == TransferState::QueuedRemotely
   })
   .await;
   let place = |place| {
@@ -366,7 +366,7 @@ async fn a_peer_that_never_answers_times_out() {
   let timed_out = download_when(&api, silent.name(), id, "timed out", ended).await;
   assert_eq!(
     timed_out.state,
-    TransferStates::Completed(TransferOutcome::TimedOut)
+    TransferState::Completed(TransferOutcome::TimedOut)
   );
 
   let slow = Scripted::start(&server).await;
@@ -382,7 +382,7 @@ async fn a_peer_that_never_answers_times_out() {
   });
   side.send(&queued.encode()).await;
   download_when(&api, slow.name(), id, "queued", |t| {
-    t.state == TransferStates::QueuedRemotely
+    t.state == TransferState::QueuedRemotely
   })
   .await;
   // the peer keeps the connection alive while the daemon waits, and answers only of another file

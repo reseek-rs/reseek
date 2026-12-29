@@ -8,4 +8,4 @@ export const DOTS = { success: "bg-success-icon", warning: "bg-warning-icon" } a
 
 /** A presence as a dot's fill: online, away, or gray when offline or unknown */
 export const presenceDot = (presence: Schemas["UserPresence"] | null | undefined) =>
-  presence === "Online" ? DOTS.success : presence === "Away" ? DOTS.warning : "bg-fg-subtle/50";
+  presence === "online" ? DOTS.success : presence === "away" ? DOTS.warning : "bg-fg-subtle/50";

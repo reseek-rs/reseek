@@ -12,8 +12,8 @@ describe("search stages", () => {
     expect(searchStage(newer)).toBe("unknown");
     expect(isDone(newer)).toBe(false);
     expect(searchStage("toString" as SearchState)).toBe("unknown");
-    expect(isDone("Completed, Cancelled")).toBe(true);
-    expect(isDone("Queued")).toBe(false);
+    expect(isDone("canceled")).toBe(true);
+    expect(isDone("queued")).toBe(false);
   });
 });
 
@@ -29,7 +29,7 @@ describe("searches deleted with an undo", () => {
     vi.useFakeTimers();
     const net = fakeNetwork(() => ({ status: 204 }));
     const ids = ["a", "b", "c"];
-    for (const id of ids) searches.list.upsert(search({ id, state: "Completed, TimedOut" }));
+    for (const id of ids) searches.list.upsert(search({ id, state: "timedOut" }));
     searches.removeLater(ids);
     window.dispatchEvent(new Event("pagehide"));
     await vi.advanceTimersByTimeAsync(0);

@@ -20,12 +20,12 @@ describe("a download's fill behind its row", () => {
   };
 
   it("fills as far as a moving download has come", () => {
-    const fill = drawn({ transfer: transfer({ state: "InProgress", percentComplete: 40 }) });
+    const fill = drawn({ transfer: transfer({ state: "inProgress", percentComplete: 40 }) });
     expect(fill?.querySelector("span")?.style.width).toBe("40%");
   });
 
   it("shows a waiting download's empty track, unless asked not to", () => {
-    const waiting = transfer({ state: "Queued, Remotely" });
+    const waiting = transfer({ state: "queuedRemotely" });
     const track = drawn({ transfer: waiting });
     expect(track).not.toBeNull();
     expect(track!.querySelector("span")).toBeNull();
@@ -34,6 +34,6 @@ describe("a download's fill behind its row", () => {
   });
 
   it("leaves a finished download's row plain", () => {
-    expect(drawn({ transfer: transfer({ state: "Completed, Succeeded" }) })).toBeNull();
+    expect(drawn({ transfer: transfer({ state: "succeeded" }) })).toBeNull();
   });
 });

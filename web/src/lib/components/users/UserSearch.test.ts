@@ -80,7 +80,7 @@ describe("the user search box", () => {
       if (url.pathname.endsWith("/api/v0/users")) return { items: [], total: 0 };
       return url.pathname.endsWith("/Quick/profile") ? userSummary("Quick") : undefined;
     });
-    app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
+    app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
     const onsearch = vi.fn();
     const component = mount(UserSearch, { target: document.body, props: { onsearch } });
     flushSync();

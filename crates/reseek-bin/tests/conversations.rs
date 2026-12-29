@@ -40,7 +40,7 @@ async fn messages_when(
 /// Logs the daemon out and in again, so the server delivers what is not acknowledged.
 async fn log_in_again(api: &Client) {
   api.disconnect("logging in again").await.unwrap();
-  until(api, "logged out", |s| !s.server.is_connected).await;
+  until(api, "logged out", |s| !s.server.state.is_connected()).await;
   api.connect().await.unwrap();
   until(api, "logged in again", logged_in).await;
 }
@@ -64,7 +64,7 @@ async fn a_message_from_while_we_were_away_is_stored_once_until_it_is_read() {
   let peer = server.login("peer", quiet()).await;
 
   api.disconnect("away").await.unwrap();
-  until(&api, "logged out", |s| !s.server.is_connected).await;
+  until(&api, "logged out", |s| !s.server.state.is_connected()).await;
   say(&peer, &name, "hello while you were away").await;
   api.connect().await.unwrap();
   until(&api, "logged in", logged_in).await;

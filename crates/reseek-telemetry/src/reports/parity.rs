@@ -25,7 +25,7 @@ const STATES: [State; 11] = [
   State::Completed(TransferOutcome::Succeeded),
   State::Completed(TransferOutcome::Succeeded),
   State::Completed(TransferOutcome::Succeeded),
-  State::Completed(TransferOutcome::Cancelled),
+  State::Completed(TransferOutcome::Canceled),
   State::Completed(TransferOutcome::TimedOut),
   State::Completed(TransferOutcome::Errored),
   State::Completed(TransferOutcome::Rejected),
@@ -575,7 +575,7 @@ async fn the_failures_list_and_count_only_failed_transfers() {
     user.download.statistics.errored,
     count(&[TimedOut, Errored, Rejected, Aborted])
   );
-  assert_eq!(user.download.statistics.cancelled, count(&[Cancelled]));
+  assert_eq!(user.download.statistics.canceled, count(&[Canceled]));
   let mut by_message: BTreeMap<Option<String>, u64> = BTreeMap::new();
   for record in theirs.iter().filter(|r| failed(r)) {
     *by_message.entry(record.exception.clone()).or_default() += 1;

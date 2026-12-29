@@ -7,8 +7,8 @@ test("a filter on is named above the list, and Clear filters brings every row ba
   page
 }) => {
   const files = [
-    transfer("@@a\\One\\moving.flac", "InProgress"),
-    transfer("@@a\\One\\waiting.flac", "Queued, Remotely"),
+    transfer("@@a\\One\\moving.flac", "inProgress"),
+    transfer("@@a\\One\\waiting.flac", "queuedRemotely"),
     transfer("@@a\\One\\finished.flac")
   ];
   await fakeDownloadList(page, () => [userDownloads("alice", files)]);

@@ -46,14 +46,14 @@ const GROUP_MS = 5 * 60_000;
 export const fromPrivate = (m: Schemas["PrivateMessage"], self: string): Message => ({
   localId: m.localId,
   timestamp: m.timestamp,
-  author: m.direction === "Out" ? self : m.username,
-  self: m.direction === "Out",
+  author: m.direction === "out" ? self : m.username,
+  self: m.direction === "out",
   text: m.message,
   mention: false,
   hidden: false,
   replayed: m.wasReplayed,
   automatic: m.autoReply,
-  unread: m.direction === "In" && !m.isAcknowledged && m.username !== SERVER
+  unread: m.direction === "in" && !m.isAcknowledged && m.username !== SERVER
 });
 
 /** A room message as the list shows it */

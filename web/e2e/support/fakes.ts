@@ -67,7 +67,7 @@ export const fakeConnected = async (page: Page) => {
     // the app shows once it has the options too, which the daemon's snapshot sends after the state
     snapshot ??= Promise.all([read<Schemas["State"]>("application"), read<unknown>("options")]);
     const [state, options] = await snapshot;
-    const connected = { ...state, server: { ...state.server, isConnected: true } };
+    const connected = { ...state, server: { ...state.server, state: "loggedIn" as const } };
     return route.fulfill({
       headers: { "content-type": "text/event-stream" },
       body:
@@ -193,7 +193,7 @@ export const fakeChat = async (page: Page, stream?: FakeStream) => {
         isPrivate: false,
         users: MEMBERS.map((username, n) => ({
           username,
-          status: n % 3 === 2 ? "Away" : "Online",
+          status: n % 3 === 2 ? "away" : "online",
           averageSpeed: 400_000 * (n + 1),
           uploadCount: n,
           fileCount: 1000 * (n + 1),
@@ -214,12 +214,12 @@ export const fakeChat = async (page: Page, stream?: FakeStream) => {
   const notices = [
     "user carol hasn't enabled private room add. please message them and ask them to do so before trying to add them again.",
     "User carol is now a member of room tape-traders"
-  ].map((message, n) => privateMessage(n + 1, at(20 + n), "server", "In", message));
+  ].map((message, n) => privateMessage(n + 1, at(20 + n), "server", "in", message));
   const messages = (
     [
-      ["In", "hey, are you still sharing the warp records stuff?"],
-      ["Out", "yes, browse away"],
-      ["In", "thanks!"]
+      ["in", "hey, are you still sharing the warp records stuff?"],
+      ["out", "yes, browse away"],
+      ["in", "thanks!"]
     ] as const
   ).map(([direction, message], n) =>
     privateMessage(n + 1, at(10 + n), "alice", direction, message)
@@ -293,7 +293,7 @@ export const fakeSearch = async (page: Page) => {
         id: SEARCH_ID,
         searchText: "album",
         token: 1,
-        state: "Completed, TimedOut",
+        state: "timedOut",
         startedAt: "2026-10-26T10:00:00Z",
         endedAt: "2026-10-26T10:00:15Z",
         responseCount: 2,
@@ -412,7 +412,7 @@ export const user = (username: string, rest: Partial<Schemas["UserSummary"]> = {
     known: true,
     firstSeenAt: "2026-10-01T10:00:00Z",
     lastSeenAt: "2026-10-27T10:00:00Z",
-    presence: "Offline",
+    presence: "offline",
     presenceAt: "2026-10-27T09:00:00Z",
     isPrivileged: false,
     statistics: null,
@@ -458,10 +458,10 @@ export const transferId = (
 /** A transfer of `filename` with `username`, a finished download unless told otherwise */
 export const transfer = (
   filename: string,
-  state: Schemas["TransferStates"] = "Completed, Succeeded",
+  state: Schemas["TransferState"] = "succeeded",
   size = 1000,
   username = "alice",
-  direction: Schemas["TransferDirection"] = "Download"
+  direction: Schemas["TransferDirection"] = "download"
 ) =>
   ({
     id: transferId(direction, username, filename),
@@ -471,9 +471,9 @@ export const transfer = (
     size,
     state,
     requestedAt: "2026-10-26T10:00:00Z",
-    bytesTransferred: state === "InProgress" ? size * 0.4 : size,
-    averageSpeed: state === "InProgress" ? 100 : 0,
-    percentComplete: state === "InProgress" ? 40 : 100,
+    bytesTransferred: state === "inProgress" ? size * 0.4 : size,
+    averageSpeed: state === "inProgress" ? 100 : 0,
+    percentComplete: state === "inProgress" ? 40 : 100,
     attempts: 1,
     paused: false,
     waitingForUser: false,
@@ -503,14 +503,14 @@ export const ANALYZED_DOWNLOAD = "2f1ac000-0000-4000-8000-000000000002";
  */
 export const fakeDownloads = async (page: Page) => {
   const files = [
-    transfer("@@a\\Music\\One\\1.flac", "InProgress"),
+    transfer("@@a\\Music\\One\\1.flac", "inProgress"),
     {
       ...transfer("@@a\\Music\\Two\\2.flac"),
       id: ANALYZED_DOWNLOAD,
       localPath: "/downloads/alice/Two/2.flac"
     }
   ];
-  const large = [transfer("@@b\\Big\\3.flac", "Completed, Succeeded", 1023.99 * 1024 ** 3, "bob")];
+  const large = [transfer("@@b\\Big\\3.flac", "succeeded", 1023.99 * 1024 ** 3, "bob")];
   await fakeDownloadList(page, () => [
     userDownloads("alice", files),
     userDownloads("bob", large, "b")

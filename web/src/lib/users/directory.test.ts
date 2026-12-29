@@ -10,11 +10,11 @@ describe("the directory's address", () => {
       ...readAddress(new URLSearchParams("tab=all&page=4"), DIRECTORY_FIELDS),
       q: "ann",
       blocked: true,
-      presence: "Online" as const,
+      presence: "online" as const,
       hasTransfers: true
     };
     const written = writeAddress(new URLSearchParams("tab=all&page=4"), DIRECTORY_FIELDS, at);
-    expect(written.toString()).toBe("tab=all&page=4&q=ann&blocked=1&presence=Online&has=transfers");
+    expect(written.toString()).toBe("tab=all&page=4&q=ann&blocked=1&presence=online&has=transfers");
     expect(readAddress(written, DIRECTORY_FIELDS)).toEqual(at);
   });
 });

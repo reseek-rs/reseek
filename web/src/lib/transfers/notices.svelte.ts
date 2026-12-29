@@ -49,7 +49,7 @@ class TransferNotices {
   }
 
   #added(t: Transfer) {
-    if (t.direction !== "Upload" || notifyOptions().uploadQueued === "off") return;
+    if (t.direction !== "upload" || notifyOptions().uploadQueued === "off") return;
     const gathered = this.#queued.get(t.username);
     if (gathered) return void gathered.push(t.filename);
     this.#queued.set(t.username, [t.filename]);

@@ -54,7 +54,7 @@ describe("the transfers store", () => {
   });
 
   it("reads again once frames were missed, and counts what ended meanwhile", async () => {
-    const running = transfer({ state: "InProgress" });
+    const running = transfer({ state: "inProgress" });
     let listed = [running];
     const net = connected((url) =>
       url.pathname.endsWith("/transfers/downloads")
@@ -77,11 +77,9 @@ describe("the transfers store", () => {
     const before = unseen.of("download").succeeded;
 
     // the transfer finished while the stream missed its frames
-    listed = [{ ...running, state: "Completed, Succeeded" }];
+    listed = [{ ...running, state: "succeeded" }];
     net.frame("lagged", {});
-    await vi.waitFor(() =>
-      expect(downloads.list.get(running.id)?.state).toBe("Completed, Succeeded")
-    );
+    await vi.waitFor(() => expect(downloads.list.get(running.id)?.state).toBe("succeeded"));
     expect(unseen.of("download").succeeded).toBe(before + 1);
 
     // a stream opened anew without the frames missed
@@ -167,14 +165,11 @@ describe("the transfers store", () => {
     vi.useFakeTimers();
     const net = fakeNetwork(() => ({ ok: [], failed: [] }));
     const downloads = new Transfers("download");
-    const done = [
-      transfer({ state: "Completed, Succeeded" }),
-      transfer({ state: "Completed, Errored" })
-    ];
+    const done = [transfer({ state: "succeeded" }), transfer({ state: "errored" })];
     for (const t of done) downloads.list.upsert(t);
     downloads.removeLater(done.map((t) => t.id));
     // one that finishes meanwhile is not among them
-    downloads.list.upsert(transfer({ state: "Completed, Succeeded" }));
+    downloads.list.upsert(transfer({ state: "succeeded" }));
     window.dispatchEvent(new Event("pagehide"));
     await vi.advanceTimersByTimeAsync(0);
     expect(net.requests.map((r) => [r.method, r.url.pathname, r.body, r.keepalive])).toEqual([

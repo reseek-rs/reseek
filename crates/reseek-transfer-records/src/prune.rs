@@ -14,7 +14,7 @@ use reseek_shares::db::{Database, DbError, shifted, timestamp};
 use rusqlite::params;
 use tracing::debug;
 
-use super::categories::{CANCELLED, Condition, ERRORED, FAILED, SUCCESSFUL};
+use super::categories::{CANCELED, Condition, ERRORED, FAILED, SUCCESSFUL};
 use super::removal::{self, Removed};
 use super::sent::SentTotals;
 use super::{CANCEL_REMEMBERED, UPLOADS_COUNTED, direction_text};
@@ -31,7 +31,7 @@ fn outcomes(
 ) -> [(&'static str, Option<Duration>, &'static Condition); 4] {
   [
     ("succeeded", retention.succeeded, &SUCCESSFUL),
-    ("canceled", retention.canceled, &CANCELLED),
+    ("canceled", retention.canceled, &CANCELED),
     ("errored", retention.errored, &ERRORED),
     ("failed", retention.failed, &FAILED),
   ]
@@ -139,7 +139,7 @@ async fn purge(db: &Database, sent: &Arc<SentTotals>, after: Duration) -> Result
   db.write(move |conn| {
     let removed_long_ago = format!(
       "Removed = 1 AND RemovedAt IS NOT NULL AND RemovedAt < ?1 \
-       AND NOT (Direction = ?3 AND {CANCELLED} AND EndedAt > ?2) \
+       AND NOT (Direction = ?3 AND {CANCELED} AND EndedAt > ?2) \
        AND NOT (Direction = ?4 AND StartedAt IS NOT NULL AND StartedAt >= ?5)"
     );
     let download = direction_text(TransferDirection::Download);
@@ -164,7 +164,7 @@ async fn purge(db: &Database, sent: &Arc<SentTotals>, after: Duration) -> Result
 
 #[cfg(test)]
 mod tests {
-  use api_types::transfers::{TransferOutcome, TransferStates};
+  use api_types::transfers::{TransferOutcome, TransferState};
 
   use super::*;
   use crate::fixtures::{Row, insert, transfers};
@@ -173,7 +173,7 @@ mod tests {
 
   const HOUR: Duration = Duration::from_secs(3600);
 
-  fn ended(user: &str, state: TransferStates, hours_ago: i64) -> Row {
+  fn ended(user: &str, state: TransferState, hours_ago: i64) -> Row {
     let mut row = Row::new(user, TransferDirection::Download, state);
     row.ended_at = Some(Utc::now() - chrono::Duration::hours(hours_ago));
     row
@@ -203,28 +203,28 @@ mod tests {
       vec![
         ended(
           "old-success",
-          TransferStates::Completed(TransferOutcome::Succeeded),
+          TransferState::Completed(TransferOutcome::Succeeded),
           3,
         ),
         ended(
           "new-success",
-          TransferStates::Completed(TransferOutcome::Succeeded),
+          TransferState::Completed(TransferOutcome::Succeeded),
           1,
         ),
         ended(
           "old-rejected",
-          TransferStates::Completed(TransferOutcome::Rejected),
+          TransferState::Completed(TransferOutcome::Rejected),
           3,
         ),
         ended(
           "old-canceled",
-          TransferStates::Completed(TransferOutcome::Cancelled),
+          TransferState::Completed(TransferOutcome::Canceled),
           3,
         ),
         Row::new(
           "running",
           TransferDirection::Download,
-          TransferStates::InProgress,
+          TransferState::InProgress,
         ),
       ],
     )
@@ -248,19 +248,19 @@ mod tests {
     let sent = Arc::new(SentTotals::read(&db).await.unwrap());
     let mut long_ago = ended(
       "long-ago",
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
       3,
     );
     long_ago.removed = true;
     let mut lately = ended(
       "lately",
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
       3,
     );
     lately.removed = true;
     let kept = ended(
       "kept",
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
       3,
     );
     let (gone, stays) = (long_ago.id, lately.id);
@@ -275,7 +275,7 @@ mod tests {
         "UPDATE Transfers SET RemovedAt = ?2 WHERE Id = ?1",
         rusqlite::params![stays.to_string(), timestamp(Utc::now())],
       )?;
-      store::entered(conn, gone, TransferStates::InProgress, Utc::now())
+      store::entered(conn, gone, TransferState::InProgress, Utc::now())
     })
     .await
     .unwrap();
@@ -306,7 +306,7 @@ mod tests {
     let db = transfers().await;
     let live = Live::new(CancellationToken::new());
     let sent = Arc::new(SentTotals::read(&db).await.unwrap());
-    let canceled = TransferStates::Completed(TransferOutcome::Cancelled);
+    let canceled = TransferState::Completed(TransferOutcome::Canceled);
     let mut lately = ended("lately", canceled, 3);
     lately.removed = true;
     let mut long_ago = ended("long-ago", canceled, 25);
@@ -340,7 +340,7 @@ mod tests {
   async fn a_removed_upload_is_kept_while_the_upload_limits_count_it() {
     let db = transfers().await;
     let live = Live::new(CancellationToken::new());
-    let succeeded = TransferStates::Completed(TransferOutcome::Succeeded);
+    let succeeded = TransferState::Completed(TransferOutcome::Succeeded);
     let upload = |user: &str, started_hours_ago: i64| {
       let mut row = ended(user, succeeded, started_hours_ago);
       row.direction = TransferDirection::Upload;

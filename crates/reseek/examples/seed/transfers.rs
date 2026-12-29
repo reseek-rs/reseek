@@ -4,7 +4,7 @@
 //!
 //! The daemon ends every unfinished transfer but a paused download when it starts, so the only
 //! queued transfers that are still queued once it serves are downloads paused in
-//! `Queued, Locally`. The ones seeded as waiting for the peer or for a slot are ended here the
+//! `queuedLocally`. The ones seeded as waiting for the peer or for a slot are ended here the
 //! way a start ends them, which leaves them as a stop in the middle of them does: errored with
 //! "Application shut down", the downloads among them waiting for a login to go on.
 
@@ -116,7 +116,7 @@ impl Planned {
 pub struct Seeded {
   pub downloads: usize,
   pub uploads: usize,
-  /// downloads left paused in `Queued, Locally`
+  /// downloads left paused in `queuedLocally`
   pub paused: usize,
   /// transfers ended as a stop in the middle of them ends them
   pub interrupted: usize,
@@ -185,7 +185,7 @@ fn run_file(
       planned.start(start);
       let bytes = rng.random_range(0..size);
       let end = start + taking(bytes, speed);
-      planned.end(TransferOutcome::Cancelled, end, bytes, speed, None);
+      planned.end(TransferOutcome::Canceled, end, bytes, speed, None);
       end
     }
   }
@@ -244,7 +244,7 @@ fn download_album(
           free = run_file(rng, &mut planned, free, speed, fails);
         }
         _ if index < reached => free = run_file(rng, &mut planned, free, speed, false),
-        Fate::Canceled => planned.end(TransferOutcome::Cancelled, stopped, 0, 0.0, None),
+        Fate::Canceled => planned.end(TransferOutcome::Canceled, stopped, 0, 0.0, None),
         Fate::Paused => {
           // the file that was moving keeps what arrived
           let arrived = if index == reached {
@@ -317,7 +317,7 @@ fn upload_album(
         Fate::Canceled | Fate::Interrupted if index < reached => {
           free = run_file(rng, &mut planned, free, speed, false);
         }
-        Fate::Canceled => planned.end(TransferOutcome::Cancelled, stopped, 0, 0.0, None),
+        Fate::Canceled => planned.end(TransferOutcome::Canceled, stopped, 0, 0.0, None),
         Fate::Interrupted => {}
         Fate::Paused => unreachable!("only a download is paused"),
       }

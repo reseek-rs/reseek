@@ -3,8 +3,11 @@ import { formatCount } from "#lib/format.js";
 import { fold } from "#lib/text.js";
 
 export type Transfer = Schemas["Transfer"];
-export type TransferState = Schemas["TransferStates"];
-export type Direction = "download" | "upload";
+export type TransferState = Schemas["TransferState"];
+export type Direction = Schemas["TransferDirection"];
+
+/** A direction in words */
+export const DIRECTION_NAME: Record<Direction, string> = { download: "Download", upload: "Upload" };
 
 /**
  * Where a transfer stands: before it moves, moving, or how it ended. A state this page does not
@@ -21,25 +24,27 @@ type Stage =
   | "unknown";
 
 type Facts =
-  | { stage: Exclude<Stage, "failed" | "unknown">; name: string }
+  | { stage: "queued"; name: string; title: string }
+  | { stage: Exclude<Stage, "queued" | "failed" | "unknown">; name: string }
   | { stage: "failed"; name: string; outcome: string };
 
 /**
  * Each state's stage and its name alone, as it reads where the transfer's own figures don't
- * belong. A failed state also names the outcome the reports count it under
+ * belong. A queued state also says where it waits, and a failed state names the outcome the
+ * reports count it under
  */
 const FACTS: Record<TransferState, Facts> = {
-  "Requested": { stage: "requested", name: "Requested" },
-  "Queued, Locally": { stage: "queued", name: "Queued" },
-  "Queued, Remotely": { stage: "queued", name: "Queued" },
-  "Initializing": { stage: "starting", name: "Initializing" },
-  "InProgress": { stage: "moving", name: "In progress" },
-  "Completed, Succeeded": { stage: "succeeded", name: "Succeeded" },
-  "Completed, Cancelled": { stage: "canceled", name: "Canceled" },
-  "Completed, TimedOut": { stage: "failed", name: "Timed out", outcome: "TimedOut" },
-  "Completed, Errored": { stage: "failed", name: "Failed", outcome: "Errored" },
-  "Completed, Rejected": { stage: "failed", name: "Rejected", outcome: "Rejected" },
-  "Completed, Aborted": { stage: "failed", name: "Aborted", outcome: "Aborted" }
+  requested: { stage: "requested", name: "Requested" },
+  queuedLocally: { stage: "queued", name: "Queued", title: "Queued, Locally" },
+  queuedRemotely: { stage: "queued", name: "Queued", title: "Queued, Remotely" },
+  initializing: { stage: "starting", name: "Initializing" },
+  inProgress: { stage: "moving", name: "In progress" },
+  succeeded: { stage: "succeeded", name: "Succeeded" },
+  canceled: { stage: "canceled", name: "Canceled" },
+  timedOut: { stage: "failed", name: "Timed out", outcome: "timedOut" },
+  errored: { stage: "failed", name: "Failed", outcome: "errored" },
+  rejected: { stage: "failed", name: "Rejected", outcome: "rejected" },
+  aborted: { stage: "failed", name: "Aborted", outcome: "aborted" }
 };
 
 /**
@@ -80,10 +85,10 @@ export const isCanceled = (state: TransferState) => stageOf(state) === "canceled
 export const isQueued = (state: TransferState) => stageOf(state) === "queued";
 
 /** It waits here, for a slot or a retry, and can be moved in the local queue */
-export const isQueuedLocally = (state: TransferState) => state === "Queued, Locally";
+export const isQueuedLocally = (state: TransferState) => state === "queuedLocally";
 
 /** It waits in the peer's queue, which can be asked for its place */
-export const isQueuedRemotely = (state: TransferState) => state === "Queued, Remotely";
+export const isQueuedRemotely = (state: TransferState) => state === "queuedRemotely";
 
 export const isRequested = (state: TransferState) => stageOf(state) === "requested";
 
@@ -184,16 +189,17 @@ export const stateChip = (t: Transfer): { text: string; tone: Tone; title: strin
     case "queued": {
       const place = placeOf(t);
       const placed = place === null ? "" : ` (#${formatCount(place)})`;
+      const facts = FACTS[s];
       return {
         text: `${name}${placed}${tries}`,
         tone: t.attempts > 1 ? "warning" : "neutral",
-        title: s
+        title: facts.stage === "queued" ? facts.title : null
       };
     }
     case "requested":
       return { text: name + tries, tone: t.attempts > 1 ? "warning" : "neutral", title: null };
     case "failed": {
-      const text = s === "Completed, Aborted" ? name : withReason(name, why);
+      const text = s === "aborted" ? name : withReason(name, why);
       return { text: text + tries, tone: "danger", title: why };
     }
     case "canceled":

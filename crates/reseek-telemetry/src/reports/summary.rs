@@ -131,6 +131,6 @@ fn statistics(summary: &BTreeMap<TransferOutcome, TransferSummary>) -> UserTrans
     .into_iter()
     .map(count)
     .sum(),
-    cancelled: count(TransferOutcome::Cancelled),
+    canceled: count(TransferOutcome::Canceled),
   }
 }

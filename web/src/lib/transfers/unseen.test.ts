@@ -14,15 +14,15 @@ describe("what finished unseen", () => {
 
   it("counts transfers that finish or fail while their screen is closed, each once", async () => {
     const net = connected(() => undefined);
-    const a = transfer({ state: "InProgress" });
+    const a = transfer({ state: "inProgress" });
     const b = transfer();
-    const up = transfer({ direction: "Upload", state: "Completed, Succeeded" });
+    const up = transfer({ direction: "upload", state: "succeeded" });
     net.frame("transfers.updated", a);
-    net.frame("transfers.updated", { ...a, state: "Completed, Succeeded" });
+    net.frame("transfers.updated", { ...a, state: "succeeded" });
     // a frame repeating the same outcome counts no more
-    net.frame("transfers.updated", { ...a, state: "Completed, Succeeded" });
-    net.frame("transfers.updated", { ...b, state: "Completed, Errored" });
-    net.frame("transfers.updated", { ...b, state: "Completed, Cancelled" });
+    net.frame("transfers.updated", { ...a, state: "succeeded" });
+    net.frame("transfers.updated", { ...b, state: "errored" });
+    net.frame("transfers.updated", { ...b, state: "canceled" });
     net.frame("transfers.updated", up);
     // the upload's frame came last, so the downloads' were counted before it
     await vi.waitFor(() => expect(unseen.of("upload")).toEqual({ succeeded: 1, failed: 0 }));
@@ -32,13 +32,13 @@ describe("what finished unseen", () => {
     const close = unseen.view("download");
     expect(unseen.of("download")).toEqual({ succeeded: 0, failed: 0 });
     const c = transfer();
-    net.frame("transfers.updated", { ...c, state: "Completed, Succeeded" });
+    net.frame("transfers.updated", { ...c, state: "succeeded" });
     net.frame("transfers.updated", { ...up, id: "up-2" });
     await vi.waitFor(() => expect(unseen.of("upload").succeeded).toBe(2));
     expect(unseen.of("download")).toEqual({ succeeded: 0, failed: 0 });
     close();
     const d = transfer();
-    net.frame("transfers.updated", { ...d, state: "Completed, TimedOut" });
+    net.frame("transfers.updated", { ...d, state: "timedOut" });
     await vi.waitFor(() => expect(unseen.of("download")).toEqual({ succeeded: 0, failed: 1 }));
   });
 });

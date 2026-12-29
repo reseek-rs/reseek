@@ -79,7 +79,7 @@ const fakeSearch = async (page: Page, stream: FakeStream) => {
       ? [
           {
             username: "floyd_fan",
-            presence: "Online",
+            presence: "online",
             groups: [],
             uploads: { queue: "default", slots: 10, speed: "default", speedLimit: null, limits: [] }
           }

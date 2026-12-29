@@ -8,7 +8,7 @@ use api_types::Page;
 use api_types::auth::{Principal, Role, Via};
 use api_types::events::{Event, EventType, UnblockReason};
 use api_types::transfers::{SortOrder, TransferDirection};
-use api_types::transfers::{TransferOutcome, TransferStates};
+use api_types::transfers::{TransferOutcome, TransferState};
 use api_types::users::blocking::{Block, BlockRequest, BlockScope, BlockSource};
 use api_types::users::{Buddy, BuddyChange, UserListQuery, UserPresence, UserSort, UserSummary};
 use chrono::Utc;
@@ -115,7 +115,7 @@ async fn the_directory_filters_and_sorts_with_buddies_first() {
     Row::new(
       name,
       TransferDirection::Upload,
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
     )
   };
   insert(
@@ -216,7 +216,7 @@ async fn the_directory_filters_and_sorts_with_buddies_first() {
     vec![Row::new(
       "carol",
       TransferDirection::Download,
-      TransferStates::Completed(TransferOutcome::Succeeded),
+      TransferState::Completed(TransferOutcome::Succeeded),
     )],
   )
   .await;

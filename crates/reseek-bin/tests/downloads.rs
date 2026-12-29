@@ -20,7 +20,7 @@ use api_types::files::ContentQuery;
 use api_types::options::OptionsPatch;
 use api_types::transfers::{
   EnqueueDownloadFile, EnqueueDownloadGroup, EnqueueDownloadJobRequest, Transfer,
-  TransferDirection, TransferListQuery, TransferOutcome, TransferStates,
+  TransferDirection, TransferListQuery, TransferOutcome, TransferState,
 };
 use serde_json::json;
 use soulseek_client::Config;
@@ -73,7 +73,7 @@ async fn a_download_lands_at_its_destination_and_a_failed_move_keeps_it() {
   let id = enqueue(&api, &peer, ALBUM, SIZE as u64).await;
   serve(&uploader, &mut requests, ALBUM, &one).await;
   // a download reads as succeeded only once its file is in place
-  let succeeded = |t: &Transfer| t.state == TransferStates::Completed(TransferOutcome::Succeeded);
+  let succeeded = |t: &Transfer| t.state == TransferState::Completed(TransferOutcome::Succeeded);
   let done = download_when(&api, &peer, id, "succeeded", succeeded).await;
   let landed = dir
     .path()
@@ -103,12 +103,12 @@ async fn a_download_lands_at_its_destination_and_a_failed_move_keeps_it() {
   assert_eq!(
     entered,
     [
-      "Queued, Locally",
-      "Requested",
-      "Queued, Remotely",
-      "Initializing",
-      "InProgress",
-      "Completed, Succeeded"
+      "queuedLocally",
+      "requested",
+      "queuedRemotely",
+      "initializing",
+      "inProgress",
+      "succeeded"
     ]
   );
   let served = api
@@ -218,7 +218,7 @@ async fn a_cancel_removes_once_ended_and_a_block_cancels_with_its_reason() {
   let dir = tempfile::tempdir().unwrap();
   let (_daemon, api) = started(dir.path(), &server, &soulfind::username("daemon")).await;
   let peer = uploader.username.clone();
-  let queued = |t: &Transfer| t.state == TransferStates::QueuedRemotely;
+  let queued = |t: &Transfer| t.state == TransferState::QueuedRemotely;
 
   let canceled = enqueue(&api, &peer, "@@share\\a\\1.flac", 10).await;
   let blocked = enqueue(&api, &peer, "@@share\\a\\2.flac", 10).await;
@@ -234,7 +234,7 @@ async fn a_cancel_removes_once_ended_and_a_block_cancels_with_its_reason() {
   let ended = download_when(&api, &peer, canceled, "removed", |t| t.removed).await;
   assert_eq!(
     ended.state,
-    TransferStates::Completed(TransferOutcome::Cancelled)
+    TransferState::Completed(TransferOutcome::Canceled)
   );
   assert_eq!(
     ended.exception.as_deref(),
@@ -251,7 +251,7 @@ async fn a_cancel_removes_once_ended_and_a_block_cancels_with_its_reason() {
   let ended = download_when(&api, &peer, blocked, "canceled", |t| t.ended_at.is_some()).await;
   assert_eq!(
     ended.state,
-    TransferStates::Completed(TransferOutcome::Cancelled)
+    TransferState::Completed(TransferOutcome::Canceled)
   );
   assert_eq!(ended.exception.as_deref(), Some("Blocked"));
   let refused = api
@@ -319,7 +319,7 @@ async fn stopped_while_queued(
   let first = answer.groups[0].enqueued[0].id;
   asked(requests).await;
   download_when(api, peer, first, "queued", |t| {
-    t.state == TransferStates::QueuedRemotely
+    t.state == TransferState::QueuedRemotely
   })
   .await;
   api.shut_down().await.unwrap();
@@ -355,7 +355,7 @@ async fn resumed(api: &Client, dir: &Path, peer: &str, job: Uuid, first: Uuid) {
   };
   assert_eq!(
     resumed.state,
-    TransferStates::Completed(TransferOutcome::Succeeded)
+    TransferState::Completed(TransferOutcome::Succeeded)
   );
   assert_eq!(resumed.job_id, Some(job), "resumed in its job");
   let landed = dir
@@ -375,7 +375,7 @@ async fn resumed(api: &Client, dir: &Path, peer: &str, job: Uuid, first: Uuid) {
     .unwrap();
   assert_eq!(
     superseded.state,
-    TransferStates::Completed(TransferOutcome::Errored)
+    TransferState::Completed(TransferOutcome::Errored)
   );
   assert_eq!(
     superseded.exception.as_deref(),

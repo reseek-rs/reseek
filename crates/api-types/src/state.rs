@@ -131,6 +131,7 @@ pub struct Release {
 
 /// The state of the connection to the Soulseek server.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub enum ServerConnectionState {
   /// not connected
   #[default]
@@ -140,13 +141,18 @@ pub enum ServerConnectionState {
   /// the TCP connection is up and no login was sent
   Connected,
   /// the login was sent and is not answered yet
-  #[serde(rename = "Connected, LoggingIn")]
   LoggingIn,
   /// the server accepted our login
-  #[serde(rename = "Connected, LoggedIn")]
   LoggedIn,
   /// the connection is being closed
   Disconnecting,
+}
+
+impl ServerConnectionState {
+  /// Whether the TCP connection is up: connected, logging in or logged in.
+  pub fn is_connected(self) -> bool {
+    matches!(self, Self::Connected | Self::LoggingIn | Self::LoggedIn)
+  }
 }
 
 /// The connection to the Soulseek server.
@@ -160,16 +166,6 @@ pub struct ServerState {
   pub ip_end_point: Option<String>,
   /// where the connection stands
   pub state: ServerConnectionState,
-  /// `state` is `Connected`, `Connected, LoggingIn` or `Connected, LoggedIn`
-  pub is_connected: bool,
-  /// `state` is `Connecting`
-  pub is_connecting: bool,
-  /// `state` is `Connected, LoggedIn`
-  pub is_logged_in: bool,
-  /// `state` is `Connected, LoggingIn`
-  pub is_logging_in: bool,
-  /// `state` is `Connecting`, `Connected, LoggingIn` or `Disconnecting`
-  pub is_transitioning: bool,
   /// how other users reach our peer listener
   pub listen: ListenState,
 }
@@ -302,6 +298,7 @@ pub struct UserState {
 
 /// Whether we are at the keyboard, as other users see it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub enum OwnStatus {
   /// at the keyboard
   Online,
@@ -412,12 +409,12 @@ mod tests {
   #[test]
   fn server_connection_states_are_written_by_name() {
     let rows = [
-      (S::Disconnected, "Disconnected"),
-      (S::Connecting, "Connecting"),
-      (S::Connected, "Connected"),
-      (S::LoggingIn, "Connected, LoggingIn"),
-      (S::LoggedIn, "Connected, LoggedIn"),
-      (S::Disconnecting, "Disconnecting"),
+      (S::Disconnected, "disconnected"),
+      (S::Connecting, "connecting"),
+      (S::Connected, "connected"),
+      (S::LoggingIn, "loggingIn"),
+      (S::LoggedIn, "loggedIn"),
+      (S::Disconnecting, "disconnecting"),
     ];
     for (state, text) in rows {
       let json = format!("\"{text}\"");

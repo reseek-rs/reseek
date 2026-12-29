@@ -10,14 +10,7 @@
   import Time from "#lib/components/ui/Time.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import Username from "#lib/components/users/Username.svelte";
-  import {
-    type Direction,
-    merged,
-    type Point,
-    reports,
-    TOP,
-    type Window
-  } from "#lib/dashboard/reports.js";
+  import { merged, type Point, reports, TOP, type Window } from "#lib/dashboard/reports.js";
   import { ERRORS } from "#lib/dashboard/series.js";
   import {
     columnWidth,
@@ -29,7 +22,13 @@
     getFileName,
     truncate
   } from "#lib/format.js";
-  import { endingText, type TransferState } from "#lib/transfers/states.js";
+  import {
+    DIRECTION_NAME,
+    type Direction,
+    endingText,
+    stateName,
+    type TransferState
+  } from "#lib/transfers/states.js";
   import { kept } from "#lib/ui/kept.svelte.js";
 
   import AreaChart from "./AreaChart.svelte";
@@ -54,7 +53,7 @@
   const opened = kept(() => detail);
 
   const directions = (which: Which): Direction[] =>
-    which === "All" ? ["Upload", "Download"] : [which];
+    which === "All" ? ["upload", "download"] : [which];
 
   let paretoAsk = 0;
   $effect(() => {
@@ -99,7 +98,7 @@
   const top = $derived(pareto?.[0]?.count || 1);
 
   /** the direction toggles' words, the values being the API's directions */
-  const WHICH: Record<Which, string> = { Upload: "Uploads", Download: "Downloads", All: "All" };
+  const WHICH: Record<Which, string> = { upload: "Uploads", download: "Downloads", All: "All" };
   /** how a failed transfer ended, as the start of its line: "Failed", "Timed out" */
   const endingWord = (state: TransferState) => {
     const word = endingText(state);
@@ -114,7 +113,7 @@
 
 {#snippet which(value: Which, set: (w: Which) => void, label: string)}
   <Segmented
-    options={(["Upload", "Download", "All"] as const).map((w) => ({ id: w, label: WHICH[w] }))}
+    options={(["upload", "download", "All"] as const).map((w) => ({ id: w, label: WHICH[w] }))}
     bind:value={() => value, set}
     {label}
     size="sm" />
@@ -145,7 +144,7 @@
       <tbody>
         {#each pareto ?? [] as row (`${row.direction}-${row.exception}`)}
           <tr class={[exception !== null && exception === row.exception && "bg-accent-soft/60"]}>
-            <td>{row.direction}</td>
+            <td>{DIRECTION_NAME[row.direction]}</td>
             <td class="whitespace-normal">
               <!-- the reports can ask for one message but not for none, so an error without a
                    message is no filter -->
@@ -222,7 +221,7 @@
         {#each recent ?? [] as row (row.id)}
           <tr>
             <td><Time at={row.endedAt} as="dateTime" /></td>
-            <td>{row.direction}</td>
+            <td>{DIRECTION_NAME[row.direction]}</td>
             <td class="overflow-hidden"><Username name={row.username} /></td>
             <td>
               <Tooltip text={row.filename} dense>
@@ -266,13 +265,13 @@
       <dt class="text-fg-muted">User</dt>
       <dd><Username name={d.username} /></dd>
       <dt class="text-fg-muted">Direction</dt>
-      <dd>{d.direction}</dd>
+      <dd>{DIRECTION_NAME[d.direction]}</dd>
       <dt class="text-fg-muted">File</dt>
       <dd class="cursor-text font-mono text-xs wrap-anywhere">{d.filename}</dd>
       <dt class="text-fg-muted">Size</dt>
       <dd>{formatBytes(d.size)}, {formatBytes(d.bytesTransferred)} transferred</dd>
       <dt class="text-fg-muted">State</dt>
-      <dd>{d.state}</dd>
+      <dd>{stateName(d.state)}</dd>
       <dt class="text-fg-muted">Requested</dt>
       <dd><Time at={d.requestedAt} as="full" /></dd>
       {#if d.enqueuedAt}

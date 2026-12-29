@@ -243,24 +243,24 @@ pub async fn remove_all(transfers: &Database, username: &str) -> Result<usize, D
 mod tests {
   use super::*;
   use api_types::transfers::{TransferDirection, TransferStateCategory};
-  use api_types::transfers::{TransferOutcome, TransferStates};
+  use api_types::transfers::{TransferOutcome, TransferState};
   use reseek_transfer_records::fixtures::{Row, insert, transfers};
 
   #[tokio::test]
   async fn figures_count_each_category_with_removed_rows_only_in_the_history() {
     let db = transfers().await;
     let download = |state| Row::new("alice", TransferDirection::Download, state);
-    let mut succeeded = download(TransferStates::Completed(TransferOutcome::Succeeded));
+    let mut succeeded = download(TransferState::Completed(TransferOutcome::Succeeded));
     succeeded.bytes = 700;
-    let mut removed = download(TransferStates::Completed(TransferOutcome::Succeeded));
+    let mut removed = download(TransferState::Completed(TransferOutcome::Succeeded));
     removed.bytes = 300;
     removed.removed = true;
-    let mut gone_queue = download(TransferStates::QueuedRemotely);
+    let mut gone_queue = download(TransferState::QueuedRemotely);
     gone_queue.removed = true;
     let mut latest = Row::new(
       "alice",
       TransferDirection::Upload,
-      TransferStates::Completed(TransferOutcome::Errored),
+      TransferState::Completed(TransferOutcome::Errored),
     );
     latest.requested_at = "2026-03-01T00:00:00Z".parse().unwrap();
     insert(
@@ -268,16 +268,16 @@ mod tests {
       vec![
         succeeded,
         removed,
-        download(TransferStates::Completed(TransferOutcome::Cancelled)),
-        download(TransferStates::Completed(TransferOutcome::Aborted)),
-        download(TransferStates::InProgress),
-        download(TransferStates::QueuedLocally),
+        download(TransferState::Completed(TransferOutcome::Canceled)),
+        download(TransferState::Completed(TransferOutcome::Aborted)),
+        download(TransferState::InProgress),
+        download(TransferState::QueuedLocally),
         gone_queue,
         latest,
         Row::new(
           "bob",
           TransferDirection::Download,
-          TransferStates::Completed(TransferOutcome::Succeeded),
+          TransferState::Completed(TransferOutcome::Succeeded),
         ),
       ],
     )
@@ -328,7 +328,7 @@ mod tests {
       let mut row = Row::new(
         "alice",
         TransferDirection::Download,
-        TransferStates::Completed(TransferOutcome::Succeeded),
+        TransferState::Completed(TransferOutcome::Succeeded),
       );
       row.size = size;
       // 150 of 300, 100 of 100, 150 of 200

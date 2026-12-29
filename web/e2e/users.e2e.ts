@@ -50,7 +50,7 @@ test("the search box lists users best first, picks one, and closes on Escape and
       ]
     },
     { ...alice, username: "bobby" },
-    { ...alice, username: "bob", presence: "Online" },
+    { ...alice, username: "bob", presence: "online" },
     { ...alice, username: "carol", groups: [] }
   ]);
   await profile(page, "bobby", (route) => route.fulfill({ json: alice }));

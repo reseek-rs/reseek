@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used, reason = "a test fails at the unwrap that breaks")]
 
-use api_types::transfers::{TransferDirection, TransferStates};
+use api_types::transfers::{TransferDirection, TransferState};
 use chrono::{DateTime, Utc};
 use reseek_shares::db::{Database, timestamp};
 use rusqlite::params;
@@ -26,7 +26,7 @@ pub struct Row {
   /// bytes, 100
   pub size: i64,
   /// the state
-  pub state: TransferStates,
+  pub state: TransferState,
   /// 2026-01-01
   pub requested_at: DateTime<Utc>,
   /// none
@@ -47,7 +47,7 @@ pub struct Row {
 
 impl Row {
   /// A row of `username` going `direction` in `state`.
-  pub fn new(username: &str, direction: TransferDirection, state: TransferStates) -> Self {
+  pub fn new(username: &str, direction: TransferDirection, state: TransferState) -> Self {
     Self {
       id: Uuid::new_v4(),
       username: username.to_string(),

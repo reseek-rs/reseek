@@ -98,20 +98,23 @@ const responsesTo = (text: string): SearchResponse[] => {
   });
 };
 
+/** The states of a search that is not over */
+const RUNNING: Search["state"][] = ["requested", "queued", "inProgress"];
+
 const search = (
   n: number,
   searchText: string,
   state: Search["state"],
   rest: Partial<Search> = {}
 ): Search => {
-  const responses = state === "Requested" || state === "Queued" ? [] : responsesTo(searchText);
+  const responses = state === "requested" || state === "queued" ? [] : responsesTo(searchText);
   return {
     id: `3c9e2a71-6b4d-4f8a-9e1c-${String(n).padStart(12, "0")}`,
     searchText,
     token: 5000 + n,
     state,
     startedAt: ago(n * 17 + 1),
-    endedAt: state.startsWith("Completed") ? ago(n * 17) : null,
+    endedAt: RUNNING.includes(state) ? null : ago(n * 17),
     responseCount: responses.length,
     fileCount: responses.reduce((a, r) => a + r.fileCount, 0),
     lockedFileCount: responses.reduce((a, r) => a + r.lockedFileCount, 0),
@@ -123,28 +126,24 @@ const search = (
 };
 
 const SEARCHES: Search[] = [
-  search(0, "velvet cartography", "InProgress"),
-  search(1, "vellum weir refraction flac", "Completed, TimedOut"),
-  search(2, "odile marchetti nocturnes", "Completed, ResponseLimitReached"),
-  search(3, "lantern hall live 24bit", "Completed, FileLimitReached"),
-  search(4, "petrichor assembly", "Completed, Cancelled"),
-  search(5, "tidal archive low water", "Queued"),
-  search(6, "the quiet meridian", "Completed, TimedOut", {
+  search(0, "velvet cartography", "inProgress"),
+  search(1, "vellum weir refraction flac", "timedOut"),
+  search(2, "odile marchetti nocturnes", "responseLimitReached"),
+  search(3, "lantern hall live 24bit", "fileLimitReached"),
+  search(4, "petrichor assembly", "canceled"),
+  search(5, "tidal archive low water", "queued"),
+  search(6, "the quiet meridian", "timedOut", {
     scope: { type: "user", subjects: [USERS[3]] }
   }),
-  search(7, "brass orchard windfall", "Completed, TimedOut", {
+  search(7, "brass orchard windfall", "timedOut", {
     scope: { type: "room", subjects: ["post-rock"] }
   }),
-  search(8, "shipping forecast", "Completed, Errored"),
-  search(9, "copper kettle oxidise vinyl", "Completed, TimedOut"),
-  search(10, "kasimir undertow", "Completed, TimedOut"),
-  search(11, "sundial ferns photosynthesis", "Completed, TimedOut"),
-  search(
-    12,
-    "yuki tanabe quartet four seasons kanazawa complete sessions remastered",
-    "Completed, TimedOut"
-  ),
-  search(13, "bellfounders daughters", "Completed, TimedOut", {
+  search(8, "shipping forecast", "errored"),
+  search(9, "copper kettle oxidise vinyl", "timedOut"),
+  search(10, "kasimir undertow", "timedOut"),
+  search(11, "sundial ferns photosynthesis", "timedOut"),
+  search(12, "yuki tanabe quartet four seasons kanazawa complete sessions remastered", "timedOut"),
+  search(13, "bellfounders daughters", "timedOut", {
     scope: { type: "buddies", subjects: [] }
   })
 ];
@@ -174,13 +173,13 @@ const started = new Map<string, Schemas["Search"]>();
 /** The search `id`, or one finished for a search the demo has not heard of */
 const byId = (id: string) =>
   SEARCHES.find((s) => s.id === id) ??
-  started.get(id) ?? { ...search(20, "demo search", "Completed, TimedOut"), id };
+  started.get(id) ?? { ...search(20, "demo search", "timedOut"), id };
 
 /** Starts a search, which has found everything it will as soon as it starts */
 const start = (body: Schemas["SearchRequest"]) => {
   const now = new Date().toISOString();
   const begun: Schemas["Search"] = {
-    ...search(20, body.searchText, "Completed, TimedOut", {
+    ...search(20, body.searchText, "timedOut", {
       scope: body.scope ?? { type: "network" }
     }),
     id: body.id ?? crypto.randomUUID(),
@@ -197,7 +196,7 @@ export const searchRoutes: Route[] = [
   get("/api/v0/searches/{id}", ({ path }) => byId(path.id)),
   get("/api/v0/searches/{id}/responses", ({ path }) => {
     const known = byId(path.id);
-    if (known.state === "Requested" || known.state === "Queued") return [];
+    if (known.state === "requested" || known.state === "queued") return [];
     return responsesTo(known.searchText);
   }),
   get("/api/v0/searches/wishlist", () => WISHLIST),

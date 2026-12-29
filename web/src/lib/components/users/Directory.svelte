@@ -65,6 +65,7 @@
     withGroup,
     withoutGroup
   } from "#lib/users/groups.js";
+  import { PRESENCE_NAME, presenceName } from "#lib/users/presenceName.js";
   import { pictureOf } from "#lib/users/profile.svelte.js";
   import { type UserSummary, users as usersStore } from "#lib/users/users.svelte.js";
   import { BUDDY, CONFIG_BLOCKED } from "#lib/wording.js";
@@ -236,7 +237,7 @@
     ...when(blocked, "blocked", "Blocked", { blocked: false }),
     ...when(buddies, "buddies", BUDDY.plural, { buddies: false }),
     ...when(hasTransfers, "hasTransfers", "Has transfers", { hasTransfers: false }),
-    ...when(presence, "presence", presence, { presence: "" }),
+    ...when(presence, "presence", presenceName(presence || null), { presence: "" }),
     ...when(group, "group", `Group ${group}`, { group: "" })
   ]);
 
@@ -319,9 +320,9 @@
         bind:value={() => presence, (v) => address.filter({ presence: v })}
         options={[
           { value: "", label: "Any presence" },
-          { value: "Online", label: "Online" },
-          { value: "Away", label: "Away" },
-          { value: "Offline", label: "Offline" }
+          { value: "online", label: PRESENCE_NAME.online },
+          { value: "away", label: PRESENCE_NAME.away },
+          { value: "offline", label: PRESENCE_NAME.offline }
         ]} />
       <!-- a group's name is the user's own, so the box takes the width of the one chosen -->
       <Select
@@ -401,7 +402,7 @@
             {#if u.block}<Badge tone="danger">blocked</Badge>{/if}
           </span>
           <span role="gridcell" class="flex min-w-0 items-center gap-1.5 px-2 text-xs">
-            <Presence presence={u.presence} worded {dormant} />{u.presence ?? "Unknown"}
+            <Presence presence={u.presence} worded {dormant} />{presenceName(u.presence)}
           </span>
           {#if viewport.xxl}
             <span role="gridcell" class="min-w-0 px-2">

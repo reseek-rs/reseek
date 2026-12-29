@@ -1,4 +1,4 @@
-//! Searches we start on the network: each is recorded before it is sent, waits as `Queued` while
+//! Searches we start on the network: each is recorded before it is sent, waits as `queued` while
 //! `soulseek.search.max_concurrent` others run, is followed while peers answer, its responses saved
 //! as they come, and stored with every response it took once it ends. Searches that a stop left
 //! running are ended at the next start with the responses they saved, and finished ones older than
@@ -580,7 +580,7 @@ impl SearchService for Searches {
       running.canceled.store(true, Ordering::Relaxed);
       running.cancel.cancel();
       // the client may have decided another end before it saw the cancel
-      let canceled = Some(SearchState::Completed(SearchOutcome::Cancelled));
+      let canceled = Some(SearchState::Completed(SearchOutcome::Canceled));
       return Ok(
         match tokio::time::timeout(ENDING, ended.wait_for(Option::is_some)).await {
           Ok(Ok(state)) if *state != canceled => Canceled::Already,

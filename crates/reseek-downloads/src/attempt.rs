@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use api_types::live::LiveFrame;
-use api_types::transfers::{TransferOutcome, TransferStates};
+use api_types::transfers::{TransferOutcome, TransferState};
 use chrono::Utc;
 use reseek_shares::LogLimiter;
 use soulseek_client::soulseek_proto::queue_count;
@@ -78,8 +78,8 @@ pub(super) enum Attempted {
 /// help.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Failure {
-  /// how the download ends if it is not tried again: `Cancelled`, `TimedOut`, `Errored`,
-  /// `Rejected` or `Aborted`
+  /// how the download ends if it is not tried again: `canceled`, `timedOut`, `errored`,
+  /// `rejected` or `aborted`
   pub outcome: TransferOutcome,
   /// the reason
   pub message: String,
@@ -100,7 +100,7 @@ impl Failure {
   /// A cancel.
   pub fn canceled() -> Self {
     Self {
-      outcome: TransferOutcome::Cancelled,
+      outcome: TransferOutcome::Canceled,
       message: reseek_core::wording::CANCELED.to_string(),
       retryable: false,
     }
@@ -609,11 +609,11 @@ impl Downloads {
     let state = state::reported(snapshot.state);
     let asking = matches!(
       state,
-      TransferStates::QueuedLocally | TransferStates::Requested
+      TransferState::QueuedLocally | TransferState::Requested
     );
     let accepted = matches!(
       state,
-      TransferStates::Initializing | TransferStates::InProgress
+      TransferState::Initializing | TransferState::InProgress
     );
     if accepted && moving.is_none() {
       *moving = Some(self.starts.moving());
@@ -641,7 +641,7 @@ impl Downloads {
       return warn!(%refused, "download state not recorded");
     }
     record.take_figures(&snapshot);
-    if state == TransferStates::Initializing && previous != state {
+    if state == TransferState::Initializing && previous != state {
       // the server never pushes what a user shares
       self.users.refetch_statistics(&record.username);
     }
@@ -653,10 +653,10 @@ impl Downloads {
       );
       record.size = snapshot.size;
     }
-    if state == TransferStates::QueuedRemotely {
+    if state == TransferState::QueuedRemotely {
       record.enqueued_at.get_or_insert_with(Utc::now);
     }
-    if state == TransferStates::InProgress && previous != state {
+    if state == TransferState::InProgress && previous != state {
       info!(
         start = snapshot.start_offset,
         size = record.size,
@@ -741,7 +741,7 @@ mod tests {
 
   #[test]
   fn each_client_error_ends_or_retries_a_download_with_its_outcome_and_reason() {
-    use TransferOutcome::{Cancelled, Errored, Rejected, TimedOut};
+    use TransferOutcome::{Canceled, Errored, Rejected, TimedOut};
     use soulseek_client::error::ConnectionKind;
     let io = |kind, message| {
       ClientError::new(ErrorKind::Io, "Failed to write the download")
@@ -767,7 +767,7 @@ mod tests {
       ),
       (
         ClientError::new(ErrorKind::Canceled, "canceled by the client"),
-        Cancelled,
+        Canceled,
         Some(reseek_core::wording::CANCELED),
         false,
       ),

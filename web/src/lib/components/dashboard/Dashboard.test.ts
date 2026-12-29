@@ -46,17 +46,17 @@ describe("the dashboard", () => {
 
   it("keeps the last direction on in the chart, and the choice", async () => {
     app.state = {
-      server: { isConnected: true, listen: { port: 2234, reachable: "unknown" } },
+      server: { state: "loggedIn", listen: { port: 2234, reachable: "unknown" } },
       user: { username: "me" },
       shares: { files: 0, directories: 0, scanning: false, scanPending: false }
     } as never;
     fakeNetwork((url) => {
-      if (url.pathname.endsWith("/summary")) return { Download: {}, Upload: {}, distinctUsers: 0 };
+      if (url.pathname.endsWith("/summary")) return { download: {}, upload: {}, distinctUsers: 0 };
       if (url.pathname.endsWith("/histogram")) {
         return {
           "2026-10-26T10:00:00Z": {
-            Download: { Succeeded: summary(1, 100) },
-            Upload: { Succeeded: summary(2, 400) }
+            download: { succeeded: summary(1, 100) },
+            upload: { succeeded: summary(2, 400) }
           }
         };
       }
@@ -76,17 +76,17 @@ describe("the dashboard", () => {
     expect(chart()).toMatch(/: Download size [^;]*$/);
     press("Download");
     expect(chart()).toMatch(/: Download size [^;]*$/);
-    expect(dashboardPrefs.hidden).toEqual(["Upload"]);
+    expect(dashboardPrefs.hidden).toEqual(["upload"]);
   });
 
   it("keeps the leaderboard's column through a reload and starts a new range at Count", async () => {
     app.state = {
-      server: { isConnected: true, listen: { port: 2234, reachable: "unknown" } },
+      server: { state: "loggedIn", listen: { port: 2234, reachable: "unknown" } },
       user: { username: "me" },
       shares: { files: 0, directories: 0, scanning: false, scanPending: false }
     } as never;
     const net = fakeNetwork((url) => {
-      if (url.pathname.endsWith("/summary")) return { Download: {}, Upload: {}, distinctUsers: 0 };
+      if (url.pathname.endsWith("/summary")) return { download: {}, upload: {}, distinctUsers: 0 };
       return url.pathname.endsWith("/histogram") ? {} : [];
     });
     component = mount(Dashboard, { target: document.body });
@@ -118,7 +118,7 @@ describe("the dashboard", () => {
 
   it("counts what moves now from the live figures and reloads the reports as transfers finish", async () => {
     app.state = {
-      server: { isConnected: true, listen: { port: 2234, reachable: "yes" } },
+      server: { state: "loggedIn", listen: { port: 2234, reachable: "yes" } },
       user: { username: "me" },
       shares: { files: 0, directories: 0, scanning: false, scanPending: false }
     } as never;
@@ -129,7 +129,7 @@ describe("the dashboard", () => {
     });
     app.metrics = { downloads: direction(2, 5, 1), uploads: direction(1, 0, 0) };
     const net = fakeNetwork((url) => {
-      if (url.pathname.endsWith("/summary")) return { Download: {}, Upload: {}, distinctUsers: 0 };
+      if (url.pathname.endsWith("/summary")) return { download: {}, upload: {}, distinctUsers: 0 };
       return url.pathname.endsWith("/histogram") ? {} : [];
     });
     component = mount(Dashboard, { target: document.body });
@@ -154,7 +154,7 @@ describe("the dashboard", () => {
 
   it("reloads only once a name's card in the statistics has closed", async () => {
     app.state = {
-      server: { isConnected: true, listen: { port: 2234, reachable: "unknown" } },
+      server: { state: "loggedIn", listen: { port: 2234, reachable: "unknown" } },
       user: { username: "me" },
       shares: { files: 0, directories: 0, scanning: false, scanPending: false }
     } as never;
@@ -173,7 +173,7 @@ describe("the dashboard", () => {
     app.metrics = finished(1) as never;
     const alice = { username: "alice", count: 3, totalBytes: 300, averageSpeed: 100 };
     const net = fakeNetwork((url) => {
-      if (url.pathname.endsWith("/summary")) return { Download: {}, Upload: {}, distinctUsers: 0 };
+      if (url.pathname.endsWith("/summary")) return { download: {}, upload: {}, distinctUsers: 0 };
       if (url.pathname.endsWith("/leaderboard")) return [alice];
       return url.pathname.endsWith("/histogram") ? {} : [];
     });

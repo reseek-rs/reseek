@@ -58,7 +58,7 @@ fn state_bits(state: SearchState) -> u32 {
     SearchState::Completed(outcome) => {
       COMPLETED
         | match outcome {
-          SearchOutcome::Cancelled => 8,
+          SearchOutcome::Canceled => 8,
           SearchOutcome::TimedOut => 16,
           SearchOutcome::ResponseLimitReached => 32,
           SearchOutcome::FileLimitReached => 64,
@@ -448,7 +448,7 @@ mod tests {
       (SearchState::Requested, 1),
       (SearchState::InProgress, 2),
       (SearchState::Queued, 256),
-      (SearchState::Completed(Cancelled), 4 | 8),
+      (SearchState::Completed(Canceled), 4 | 8),
       (SearchState::Completed(TimedOut), 4 | 16),
       (SearchState::Completed(ResponseLimitReached), 4 | 32),
       (SearchState::Completed(FileLimitReached), 4 | 64),

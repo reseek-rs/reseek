@@ -101,7 +101,7 @@ describe("browse progress", () => {
         : undefined
     );
     session.principal = { name: "me", role: "Administrator" } as never;
-    app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
+    app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
     component = mount(BrowsePage, {
       target: document.body,
       props: { user: "alice", path: null, query: new URLSearchParams(), onquery: () => {} }
@@ -175,7 +175,7 @@ describe("browse progress", () => {
       };
     });
     session.principal = { name: "me", role: "Administrator" } as never;
-    app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
+    app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
     component = mount(BrowsePage, {
       target: document.body,
       props: { user: "alice", path: null, query: new URLSearchParams(), onquery: () => {} }
@@ -224,7 +224,7 @@ describe("browse progress", () => {
       };
     });
     session.principal = { name: "me", role: "Administrator" } as never;
-    app.state = { server: { isConnected: true }, user: { username: "me" } } as never;
+    app.state = { server: { state: "loggedIn" }, user: { username: "me" } } as never;
     component = mount(BrowsePage, {
       target: document.body,
       props: { user: "alice", path: null, query: new URLSearchParams(), onquery: () => {} }

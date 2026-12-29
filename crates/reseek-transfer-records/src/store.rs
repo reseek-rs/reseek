@@ -4,7 +4,7 @@
 //! state machine allows it to follow, so a write that races another, such as a cancel that
 //! raced the download completing, never overwrites a completed row.
 
-use api_types::transfers::{TransferStateChange, TransferStates};
+use api_types::transfers::{TransferState, TransferStateChange};
 use chrono::{DateTime, Utc};
 use reseek_shares::db::{read_timestamp, timestamp};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -184,7 +184,7 @@ pub fn save_state(conn: &Connection, record: &Record) -> rusqlite::Result<Saved>
 pub fn end_unless_ended(
   conn: &Connection,
   id: Uuid,
-  state: TransferStates,
+  state: TransferState,
   at: DateTime<Utc>,
   exception: &str,
 ) -> rusqlite::Result<bool> {
@@ -216,7 +216,7 @@ pub fn progress(conn: &Connection, id: Uuid, bytes: u64, speed: f64) -> rusqlite
       id.to_string(),
       i64::try_from(bytes).unwrap_or(i64::MAX),
       speed,
-      column(TransferStates::InProgress),
+      column(TransferState::InProgress),
     ],
   )?;
   Ok(changed > 0)
@@ -227,7 +227,7 @@ pub fn progress(conn: &Connection, id: Uuid, bytes: u64, speed: f64) -> rusqlite
 pub fn entered(
   conn: &Connection,
   id: Uuid,
-  state: TransferStates,
+  state: TransferState,
   at: DateTime<Utc>,
 ) -> rusqlite::Result<()> {
   let id = id.to_string();
@@ -279,7 +279,7 @@ mod tests {
   use crate::state::State;
 
   const SUCCEEDED: State = State::Completed(TransferOutcome::Succeeded);
-  const CANCELED: State = State::Completed(TransferOutcome::Cancelled);
+  const CANCELED: State = State::Completed(TransferOutcome::Canceled);
 
   #[tokio::test]
   async fn a_record_is_written_whole_and_reads_back_the_same() {
@@ -316,7 +316,7 @@ mod tests {
   async fn every_state_is_written_and_read_back_with_its_data() {
     let db = transfers().await;
     let at: DateTime<Utc> = "2026-05-06T10:00:00.123456Z".parse().unwrap();
-    for kind in TransferStates::ALL {
+    for kind in TransferState::ALL {
       let mut record = Record::download("alice", kind.as_str(), 10);
       record.requested_at = at;
       record.state = match State::of(kind) {
@@ -416,7 +416,7 @@ mod tests {
 
     let mut canceled = stale.clone();
     canceled
-      .complete(TransferOutcome::Cancelled, Some("canceled".into()))
+      .complete(TransferOutcome::Canceled, Some("canceled".into()))
       .unwrap();
     let mut paused = stale;
     paused.enter(State::WAITING).unwrap();
@@ -427,13 +427,13 @@ mod tests {
       assert_eq!(
         saved,
         Saved::Refused(Refused {
-          from: TransferStates::Completed(TransferOutcome::Succeeded),
+          from: TransferState::Completed(TransferOutcome::Succeeded),
           to,
         })
       );
     }
     let now = Utc::now();
-    let cancel = TransferStates::Completed(TransferOutcome::Cancelled);
+    let cancel = TransferState::Completed(TransferOutcome::Canceled);
     let ended = db
       .write(move |conn| end_unless_ended(conn, id, cancel, now, "canceled"))
       .await
@@ -470,7 +470,7 @@ mod tests {
       .unwrap()
     };
     assert_eq!(waits(&db).await, [true, true]);
-    let cancel = TransferStates::Completed(TransferOutcome::Cancelled);
+    let cancel = TransferState::Completed(TransferOutcome::Canceled);
     db.write(move |conn| end_unless_ended(conn, ids[0], cancel, Utc::now(), "canceled"))
       .await
       .unwrap();
@@ -487,9 +487,9 @@ mod tests {
       insert(conn, &record)?;
       for n in 0..70 {
         let state = if n % 2 == 0 {
-          TransferStates::InProgress
+          TransferState::InProgress
         } else {
-          TransferStates::QueuedRemotely
+          TransferState::QueuedRemotely
         };
         entered(conn, id, state, Utc::now())?;
       }
@@ -500,10 +500,7 @@ mod tests {
     let history = db.read(move |conn| history(conn, id)).await.unwrap();
     assert_eq!(history.len(), 64);
     // the insert's state and the first six entered are gone
-    assert_eq!(history[0].state, TransferStates::InProgress);
-    assert_eq!(
-      history.last().unwrap().state,
-      TransferStates::QueuedRemotely
-    );
+    assert_eq!(history[0].state, TransferState::InProgress);
+    assert_eq!(history.last().unwrap().state, TransferState::QueuedRemotely);
   }
 }

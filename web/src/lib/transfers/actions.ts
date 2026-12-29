@@ -13,7 +13,7 @@ import { isCancelable, type Transfer } from "./states";
 import { bump, downloads, type Transfers, uploads } from "./transfers.svelte";
 
 /** The store of a transfer's direction */
-export const storeOf = (t: Transfer): Transfers => (t.direction === "Upload" ? uploads : downloads);
+export const storeOf = (t: Transfer): Transfers => (t.direction === "upload" ? uploads : downloads);
 
 /**
  * Runs a bulk action on some transfers of one direction and toasts what it did, as an error when

@@ -119,7 +119,7 @@ class Notifier {
     level: Schemas["NotifyLevel"],
     open: string | null
   ) {
-    if (message.direction !== "In" || message.wasReplayed) return;
+    if (message.direction !== "in" || message.wasReplayed) return;
     const key = `user:${username}`;
     const { visible, paneOpen } = this.#seen(key, open);
     const arrival: Arrival = { kind: "private", level, mention: false, muted: false };

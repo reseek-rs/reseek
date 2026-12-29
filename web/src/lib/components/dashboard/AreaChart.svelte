@@ -10,8 +10,9 @@
     timeLabel,
     valueLabel
   } from "#lib/dashboard/chart.js";
-  import type { Direction, Point } from "#lib/dashboard/reports.js";
+  import type { Point } from "#lib/dashboard/reports.js";
   import type { ChartView, Series } from "#lib/dashboard/series.js";
+  import { DIRECTION_NAME, type Direction } from "#lib/transfers/states.js";
   import { chartMotion } from "#lib/ui/motion.js";
   import { rem } from "#lib/ui/viewport.svelte.js";
 
@@ -90,7 +91,7 @@
                   hidden.includes(direction) && "opacity-35"
                 ]}
                 onclick={() => toggle(direction)}>
-                {@render swatch(s)}{direction}
+                {@render swatch(s)}{DIRECTION_NAME[direction]}
               </button>
             </span>
           {/snippet}

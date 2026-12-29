@@ -41,6 +41,7 @@
   import { befriend, canManage, configBlocked, reach, setBuddy } from "#lib/users/actions.js";
   import { blockEnd, blocking, unblock } from "#lib/users/block.svelte.js";
   import { buddyBadge, queueOf } from "#lib/users/groups.js";
+  import { PRESENCE_NAME } from "#lib/users/presenceName.js";
   import { pictureOf, SHARES_UNKNOWN } from "#lib/users/profile.svelte.js";
   import { BUDDY, CONFIG_BLOCKED } from "#lib/wording.js";
 
@@ -65,7 +66,7 @@
   /** when the user was last online and when we first and last heard from them, as far as known */
   const contacts = $derived(
     [
-      { label: "Last online", at: p.presence === "Offline" ? p.presenceAt : null },
+      { label: "Last online", at: p.presence === "offline" ? p.presenceAt : null },
       { label: "First contact", at: p.firstSeenAt },
       { label: "Last contact", at: p.lastSeenAt }
     ].flatMap(({ label, at }) => (at ? [{ label, at }] : []))
@@ -125,7 +126,7 @@
             presence={p.presence}
             text={
               p.presence && p.presenceAt
-                ? `${p.presence} since ${exactTime(p.presenceAt)}`
+                ? `${PRESENCE_NAME[p.presence]} since ${exactTime(p.presenceAt)}`
                 : undefined
             } />
           <h1 class="min-w-0 font-mono text-2xl tracking-tight" aria-label={name}>

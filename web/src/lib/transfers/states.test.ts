@@ -28,47 +28,42 @@ describe("each state", () => {
     TRANSFER_STATES.filter(predicate);
 
   it("is waiting, moving or ended", () => {
-    expect(holding(isRequested)).toEqual(["Requested"]);
-    expect(holding(isQueued)).toEqual(["Queued, Locally", "Queued, Remotely"]);
-    expect(holding(isQueuedLocally)).toEqual(["Queued, Locally"]);
-    expect(holding(isQueuedRemotely)).toEqual(["Queued, Remotely"]);
-    expect(holding(isActive)).toEqual(["Initializing", "InProgress"]);
-    expect(holding(isMoving)).toEqual(["InProgress"]);
+    expect(holding(isRequested)).toEqual(["requested"]);
+    expect(holding(isQueued)).toEqual(["queuedLocally", "queuedRemotely"]);
+    expect(holding(isQueuedLocally)).toEqual(["queuedLocally"]);
+    expect(holding(isQueuedRemotely)).toEqual(["queuedRemotely"]);
+    expect(holding(isActive)).toEqual(["initializing", "inProgress"]);
+    expect(holding(isMoving)).toEqual(["inProgress"]);
     expect(holding(isCancelable)).toEqual([
-      "Requested",
-      "Queued, Locally",
-      "Queued, Remotely",
-      "Initializing",
-      "InProgress"
+      "requested",
+      "queuedLocally",
+      "queuedRemotely",
+      "initializing",
+      "inProgress"
     ]);
     expect(holding(isEnded)).toEqual([
-      "Completed, Succeeded",
-      "Completed, Cancelled",
-      "Completed, TimedOut",
-      "Completed, Errored",
-      "Completed, Rejected",
-      "Completed, Aborted"
+      "succeeded",
+      "canceled",
+      "timedOut",
+      "errored",
+      "rejected",
+      "aborted"
     ]);
   });
 
   it("ended in success, a cancel or a failure", () => {
-    expect(holding(isSucceeded)).toEqual(["Completed, Succeeded"]);
-    expect(holding(isCanceled)).toEqual(["Completed, Cancelled"]);
-    expect(holding(isFailed)).toEqual([
-      "Completed, TimedOut",
-      "Completed, Errored",
-      "Completed, Rejected",
-      "Completed, Aborted"
-    ]);
+    expect(holding(isSucceeded)).toEqual(["succeeded"]);
+    expect(holding(isCanceled)).toEqual(["canceled"]);
+    expect(holding(isFailed)).toEqual(["timedOut", "errored", "rejected", "aborted"]);
     expect(holding(isRetryable)).toEqual([
-      "Completed, Cancelled",
-      "Completed, TimedOut",
-      "Completed, Errored",
-      "Completed, Rejected",
-      "Completed, Aborted"
+      "canceled",
+      "timedOut",
+      "errored",
+      "rejected",
+      "aborted"
     ]);
     // the keys of the reports' per-outcome figures
-    expect(FAILED_OUTCOMES).toEqual(["TimedOut", "Errored", "Rejected", "Aborted"]);
+    expect(FAILED_OUTCOMES).toEqual(["timedOut", "errored", "rejected", "aborted"]);
   });
 
   it("has a name, a chip and a fill", () => {
@@ -78,17 +73,17 @@ describe("each state", () => {
       return [stateName(state), chip.text, chip.tone, fillOf(t)];
     };
     expect(Object.fromEntries(TRANSFER_STATES.map((state) => [state, read(state)]))).toEqual({
-      "Requested": ["Requested", "Requested", "neutral", "waiting"],
-      "Queued, Locally": ["Queued", "Queued", "neutral", "waiting"],
-      "Queued, Remotely": ["Queued", "Queued", "neutral", "waiting"],
-      "Initializing": ["Initializing", "Initializing", "info", "waiting"],
-      "InProgress": ["In progress", "40%", "accent", "moving"],
-      "Completed, Succeeded": ["Succeeded", "Succeeded", "success", "done"],
-      "Completed, Cancelled": ["Canceled", "Canceled", "danger", null],
-      "Completed, TimedOut": ["Timed out", "Timed out", "danger", "failed"],
-      "Completed, Errored": ["Failed", "Failed", "danger", "failed"],
-      "Completed, Rejected": ["Rejected", "Rejected", "danger", "failed"],
-      "Completed, Aborted": ["Aborted", "Aborted", "danger", "failed"]
+      requested: ["Requested", "Requested", "neutral", "waiting"],
+      queuedLocally: ["Queued", "Queued", "neutral", "waiting"],
+      queuedRemotely: ["Queued", "Queued", "neutral", "waiting"],
+      initializing: ["Initializing", "Initializing", "info", "waiting"],
+      inProgress: ["In progress", "40%", "accent", "moving"],
+      succeeded: ["Succeeded", "Succeeded", "success", "done"],
+      canceled: ["Canceled", "Canceled", "danger", null],
+      timedOut: ["Timed out", "Timed out", "danger", "failed"],
+      errored: ["Failed", "Failed", "danger", "failed"],
+      rejected: ["Rejected", "Rejected", "danger", "failed"],
+      aborted: ["Aborted", "Aborted", "danger", "failed"]
     });
   });
 });
@@ -99,22 +94,22 @@ describe("the row menu", () => {
       Object.entries(rowActions(transfer({ state, localPath }), "download"))
         .filter(([, on]) => on)
         .map(([name]) => name);
-    expect(enabled("Queued, Remotely")).toEqual(["cancel", "remove", "pause", "queuePosition"]);
-    expect(enabled("Queued, Locally")).toEqual(["cancel", "remove", "pause", "reorder"]);
+    expect(enabled("queuedRemotely")).toEqual(["cancel", "remove", "pause", "queuePosition"]);
+    expect(enabled("queuedLocally")).toEqual(["cancel", "remove", "pause", "reorder"]);
     // waiting for its user or a retry, it holds no place in the local queue to move
     for (const away of [{ waitingForUser: true }, { nextAttemptAt: "2026-11-14T10:00:00Z" }]) {
-      const waiting = transfer({ state: "Queued, Locally", ...away });
+      const waiting = transfer({ state: "queuedLocally", ...away });
       expect(rowActions(waiting, "download").reorder).toBe(false);
     }
-    expect(enabled("InProgress")).toEqual(["cancel", "remove", "pause"]);
+    expect(enabled("inProgress")).toEqual(["cancel", "remove", "pause"]);
     // a paused download waits here: it resumes, and holds its place out of the queue's order
     expect(
-      Object.entries(rowActions(transfer({ state: "Queued, Locally", paused: true }), "download"))
+      Object.entries(rowActions(transfer({ state: "queuedLocally", paused: true }), "download"))
         .filter(([, on]) => on)
         .map(([name]) => name)
     ).toEqual(["cancel", "remove", "resume"]);
-    expect(stateChip(transfer({ state: "Queued, Locally", paused: true })).text).toBe("Paused");
-    expect(enabled("Completed, Succeeded", "/dl/a.flac")).toEqual([
+    expect(stateChip(transfer({ state: "queuedLocally", paused: true })).text).toBe("Paused");
+    expect(enabled("succeeded", "/dl/a.flac")).toEqual([
       "open",
       "downloadToDevice",
       "openFolder",
@@ -122,28 +117,22 @@ describe("the row menu", () => {
       "remove",
       "downloadAgain"
     ]);
-    for (const state of [
-      "Completed, Cancelled",
-      "Completed, TimedOut",
-      "Completed, Errored",
-      "Completed, Rejected",
-      "Completed, Aborted"
-    ] as const) {
+    for (const state of ["canceled", "timedOut", "errored", "rejected", "aborted"] as const) {
       expect(enabled(state)).toEqual(["retry", "remove"]);
     }
   });
 
   it("offers deny for uploads not done and bump for queued ones", () => {
     const upload = (state: TransferState) =>
-      rowActions(transfer({ state, direction: "Upload" }), "upload");
-    expect(upload("Queued, Locally")).toMatchObject({
+      rowActions(transfer({ state, direction: "upload" }), "upload");
+    expect(upload("queuedLocally")).toMatchObject({
       bump: true,
       deny: true,
       retry: false,
       cancel: true
     });
-    expect(upload("InProgress")).toMatchObject({ bump: false, deny: true });
-    expect(upload("Completed, Succeeded")).toMatchObject({ bump: false, deny: false, open: false });
+    expect(upload("inProgress")).toMatchObject({ bump: false, deny: true });
+    expect(upload("succeeded")).toMatchObject({ bump: false, deny: false, open: false });
   });
 });
 
@@ -152,23 +141,23 @@ describe("state chips", () => {
     expect(stateChip(transfer({ placeInQueue: 12 })).text).toBe("Queued (#12)");
     // a place the peer doesn't know comes as null
     expect(stateChip(transfer({ placeInQueue: null })).text).toBe("Queued");
-    expect(stateChip(transfer({ state: "Requested", attempts: 3 }))).toMatchObject({
+    expect(stateChip(transfer({ state: "requested", attempts: 3 }))).toMatchObject({
       text: "Requested ×3",
       tone: "warning"
     });
     expect(
-      stateChip(transfer({ state: "Completed, Errored", exception: "Connection refused" }))
+      stateChip(transfer({ state: "errored", exception: "Connection refused" }))
     ).toMatchObject({
       text: "Failed: Connection refused",
       tone: "danger",
       title: "Connection refused"
     });
-    expect(stateChip(transfer({ state: "Completed, TimedOut" })).text).toBe("Timed out");
+    expect(stateChip(transfer({ state: "timedOut" })).text).toBe("Timed out");
     // its user is offline: it waits for them, its tries not counting meanwhile
     expect(
       stateChip(
         transfer({
-          state: "Queued, Locally",
+          state: "queuedLocally",
           waitingForUser: true,
           exception: "The user is offline"
         })
@@ -179,27 +168,26 @@ describe("state chips", () => {
       title: "Starts again when they're back online"
     });
     // rounded down, so a file a hair short of done never reads 100%
-    expect(stateChip(transfer({ state: "InProgress", percentComplete: 99.6 })).text).toBe("99%");
-    const long = transfer({ state: "Completed, Errored", exception: "x".repeat(200) });
+    expect(stateChip(transfer({ state: "inProgress", percentComplete: 99.6 })).text).toBe("99%");
+    const long = transfer({ state: "errored", exception: "x".repeat(200) });
     expect(stateChip(long).text).toMatch(/^Failed: x+\.\.\.$/);
   });
 
   it("say the outcome once when the reason names it too", () => {
     const failed = (state: TransferState, exception: string) =>
       stateChip(transfer({ state, exception })).text;
-    expect(failed("Completed, Rejected", "transfer rejected: Too many megabytes")).toBe(
+    expect(failed("rejected", "transfer rejected: Too many megabytes")).toBe(
       "Rejected: Too many megabytes"
     );
-    expect(failed("Completed, TimedOut", "Timed out waiting for the peer")).toBe(
+    expect(failed("timedOut", "Timed out waiting for the peer")).toBe(
       "Timed out waiting for the peer"
     );
-    expect(failed("Completed, Errored", "I/O error: disk full")).toBe(
-      "Failed: I/O error: disk full"
-    );
+    expect(failed("errored", "I/O error: disk full")).toBe("Failed: I/O error: disk full");
     // an abort's reason is only in the tooltip
-    expect(
-      stateChip(transfer({ state: "Completed, Aborted", exception: "Size mismatch" }))
-    ).toMatchObject({ text: "Aborted", title: "Size mismatch" });
+    expect(stateChip(transfer({ state: "aborted", exception: "Size mismatch" }))).toMatchObject({
+      text: "Aborted",
+      title: "Size mismatch"
+    });
   });
 });
 

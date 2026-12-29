@@ -171,9 +171,7 @@ const ANALYZABLE = /\.(flac|mp3|wav|aiff|m4a|ape|wv)$/;
 /** Every report, the finished downloads' first, then files in the incomplete folder */
 const REPORTS: Report[] = [
   ...downloads()
-    .filter(
-      (t) => t.state === "Completed, Succeeded" && t.localPath && ANALYZABLE.test(t.localPath)
-    )
+    .filter((t) => t.state === "succeeded" && t.localPath && ANALYZABLE.test(t.localPath))
     .slice(0, 48)
     .map((t, n) =>
       report(n, {

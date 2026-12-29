@@ -23,14 +23,14 @@ export type SearchState = Schemas["SearchState"];
 export type SearchStage = "waiting" | "running" | "found" | "cancelled" | "errored" | "unknown";
 
 const STAGES: Record<SearchState, SearchStage> = {
-  "Requested": "waiting",
-  "Queued": "waiting",
-  "InProgress": "running",
-  "Completed, TimedOut": "found",
-  "Completed, ResponseLimitReached": "found",
-  "Completed, FileLimitReached": "found",
-  "Completed, Cancelled": "cancelled",
-  "Completed, Errored": "errored"
+  requested: "waiting",
+  queued: "waiting",
+  inProgress: "running",
+  timedOut: "found",
+  responseLimitReached: "found",
+  fileLimitReached: "found",
+  canceled: "cancelled",
+  errored: "errored"
 };
 
 export const searchStage = (state: SearchState): SearchStage =>
@@ -66,7 +66,7 @@ const placeholder = (id: string, text: string, scope?: SearchScope): Search => (
   id,
   searchText: text,
   token: 0,
-  state: "Requested",
+  state: "requested",
   startedAt: new Date().toISOString(),
   endedAt: null,
   responseCount: 0,

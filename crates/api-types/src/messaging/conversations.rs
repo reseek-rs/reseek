@@ -9,6 +9,7 @@ use crate::messaging::NotifyLevel;
 
 /// Which way a private message went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub enum MessageDirection {
   /// from the peer to us
   In,

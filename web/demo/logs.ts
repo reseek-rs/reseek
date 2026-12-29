@@ -62,11 +62,9 @@ type Event = Schemas["EventRecord"];
 
 /** The events, newest first */
 const EVENTS: Event[] = (() => {
-  const done = downloads().filter((t) => t.state === "Completed, Succeeded");
-  const failed = downloads().filter(
-    (t) => t.state === "Completed, Errored" || t.state === "Completed, TimedOut"
-  );
-  const sent = uploads().filter((t) => t.state === "Completed, Succeeded");
+  const done = downloads().filter((t) => t.state === "succeeded");
+  const failed = downloads().filter((t) => t.state === "errored" || t.state === "timedOut");
+  const sent = uploads().filter((t) => t.state === "succeeded");
   const events: Omit<Event, "id" | "timestamp">[] = [
     ...done.map((transfer): Omit<Event, "id" | "timestamp"> => ({
       type: "DownloadFileComplete",
@@ -116,7 +114,7 @@ const EVENTS: Event[] = (() => {
     },
     {
       type: "BuddyPresenceChanged",
-      data: { version: 1, username: USERS[3], presence: "Online", previous: "Offline" }
+      data: { version: 1, username: USERS[3], presence: "online", previous: "offline" }
     },
     {
       type: "UserBlocked",

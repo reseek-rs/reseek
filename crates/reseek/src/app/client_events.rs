@@ -522,11 +522,6 @@ fn server_state(app: &AppState, state: ClientState) {
     server.address = address;
     server.ip_end_point = ip_end_point;
     server.state = connection_state(state);
-    server.is_connected = state.is_connected();
-    server.is_connecting = state == ClientState::Connecting;
-    server.is_logged_in = state.is_logged_in();
-    server.is_logging_in = state == ClientState::LoggingIn;
-    server.is_transitioning = state.is_transitioning();
     current.user.username = username;
   });
 }
@@ -1059,7 +1054,7 @@ mod tests {
 
   #[tokio::test]
   async fn a_download_changing_state_leaves_the_queued_gauge_counting_the_downloads_waiting_here() {
-    use api_types::transfers::{TransferDirection, TransferStates};
+    use api_types::transfers::{TransferDirection, TransferState};
 
     use reseek_transfer_records::fixtures::{Row, insert};
 
@@ -1068,7 +1063,7 @@ mod tests {
       Row::new(
         "alice",
         TransferDirection::Download,
-        TransferStates::QueuedLocally,
+        TransferState::QueuedLocally,
       )
     };
     insert(&app.state.transfers, vec![waiting(), waiting()]).await;
@@ -1088,7 +1083,7 @@ mod tests {
       logged
         .iter()
         .any(|line| line.message.contains("transfer state changed")
-          && line.message.contains("Queued, Remotely")),
+          && line.message.contains("queuedRemotely")),
       "the state is logged by the name the daemon keeps: {logged:?}"
     );
   }
@@ -1216,7 +1211,7 @@ mod tests {
     let server = Server::silent().await;
     server.login(&app).await;
     let logged_in = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-      while !app.state.state.current().server.is_logged_in {
+      while app.state.state.current().server.state != ServerConnectionState::LoggedIn {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
       }
     })

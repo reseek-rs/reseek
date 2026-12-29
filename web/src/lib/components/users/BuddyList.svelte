@@ -51,6 +51,7 @@
   import { clock } from "#lib/ui/clock.svelte.js";
   import { rem } from "#lib/ui/viewport.svelte.js";
   import { befriend, reach, setBuddy } from "#lib/users/actions.js";
+  import { PRESENCE_NAME } from "#lib/users/presenceName.js";
   import { pictureOf } from "#lib/users/profile.svelte.js";
   import { users, type UserSummary } from "#lib/users/users.svelte.js";
   import { BUDDY } from "#lib/wording.js";
@@ -96,7 +97,7 @@
   $effect(() => live.on("users.removed", ({ username }) => rows.remove(username)));
 
   /** online first, then away, then offline or not known */
-  const PRESENCE_ORDER: Record<string, number> = { Online: 0, Away: 1 };
+  const PRESENCE_ORDER: Record<string, number> = { online: 0, away: 1 };
   const grid = new Grid<UserSummary>({
     columns: () => [
       {
@@ -139,7 +140,7 @@
   });
   const shown = $derived(grid.rows);
   const online = $derived(
-    shown.filter((u) => u.presence && u.presence !== "Offline").map((u) => u.username)
+    shown.filter((u) => u.presence && u.presence !== "offline").map((u) => u.username)
   );
   const write = $derived(session.can("ReadWrite"));
   const BUDDIES = ["buddy", "buddies"] as const;
@@ -199,7 +200,7 @@
   /** the presence and since when it holds: the time of day for today, with the date before */
   const since = (u: UserSummary) =>
     u.presence && u.presenceAt
-      ? `${u.presence} since ${chatTime(u.presenceAt, clock.now)}`
+      ? `${PRESENCE_NAME[u.presence]} since ${chatTime(u.presenceAt, clock.now)}`
       : "Unknown";
 </script>
 

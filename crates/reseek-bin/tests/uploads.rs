@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use api_client::Client;
 use api_types::options::OptionsPatch;
-use api_types::transfers::{Transfer, TransferOutcome, TransferStates, UploadsQuery};
+use api_types::transfers::{Transfer, TransferOutcome, TransferState, UploadsQuery};
 use serde_json::json;
 use soulseek_client::{Config, Error as ClientError, ErrorKind, Event, search, transfer};
 use support::soulfind::{self, Soulfind, User};
@@ -112,8 +112,8 @@ async fn metric(api: &Client, name: &str) -> f64 {
   metrics[name].samples.as_ref().unwrap()[0].value
 }
 
-fn succeeded() -> TransferStates {
-  TransferStates::Completed(TransferOutcome::Succeeded)
+fn succeeded() -> TransferState {
+  TransferState::Completed(TransferOutcome::Succeeded)
 }
 
 #[tokio::test]
@@ -143,12 +143,12 @@ async fn a_second_request_waits_its_place_and_starts_once_the_first_ends() {
   // 1 KiB/s holds the only slot
   let (running, _) = download(&first, &name, big_name, big);
   upload_when(&api, &first.username, big_name, "in progress", |t| {
-    t.state == TransferStates::InProgress
+    t.state == TransferState::InProgress
   })
   .await;
   let (canceled, _) = download(&second, &name, small_name, small);
   let waiting = upload_when(&api, &second.username, small_name, "queued", |t| {
-    t.state == TransferStates::QueuedLocally
+    t.state == TransferState::QueuedLocally
   })
   .await;
   let place = second
@@ -229,13 +229,13 @@ async fn a_second_request_waits_its_place_and_starts_once_the_first_ends() {
   let ended = upload_when(&api, &second.username, small_name, "removed", |t| t.removed).await;
   assert_eq!(
     ended.state,
-    TransferStates::Completed(TransferOutcome::Cancelled)
+    TransferState::Completed(TransferOutcome::Canceled)
   );
 
   // asked again, it waits; a faster group lets the first finish and the second start
   let (again, into) = download(&second, &name, small_name, small);
   upload_when(&api, &second.username, small_name, "queued again", |t| {
-    !t.removed && t.state == TransferStates::QueuedLocally
+    !t.removed && t.state == TransferState::QueuedLocally
   })
   .await;
   let mut groups = api.options_view().await.unwrap().values["transfers"]["groups"].clone();
@@ -266,7 +266,8 @@ async fn a_second_request_waits_its_place_and_starts_once_the_first_ends() {
     assert!(upload.enqueued_at.is_some() && upload.started_at.is_some());
   }
   assert!(
-    api.application().await.unwrap().server.is_logged_in,
+    api.application().await.unwrap().server.state
+      == api_types::state::ServerConnectionState::LoggedIn,
     "no reconnect"
   );
   assert_eq!(
@@ -314,7 +315,7 @@ async fn an_upload_that_failed_once_started_is_queued_anew_when_the_peer_asks_ag
 
   let (failing, _) = download(&other, &name, remote, size);
   let first = upload_when(&api, &other.username, remote, "under way", |t| {
-    t.state == TransferStates::InProgress && t.bytes_transferred > 0
+    t.state == TransferState::InProgress && t.bytes_transferred > 0
   })
   .await;
   // the shared file shrinks under the upload, which then fails and tells the peer
@@ -385,7 +386,7 @@ async fn a_stopping_daemon_cuts_its_uploads_without_refusing_them() {
   let remote = "share\\album\\slow.flac";
   let (cut, _) = download(&other, &name, remote, size);
   upload_when(&api, &other.username, remote, "under way", |t| {
-    t.state == TransferStates::InProgress && t.bytes_transferred > 0
+    t.state == TransferState::InProgress && t.bytes_transferred > 0
   })
   .await;
   let pid = stopping.process.child.id().to_string();

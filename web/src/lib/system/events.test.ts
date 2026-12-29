@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { payloadText } from "./events";
+import { eventSummary, payloadText } from "./events";
 
 describe("payloadText", () => {
   it("writes data without line breaks as JSON.stringify does", () => {
@@ -30,5 +30,20 @@ describe("payloadText", () => {
         "}"
       ].join("\n")
     );
+  });
+});
+
+describe("eventSummary", () => {
+  it("names a buddy's presences in words", () => {
+    const data = {
+      version: 0,
+      username: "alice",
+      previous: "offline",
+      presence: "online"
+    } as const;
+    expect(eventSummary({ type: "BuddyPresenceChanged", data })).toEqual({
+      user: "alice",
+      text: "Offline to Online"
+    });
   });
 });

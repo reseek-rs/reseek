@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use api_types::events::{Event, EventType};
 use api_types::transfers::TransferDirection;
-use api_types::transfers::{TransferOutcome, TransferStates};
+use api_types::transfers::{TransferOutcome, TransferState};
 use api_types::users::blocking::BlockScope;
 use api_types::users::{BuddyChange, UserPresence};
 use chrono::Utc;
@@ -415,7 +415,7 @@ async fn forgetting_a_user_drops_their_block_and_purges_their_transfers() {
   let download = Row::new(
     "alice",
     TransferDirection::Download,
-    TransferStates::Completed(TransferOutcome::Succeeded),
+    TransferState::Completed(TransferOutcome::Succeeded),
   );
   insert(&app.state.transfers, vec![download]).await;
   let (status, _) = app
@@ -803,7 +803,7 @@ async fn a_status_that_moves_a_watched_users_groups_pushes_them_once_with_their_
   .await;
   server.login(&app).await;
   eventually("the buddy was never watched", async || {
-    alice(&app).await["presence"] == "Online"
+    alice(&app).await["presence"] == "online"
   })
   .await;
   let mut stream = app
@@ -831,7 +831,7 @@ async fn a_status_that_moves_a_watched_users_groups_pushes_them_once_with_their_
   };
   assert_eq!(
     (&pushed["presence"], &pushed["isPrivileged"]),
-    (&json!("Away"), &json!(true)),
+    (&json!("away"), &json!(true)),
     "pushed before her row took the status"
   );
 }
@@ -888,7 +888,7 @@ async fn a_status_handled_while_a_watched_user_is_forgotten_or_after_makes_no_ro
     server.send(vec![alice_is(soulseek_proto::UserPresence::Away).0]);
     // the follower keeps the status in the cache before it would touch the row
     let taken = tokio::time::timeout(within, async {
-      while alice_cached(&app).await["status"]["presence"] != "Away" {
+      while alice_cached(&app).await["status"]["presence"] != "away" {
         pause().await;
       }
     })
@@ -1766,7 +1766,7 @@ async fn alice_watched_sharing() -> (
   stream.until("hello").await;
   server.login(&app).await;
   eventually("the buddy was never watched", async || {
-    alice(&app).await["presence"] == "Online"
+    alice(&app).await["presence"] == "online"
   })
   .await;
   // carol's touch is written after every touch of alice's so far
@@ -1977,7 +1977,7 @@ async fn a_watched_buddys_status_lost_with_client_events_is_asked_again() {
   .await;
   server.login(&app).await;
   eventually("the buddy was never watched", async || {
-    alice(&app).await["presence"] == "Online"
+    alice(&app).await["presence"] == "online"
   })
   .await;
   // she went offline, and the status saying so was among the events lost
@@ -1995,7 +1995,7 @@ async fn a_watched_buddys_status_lost_with_client_events_is_asked_again() {
     (UserPresence::Online, UserPresence::Offline)
   );
   eventually("her row never took the status asked again", async || {
-    alice(&app).await["presence"] == "Offline"
+    alice(&app).await["presence"] == "offline"
   })
   .await;
 }

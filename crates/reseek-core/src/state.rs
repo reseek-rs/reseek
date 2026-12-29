@@ -90,11 +90,6 @@ fn initial(loaded: &Loaded<Options>, paths: &Paths) -> State {
       address: None,
       ip_end_point: None,
       state: ServerConnectionState::Disconnected,
-      is_connected: false,
-      is_connecting: false,
-      is_logged_in: false,
-      is_logging_in: false,
-      is_transitioning: false,
       listen: ListenState {
         port: loaded.values.soulseek.listen_port,
         port_mapping: PortMappingState {

@@ -11,7 +11,7 @@ use crate::events::UnblockReason;
 use crate::messaging::conversations::ConversationSummary;
 use crate::state::UserStatistics;
 use crate::transfers::{
-  SortOrder, TransferDirection, TransferSort, TransferStateCategory, TransferStates,
+  SortOrder, TransferDirection, TransferSort, TransferState, TransferStateCategory,
 };
 use crate::users::blocking::Block;
 
@@ -521,7 +521,7 @@ pub enum UserActivityKind {
     #[schema(example = "@@music\\Artist\\Album\\01 Track.flac")]
     filename: String,
     /// its state
-    state: TransferStates,
+    state: TransferState,
     /// why it failed, null when it did not
     exception: Option<String>,
   },

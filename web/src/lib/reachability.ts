@@ -2,17 +2,23 @@ import type { Schemas } from "#lib/api/client.js";
 
 export type Listen = Schemas["ListenState"];
 
+type Connection = Schemas["ServerConnectionState"];
+
+/** The connection to the Soulseek server is up, whether or not the login has gone through */
+export const isConnected = (state: Connection) =>
+  state === "connected" || state === "loggingIn" || state === "loggedIn";
+
+const STATE_TEXT: Record<Connection, string> = {
+  disconnected: "Disconnected",
+  connecting: "Connecting",
+  connected: "Connected",
+  loggingIn: "Logging in",
+  loggedIn: "Logged in",
+  disconnecting: "Disconnected"
+};
+
 /** Where the connection to the Soulseek server stands, as a word or two */
-export const serverStateText = (s: Schemas["ServerState"]): string =>
-  s.isLoggedIn
-    ? "Logged in"
-    : s.isLoggingIn
-      ? "Logging in"
-      : s.isConnected
-        ? "Connected"
-        : s.isConnecting
-          ? "Connecting"
-          : "Disconnected";
+export const serverStateText = (s: Schemas["ServerState"]): string => STATE_TEXT[s.state];
 
 /** Where the port and its mapping are set */
 export const SOULSEEK_SETTINGS = "/system/settings?section=soulseek";
