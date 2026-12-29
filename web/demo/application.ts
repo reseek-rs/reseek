@@ -10,7 +10,6 @@ import { ago, ahead, STARTED } from "./clock.ts";
 import { address, BRANCH, CHILDREN, ME } from "./names.ts";
 import { get, json, type Route } from "./router.ts";
 import { DOWNLOADS, INCOMPLETE } from "./transfers.ts";
-import { BLOCK_RULES, groupList, GROUPS } from "./users.ts";
 
 // the json import widens every string, which the daemon's types narrow
 const VIEW = view as unknown as Schemas["ConfigView"];
@@ -65,6 +64,53 @@ export const SHARED = [
   "!/srv/music/library/private"
 ];
 
+/**
+ * Who is refused beyond the users blocked by name: names, networks, countries and a blocklist file
+ */
+export const BLOCK_RULES = {
+  patterns: ["_leech_", "^bot\\d{3,}$"],
+  networks: ["203.0.113.64/26"],
+  countries: ["KP"],
+  file: "/etc/reseek/blocklist.txt"
+};
+
+/** The groups made beside those of the default configuration, highest first, with what each sets */
+const GROUPS: Record<
+  string,
+  { color: string; upload: Record<string, unknown> } & Record<string, unknown>
+> = {
+  friends: {
+    color: "blue",
+    upload: { slots: 3 },
+    answers: {
+      description:
+        "Hi {{user}}! You have taken {{sent_to_user}} from me so far.\n\n" +
+        "{{shared_files}} files to browse, {{slots}} slots, {{queue_length}} waiting.",
+      picture: "/var/lib/reseek/profile/friends.jpg",
+      free_slot: "yes",
+      queue_length: 0
+    }
+  },
+  jazz_heads: { color: "teal", upload: { strategy: "firstinfirstout" } },
+  slow_peers: {
+    color: "amber",
+    upload: { speed_limit: 256, slots: 1 },
+    answers: { queue_length: 40, queue_place: 40, refusal_reason: "Try again tomorrow, {{user}}" }
+  },
+  nordic: {
+    color: "green",
+    upload: { slots: 2 },
+    answers: { description: "Hej! {{user}} from {{country}}", picture: "" },
+    countries: ["SE", "NO", "DK", "FI"]
+  },
+  small_shares: {
+    color: "pink",
+    upload: { slots: 1 },
+    countries: ["NL"],
+    shares_fewer_than: { files: 5_000, directories: null }
+  }
+};
+
 /** The secrets the demo sets, which only the configuration file shows */
 const SECRETS: Record<string, string> = { "soulseek.password": "demo-password" };
 
@@ -88,26 +134,26 @@ const SET: Record<string, unknown> = {
   "blocking.patterns": BLOCK_RULES.patterns,
   "blocking.networks": BLOCK_RULES.networks,
   "blocking.countries": BLOCK_RULES.countries,
-  "transfers.group_order": groupList()
-    .groups.map((g) => g.name)
-    .filter((name) => name !== "default"),
+  "transfers.group_order": ["privileged", "buddies", ...Object.keys(GROUPS), "leechers"],
   "transfers.groups": {
     ...(valueAt(VIEW.values, "transfers.groups") as Record<string, unknown>),
     ...Object.fromEntries(
-      GROUPS.map((g) => [
-        g.name,
+      Object.entries(GROUPS).map(([name, group]) => [
+        name,
         {
-          color: g.color,
-          countries: g.countries ?? [],
-          answers: g.answers ?? {},
+          countries: [],
+          shares_fewer_than: { files: null, directories: null },
+          answers: {},
+          ...group,
           upload: {
             ...(valueAt(VIEW.values, "transfers.groups.default.upload") as Record<string, unknown>),
-            ...g.upload
+            ...group.upload
           }
         }
       ])
     )
-  }
+  },
+  "shares.visible_to": { "vinyl rips": ["buddies"], "live tapes": ["buddies"] }
 };
 
 /** What the demo's configuration file sets, which a save changes until the demo stops */

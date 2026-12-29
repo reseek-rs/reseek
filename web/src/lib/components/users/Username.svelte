@@ -76,7 +76,6 @@
   let pressed = false;
   /** the card was opened by a click, which keeps it open when the pointer leaves */
   let clicked = false;
-  let menuBox = $state<HTMLElement | null>(null);
   /**
    * where the pointer is among the parts of the hover card: the name, the card and the card's
    * menu, which renders outside the card. The card closes when it is in none of them
@@ -98,8 +97,10 @@
   $effect(() => {
     if (active !== "card") return;
     const close = (e: Event) => {
+      // the card's menu and the one that opens from it render outside the card
       const inside =
-        e.target instanceof Node && (cardBox?.contains(e.target) || menuBox?.contains(e.target));
+        e.target instanceof Element &&
+        (cardBox?.contains(e.target) || e.target.closest('[role="menu"]'));
       if (!inside) hide();
     };
     const options = { capture: true, passive: true };
@@ -226,7 +227,7 @@
 {#snippet cardItems()}
   <UserMenuItems {name} {folder} only={["search"]} />
   {#if canManage(name)}
-    <UserManageItems {name} />
+    <UserManageItems {name} onsubpointer={(inside) => point("menu", inside)} />
     <Menu.Separator />
   {/if}
   {@render copyItem()}
@@ -305,7 +306,6 @@
               {name}
               {user}
               menu={cardItems}
-              bind:menuBox
               onmenupointer={(inside) => point("menu", inside)}
               onmenuchange={(opened) => !opened && point("menu", false)} />
           </Popover.Content>

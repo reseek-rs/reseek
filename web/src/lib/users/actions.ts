@@ -6,11 +6,12 @@ import UserIcon from "@lucide/svelte/icons/user";
 import { api, byUser, type Schemas } from "#lib/api/client.js";
 import { app } from "#lib/app.svelte.js";
 import { SERVER } from "#lib/chat/notices.js";
+import { DEFAULT } from "#lib/config/sections.js";
 import { chatHref, href, sharesHref, userHref } from "#lib/nav.js";
 import { call, type Outcome } from "#lib/request.js";
 import { session } from "#lib/session.svelte.js";
 import { fields } from "#lib/stored.svelte.js";
-import { DEFAULT, GROUPS } from "#lib/users/groups.js";
+import { chosenGroups, GROUPS } from "#lib/users/groups.js";
 import { users } from "#lib/users/users.svelte.js";
 
 /**
@@ -150,3 +151,16 @@ export const setGroups = (username: string, groups: string[]) =>
   call(() =>
     api.PUT("/api/v0/users/{username}/groups", { params: byUser(username), body: { groups } })
   );
+
+/**
+ * Puts `username` in the groups `change` makes of those we chose for them, read from the daemon
+ * when the change is made
+ */
+export const regroup = async (
+  username: string,
+  change: (held: string[]) => string[]
+): Promise<Outcome<unknown>> => {
+  const profile = await profileOf(username, false);
+  if (!profile.ok) return profile;
+  return setGroups(username, change(chosenGroups(profile.data.groups)));
+};

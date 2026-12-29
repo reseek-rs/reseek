@@ -80,16 +80,11 @@ export const editability = (
 
 /**
  * Why the value of `key` can't be cleared from here, null when it can: a change applied at
- * runtime only drops a runtime override, so a value a file sets stays in force. `mode` is how
- * the change is written, the key's own editability unless it goes with others
+ * runtime only drops a runtime override, so a value a file sets stays in force
  */
-export const clearing = (
-  view: ConfigView,
-  key: string,
-  mode = editability(view, key).mode
-): string | null => {
+export const clearing = (view: ConfigView, key: string): string | null => {
   const source = view.fields[key]?.source;
-  if (source?.layer !== "file" || mode !== "runtime") return null;
+  if (source?.layer !== "file" || editability(view, key).mode !== "runtime") return null;
   const manager = managerOf(view, key);
   return `Set in ${manager ? `the ${manager} configuration` : source.file}, so it can't be cleared here`;
 };

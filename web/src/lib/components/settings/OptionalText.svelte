@@ -13,13 +13,10 @@
     /** what not set means, shown in the empty input */
     "placeholder"?: string;
     "disabled": boolean;
-    "id"?: string;
-    "aria-label"?: string;
-    "aria-describedby"?: string;
-    "aria-invalid"?: true;
+    "aria-label": string;
   };
 
-  let { value = $bindable(), empty, placeholder, disabled, ...rest }: Props = $props();
+  let { value = $bindable(), empty, placeholder, disabled, "aria-label": label }: Props = $props();
 
   const emptied = $derived(value === "");
 </script>
@@ -31,13 +28,13 @@
     placeholder={emptied ? empty : placeholder}
     bind:value={() => value ?? "", (text) => (value = text || null)}
     {disabled}
-    {...rest} />
+    aria-label={label} />
   <Button
     variant="outline"
     size="sm"
     class={["shrink-0", emptied && "border-accent/40 bg-accent-soft text-accent-soft-fg"]}
     aria-pressed={emptied}
-    aria-label={rest["aria-label"] && `${empty} for ${rest["aria-label"]}`}
+    aria-label={`${empty} for ${label}`}
     {disabled}
     onclick={() => (value = emptied ? null : "")}>
     {empty}

@@ -10,6 +10,7 @@ import {
   deletePatch,
   groupPatch,
   type GroupForm,
+  rulesDraft,
   movedIn,
   nameProblem,
   settingNames,
@@ -19,6 +20,7 @@ import {
   uploadOf,
   uploadsText,
   type Upload,
+  whoIn,
   withAudience,
   withGroup,
   withoutGroup,
@@ -188,7 +190,7 @@ describe("the options a group's save writes", () => {
     color: "teal",
     draft: uploadDraft(null),
     seen: ["Rare", "live"],
-    countries: [],
+    rules: rulesDraft({}),
     answers: {},
     ...fields
   });
@@ -238,15 +240,19 @@ describe("the options a group's save writes", () => {
   });
 
   it("keeps a renamed group's rules, whoever they are for", () => {
-    const patch = groupPatch(values, form({ from: "buddies", name: "pals", seen: ["live"] }));
+    const rules = rulesDraft(values.transfers.groups.buddies);
+    const patch = groupPatch(
+      values,
+      form({ from: "buddies", name: "pals", seen: ["live"], rules })
+    );
     expect(groupsIn(patch).pals.buddies).toBe(true);
     expect(groupsIn(patch).buddies).toBeUndefined();
   });
 
   it("adds what changes in what members are told to what the group holds", () => {
     const answers = { free_slot: "no", picture: null };
-    expect(groupsIn(groupPatch(values, form({ answers, countries: ["SE"] })))).toMatchObject({
-      jazz: { countries: ["SE"], answers: { description: "hi", free_slot: "no", picture: null } }
+    expect(groupsIn(groupPatch(values, form({ answers })))).toMatchObject({
+      jazz: { answers: { description: "hi", free_slot: "no", picture: null } }
     });
   });
 
@@ -260,17 +266,60 @@ describe("the options a group's save writes", () => {
     expect(Object.keys(patch.set)).toEqual(["transfers.groups"]);
   });
 
-  it("writes what the members share fewer than, or refuses a number a person can fix", () => {
-    const few = (files: string, directories: string) =>
+  it("writes every rule of a group, or refuses one a person can fix", () => {
+    const ruled = (fields: object) =>
       groupPatch(
         values,
-        form({ from: "few", name: "few", seen: [], bounds: { files, directories } })
+        form({ from: "few", name: "few", seen: [], rules: { ...rulesDraft({}), ...fields } })
       );
-    expect(groupsIn(few("500", "")).few.shares_fewer_than).toEqual({
-      files: 500,
-      directories: null
+    const all = {
+      buddies: true,
+      privileged: true,
+      bounds: { files: "500", directories: "" },
+      countries: "se, NO"
+    };
+    const { few } = groupsIn(ruled(all));
+    expect(few).toMatchObject({
+      buddies: true,
+      privileged: true,
+      shares_fewer_than: { files: 500, directories: null },
+      countries: ["SE", "NO"]
     });
-    expect(few("0", "1")).toEqual({ error: "Shares fewer files than must be at least 1" });
+    // what was written opens as it was typed, and a rule taken off is off
+    expect(rulesDraft(few)).toEqual({ ...all, countries: "SE, NO" });
+    expect(groupsIn(ruled({})).few).toMatchObject({
+      buddies: false,
+      privileged: false,
+      shares_fewer_than: { files: null, directories: null },
+      countries: []
+    });
+    expect(ruled({ bounds: { files: "0", directories: "1" } })).toEqual({
+      error: "Shares fewer files than must be at least 1"
+    });
+    expect(ruled({ countries: "Sweden" })).toHaveProperty("error");
+  });
+});
+
+describe("who is in a group", () => {
+  const fewer = (files: number | null, directories: number | null) =>
+    whoIn(
+      { rules: ["sharesFewerThan"], members: 9 },
+      { shares_fewer_than: { files, directories } }
+    );
+
+  it("is said a phrase for each rule", () => {
+    const rules: Schemas["GroupRule"][] = ["buddies", "privileged", "countries"];
+    expect(whoIn({ rules, members: 9 }, { countries: ["SE", "NO"] })).toEqual([
+      "Buddies",
+      "Privileged users",
+      "SE, NO"
+    ]);
+    expect(fewer(1, null)).toEqual(["Shares fewer than 1 file"]);
+    expect(fewer(1001, 5)).toEqual(["Shares fewer than 1,001 files or 5 folders"]);
+  });
+
+  it("is the users put in it when it has no rule", () => {
+    expect(whoIn({ rules: [], members: 3 }, {})).toEqual(["3 users added by hand"]);
   });
 });
 
@@ -306,7 +355,6 @@ describe("deleting a group", () => {
         "transfers.group_order": ["buddies", "few"],
         "shares.visible_to": { Rare: [], live: ["buddies"] }
       },
-      unset: [],
       hidden: ["Rare"]
     });
   });

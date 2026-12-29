@@ -16,14 +16,15 @@
   import type { ConfigView } from "#lib/config/fields.js";
   import { helpText } from "#lib/config/help.js";
   import type { OptionKey } from "#lib/config/keys.js";
-  import { columnOf, fieldOf, NOT_SET } from "#lib/config/sections.js";
+  import { columnOf, DEFAULT, fieldOf, NOT_SET } from "#lib/config/sections.js";
   import { valueAt } from "#lib/config/values.js";
   import { inTurn, type Views, writeFromPage } from "#lib/config/write.js";
   import { toast } from "#lib/feedback/toast.svelte.js";
-  import { capital, listText } from "#lib/format.js";
+  import { capital } from "#lib/format.js";
   import { call, type Outcome } from "#lib/request.js";
   import { audienceText } from "#lib/system/shares.js";
   import { objectUrl } from "#lib/ui/objecturl.svelte.js";
+  import { regroup } from "#lib/users/actions.js";
   import {
     type AnswerKey,
     type Answers,
@@ -32,13 +33,8 @@
     answersDraft
   } from "#lib/users/answers.js";
   import { GROUP_COLORS, groupColor } from "#lib/users/colors.js";
-  import { countriesIn, countriesOf, countryName } from "#lib/users/countries.js";
   import {
     audienceOf,
-    BOUND_KEYS,
-    boundField,
-    type BoundKey,
-    DEFAULT,
     type GroupForm,
     groupPatch,
     GROUPS,
@@ -46,6 +42,7 @@
     nameProblem,
     notSetBy,
     ORDER,
+    rulesDraft,
     settingNames,
     STRATEGIES,
     type Upload,
@@ -58,17 +55,20 @@
     uploadOf,
     VISIBLE_TO,
     type VisibleTo,
-    withHidden
+    withGroup,
+    withHidden,
+    withoutGroup
   } from "#lib/users/groups.js";
   import { pictureUpload } from "#lib/users/picture.js";
 
   import AnswersForm from "./AnswersForm.svelte";
   import CountInput from "./CountInput.svelte";
+  import MembersForm from "./MembersForm.svelte";
 
-  // one group's settings as a form: its name and color, the upload settings, what its members are
-  // told, what they share fewer than and the shares the group sees. Everyone's is only the upload
-  // settings. Each setting a group leaves not set comes from a lower group, and for everyone from
-  // the global transfer settings
+  // one group's settings as a form: its name and color, who is in it, the upload settings, what its
+  // members are told and the shares the group sees. Everyone's is only the upload settings. Each
+  // setting a group leaves not set comes from a lower group, and for everyone from the global
+  // transfer settings
   type Props = {
     /** the group, null for a new one */
     group: Pick<GroupSummary, "name" | "members"> | null;
@@ -93,23 +93,15 @@
     const upload = valueAt(held, "upload") as Upload | null | undefined;
     const answers = valueAt(held, "answers") as Answers | null | undefined;
     const visibleTo = (valueAt(view.values, VISIBLE_TO) ?? {}) as VisibleTo;
-    const bounds = (valueAt(held, "shares_fewer_than") ?? {}) as Partial<
-      Record<BoundKey, number | null>
-    >;
     return {
       name,
       draft: uploadDraft(upload),
       answers: answers ?? null,
       told: answersDraft(answers),
-      countries: countriesOf(held).join(", "),
+      rules: rulesDraft(held),
       color: String(valueAt(held, "color") ?? GROUP_COLORS[0]),
       visibleTo,
-      seen: aliases.filter((a) => audienceOf(visibleTo, a)?.includes(name)),
-      bounds:
-        (bounds.files ?? bounds.directories ?? null) === null
-          ? null
-          : { files: String(bounds.files ?? ""), directories: String(bounds.directories ?? "") },
-      buddies: valueAt(held, "buddies") === true
+      seen: aliases.filter((a) => audienceOf(visibleTo, a)?.includes(name))
     };
   });
 
@@ -126,8 +118,9 @@
   let told = $state(start.told);
   let picked = $state<File | null>(null);
   const shownPick = objectUrl(() => picked);
-  let countries = $state(start.countries);
-  let bounds = $state(start.bounds && { ...start.bounds });
+  let rules = $state(start.rules);
+  /** the users to put in the group and take out of it by hand once it is saved */
+  let byHand = $state<{ added: string[]; removed: string[] }>({ added: [], removed: [] });
   let error = $state("");
   let saving = $state(false);
 
@@ -139,16 +132,6 @@
         )
       : null
   );
-  const codes = $derived(countriesIn(countries));
-  const countryProblem = $derived("error" in codes ? codes.error : null);
-  const countriesHint = $derived.by(() => {
-    if (countryProblem) return countryProblem;
-    if ("error" in codes || !codes.length) return undefined;
-    const names = listText(codes.map(countryName));
-    return valueAt(view.values, "users.country_database" satisfies OptionKey) === "off"
-      ? `${names}. The country database is off.`
-      : names;
-  });
 
   // the picture the group has now, whose URL only the daemon makes
   let pictureUrl = $state<string | null>(null);
@@ -183,13 +166,15 @@
       ? field.none
       : capital(fieldOf(`transfers.upload.${field.key}`).placeholder ?? NOT_SET);
 
-  /** the daemon's help for a setting of what members are told */
-  const answerHelp = (key: AnswerKey) =>
-    helpText(view.fields[GROUPS].entries.find((e) => e.key === `answers.${key}`)?.doc ?? "");
+  /** the daemon's help for a setting of a group, by its dotted key */
+  const helpOf = (key: string) =>
+    helpText(view.fields[GROUPS].entries.find((e) => e.key === key)?.doc ?? "");
+  const answerHelp = (key: AnswerKey) => helpOf(`answers.${key}`);
 
   /** the settings as drafted, for what they give buddies who share too little */
   const lent = $derived.by(() => {
-    if (!start.bounds || start.buddies) return null;
+    const { files, directories } = rules.bounds;
+    if (rules.buddies || !(files.trim() || directories.trim())) return null;
     const parsed = uploadOf(draft);
     const names = "upload" in parsed ? settingNames(parsed.upload) : [];
     if (!names.length) return null;
@@ -210,23 +195,20 @@
 
   /**
    * Writes what `form` changes of the options as they are now, then its picture, `file` for one
-   * picked, then moves the members of a `renamed` group. Answers with the shares the change shows
-   * to no one, or null when there was nothing to write
+   * picked, then moves the members of a `renamed` group and those `hands` adds and removes.
+   * Answers with the shares the change shows to no one
    */
   const write = async (
     form: GroupForm,
     picture: AnswersChange["picture"],
     file: File | null,
-    renamed: boolean
-  ): Promise<Outcome<{ hidden: string[] } | null>> => {
-    const change = groupPatch(views.data?.values, form);
-    if ("error" in change) return { ok: false, error: change.error, status: 0 };
-    const writes = !!Object.keys(change.set).length || !!change.unset.length;
-    if (!writes && !picture) return { ok: true, data: null };
-    if (writes) {
-      const outcome = await writeFromPage(views, change.set, change.unset);
-      if (!outcome.ok) return outcome;
-    }
+    renamed: boolean,
+    hands: { added: string[]; removed: string[] }
+  ): Promise<Outcome<{ hidden: string[] }>> => {
+    const patch = groupPatch(views.data?.values, form);
+    if ("error" in patch) return { ok: false, error: patch.error, status: 0 };
+    const written = await writeFromPage(views, patch.set);
+    if (!written.ok) return written;
     // the picture goes last, since a new or renamed group has to be there to take it
     if (picture) {
       const params = { path: { name: form.name } };
@@ -248,36 +230,42 @@
       );
       if (!moved.ok) toast(`Could not move the members of ${form.from}: ${moved.error}`, "error");
     }
-    return { ok: true, data: { hidden: change.hidden } };
+    const failed: string[] = [];
+    const change = async (username: string, groups: (held: string[]) => string[]) => {
+      const outcome = await regroup(username, groups);
+      if (!outcome.ok) failed.push(`${username}: ${outcome.error}`);
+    };
+    for (const username of hands.added)
+      await change(username, (held) => withGroup(held, form.name));
+    // under its old name too, which they still hold when the move failed
+    for (const username of hands.removed)
+      await change(username, (held) => withoutGroup(withoutGroup(held, form.name), form.from));
+    if (failed.length) toast(`Could not change members: ${failed.join("; ")}`, "error");
+    return { ok: true, data: { hidden: patch.hidden } };
   };
 
   const save = async () => {
     if (problem) return void (error = problem);
-    if ("error" in codes) return void (error = codes.error);
     const answers = answersChange(start.answers, told, !!picked);
     if ("error" in answers) return void (error = answers.error);
     const form: GroupForm = {
       from: start.name,
       name,
       color,
-      countries: codes,
+      rules: $state.snapshot(rules),
       answers: answers.changed,
       draft: { ...draft },
-      seen: everyone ? null : seen,
-      bounds: bounds ?? undefined
+      seen: everyone ? null : seen
     };
     const file = picked;
+    const hands = $state.snapshot(byHand);
     const renamed = !!start.name && name !== start.name && !!group?.members;
     saving = true;
-    const outcome = await inTurn(views, () => write(form, answers.picture, file, renamed));
+    const outcome = await inTurn(views, () => write(form, answers.picture, file, renamed, hands));
     saving = false;
     if (!outcome.ok) return void (error = outcome.error);
-    if (outcome.data) {
-      toast(
-        withHidden(`Group ${form.name} ${form.from ? "saved" : "created"}`, outcome.data.hidden)
-      );
-      onsaved();
-    }
+    toast(withHidden(`Group ${form.name} ${form.from ? "saved" : "created"}`, outcome.data.hidden));
+    onsaved();
     onclose();
   };
 
@@ -381,21 +369,13 @@
             {/each}
           </div>
         </Field>
-        <Field
-          label={columnOf(GROUPS, "countries").label}
-          for="group-countries"
-          hint={countriesHint}>
-          <Input
-            id="group-countries"
-            class="font-mono"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="SE, NO"
-            aria-invalid={countryProblem ? true : undefined}
-            aria-describedby={countriesHint ? "group-countries-hint" : undefined}
-            bind:value={countries} />
-        </Field>
       </div>
+      <MembersForm
+        group={start.name}
+        help={helpOf}
+        databaseOff={valueAt(view.values, "users.country_database" satisfies OptionKey) === "off"}
+        bind:rules
+        bind:byHand />
     {/if}
 
     {@render uploadSettings()}
@@ -418,24 +398,6 @@
             picked = file;
           }}
           onrefuse={(reason) => (error = reason)} />
-      </section>
-    {/if}
-
-    {#if bounds}
-      <section class="flex flex-col gap-3">
-        <h4 class="text-sm font-medium">Members</h4>
-        <div class="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
-          {#each BOUND_KEYS as key (key)}
-            <Field label={boundField(key).label} for={`group-${key}`}>
-              <Input
-                id={`group-${key}`}
-                class="tabular-nums"
-                inputmode="numeric"
-                placeholder={capital(boundField(key).placeholder ?? NOT_SET)}
-                bind:value={bounds[key]} />
-            </Field>
-          {/each}
-        </div>
       </section>
     {/if}
 

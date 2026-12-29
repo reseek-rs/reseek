@@ -57,6 +57,7 @@ export type Route = {
   headers?: (asked: Asked<never, never>) => Headers;
 } & (
   | { kind: "json"; answer: (asked: Asked<never, never>) => unknown }
+  | { kind: "empty"; answer: (asked: Asked<never, never>) => void }
   | { kind: "bytes"; answer: (asked: Asked<never, never>) => Bytes }
 );
 
@@ -78,6 +79,18 @@ export const get = <P extends Path>(
   path: P,
   answer: NoInfer<(asked: Asked<P, "get" & MethodOf<P>>) => Json<P, "get" & MethodOf<P>>>
 ): Route => json("get" as "get" & MethodOf<P>, path, answer);
+
+/** A route that only makes a change, answered with no body */
+export const empty = <P extends Path, M extends MethodOf<P>>(
+  method: M,
+  path: P,
+  answer: NoInfer<(asked: Asked<P, M>) => void>
+): Route => ({
+  method: method.toUpperCase(),
+  path,
+  kind: "empty",
+  answer: answer as (asked: Asked<never, never>) => void
+});
 
 /** A route answered with bytes of the type `answer` gives */
 export const bytes = <P extends Path, M extends MethodOf<P>>(

@@ -4,6 +4,8 @@
  */
 
 import type { Schemas } from "../src/lib/api/client.ts";
+import { valueAt } from "../src/lib/config/values.ts";
+import { BLOCK_RULES, options } from "./application.ts";
 import { messageFigures } from "./chat.ts";
 import { ago } from "./clock.ts";
 import {
@@ -16,88 +18,89 @@ import {
   trackSize,
   USERS
 } from "./names.ts";
-import { bytes, get, json, type Route } from "./router.ts";
+import { bytes, empty, get, json, type Route } from "./router.ts";
 import { file } from "./searches.ts";
 import { downloads, uploads } from "./transfers.ts";
 
 type Summary = Schemas["UserSummary"];
 type Transfer = Schemas["Transfer"];
 
-/**
- * The groups users are put in by hand, with the colors they show in and the upload settings
- * each one sets over the default group's
- */
-export const GROUPS: {
-  name: string;
-  color: string;
-  members: string[];
-  upload: Record<string, unknown>;
-  /** what its members are told in place of what everyone is */
-  answers?: Record<string, unknown>;
-  /** the countries whose users are its members, for one no one is put in */
+/** The users put in each group by hand, by the group's name, as writes leave them */
+const byHand = new Map([
+  ["friends", new Set([USERS[0], USERS[2], USERS[3], USERS[12]])],
+  ["jazz_heads", new Set([USERS[10], USERS[24], USERS[47], USERS[54]])],
+  ["slow_peers", new Set([USERS[4], USERS[33]])]
+]);
+
+/** Puts `username` in the group `name` by hand */
+const putIn = (name: string, username: string) => {
+  const held = byHand.get(name) ?? new Set<string>();
+  byHand.set(name, held.add(username));
+};
+
+/** Takes everyone put in the group `name` by hand out of it */
+const letGo = (name: string) => {
+  const held = [...(byHand.get(name) ?? [])];
+  byHand.delete(name);
+  return held;
+};
+
+/** A group as the options hold it, one just made with none of its settings */
+type Configured = {
+  color?: string;
+  buddies?: boolean;
+  privileged?: boolean;
+  shares_fewer_than?: { files?: number | null; directories?: number | null };
   countries?: string[];
-}[] = [
-  {
-    name: "friends",
-    color: "blue",
-    members: [USERS[0], USERS[2], USERS[3], USERS[12]],
-    upload: { slots: 3 },
-    answers: {
-      description:
-        "Hi {{user}}! You have taken {{sent_to_user}} from me so far.\n\n" +
-        "{{shared_files}} files to browse, {{slots}} slots, {{queue_length}} waiting.",
-      picture: "/var/lib/reseek/profile/friends.jpg",
-      free_slot: "yes",
-      queue_length: 0
-    }
-  },
-  {
-    name: "jazz_heads",
-    color: "teal",
-    members: [USERS[10], USERS[24], USERS[47], USERS[54]],
-    upload: { strategy: "firstinfirstout" }
-  },
-  {
-    name: "slow_peers",
-    color: "amber",
-    members: [USERS[4], USERS[33]],
-    upload: { speed_limit: 256, slots: 1 },
-    answers: { queue_length: 40, queue_place: 40, refusal_reason: "Try again tomorrow, {{user}}" }
-  },
-  {
-    name: "nordic",
-    color: "green",
-    members: [],
-    upload: { slots: 2 },
-    answers: { description: "Hej! {{user}} from {{country}}", picture: "" },
-    countries: ["SE", "NO", "DK", "FI"]
-  }
-];
+  upload?: { slots?: number | null; speed_limit?: number | null; strategy?: string | null };
+};
 
-/** The groups of the default configuration but everyone's, each with its rule */
-const SHIPPED = {
-  privileged: { rules: ["privileged"], color: "violet" },
-  buddies: { rules: ["buddies"], color: "green" },
-  leechers: { rules: ["sharesFewerThan"], color: "orange" }
-} satisfies Record<string, { rules: Schemas["GroupRule"][]; color: string }>;
+const DEFAULT = "default";
 
-/** A group of the default configuration as a user in it shows it */
-const shipped = (name: keyof typeof SHIPPED): Schemas["UserGroup"] => ({
+const option = (key: string) => valueAt(options().values, key);
+const configured = () => option("transfers.groups") as Record<string, Configured>;
+
+/** The groups of the options but everyone's, highest first, those the order leaves out last */
+const ordered = (): [string, Configured][] => {
+  const groups = configured();
+  const names = [
+    ...(option("transfers.group_order") as string[]),
+    ...Object.keys(groups).toSorted()
+  ];
+  return [...new Set(names)]
+    .filter((name) => name !== DEFAULT && Object.hasOwn(groups, name))
+    .map((name) => [name, groups[name]]);
+};
+
+/** The names of those groups, highest first */
+export const groupNames = () => ordered().map(([name]) => name);
+
+/** Whether anything in `settings` is set */
+const setsAny = (settings: unknown): boolean =>
+  typeof settings === "object" && settings !== null
+    ? Object.values(settings).some(setsAny)
+    : settings !== null && settings !== undefined;
+
+/** The group `name` as the API shows it, `group` its options when they still have it */
+const shown = (
+  name: string,
+  group: Configured | undefined,
+  rules: Schemas["GroupRule"][]
+): Schemas["UserGroup"] => ({
   name,
-  defined: true,
-  uploadSettings: name !== "leechers",
-  ...SHIPPED[name]
+  rules,
+  defined: !!group,
+  uploadSettings: setsAny(group?.upload),
+  color: group && name !== DEFAULT ? (group.color ?? "blue") : null
 });
 
-/**
- * Who is refused beyond the users blocked by name: names, networks, countries and a blocklist file
- */
-export const BLOCK_RULES = {
-  patterns: ["_leech_", "^bot\\d{3,}$"],
-  networks: ["203.0.113.64/26"],
-  countries: ["KP"],
-  file: "/etc/reseek/blocklist.txt"
-};
+/** The rules `group` has */
+const rulesOf = (group: Configured): Schemas["GroupRule"][] => [
+  ...(group.buddies ? ["buddies" as const] : []),
+  ...(group.privileged ? ["privileged" as const] : []),
+  ...(setsAny(group.shares_fewer_than) ? ["sharesFewerThan" as const] : []),
+  ...(group.countries?.length ? ["countries" as const] : [])
+];
 
 const BUDDIES = [USERS[0], USERS[2], USERS[3], USERS[6], USERS[12], USERS[24], USERS[40]];
 const BLOCKED = [USERS[57], USERS[58]];
@@ -139,23 +142,62 @@ const block = (username: string, i: number): Schemas["Block"] => ({
   expiresAt: null
 });
 
+/** What decides the groups of the `n`th user besides who is put in them by hand */
+const facts = (username: string, n: number) => ({
+  buddy: BUDDIES.includes(username),
+  isPrivileged: n % 5 === 1,
+  countryCode: n % 9 === 8 ? null : COUNTRIES[n % COUNTRIES.length],
+  fileCount: 400 + ((n * 7_919) % 90_000),
+  directoryCount: 30 + ((n * 467) % 6_000)
+});
+
+/** The groups `username`, the `n`th user, is in, highest first, then those the options lost */
+const groupsOf = (username: string, n: number): Schemas["UserGroup"][] => {
+  const user = facts(username, n);
+  const held = ordered().flatMap(([name, group]) => {
+    const { files, directories } = group.shares_fewer_than ?? {};
+    const rules: Schemas["GroupRule"][] = [
+      ...(byHand.get(name)?.has(username) ? ["manual" as const] : []),
+      ...(group.buddies && user.buddy ? ["buddies" as const] : []),
+      ...(group.privileged && user.isPrivileged ? ["privileged" as const] : []),
+      ...(user.fileCount < (files ?? 0) || user.directoryCount < (directories ?? 0)
+        ? ["sharesFewerThan" as const]
+        : []),
+      ...(user.countryCode && group.countries?.includes(user.countryCode)
+        ? ["countries" as const]
+        : [])
+    ];
+    return rules.length ? [shown(name, group, rules)] : [];
+  });
+  const gone = [...byHand].filter(
+    ([name, users]) => !(name in configured()) && users.has(username)
+  );
+  return [...held, ...gone.map(([name]) => shown(name, undefined, ["manual"]))];
+};
+
+/** What the uploads of a user in `groups` get, each setting from the highest group to set it */
+const uploadsFrom = (groups: Schemas["UserGroup"][]): Schemas["UserUploads"] => {
+  const uploadOf = (name: string) => configured()[name]?.upload;
+  const first = (sets: (upload: Configured["upload"]) => boolean) =>
+    groups.find((g) => sets(uploadOf(g.name)))?.name ?? DEFAULT;
+  const queue = first((upload) => setsAny([upload?.slots, upload?.strategy]));
+  const speed = first((upload) => setsAny(upload?.speed_limit));
+  return {
+    queue,
+    // 0 is every slot, and no limit on the speed
+    slots: uploadOf(queue)?.slots || null,
+    speed,
+    speedLimit: uploadOf(speed)?.speed_limit || null,
+    limits: []
+  };
+};
+
 /** What the directory knows of `username`, the `n`th user */
 const known = (username: string, n: number) => {
   const theirDownloads = downloads().filter((t) => t.username === username);
   const theirUploads = uploads().filter((t) => t.username === username);
-  const countryCode = n % 9 === 8 ? null : COUNTRIES[n % COUNTRIES.length];
-  const groups = GROUPS.filter(
-    (g) => g.members.includes(username) || (countryCode && g.countries?.includes(countryCode))
-  ).map((g): Schemas["UserGroup"] => ({
-    name: g.name,
-    rules: [g.countries ? "countries" : "manual"],
-    defined: true,
-    uploadSettings: false,
-    color: g.color
-  }));
-  const buddy = BUDDIES.includes(username);
-  const isPrivileged = n % 5 === 1;
-  const queue = isPrivileged ? "privileged" : buddy ? "buddies" : "default";
+  const { buddy, isPrivileged, countryCode, fileCount, directoryCount } = facts(username, n);
+  const groups = groupsOf(username, n);
   const blocked = BLOCKED.indexOf(username);
   return {
     username,
@@ -166,18 +208,8 @@ const known = (username: string, n: number) => {
     presenceAt: ago((n * 17) % 600),
     isPrivileged,
     countryCode,
-    groups: [
-      ...(isPrivileged ? [shipped("privileged")] : []),
-      ...(buddy ? [shipped("buddies")] : []),
-      ...groups
-    ],
-    uploads: {
-      queue,
-      slots: queue === "default" ? 2 : null,
-      speed: queue,
-      speedLimit: null,
-      limits: []
-    },
+    groups,
+    uploads: uploadsFrom(groups),
     block: blocked >= 0 ? block(username, blocked) : null,
     buddy: buddy ? { notifyPresence: n % 2 === 0 } : null,
     muted: n === 22,
@@ -186,8 +218,8 @@ const known = (username: string, n: number) => {
     statistics: {
       averageSpeed: 90_000 + ((n * 911_017) % 11_000_000),
       uploadCount: (n * 277) % 9_000,
-      fileCount: 400 + ((n * 7_919) % 90_000),
-      directoryCount: 30 + ((n * 467) % 6_000),
+      fileCount,
+      directoryCount,
       fetchedAt: ago(n % 50),
       stale: n % 11 === 7
     },
@@ -246,12 +278,10 @@ const summary = (username: string, n: number): Summary => {
   };
 };
 
-const SUMMARIES = USERS.map(summary);
-
 /** What the directory shows of `username` */
 export const byName = (username: string) => {
   const n = USERS.indexOf(username);
-  return n >= 0 ? (SUMMARIES[n] ?? summary(username, n)) : summary(username, USERS.length + 3);
+  return summary(username, n >= 0 ? n : USERS.length + 3);
 };
 
 const profile = (username: string): Schemas["UserProfile"] => {
@@ -290,9 +320,11 @@ const directory = (query: URLSearchParams): Schemas["Page_UserSummary"] => {
   const q = query.get("q")?.toLowerCase();
   const group = query.get("group");
   const presence = query.get("presence");
-  const users = SUMMARIES.filter(
+  const users = USERS.map(summary).filter(
     (s) =>
-      (!q || s.username.toLowerCase().includes(q)) &&
+      (!q ||
+        s.username.toLowerCase().includes(q) ||
+        s.groups.some((g) => g.rules.includes("manual") && g.name.includes(q))) &&
       (!group || s.groups.some((g) => g.name === group)) &&
       (query.get("buddy") !== "true" || s.buddy) &&
       (query.get("blocked") !== "true" || s.block) &&
@@ -385,43 +417,30 @@ const recommendations = (seed: number): Schemas["Recommendations"] => ({
   }))
 });
 
-/** How many users the directory has in the group `name` */
-const inGroup = (name: string) =>
-  SUMMARIES.filter((s) => s.groups.some((g) => g.name === name)).length;
-
-/** Every group, highest first, everyone's last */
-export const groupList = (): Schemas["GroupList"] => ({
-  groups: [
-    { ...shipped("privileged"), members: inGroup("privileged"), shares: [] },
-    {
-      ...shipped("buddies"),
-      members: BUDDIES.length,
-      shares: ["[vinyl rips] /srv/music/vinyl"]
-    },
-    ...GROUPS.map((g) => ({
-      name: g.name,
-      rules: g.countries ? ["countries" as const] : [],
-      defined: true,
-      uploadSettings: Object.keys(g.upload).length > 0,
-      color: g.color,
-      members: inGroup(g.name),
-      shares: []
-    })),
-    { ...shipped("leechers"), members: inGroup("leechers"), shares: [] },
-    {
-      name: "default",
-      rules: [],
-      defined: true,
-      uploadSettings: true,
-      color: "blue",
-      members: USERS.length,
-      shares: []
-    }
-  ]
-});
-
-/** How many users the group `name` has */
-const members = (name: string) => groupList().groups.find((g) => g.name === name)?.members ?? 0;
+/** Every group, highest first, everyone's, then the names the options lost that still have members */
+const groupList = (): Schemas["GroupList"] => {
+  const held = USERS.map((username, n) => groupsOf(username, n).map((g) => g.name));
+  const visibleTo = option("shares.visible_to") as Record<string, string[]>;
+  const listed = (
+    name: string,
+    group: Configured | undefined,
+    members: number
+  ): Schemas["GroupSummary"] => ({
+    ...shown(name, group, group && name !== DEFAULT ? rulesOf(group) : []),
+    members,
+    shares: Object.keys(visibleTo).filter((alias) => !!group && visibleTo[alias].includes(name))
+  });
+  const groups = configured();
+  const counted = (name: string) => held.filter((names) => names.includes(name)).length;
+  const gone = [...byHand].filter(([name, users]) => users.size && !(name in groups));
+  return {
+    groups: [
+      ...ordered().map(([name, group]) => listed(name, group, counted(name))),
+      listed(DEFAULT, groups[DEFAULT], USERS.length),
+      ...gone.map(([name]) => listed(name, undefined, counted(name)))
+    ]
+  };
+};
 
 /** What a user's transfers sort by, each sort's own order when the query names none */
 const TRANSFER_SORTS: Record<
@@ -516,8 +535,18 @@ export const userRoutes: Route[] = [
   json("post", "/api/v0/users/blocked/import", () => ({ added: 0, skipped: 0 })),
   get("/api/v0/users/country-database", () => ({ source: "dbIpLite", refreshedAt: ago(9_000) })),
   get("/api/v0/groups", groupList),
-  json("delete", "/api/v0/groups/{name}/members", ({ path }) => ({ users: members(path.name) })),
-  json("post", "/api/v0/groups/{name}/members/move", ({ path }) => ({ users: members(path.name) })),
+  empty("put", "/api/v0/users/{username}/groups", ({ path, body }) => {
+    for (const users of byHand.values()) users.delete(path.username);
+    for (const name of body.groups) putIn(name, path.username);
+  }),
+  json("delete", "/api/v0/groups/{name}/members", ({ path }) => ({
+    users: letGo(path.name).length
+  })),
+  json("post", "/api/v0/groups/{name}/members/move", ({ path, body }) => {
+    const moved = letGo(path.name);
+    for (const username of moved) putIn(body.to, username);
+    return { users: moved.length };
+  }),
   get("/api/v0/interests/popular", () => recommendations(3)),
   get("/api/v0/interests/recommendations", () => recommendations(1)),
   get("/api/v0/interests/{interest}/recommendations", ({ path }) =>

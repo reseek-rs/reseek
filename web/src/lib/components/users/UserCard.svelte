@@ -36,21 +36,11 @@
     onmenuchange?: (open: boolean) => void;
     /** the pointer entered or left the menu, which renders outside the card */
     onmenupointer?: (inside: boolean) => void;
-    /** the open menu's element */
-    menuBox?: HTMLElement | null;
     /** a profile not saved yet, which the card shows as it would show for us */
     draft?: { description: string; src: string | null; pictureUrl: string | null };
   };
 
-  let {
-    name,
-    user,
-    menu,
-    onmenuchange,
-    onmenupointer,
-    menuBox = $bindable(null),
-    draft
-  }: Props = $props();
+  let { name, user, menu, onmenuchange, onmenupointer, draft }: Props = $props();
 
   /**
    * our whole note on them, once read, where this session may write one: the summary holds its
@@ -227,7 +217,6 @@
             {/snippet}
           </Menu.Trigger>
           <Menu.Content
-            bind:ref={menuBox}
             align="end"
             class="min-w-48"
             onpointerenter={(e: PointerEvent) => e.pointerType !== "touch" && onmenupointer?.(true)}

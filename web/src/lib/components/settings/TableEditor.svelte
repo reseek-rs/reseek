@@ -15,7 +15,7 @@
   import AudiencePicker from "#lib/components/users/groups/AudiencePicker.svelte";
   import type { Draft } from "#lib/config/fields.js";
   import { helpParts, helpText } from "#lib/config/help.js";
-  import type { Control, Field } from "#lib/config/sections.js";
+  import { type Control, type Field, placeholderIn } from "#lib/config/sections.js";
   import {
     cellOf,
     type Column,
@@ -84,6 +84,18 @@
     return held;
   };
   let rows = $state.raw<Row[]>(untrack(read));
+  /**
+   * the row that is always there. Taken from the rows as read, so one only typed under its name
+   * can still be renamed or removed
+   */
+  const fixedOf = (held: Row[]) =>
+    field.fixedRow && held.find((row) => row.name === field.fixedRow?.name)?.id;
+  let fixed = $state(untrack(() => fixedOf(rows)));
+  /** the fields of `row`'s form, under their headings */
+  const groupsIn = (row: Row) =>
+    row.id === fixed
+      ? groupsOf(columns.filter((c) => c.key.startsWith(`${field.fixedRow?.prefix}.`)))
+      : groups;
   /** the draft as this control last wrote it; any other value came from outside */
   let written = untrack(() => draft);
   $effect(() => {
@@ -91,6 +103,7 @@
     untrack(() => {
       written = draft;
       rows = read();
+      fixed = fixedOf(rows);
     });
   });
 
@@ -196,12 +209,13 @@
     aria-invalid={trouble(row) ? true : undefined}
     value={row.name}
     oninput={(e) => change(row, { ...row, name: e.currentTarget.value })}
-    {disabled} />
+    disabled={disabled || row.id === fixed} />
 {/snippet}
 
 {#snippet cell(row: Row, i: number, column: Column, inline: boolean)}
   {const held = $derived(cellOf(row, column.key))}
   {const label = $derived(`${column.label} of ${nameOf(row, i)}`)}
+  {const placeholder = $derived(placeholderIn(column, row.id === fixed))}
   {#if column.kind === "bool"}
     <Switch
       class={inline ? "mx-2 mt-2" : "my-1.5"}
@@ -217,7 +231,7 @@
       options={[
         {
           value: "",
-          label: column.default ? `Default (${column.default})` : (column.placeholder ?? "Default")
+          label: column.default ? `Default (${column.default})` : (placeholder ?? "Default")
         },
         ...column.choices.map((c) => ({ value: c, label: c }))
       ]}
@@ -235,7 +249,7 @@
   {:else if column.kind === "optional-text"}
     <OptionalText
       empty={column.empty ?? "Empty"}
-      placeholder={column.placeholder}
+      {placeholder}
       aria-label={label}
       bind:value={
         () => (held === undefined || held === null ? null : String(held)),
@@ -271,7 +285,7 @@
         column.kind === "integer" ? "numeric" : column.kind === "number" ? "decimal" : undefined
       }
       aria-label={label}
-      placeholder={defaultText(column) || column.placeholder}
+      placeholder={defaultText(column) || placeholder}
       value={String(held ?? "")}
       oninput={(e) => setCell(row, column, typedCell(column, e.currentTarget.value))}
       {disabled} />
@@ -279,19 +293,21 @@
 {/snippet}
 
 {#snippet removeButton(row: Row, i: number)}
-  <Tooltip text={`Remove ${nameOf(row, i)}`}>
-    {#snippet child({ props })}
-      <Button
-        {...props}
-        variant="ghost"
-        size="icon-sm"
-        class="row-action"
-        aria-label={`Remove ${nameOf(row, i)}`}
-        onclick={() => remove(row)}>
-        <Trash2Icon />
-      </Button>
-    {/snippet}
-  </Tooltip>
+  {#if row.id !== fixed}
+    <Tooltip text={`Remove ${nameOf(row, i)}`}>
+      {#snippet child({ props })}
+        <Button
+          {...props}
+          variant="ghost"
+          size="icon-sm"
+          class="row-action"
+          aria-label={`Remove ${nameOf(row, i)}`}
+          onclick={() => remove(row)}>
+          <Trash2Icon />
+        </Button>
+      {/snippet}
+    </Tooltip>
+  {/if}
 {/snippet}
 
 {#snippet complaint(row: Row)}
@@ -407,7 +423,7 @@
                 {@render note(row)}
               </div>
             {/if}
-            {#each groups as group, at (group.title)}
+            {#each groupsIn(row) as group, at (group.title)}
               <div
                 class={[
                   "grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-3 px-5 py-4",

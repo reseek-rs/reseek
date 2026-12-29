@@ -58,11 +58,6 @@ describe("editability", () => {
     // a default or a runtime override comes out with an unset
     v.fields[key].source = { layer: "default" };
     expect(clearing(v, key)).toBeNull();
-    // written with keys that can't be saved, a writable file's value is overridden too
-    v.files[0].writable = true;
-    v.managedBy = null;
-    v.fields[key].source = { layer: "file", file: "config.toml" };
-    expect(clearing(v, key, "runtime")).toBe("Set in config.toml, so it can't be cleared here");
   });
 
   it("says on a page that keeps a change until removed what it overrides", () => {

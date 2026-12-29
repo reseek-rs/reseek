@@ -112,7 +112,7 @@
               label: "Groups",
               hint: "Users",
               keywords:
-                "upload groups order queue slots speed limits leechers thresholds buddies privileged everyone default shares visible",
+                "upload groups order queue slots speed limits members rules countries everyone default shares visible",
               run: go("/users?tab=groups")
             },
             {

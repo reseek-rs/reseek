@@ -3,7 +3,7 @@ import { listText } from "#lib/format.js";
 import { same } from "#lib/lists/keyed.svelte.js";
 import { call, type Outcome } from "#lib/request.js";
 
-import { clearing, type Editability, editability, fileOf } from "./editability";
+import { type Editability, editability, fileOf } from "./editability";
 import type { ConfigView } from "./fields";
 import { sections } from "./sections";
 import { valueAt } from "./values";
@@ -184,12 +184,11 @@ export const editabilityOf = (view: ConfigView, keys: string[]): Editability => 
  */
 export const writeFromPage = async (
   views: Views,
-  set: Record<string, unknown>,
-  unset: string[] = []
+  set: Record<string, unknown>
 ): Promise<Outcome<null>> => {
   const view = views.data;
   if (!view) return { ok: false, error: SETTINGS_LOADING, status: 0 };
-  const outcome = await written(view, set, unset);
+  const outcome = await written(view, set);
   if (!outcome.ok && changedUnder(outcome)) return refusedUnder(views, view, outcome);
   if (outcome.ok) await views.load();
   return outcome;
@@ -222,24 +221,14 @@ export const pageWriter =
   (change: (view: ConfigView) => Record<string, unknown>): Promise<Outcome<null>> =>
     inTurn(views, () => writeFromPage(views, views.data ? change(views.data) : {}));
 
-/** `set` and `unset` written from `view` as `writeFromPage` says */
-const written = async (
-  view: ConfigView,
-  set: Record<string, unknown>,
-  unset: string[]
-): Promise<Outcome<null>> => {
-  const keys = [...Object.keys(set), ...unset];
-  const edit = editabilityOf(view, keys);
+/** `set` written from `view` as `writeFromPage` says */
+const written = async (view: ConfigView, set: Record<string, unknown>): Promise<Outcome<null>> => {
+  const edit = editabilityOf(view, Object.keys(set));
   if (edit.mode === "locked")
     return { ok: false, error: edit.notice ?? "Remote configuration is off", status: 0 };
   if (edit.mode === "runtime") {
-    // an unset here would drop no more than a runtime override, leaving the file's value
-    for (const key of unset) {
-      const held = clearing(view, key, "runtime");
-      if (held) return { ok: false, error: `${key}: ${held}`, status: 0 };
-    }
-    const outcome = await patchOverrides(view.revision, set, unset, null);
+    const outcome = await patchOverrides(view.revision, set, [], null);
     return outcome.ok ? { ok: true, data: null } : outcome;
   }
-  return (await saveToFiles(view, set, unset)).outcome;
+  return (await saveToFiles(view, set, [])).outcome;
 };

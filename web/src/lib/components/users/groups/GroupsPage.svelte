@@ -23,7 +23,7 @@
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import GroupDot from "#lib/components/users/GroupDot.svelte";
   import { pageNotice } from "#lib/config/editability.js";
-  import { COUNTRIES } from "#lib/config/sections.js";
+  import { COUNTRIES, DEFAULT } from "#lib/config/sections.js";
   import { valueAt } from "#lib/config/values.js";
   import { adminView } from "#lib/config/view.svelte.js";
   import { editabilityOf, inTurn, writeFromPage } from "#lib/config/write.js";
@@ -39,10 +39,8 @@
   import { session } from "#lib/session.svelte.js";
   import { easeOutSoft, motionFast } from "#lib/ui/motion.js";
   import { answerNouns, type Answers } from "#lib/users/answers.js";
-  import { countriesOf, countryName } from "#lib/users/countries.js";
   import {
     deletePatch,
-    DEFAULT,
     groupLabel,
     GROUPS,
     type GroupSummary,
@@ -53,6 +51,7 @@
     takesMembers,
     VISIBLE_TO,
     type VisibleTo,
+    whoIn,
     withHidden
   } from "#lib/users/groups.js";
   import { NOT_CONFIGURED } from "#lib/wording.js";
@@ -151,35 +150,10 @@
     if (g.name === DEFAULT) return "Global settings";
     return told(g) ? null : "Sets nothing";
   };
-  /** who a group's rules put in it, a phrase for each rule */
+  /** who is in a group, in a few words. One no longer configured has only its count */
   const who = (g: GroupSummary): string[] => {
     if (g.name === DEFAULT) return ["Holds what no group above sets"];
-    return g.rules.map((rule) => {
-      switch (rule) {
-        case "manual":
-          return "Users you add";
-        case "buddies":
-          return "Your buddy list";
-        case "privileged":
-          return "Privileged on the server";
-        case "sharesFewerThan":
-          return fewerThan(settingsOf(g));
-        case "countries":
-          return listText(countriesOf(settingsOf(g)).map(countryName));
-        default:
-          return rule satisfies never;
-      }
-    });
-  };
-  /** what the members of the group of `settings` share fewer than */
-  const fewerThan = (settings: unknown) => {
-    const files = valueAt(settings, "shares_fewer_than.files");
-    const folders = valueAt(settings, "shares_fewer_than.directories");
-    const bounds = [
-      ...(typeof files === "number" ? [plural(files, "file", "files")] : []),
-      ...(typeof folders === "number" ? [plural(folders, "folder", "folders")] : [])
-    ];
-    return bounds.length ? `Share fewer than ${bounds.join(" or ")}` : "Share too little";
+    return g.defined ? whoIn(g, settingsOf(g)) : [];
   };
 
   /** Writes the options without the group `name`, its shares then seen by none of it */

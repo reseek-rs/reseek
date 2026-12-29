@@ -3,16 +3,18 @@ import { countProblem } from "#lib/config/bounds.js";
 import type { OptionKey } from "#lib/config/keys.js";
 import {
   columnOf,
+  DEFAULT,
   type Described,
-  GLOBAL_SETTING,
   LIMIT_MEASURES,
-  LIMIT_WINDOWS
+  LIMIT_WINDOWS,
+  placeholderIn
 } from "#lib/config/sections.js";
 import { valueAt as at } from "#lib/config/values.js";
 import { capital, listText, plural } from "#lib/format.js";
 import { same } from "#lib/lists/keyed.svelte.js";
 
 import type { AnswersChange } from "./answers";
+import { countriesIn, countriesOf } from "./countries";
 
 export type GroupSummary = Schemas["GroupSummary"];
 export type UserGroup = Schemas["UserGroup"];
@@ -26,10 +28,8 @@ export const VISIBLE_TO: OptionKey = "shares.visible_to";
 export const ORDER: OptionKey = "transfers.group_order";
 /** The option that holds the groups whose members may send us files */
 const SENDERS: OptionKey = "transfers.download.received.from";
-/** The group everyone is in, below every other, which holds what no group above sets */
-export const DEFAULT = "default";
 
-/** Why `name` can't name a group, null when it can; `taken` are the names in use */
+/** Why `name` can't name a group, null when it can. `taken` are the names in use */
 export const nameProblem = (name: string, taken: string[]): string | null => {
   if (!name) return "Give the group a name";
   if (!/^[a-z0-9_-]{1,32}$/.test(name)) return "Use up to 32 of a-z, 0-9, _ and -";
@@ -41,7 +41,10 @@ export const nameProblem = (name: string, taken: string[]): string | null => {
 export const chosenGroups = (groups: UserGroup[]): string[] =>
   groups.filter((g) => g.rules.includes("manual")).map((g) => g.name);
 
-/** Whether a user is in `group` for nothing but `rules`, which what is beside it may already say */
+/**
+ * Whether only `rules` put a user in `group`. A badge that already says one of them makes the
+ * group's own redundant
+ */
 export const onlyBy = (group: UserGroup, ...rules: GroupRule[]) =>
   group.rules.every((rule) => rules.includes(rule));
 
@@ -212,16 +215,91 @@ export const BOUND_KEYS: BoundKey[] = ["files", "directories"];
 export const boundField = (key: BoundKey): Described =>
   columnOf(GROUPS, `shares_fewer_than.${key}`);
 
+/** A group's rules as a form holds them, each number as typed */
+export type RulesDraft = {
+  buddies: boolean;
+  privileged: boolean;
+  /** what users share fewer than to be in it, empty for one not set */
+  bounds: Record<BoundKey, string>;
+  /** two-letter codes, apart by commas or spaces */
+  countries: string;
+};
+
+/** The draft of the rules of `group`, an entry of the groups of the options */
+export const rulesDraft = (group: unknown): RulesDraft => {
+  const bound = (key: BoundKey) => String(at(group, `shares_fewer_than.${key}`) ?? "");
+  return {
+    buddies: at(group, "buddies") === true,
+    privileged: at(group, "privileged") === true,
+    bounds: { files: bound("files"), directories: bound("directories") },
+    countries: countriesOf(group).join(", ")
+  };
+};
+
+/** The rules a draft holds, as the options hold them, or what is wrong with the first that can't be saved */
+const rulesOf = (draft: RulesDraft): { rules: Record<string, unknown> } | { error: string } => {
+  const bounds: Partial<Record<BoundKey, number | null>> = {};
+  for (const key of BOUND_KEYS) {
+    const n = countIn(draft.bounds[key], boundField(key));
+    if (typeof n === "string") return { error: n };
+    bounds[key] = n;
+  }
+  const countries = countriesIn(draft.countries);
+  if ("error" in countries) return countries;
+  const { buddies, privileged } = draft;
+  return { rules: { buddies, privileged, shares_fewer_than: bounds, countries } };
+};
+
+/** What the members of the group of `settings` share fewer than, "Shares fewer than 1 file" */
+const fewerThan = (settings: unknown) => {
+  const words: Record<BoundKey, [string, string]> = {
+    files: ["file", "files"],
+    directories: ["folder", "folders"]
+  };
+  const bounds = BOUND_KEYS.flatMap((key) => {
+    const n = at(settings, `shares_fewer_than.${key}`);
+    return typeof n === "number" ? [plural(n, ...words[key])] : [];
+  });
+  // the options can arrive after the groups
+  return bounds.length ? `Shares fewer than ${bounds.join(" or ")}` : "Shares too little";
+};
+
+/**
+ * Who is in a group of the configuration but everyone's, a phrase for each rule. `settings` is
+ * the group's entry in the options. A group with no rule has only the users put in it by hand
+ */
+export const whoIn = (
+  group: Pick<GroupSummary, "rules" | "members">,
+  settings: unknown
+): string[] => {
+  if (!group.rules.length) {
+    const users = group.members ? plural(group.members, "user", "users") : "Users";
+    return [`${users} added by hand`];
+  }
+  return group.rules.map((rule) => {
+    switch (rule) {
+      case "manual":
+        return "Users added by hand";
+      case "buddies":
+      case "privileged":
+        return columnOf(GROUPS, rule).label;
+      case "sharesFewerThan":
+        return fewerThan(settings);
+      case "countries":
+        return countriesOf(settings).join(", ") || columnOf(GROUPS, rule).label;
+      default:
+        return rule satisfies never;
+    }
+  });
+};
+
 /**
  * The settings page's field for an upload setting of `group`, whose counts for everyone are the
  * global settings when not set
  */
 export const uploadField = (group: string, key: UploadKey): Described => {
   const field = columnOf(GROUPS, `upload.${key}`);
-  // no option outside the groups holds a queue order
-  return group === DEFAULT && key !== "strategy"
-    ? { ...field, placeholder: GLOBAL_SETTING }
-    : field;
+  return { ...field, placeholder: placeholderIn(field, group === DEFAULT) };
 };
 
 /**
@@ -321,7 +399,7 @@ const limitsText = (limits: Schemas["GroupLimit"][]): string[] => {
 
 /**
  * What a user's uploads get and which group each comes from, "Queue: friends · Speed: no limit
- * (friends) · Daily 10 files (slow)"; a group that sets nothing is not named
+ * (friends) · Daily 10 files (slow)". A group that sets nothing is not named
  */
 export const uploadsText = (uploads: Schemas["UserUploads"]): string =>
   [
@@ -350,20 +428,15 @@ export type GroupForm = {
   from: string;
   name: string;
   color: string;
-  /** the codes of the countries whose users are in it */
-  countries: string[];
+  /** its rules as drafted, which everyone's group has none of */
+  rules: RulesDraft;
   /** what changes in what its members are told */
   answers: AnswersChange["changed"];
   /** the upload settings as drafted */
   draft: Record<string, string>;
   /** the share aliases the group sees, null for everyone's group, which none is shown to */
   seen: string[] | null;
-  /** what users share fewer than to be in it, as typed, for a group with that rule */
-  bounds?: Record<BoundKey, string>;
 };
-
-/** An options write: what is set and what is taken out */
-export type OptionsPatch = { set: Record<string, unknown>; unset: string[] };
 
 /** The shares that `after` shows to no one and `before` did not */
 const hiddenBy = (before: VisibleTo, after: VisibleTo) =>
@@ -374,26 +447,19 @@ const hiddenBy = (before: VisibleTo, after: VisibleTo) =>
 const listOf = (values: unknown, key: string) => (at(values, key) ?? []) as string[];
 const mapOf = <T>(values: unknown, key: string) => (at(values, key) ?? {}) as Record<string, T>;
 
+/** The options a change of the groups sets, and the shares it leaves seen by no one */
+type GroupsPatch = { set: Record<string, unknown>; hidden: string[] };
+
 /**
- * The options a group editor's save writes over `values`, the options as they run, with the
- * shares it leaves seen by no one; or what is wrong with the form. A group is one whole entry of
- * the groups, null for a setting not set. A rename follows into every option that names
- * the group
+ * The options a group editor's save writes over `values`, the options as they run, or what is
+ * wrong with the form. A group is one whole entry of the groups, null for a setting not set. A
+ * rename follows into every option that names the group
  */
-export const groupPatch = (
-  values: unknown,
-  form: GroupForm
-): (OptionsPatch & { hidden: string[] }) | { error: string } => {
+export const groupPatch = (values: unknown, form: GroupForm): GroupsPatch | { error: string } => {
   const parsed = uploadOf(form.draft);
   if ("error" in parsed) return parsed;
-  const bounds: Partial<Record<BoundKey, number | null>> = {};
-  if (form.bounds) {
-    for (const key of BOUND_KEYS) {
-      const n = countIn(form.bounds[key], boundField(key));
-      if (typeof n === "string") return { error: n };
-      bounds[key] = n;
-    }
-  }
+  const members = rulesOf(form.rules);
+  if ("error" in members) return members;
   const groups = mapOf<{ answers?: object }>(values, GROUPS);
   const held = groups[form.from];
   // everyone's group takes only upload settings
@@ -402,9 +468,8 @@ export const groupPatch = (
       ? {}
       : {
           color: form.color,
-          countries: form.countries,
-          answers: { ...held?.answers, ...form.answers },
-          ...(form.bounds ? { shares_fewer_than: bounds } : {})
+          ...members.rules,
+          answers: { ...held?.answers, ...form.answers }
         };
   const set: Record<string, unknown> = {
     [GROUPS]: {
@@ -424,14 +489,14 @@ export const groupPatch = (
     );
     if (!same(after, before)) set[VISIBLE_TO] = after;
   }
-  return { set, unset: [], hidden: hiddenBy(before, after) };
+  return { set, hidden: hiddenBy(before, after) };
 };
 
 /**
  * The options that delete the group `name` over `values`: out of the groups and every option
  * that names it, with the shares that leaves seen by no one
  */
-export const deletePatch = (values: unknown, name: string): OptionsPatch & { hidden: string[] } => {
+export const deletePatch = (values: unknown, name: string): GroupsPatch => {
   const groups = mapOf<unknown>(values, GROUPS);
   const set: Record<string, unknown> = {
     [GROUPS]: Object.fromEntries(Object.entries(groups).filter(([n]) => n !== name)),
@@ -440,7 +505,7 @@ export const deletePatch = (values: unknown, name: string): OptionsPatch & { hid
   const before = mapOf<string[]>(values, VISIBLE_TO);
   const after = renamedIn(before, name, null);
   if (!same(after, before)) set[VISIBLE_TO] = after;
-  return { set, unset: [], hidden: hiddenBy(before, after) };
+  return { set, hidden: hiddenBy(before, after) };
 };
 
 /** `done`, then which shares are now seen by no one, when any are */

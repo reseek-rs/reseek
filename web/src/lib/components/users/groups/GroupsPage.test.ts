@@ -155,6 +155,99 @@ describe("the groups page", () => {
     await unmount(component);
   });
 
+  describe("who is in a group, in its editor", () => {
+    /** The page with alice in jazz by hand, bob in rock, and buddies in the group of their name */
+    const openMembers = async () => {
+      session.principal = { name: "me", role: "Administrator" } as never;
+      app.state = { user: { username: "me" } } as never;
+      const inGroups = (username: string, groups: string[]) =>
+        userSummary(username, {
+          groups: groups.map((name) => ({
+            name,
+            rules: ["manual"],
+            defined: true,
+            uploadSettings: false,
+            color: null
+          }))
+        });
+      const directory = [inGroups("alice", ["jazz", "rock"]), inGroups("bob", ["rock"])];
+      const net = fakeNetwork((url, method) => {
+        const { pathname, searchParams } = url;
+        if (pathname.endsWith("/options/view")) return view();
+        if (pathname.endsWith("/users")) {
+          const group = searchParams.get("group");
+          const items = directory.filter((u) => !group || u.groups.some((g) => g.name === group));
+          return { items, total: items.length };
+        }
+        if (pathname.endsWith("/profile"))
+          return directory.find((u) => pathname.includes(`/${u.username}/`));
+        if (pathname.endsWith("/groups") && method === "GET") return { groups: NAMES.map(group) };
+        if (pathname.endsWith("/shares")) return {};
+        if (method === "PATCH") return written();
+        return method === "PUT" ? {} : undefined;
+      });
+      const component = mount(GroupsPage, { target: document.body });
+      await flush();
+      await flush();
+      button("Edit", document.querySelector('[data-line="jazz"]')!).click();
+      await flush();
+      return { net, component };
+    };
+    const field = (id: string) => document.querySelector<HTMLInputElement>(`#group-${id}`)!;
+    afterEach(() => {
+      app.state = null;
+    });
+
+    it("saves every rule to the option the settings save", async () => {
+      const { net, component } = await openMembers();
+      field("buddies").click();
+      field("privileged").click();
+      typeIn(field("files"), "500");
+      typeIn(field("directories"), "20");
+      typeIn(field("countries"), "se no");
+      save().click();
+      await flush();
+      const patches = net.requests.filter((r) => r.method === "PATCH");
+      expect(patches).toHaveLength(1);
+      expect(patches[0].body).toMatchObject({
+        set: {
+          "transfers.groups": {
+            jazz: {
+              buddies: true,
+              privileged: true,
+              shares_fewer_than: { files: 500, directories: 20 },
+              countries: ["SE", "NO"]
+            }
+          }
+        }
+      });
+      await unmount(component);
+    });
+
+    it("puts users in and takes them out by hand once the group is saved", async () => {
+      const { net, component } = await openMembers();
+      typeIn(field("user"), "bob");
+      await vi.waitFor(() =>
+        expect(net.requests.some((r) => r.url.searchParams.get("q") === "bob")).toBe(true)
+      );
+      await flush();
+      field("user").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await flush();
+      button("Remove alice").click();
+      flushSync();
+      const puts = () => net.requests.filter((r) => r.method === "PUT");
+      expect(puts()).toEqual([]);
+      save().click();
+      await vi.waitFor(() => expect(puts()).toHaveLength(2));
+      // the other groups each is in by hand stay
+      expect(puts().map((r) => [r.url.pathname, r.body])).toEqual([
+        ["/api/v0/users/bob/groups", { groups: ["rock", "jazz"] }],
+        ["/api/v0/users/alice/groups", { groups: ["rock"] }]
+      ]);
+      await unmount(component);
+    });
+  });
+
   // its help says what an empty text means to the option, which the choices say here
   it("gives a custom text no hint to leave it empty", async () => {
     const { component } = await start();

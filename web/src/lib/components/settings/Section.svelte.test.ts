@@ -737,6 +737,61 @@ describe("a settings section", () => {
     vi.unstubAllGlobals();
   });
 
+  it("saves every rule of a group, and offers everyone's group none", async () => {
+    const net = fakeNetwork(() => written());
+    const groups = render(sections.find((s) => s.id === "groups")!);
+    const open = async (name: string) => {
+      [...groups.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")]
+        .find((b) => b.textContent?.trim() === name)!
+        .click();
+      await flush();
+    };
+    const cell = (label: string) => groups.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+    await open("default");
+    expect(cell("Buddies of default")).toBeNull();
+    expect(cell("Upload slots of default")).not.toBeNull();
+    expect(cell("Queued files of default")).not.toBeNull();
+    expect(cell("Remove default")).toBeNull();
+    expect(cell("Remove leechers")).not.toBeNull();
+
+    await open("leechers");
+    cell("Buddies of leechers")!.click();
+    flushSync();
+    cell("Privileged users of leechers")!.click();
+    flushSync();
+    typeIn(cell("Shares fewer files than of leechers"), "500");
+    typeIn(cell("Shares fewer folders than of leechers"), "20");
+    typeIn(cell("Countries of leechers"), "SE\nNO");
+    buttonIn(groups, "Save").click();
+    await vi.waitFor(() => expect(net.requests).toHaveLength(1));
+    expect(net.requests[0].body).toMatchObject({
+      set: {
+        "transfers.groups": {
+          leechers: {
+            buddies: true,
+            privileged: true,
+            shares_fewer_than: { files: 500, directories: 20 },
+            countries: ["SE", "NO"]
+          }
+        }
+      }
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it("says everyone's empty counts are the global setting", async () => {
+    const groups = render(sections.find((s) => s.id === "groups")!);
+    for (const b of groups.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")) {
+      if (["default", "leechers"].includes(b.textContent!.trim())) b.click();
+    }
+    await flush();
+    const empty = (label: string) =>
+      groups.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!.placeholder;
+    expect(empty("Upload slots of default")).toBe("global setting");
+    expect(empty("Queued files of default")).toBe("global setting");
+    expect(empty("Upload slots of leechers")).toBe("not set");
+  });
+
   it("sets a group's text to none, then back to not set", async () => {
     const fetcher = vi.fn<(request: Request) => Promise<Response>>(async () =>
       Response.json(written())

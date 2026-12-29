@@ -5,7 +5,7 @@ import { valueAt } from "../src/lib/config/values.ts";
 import { options } from "./application.ts";
 import { ME } from "./names.ts";
 import { bytes, get, type Route } from "./router.ts";
-import { byName, groupList, GROUPS, picture } from "./users.ts";
+import { byName, groupNames, picture } from "./users.ts";
 
 const fromFile = { layer: "file" as const, file: "config.toml" };
 
@@ -121,10 +121,10 @@ const userPreview = (username: string) => {
 
 /** The preview for a user made up, who is in exactly the groups `chosen`, or `blocked` */
 const groupPreview = (chosen: string[], blocked: boolean) => {
-  const ranked = groupList()
-    .groups.map((g) => g.name)
-    .filter((name) => name !== "default" && chosen.includes(name));
-  const countries = ranked.flatMap((name) => GROUPS.find((g) => g.name === name)?.countries ?? []);
+  const ranked = groupNames().filter((name) => chosen.includes(name));
+  const countries = ranked.flatMap(
+    (name) => (valueAt(options().values, `transfers.groups.${name}.countries`) ?? []) as string[]
+  );
   return preview({
     username: ME,
     groups: ranked,

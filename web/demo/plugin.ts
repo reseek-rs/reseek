@@ -202,6 +202,11 @@ const handler = (root: string, logger: Logger) => {
     for (const [name, value] of Object.entries(route.headers?.(asked) ?? {})) {
       response.setHeader(name, value);
     }
+    if (route.kind === "empty") {
+      route.answer(asked);
+      response.statusCode = documented.status;
+      return response.end();
+    }
     if (route.kind === "bytes") return sendBytes(request, response, route.answer(asked));
     return sendJson(response, documented.status, route.answer(asked));
   };

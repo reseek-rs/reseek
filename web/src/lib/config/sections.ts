@@ -68,6 +68,8 @@ export type Field = {
   columns?: ColumnField[];
   /** for a map, the label of the column that holds each row's name; Name by default */
   rowName?: string;
+  /** for a map, the row that is always there under its name, with only its fields in `prefix` */
+  fixedRow?: { name: string; prefix: string };
   /** for a map, what the daemon says now of the row named `name`, shown under it */
   rowNote?: (name: string) => RowNote | undefined;
 };
@@ -76,7 +78,17 @@ export type Field = {
 export type ColumnField = Pick<
   Field,
   "key" | "label" | "heading" | "min" | "max" | "placeholder" | "empty"
-> & { control?: "optional-text" | "groups" };
+> & {
+  control?: "optional-text" | "groups";
+  /** `placeholder` in the row that is always there, where not set means something else there */
+  fixedPlaceholder?: string;
+};
+
+/** What is shown in the empty input of `column`, in the row that is always there when `fixed` */
+export const placeholderIn = (
+  column: Pick<ColumnField, "placeholder" | "fixedPlaceholder">,
+  fixed: boolean
+) => (fixed ? column.fixedPlaceholder : undefined) ?? column.placeholder;
 
 /** Something the daemon says of a row of a map, and more about it on hover */
 export type RowNote = { text: string; detail: string };
@@ -110,13 +122,13 @@ export const LIMIT_WINDOWS: Schemas["LimitWindow"][] = ["queued", "daily", "week
 export const LIMIT_MEASURES: Schemas["LimitMeasure"][] = ["files", "megabytes", "failures"];
 
 /** The nine per-user limits of an upload table, `unset` saying what an empty one means */
-const limits = (unset: string, who = ""): Omit<ColumnField, "control">[] =>
+const limits = <T extends { placeholder: string }>(unset: T, who = "") =>
   LIMIT_WINDOWS.flatMap((window) =>
     LIMIT_MEASURES.map((what) => ({
       key: `limits.${window}.${what}`,
       label: capital(`${who}${window} ${what}`),
       min: 0,
-      placeholder: unset
+      ...unset
     }))
   );
 
@@ -127,14 +139,18 @@ const within = <T extends { key: string }>(prefix: string, fields: T[]): T[] =>
 /** What an option left not set is called where its field has no placeholder */
 export const NOT_SET = "not set";
 
-/** What a count of everyone's group not set is called, as the global one applies */
-export const GLOBAL_SETTING = "global setting";
+/** The group everyone is in, below every other, which holds what no group above sets */
+export const DEFAULT = "default";
+
+/** What not set means for a count of a group's uploads: for everyone the global option applies */
+const COUNT_NOT_SET = { placeholder: NOT_SET, fixedPlaceholder: "global setting" };
 
 /** The upload settings of a group */
 const GROUP_UPLOAD: ColumnField[] = [
+  // no option outside the groups holds a queue order
   { key: "strategy", label: "Queue order", placeholder: NOT_SET },
-  { key: "slots", label: "Upload slots", min: 0, placeholder: NOT_SET },
-  { key: "speed_limit", label: "Speed limit (KiB/s)", min: 0, placeholder: NOT_SET }
+  { key: "slots", label: "Upload slots", min: 0, ...COUNT_NOT_SET },
+  { key: "speed_limit", label: "Speed limit (KiB/s)", min: 0, ...COUNT_NOT_SET }
 ];
 
 /** The largest figure the daemon takes, which clients still read as positive */
@@ -445,7 +461,10 @@ export const sections: Section[] = [
           placeholder: NO_LIMIT
         }
       ]),
-      ...under("Limits", within("transfers.upload", limits(NO_LIMIT, "Per user: ")))
+      ...under(
+        "Limits",
+        within("transfers.upload", limits({ placeholder: NO_LIMIT }, "Per user: "))
+      )
     ]
   },
   {
@@ -457,6 +476,8 @@ export const sections: Section[] = [
       {
         key: "transfers.groups",
         label: "Groups",
+        // everyone's group takes only upload settings
+        fixedRow: { name: DEFAULT, prefix: "upload" },
         columns: [
           ...columnsUnder("Group", [{ key: "color", label: "Color" }]),
           ...columnsUnder("Members", [
@@ -477,7 +498,7 @@ export const sections: Section[] = [
             { key: "countries", label: "Countries" }
           ]),
           ...columnsUnder("Uploads", within("upload", GROUP_UPLOAD)),
-          ...columnsUnder("Per-user limits", within("upload", limits(NOT_SET))),
+          ...columnsUnder("Per-user limits", within("upload", limits(COUNT_NOT_SET))),
           ...columnsUnder("Response overrides", within("answers", GROUP_ANSWERS))
         ]
       }
@@ -970,11 +991,14 @@ const homeOf = (key: string): { section: Section; field: Field } => {
 /** What a page with an editor of its own for an option takes from the option's field */
 export type Described = Pick<Field, "label" | "min" | "max" | "placeholder" | "empty">;
 
+/** `Described` for a field of a table's rows */
+type DescribedColumn = Described & Pick<ColumnField, "fixedPlaceholder">;
+
 /** The field of `key`, for a page with an editor of its own for the option */
 export const fieldOf = (key: OptionKey): Described => homeOf(key).field;
 
 /** The field `column` of the rows of the table `key` holds, as `fieldOf` gives an option's */
-export const columnOf = (key: OptionKey, column: string): Described => {
+export const columnOf = (key: OptionKey, column: string): DescribedColumn => {
   const found = homeOf(key).field.columns?.find((c) => c.key === column);
   if (!found) throw new Error(`${key} has no column ${column} on the settings page`);
   return found;

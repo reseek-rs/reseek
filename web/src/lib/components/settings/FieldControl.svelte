@@ -9,9 +9,8 @@
   import Textarea from "#lib/components/ui/Textarea.svelte";
   import AudiencePicker from "#lib/components/users/groups/AudiencePicker.svelte";
   import type { Draft } from "#lib/config/fields.js";
-  import { type Control, type Field, NOT_SET } from "#lib/config/sections.js";
+  import { type Control, DEFAULT, type Field, NOT_SET } from "#lib/config/sections.js";
   import { REDACTED } from "#lib/config/tables.js";
-  import { DEFAULT } from "#lib/users/groups.js";
 
   import TableEditor from "./TableEditor.svelte";
 
