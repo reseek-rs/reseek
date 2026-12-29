@@ -6,7 +6,8 @@
 import { createHash } from "node:crypto";
 
 import type { Schemas } from "../src/lib/api/client.ts";
-import { SHARED } from "./application.ts";
+import { valueAt } from "../src/lib/config/values.ts";
+import { options, SHARED } from "./application.ts";
 import { ago } from "./clock.ts";
 import { ALBUMS, albumFolder, trackFile, trackSize } from "./names.ts";
 import { bytes, get, type Route } from "./router.ts";
@@ -99,11 +100,10 @@ const listing = (root: string, at: string, recursive: boolean): Folder => {
 const shareId = (remotePath: string) =>
   createHash("sha1").update(remotePath).digest("hex").toUpperCase();
 
-const share = (
-  raw: string,
-  host: string,
-  rest: Partial<Schemas["Share"]> = {}
-): Schemas["Share"] => {
+/** A share without who sees it, which the options say */
+type Listed = Omit<Schemas["Share"], "visibleTo">;
+
+const share = (raw: string, host: string, rest: Partial<Listed> = {}): Listed => {
   const excluded = raw.startsWith("!");
   const aliased = /^\[([^\]]+)\]\s*(.*)$/.exec(raw);
   const localPath = excluded ? raw.slice(1) : aliased ? aliased[2] : raw;
@@ -118,12 +118,11 @@ const share = (
     derivedFrom: null,
     directories: excluded ? null : 640 + raw.length * 3,
     files: excluded ? null : 9_100 + raw.length * 41,
-    visibleTo: aliased ? ["buddies"] : null,
     ...rest
   };
 };
 
-const SHARES: Schemas["SharesByHost"] = {
+const SHARES: Record<string, Listed[]> = {
   "local": [
     ...SHARED.map((raw) => share(raw, "local")),
     share(DOWNLOADS, "local", {
@@ -136,6 +135,20 @@ const SHARES: Schemas["SharesByHost"] = {
     share("/volume1/music", "attic-nas"),
     share("[live tapes] /volume1/tapes", "attic-nas")
   ]
+};
+
+/** The shares, each seen by the groups `shares.visible_to` lists for it now */
+const shares = (): Schemas["SharesByHost"] => {
+  const visibleTo = (valueAt(options().values, "shares.visible_to") ?? {}) as Record<
+    string,
+    string[]
+  >;
+  return Object.fromEntries(
+    Object.entries(SHARES).map(([host, list]) => [
+      host,
+      list.map((share) => ({ ...share, visibleTo: visibleTo[share.alias] ?? null }))
+    ])
+  );
 };
 
 /** What a share holds, as the network sees it */
@@ -231,7 +244,7 @@ export const fileRoutes: Route[] = [
       query.get("recursive") === "true"
     )
   ),
-  get("/api/v0/shares", () => SHARES),
+  get("/api/v0/shares", () => shares()),
   get("/api/v0/shares/{id}/contents", contents),
   get("/api/v0/shares/folders", ({ query }) => {
     const at = query.get("path") ?? "/srv";

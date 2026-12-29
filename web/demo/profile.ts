@@ -21,19 +21,19 @@ const pictureUrl = (name: string) => `/api/v0/groups/${name}/picture`;
 const groupAnswers = (name: string): Schemas["GroupAnswers"] => {
   const set = answersOf(name);
   return {
-    description: set.description as string | null,
+    description: (set.description ?? null) as string | null,
     picture:
       typeof set.picture !== "string"
         ? null
         : set.picture
           ? { kind: "file", url: pictureUrl(name) }
           : { kind: "none" },
-    uploadSlots: set.upload_slots as Schemas["Figure"] | null,
-    queueLength: set.queue_length as Schemas["Figure"] | null,
-    freeSlot: set.free_slot as Schemas["FreeSlot"] | null,
-    uploadSpeed: set.upload_speed as Schemas["Figure"] | null,
-    queuePlace: set.queue_place as Schemas["Figure"] | null,
-    refusalReason: set.refusal_reason as string | null
+    uploadSlots: (set.upload_slots ?? null) as Schemas["Figure"] | null,
+    queueLength: (set.queue_length ?? null) as Schemas["Figure"] | null,
+    freeSlot: (set.free_slot ?? null) as Schemas["FreeSlot"] | null,
+    uploadSpeed: (set.upload_speed ?? null) as Schemas["Figure"] | null,
+    queuePlace: (set.queue_place ?? null) as Schemas["Figure"] | null,
+    refusalReason: (set.refusal_reason ?? null) as string | null
   };
 };
 
