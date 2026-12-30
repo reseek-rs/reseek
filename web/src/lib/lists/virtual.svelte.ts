@@ -114,23 +114,26 @@ export class ListWindow<L> {
     return this.#virtualizer.getVirtualItems();
   });
 
-  /** the lines to draw now, in order */
+  /** the lines as last drawn, by key, which `drawn` takes the ones drawn the same again from */
+  #last = new Map<string, Drawn<L>>();
+  /**
+   * the lines to draw now, in order. A line drawn the same again is the object it was, so a list
+   * leaves its row alone while others come and go
+   */
   readonly drawn: Drawn<L>[] = $derived.by(() => {
     const lines = this.#lines();
-    return this.#items.flatMap((item) => {
-      const index = this.#at.get(item.key as string);
-      return index === undefined
-        ? []
-        : [
-            {
-              line: lines[index],
-              key: item.key as string,
-              index,
-              start: item.start,
-              size: item.size
-            }
-          ];
-    });
+    const next = new Map<string, Drawn<L>>();
+    for (const { key, start, size } of this.#items) {
+      const index = this.#at.get(key as string);
+      if (index === undefined) continue;
+      const line = lines[index];
+      const was = this.#last.get(key as string);
+      const same =
+        was?.line === line && was.index === index && was.start === start && was.size === size;
+      next.set(key as string, same ? was : { line, key: key as string, index, start, size });
+    }
+    this.#last = next;
+    return [...next.values()];
   });
   /** the height of every line together, which the box holding them takes */
   readonly total: number = $derived.by(() => {
