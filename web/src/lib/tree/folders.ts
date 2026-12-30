@@ -127,9 +127,7 @@ export const foldersOf = (path: string, separator: Separator): string[] => {
  */
 const trieOf = <T>(items: T[], pathOf: (item: T) => string): Trie<T> => {
   const root: Trie<T> = { path: "", segment: "", separator: "\\", items: [], children: new Map() };
-  for (const item of items) {
-    const path = pathOf(item);
-    const separator = separatorOf(path);
+  const walk = (path: string, separator: Separator) => {
     let at = root;
     for (const segment of foldersOf(path, separator)) {
       let next = at.children.get(segment);
@@ -139,6 +137,20 @@ const trieOf = <T>(items: T[], pathOf: (item: T) => string): Trie<T> => {
         at.children.set(segment, next);
       }
       at = next;
+    }
+    return at;
+  };
+  // files of one folder are many, so the folder's place is found once and the rest look it up
+  const found = new Map<string, Trie<T>>();
+  for (const item of items) {
+    const path = pathOf(item);
+    const separator = separatorOf(path);
+    const cut = path.lastIndexOf(separator);
+    const folder = cut === -1 ? "" : separator + path.slice(0, cut);
+    let at = found.get(folder);
+    if (!at) {
+      at = walk(path, separator);
+      found.set(folder, at);
     }
     at.items.push(item);
   }
