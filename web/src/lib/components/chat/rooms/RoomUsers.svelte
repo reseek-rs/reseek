@@ -86,6 +86,8 @@
       })
     );
   });
+  /** how many the typed filter leaves */
+  const matching = $derived(lines.filter((l) => l.kind === "user").length);
 
   void users.loadBlocked();
 
@@ -172,7 +174,11 @@
 <aside class="@container flex min-h-0 w-full flex-col gap-2 p-2" aria-label="Room users">
   <div class="flex items-center gap-1 px-1">
     <p class="text-xs text-fg-muted">
-      {plural(all.length, "user", "users")} · {formatCount(online)} online
+      {#if filters.length}
+        {formatCount(matching)} of {plural(all.length, ...USERS)}
+      {:else}
+        {plural(all.length, ...USERS)} · {formatCount(online)} online
+      {/if}
     </p>
     {#if room?.isPrivate && session.can("readWrite")}
       <Menu.Root>
@@ -211,7 +217,7 @@
     <Notice kind="error">
       {members.error}
       {#snippet action()}
-        <Button variant="ghost" size="sm" onclick={() => void members.load()}>Retry</Button>
+        <Button variant="outline" size="sm" onclick={() => void members.load()}>Retry</Button>
       {/snippet}
     </Notice>
   {/if}

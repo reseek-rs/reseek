@@ -59,6 +59,11 @@
       .map((g) => ({ ...g, packages: g.packages.filter((p) => match(p.name, g.id)) }))
       .filter((g) => g.packages.length);
   });
+  /** how many packages the filter leaves; one under two licenses counts once, as in the total */
+  const shown = $derived(
+    new Set(groups.flatMap((g) => g.packages.map((p) => `${p.registry}/${p.name}@${p.version}`)))
+      .size
+  );
   const filters = $derived(typedFilter(typed, () => address.filter({ text: "" })));
   let box = $state<HTMLInputElement | null>(null);
 
@@ -130,6 +135,7 @@
       noun={PACKAGES}
       class="w-full sm:w-64" />
   </div>
+  <Filter.Summary {filters} {shown} {total} noun={PACKAGES} refocus={() => box?.focus()} />
 
   {#each groups as group (group.id)}
     <Card title={group.id} description={plural(group.packages.length, "package", "packages")}>
