@@ -1,8 +1,8 @@
 //! What the server tells us about rooms: who joins and leaves, what is said, the tickers, and
 //! the private rooms we belong to. A message is stored before anyone is told of it; one for a
 //! room we are neither in nor joining is dropped, and one from a user blocked for rooms is
-//! stored hidden and told to no one. A change of a block pushes again the rooms whose tickers
-//! it hides or shows.
+//! stored hidden and told to no one. A change of a block, of the configuration or of a user's
+//! groups pushes again the rooms whose tickers it hides or shows.
 
 use soulseek_client::soulseek_proto;
 use std::collections::BTreeMap;
@@ -18,7 +18,7 @@ use chrono::Utc;
 use reseek_users::Touch;
 use soulseek_client::room;
 use soulseek_proto::server::UserData;
-use tracing::{debug, info, trace, warn};
+use tracing::{Instrument, debug, info, trace, warn};
 
 use super::history::{self, Arrived};
 use super::tracker::{country_of, room_user};
@@ -135,8 +135,9 @@ impl Messaging {
   }
 
   /// Pushes the rooms whose tickers a block now hides or shows whenever a block is made,
-  /// changed or ends, so their walls follow at once. Every room is checked, not only those the
-  /// user is in, since a block naming addresses can hide any member.
+  /// changed or ends, the configuration changes or a user's groups move, so their walls follow
+  /// at once. Every room is checked, not only those the user is in, since a block naming
+  /// addresses can hide any member.
   pub(crate) fn follow_blocks(&self) {
     for kind in [EventType::UserBlocked, EventType::UserUnblocked] {
       let messaging = self.this.clone();
@@ -148,6 +149,23 @@ impl Messaging {
         async { Ok(()) }
       });
     }
+    let mut moved = self.users.blocks_moved();
+    let (messaging, shutdown) = (self.this.clone(), self.shutdown.clone());
+    self.tasks.spawn(
+      async move {
+        loop {
+          tokio::select! {
+            () = shutdown.cancelled() => return,
+            changed = moved.changed() => if changed.is_err() { return },
+          }
+          let Some(messaging) = messaging.upgrade() else {
+            return;
+          };
+          messaging.push_rooms_again();
+        }
+      }
+      .in_current_span(),
+    );
   }
 
   /// Pushes the rooms we are in whose tickers would be marked otherwise than when they were

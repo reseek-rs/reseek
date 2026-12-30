@@ -495,7 +495,8 @@ export const sections: Section[] = [
               ...AT_LEAST_1,
               placeholder: NOT_SET
             },
-            { key: "countries", label: "Countries" }
+            { key: "countries", label: "Countries" },
+            { key: "blocked_from", label: "Blocked from" }
           ]),
           ...columnsUnder("Uploads", within("upload", GROUP_UPLOAD)),
           ...columnsUnder("Per-user limits", within("upload", limits(COUNT_NOT_SET))),

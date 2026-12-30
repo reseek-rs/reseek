@@ -8,13 +8,15 @@ use chrono::Utc;
 use reseek::testing::soulseek::Server;
 use reseek::testing::{SCAN, TRUSTED, TestApp};
 use reseek_config::{LARGEST_FIGURE, NOT_SHARED};
-use reseek_peers::{enqueue_download, place_in_queue, search, user_info};
+use reseek_peers::{
+  browse, directory_contents, enqueue_download, place_in_queue, search, user_info,
+};
 use reseek_transfer_records::Record;
 use reseek_transfer_records::fixtures::{Row, insert};
 use reseek_transfer_records::state::State;
 use reseek_uploads::NotQueued;
 use serde_json::{Value, json};
-use soulseek_client::handler::{Matches, SearchReply};
+use soulseek_client::handler::{BrowseReply, Matches, SearchReply};
 use soulseek_client::soulseek_proto;
 use soulseek_proto::peer::UserInfo;
 use soulseek_proto::server::{UserStatistics, UserStats};
@@ -184,7 +186,7 @@ async fn each_asker_is_told_what_their_groups_set_and_the_same_figures_in_a_sear
   let state = &asked.app.state;
   let elsewhere = state
     .users
-    .placement_searching(state.network.client(), "alice", from(ELSEWHERE).ip())
+    .placement_searching("alice", from(ELSEWHERE).ip())
     .await;
   assert!(elsewhere.stranger && !elsewhere.is_in("friends"));
 
@@ -262,6 +264,70 @@ async fn a_leecher_is_told_the_leechers_figures_in_the_first_search_and_gets_no_
   assert!(!status, "the answer waited for a status it does not use");
   let (status, _) = app.call("DELETE", "/api/v0/users/zoe", None).await;
   assert_eq!(status, 404, "a searcher is not in the directory");
+}
+
+#[tokio::test]
+async fn a_user_the_server_is_yet_to_tell_of_is_held_to_a_group_its_word_puts_them_in() {
+  let mut asked = asked(
+    "[transfers.groups.leechers]\nblocked_from = [\"uploads\"]\n\
+     answers = { refusal_reason = \"share first\" }\n\
+     [transfers.groups.friends]\n\
+     [blocking]\nusers = [\"eve\"]\n",
+  )
+  .await;
+  // nothing is known of either until the server is asked, which says they share nothing
+  assert_eq!(
+    asked.refused("zoe", SHARED).await.as_deref(),
+    Some("share first")
+  );
+  let found = asked.found("yves").await;
+  assert_eq!(
+    (found.has_free_upload_slot, found.queue_length),
+    (false, LARGEST_FIGURE),
+    "a search is answered as a blocked user is told"
+  );
+  let app = &asked.app;
+  asked.server.sent_by_now(app, |_| false).await;
+  for blocked in ["eve", "mallory"] {
+    assert!(asked.refused(blocked, SHARED).await.is_some());
+  }
+  let asked_of_them = asked
+    .server
+    .sent_by_now(app, |request| {
+      matches!(request, ServerRequest::GetUserStats(of) if ["eve", "mallory"].contains(&of.username.as_str()))
+    })
+    .await;
+  assert!(!asked_of_them, "a user blocked already is refused at once");
+}
+
+#[tokio::test]
+async fn a_user_the_server_is_yet_to_tell_of_browses_as_a_group_its_word_puts_them_in() {
+  // only alice shares enough to be no leecher
+  let server = Server::start_scripting_statistics(|request| match request {
+    ServerRequest::GetUserStats(asked) => vec![ServerResponse::GetUserStats(UserStatistics {
+      username: asked.username.clone(),
+      stats: UserStats {
+        file_count: if asked.username == "alice" { 10 } else { 0 },
+        directory_count: 1,
+        ..UserStats::default()
+      },
+    })],
+    request => reported(request),
+  })
+  .await;
+  let groups =
+    "[transfers.groups.leechers]\nblocked_from = [\"browse\"]\n[transfers.groups.friends]\n";
+  let asked = asked_on(server, groups).await;
+  let edges = edges(&asked.app);
+  // nothing is known of anyone until the server is asked
+  let listing = browse(&edges, "zoe", from(REPORTED)).await;
+  assert!(matches!(listing, BrowseReply::Response(r) if r.directories.is_empty()));
+  let folder = RemoteFilename::from("Music\\Album");
+  let contents = directory_contents(&edges, "yves", from(REPORTED), &folder).await;
+  assert!(contents.is_some_and(|found| found.iter().all(|d| d.files.is_empty())));
+  // what the leechers are not shown is there
+  let contents = directory_contents(&edges, "alice", from(REPORTED), &folder).await;
+  assert!(contents.is_some_and(|found| found.iter().any(|d| !d.files.is_empty())));
 }
 
 #[tokio::test]

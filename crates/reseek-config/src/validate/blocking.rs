@@ -1,11 +1,9 @@
 //! Blocking: the name patterns, the networks, the countries, the refusal reason, the blocklist file
 //! and the default scopes.
 
-use api_types::users::blocking::BlockScope;
-
 use super::Report;
 use super::blocklist::{UNDETECTED, detect_file};
-use super::fields::{cidr, country_code, is_regex, refusal_reason};
+use super::fields::{block_scope, cidr, country_code, is_regex, refusal_reason};
 use super::paths::readable_file;
 use crate::{Blocking, Blocklist};
 
@@ -30,10 +28,9 @@ pub(super) fn check(blocking: &Blocking, case_sensitive: bool, report: &mut Repo
   let key = "blocking.refusal_reason";
   report.check(key, refusal_reason(key, &blocking.refusal_reason));
   check_blocklist(&blocking.blocklist, report);
+  let key = "blocking.default_scopes";
   for scope in &blocking.default_scopes {
-    if let Err(message) = scope.parse::<BlockScope>() {
-      report.add("blocking.default_scopes", message);
-    }
+    report.check(key, block_scope(key, scope));
   }
 }
 

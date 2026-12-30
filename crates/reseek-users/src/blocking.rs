@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
@@ -214,6 +215,16 @@ pub fn expire(conn: &Connection, now: DateTime<Utc>) -> rusqlite::Result<Vec<Str
   rows.collect()
 }
 
+/// The bits of the scopes some group of `options` blocks its members from.
+fn group_scopes(options: &Options) -> u32 {
+  let groups = &options.transfers.groups;
+  let blocked: Vec<BlockScope> = BlockScope::ALL
+    .into_iter()
+    .filter(|scope| groups.values().any(|group| group.blocks(*scope)))
+    .collect();
+  bits(&blocked)
+}
+
 /// The configuration's rules, compiled.
 #[derive(Debug, Default)]
 struct Rules {
@@ -344,6 +355,8 @@ pub struct Blocks {
   blocklist: RwLock<Option<LoadedBlocklist>>,
   countries: Arc<Countries>,
   decisions: Mutex<Remembered>,
+  /// the bits of the scopes some group of the configuration blocks its members from
+  group_scopes: AtomicU32,
   /// held from a write of the blocks table to the change of `active` that follows it, so of
   /// two changes of one user's block made at once both keep the same one
   changing: tokio::sync::Mutex<()>,
@@ -361,6 +374,7 @@ impl Blocks {
       blocklist: RwLock::default(),
       countries,
       decisions: Mutex::default(),
+      group_scopes: AtomicU32::new(group_scopes(options)),
       changing: tokio::sync::Mutex::default(),
     };
     for block in ours {
@@ -381,11 +395,26 @@ impl Blocks {
     remembered
   }
 
-  /// Takes the configuration's rules from `options` and forgets every remembered answer.
+  /// Takes the configuration's rules and the scopes its groups block from `options`, and
+  /// forgets every remembered answer.
   pub fn configure(&self, options: &Options) {
     let rules = Rules::of(options, self.case_sensitive);
     *self.rules.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(rules);
+    self
+      .group_scopes
+      .store(group_scopes(options), Ordering::Relaxed);
     lock(&self.decisions).forget(|_| true);
+  }
+
+  /// Whether some group of the configuration blocks its members from `scope`, so whether a
+  /// user's groups are worth working out to check it.
+  pub fn groups_block(&self, scope: BlockScope) -> bool {
+    self.group_scopes.load(Ordering::Relaxed) & bit(scope) != 0
+  }
+
+  /// Whether some group of the configuration blocks its members from anything.
+  pub fn groups_block_any(&self) -> bool {
+    self.group_scopes.load(Ordering::Relaxed) != 0
   }
 
   /// Takes the blocklist file loaded from `path`, `None` for none.
@@ -642,6 +671,24 @@ mod tests {
     assert_eq!(bits(&some), 81);
     assert_eq!(scopes(81), some);
     assert_eq!(bits(&BlockScope::DEFAULT), 31, "the default scopes");
+  }
+
+  #[tokio::test]
+  async fn the_groups_are_looked_at_only_for_the_scopes_one_blocks_from() {
+    let mut options = Options::default();
+    let blocks = blocks_of(&options).await;
+    assert!(BlockScope::ALL.iter().all(|s| !blocks.groups_block(*s)));
+    let group = options.transfers.groups.entry("quiet".into()).or_default();
+    group.blocked_from = vec!["searches".into(), "rooms".into()];
+    blocks.configure(&options);
+    let looked_at: Vec<BlockScope> = BlockScope::ALL
+      .into_iter()
+      .filter(|s| blocks.groups_block(*s))
+      .collect();
+    assert_eq!(looked_at, [BlockScope::Searches, BlockScope::Rooms]);
+    options.transfers.groups.remove("quiet");
+    blocks.configure(&options);
+    assert!(!blocks.groups_block(BlockScope::Searches));
   }
 
   #[tokio::test]

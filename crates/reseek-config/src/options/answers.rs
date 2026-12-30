@@ -37,9 +37,10 @@ pub struct GroupAnswers {
   pub upload_speed: Option<Figure>,
   /// Place in the upload queue of every file the user asks about, starting at 1, or `real`.
   pub queue_place: Option<Figure>,
-  /// Reason a download is refused for a daily or weekly limit. Variables are replaced as in the
-  /// profile text. Empty for the built-in reason. The queued limits keep their built-in reasons,
-  /// which other clients ask again after.
+  /// Reason a download is refused for a daily or weekly limit, and for the group's block when it
+  /// blocks from uploads. Variables are replaced as in the profile text. Empty for the built-in
+  /// reason. The queued limits keep their built-in reasons, which other clients ask again after.
+  /// A group's block that sets none gives `blocking.refusal_reason`.
   pub refusal_reason: Option<String>,
 }
 

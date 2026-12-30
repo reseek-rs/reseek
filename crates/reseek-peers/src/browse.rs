@@ -20,7 +20,7 @@ use soulseek_proto::RemoteFilename;
 use soulseek_proto::peer::{BrowseResponse, Directory};
 use tracing::{debug, error, trace, warn};
 
-use super::{Edges, blocked, suspicious};
+use super::{Edges, blocked_asking, suspicious};
 use reseek_shares::View;
 use reseek_telemetry::millis;
 
@@ -37,7 +37,7 @@ static UNLISTED: LogLimiter = LogLimiter::new();
 pub async fn browse(edges: &Edges, username: &str, endpoint: SocketAddr) -> BrowseReply {
   let metrics = &edges.telemetry.metrics().browse;
   metrics.requests_received.inc();
-  if blocked(edges, username, Some(endpoint), BlockScope::Browse) {
+  if blocked_asking(edges, username, endpoint, BlockScope::Browse).await {
     return BrowseReply::Response(empty_listing());
   }
   edges.activity.record(Some(username), ActivityKind::Browse);
@@ -201,7 +201,7 @@ pub async fn directory_contents(
     suspicious(username, "folder", directory.as_str());
     return Some(Vec::new());
   }
-  if blocked(edges, username, Some(endpoint), BlockScope::Browse) {
+  if blocked_asking(edges, username, endpoint, BlockScope::Browse).await {
     return Some(vec![Directory {
       name: directory.clone(),
       files: Vec::new(),

@@ -655,3 +655,106 @@ async fn a_second_forget_that_finds_no_row_leaves_the_first_one_standing() {
     "the forgotten user is in the directory again"
   );
 }
+
+#[tokio::test]
+async fn a_member_of_a_blocking_group_is_blocked_while_they_are_one() {
+  let config =
+    |blocked_from: &str| format!("[transfers.groups.quiet]\nblocked_from = [{blocked_from}]\n");
+  let harness = directory(&config("\"uploads\", \"searches\"")).await;
+  let directory = &harness.directory;
+  let blocked = |username, scope| directory.is_blocked(username, None, scope);
+  assert!(!blocked("alice", BlockScope::Uploads));
+  directory
+    .change("alice", Change::Groups(vec!["quiet".into()]))
+    .await
+    .unwrap();
+  assert!(blocked("alice", BlockScope::Uploads));
+  assert!(blocked("alice", BlockScope::Searches));
+  assert!(
+    !blocked("alice", BlockScope::Browse),
+    "only the group's scopes"
+  );
+  assert!(!blocked("bob", BlockScope::Uploads));
+
+  directory
+    .change("alice", Change::Groups(Vec::new()))
+    .await
+    .unwrap();
+  assert!(
+    !blocked("alice", BlockScope::Uploads),
+    "out of the group at once, whatever was answered before"
+  );
+  directory
+    .change("alice", Change::Groups(vec!["quiet".into()]))
+    .await
+    .unwrap();
+  harness.configure(&config("\"browse\"")).await;
+  eventually("the group's new scopes were not taken", async || {
+    !blocked("alice", BlockScope::Uploads) && blocked("alice", BlockScope::Browse)
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn a_country_group_blocks_only_while_the_address_is_known() {
+  let files = tempfile::tempdir().unwrap();
+  let file = files.path().join("country.mmdb");
+  let networks = [("192.0.2.0/24", "IL"), ("198.51.100.0/24", "DK")];
+  std::fs::write(&file, crate::testing::country::database(&networks)).unwrap();
+  let config = format!(
+    "[users]\ncountry_database = '{}'\n\
+     [transfers.groups.israel]\ncountries = [\"IL\"]\nblocked_from = [\"uploads\"]\n",
+    file.display()
+  );
+  let harness = directory(&config).await;
+  let at = |ip: Option<&str>| {
+    let ip = ip.map(|ip| ip.parse().unwrap());
+    harness
+      .directory
+      .is_blocked("alice", ip, BlockScope::Uploads)
+  };
+  assert!(at(Some("192.0.2.7")));
+  assert!(!at(Some("198.51.100.7")));
+  assert!(!at(None), "no address, no country");
+}
+
+#[tokio::test]
+async fn the_cheap_check_answers_for_a_member_of_a_blocking_group() {
+  let harness = directory("[transfers.groups.quiet]\nblocked_from = [\"searches\"]\n").await;
+  let directory = &harness.directory;
+  directory
+    .change("alice", Change::Groups(vec!["quiet".into()]))
+    .await
+    .unwrap();
+  assert!(directory.remembers_blocked("alice", BlockScope::Searches));
+  assert!(!directory.remembers_blocked("alice", BlockScope::Browse));
+  assert!(!directory.remembers_blocked("bob", BlockScope::Searches));
+}
+
+#[tokio::test]
+async fn a_move_that_can_change_a_block_ticks_the_block_moves() {
+  let config =
+    |blocked_from: &str| format!("[transfers.groups.quiet]\nblocked_from = [{blocked_from}]\n");
+  let harness = directory(&config("")).await;
+  let directory = &harness.directory;
+  let mut moved = directory.blocks_moved();
+  directory
+    .change("alice", Change::Groups(vec!["quiet".into()]))
+    .await
+    .unwrap();
+  assert!(
+    !moved.has_changed().unwrap(),
+    "no group blocks, so no move changes a block"
+  );
+  harness.configure(&config("\"rooms\"")).await;
+  tokio::time::timeout(PATIENCE, moved.changed())
+    .await
+    .expect("a change of the configuration ticks")
+    .unwrap();
+  moved.mark_unchanged();
+  directory
+    .change("alice", Change::Groups(Vec::new()))
+    .await
+    .unwrap();
+  assert!(moved.has_changed().unwrap(), "leaving the group ticks");
+}

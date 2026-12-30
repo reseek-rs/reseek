@@ -1131,11 +1131,12 @@ async fn a_searcher_not_queued_is_placed_without_asking_about_them() {
   let app = reseek::testing::soulseek::app("").await;
   let mut server = reseek::testing::soulseek::Server::silent().await;
   server.login(&app).await;
-  let client = app.state.network.client();
-  let searching = app
-    .state
-    .users
-    .placement_searching(client, "stranger", from(REPORTED).ip())
+  let users = &app.state.users;
+  users
+    .know_searcher(app.state.network.client(), "stranger")
+    .await;
+  let searching = users
+    .placement_searching("stranger", from(REPORTED).ip())
     .await;
   assert_eq!(searching.queue, "default");
   let asked = server

@@ -25,6 +25,7 @@ use std::sync::{
 use std::time::Duration;
 
 use api_types::state::UserStatistics;
+use api_types::users::blocking::BlockScope;
 use api_types::users::{CachedUser, StatisticsSnapshot, UserPresence, UserStatus};
 use chrono::Utc;
 use reseek_shares::LogLimiter;
@@ -510,6 +511,11 @@ impl Directory {
     self.placed(username, None, false)
   }
 
+  /// [`Directory::placement`], with the country's groups those of the address `at`.
+  pub fn placement_at(self: &Arc<Self>, username: &str, at: IpAddr) -> Placement {
+    self.placed(username, Some(at), false)
+  }
+
   /// [`Directory::placement`], with the country's groups those of the address `from` when given,
   /// also asking again for the statistics of a user the cache does not know when the upload queue
   /// holds them, `queued`.
@@ -600,23 +606,21 @@ impl Directory {
     }
   }
 
-  /// The groups that decide what the answer to a search of `username`'s, bound for `to`, says of
-  /// this account: theirs when `to` counts as theirs, else a stranger's. The server is asked for
-  /// a searcher's statistics, when they are not known, only while a group those can put them in is
-  /// told figures of its own in search answers, and without making their row: everyone whose search
-  /// finds a file is no one to know. Their status is not asked for: the server lists the privileged
-  /// users itself.
-  pub async fn placement_searching(
-    self: &Arc<Self>,
-    client: &Client,
-    username: &str,
-    to: IpAddr,
-  ) -> Placement {
+  /// Asks the server for the statistics of `username`, whose search finds a file, when they are not
+  /// known and a group those can put them in either blocks from searches or uploads or is told
+  /// figures of its own in search answers. Their row is not made: everyone whose search finds a
+  /// file is no one to know. Their status is not asked for: the server lists the privileged users
+  /// itself.
+  pub async fn know_searcher(&self, client: &Client, username: &str) {
     let options = self.config.current();
     let shares_matter = options.values.transfers.groups.values().any(|group| {
       let told = &group.answers;
       group.shares_fewer_than.is_set()
-        && (told.free_slot.is_some() || told.queue_length.is_some() || told.upload_speed.is_some())
+        && (told.free_slot.is_some()
+          || told.queue_length.is_some()
+          || told.upload_speed.is_some()
+          || group.blocks(BlockScope::Searches)
+          || group.blocks(BlockScope::Uploads))
     });
     let shares_known = || {
       let facts = self.groups.facts(username);
@@ -629,6 +633,12 @@ impl Directory {
     {
       warn!(username, suppressed, error = %e, "statistics of a searcher not fetched");
     }
+  }
+
+  /// The groups that decide what the answer to a search of `username`'s, bound for `to`, says of
+  /// this account: theirs when `to` counts as theirs, else a stranger's, by what is known.
+  /// [`Directory::know_searcher`] first has the statistics a group needs.
+  pub async fn placement_searching(self: &Arc<Self>, username: &str, to: IpAddr) -> Placement {
     let placement = self.placed(username, Some(to), false);
     if self.counts_as(username, &placement, to).await {
       placement
@@ -793,10 +803,11 @@ impl Directory {
       change(facts);
       moved = groups::moves(&options.values, &before, facts).then(|| (before, facts.clone()));
     });
-    if let Some((before, after)) = &moved
-      && self.view_left(username, before, after)
-    {
-      self.shares.forget_browse_views();
+    if let Some((before, after)) = &moved {
+      if self.view_left(username, before, after) {
+        self.shares.forget_browse_views();
+      }
+      self.groups_moved();
     }
     let shown = moved.is_some() && self.known.has(username);
     if shown {
@@ -827,6 +838,9 @@ impl Directory {
     let options = self.config.current();
     let grouped = |address| self.country_grouped_by(&options.values, address);
     let moved = grouped(before) != grouped(Some(address));
+    if moved {
+      self.groups_moved();
+    }
     let shown = self.known.country(username).is_none()
       && before.and_then(|address| self.country_at(address)) != self.country_at(address);
     if moved || shown {
@@ -1219,6 +1233,9 @@ impl Directory {
     {
       self.shares.forget_browse_views();
     }
+    if !moved.is_empty() {
+      self.groups_moved();
+    }
     let moved: Vec<String> = moved
       .into_iter()
       .map(|(username, ..)| username)
@@ -1415,9 +1432,10 @@ impl Directory {
     lock(&self.groups.presence_again).cancel();
   }
 
-  /// Makes `change` to the groups or buddy standing of `usernames`, then has the shares forget
-  /// their browse views when it changed which shares any of them sees, so the view they had is
-  /// not rewritten with the shares for no one.
+  /// Makes `change` to the groups or buddy standing of `usernames`, ticks
+  /// [`Directory::blocks_moved`], then has the shares forget their browse views when it changed
+  /// which shares any of them sees, so the view they had is not rewritten with the shares for no
+  /// one.
   pub(super) fn regroup<'a>(
     &self,
     usernames: impl IntoIterator<Item = &'a str> + Clone,
@@ -1429,6 +1447,7 @@ impl Directory {
       .map(|u| self.sees(u))
       .collect();
     change();
+    self.groups_moved();
     let after = usernames.into_iter().map(|u| self.sees(u));
     if after.ne(before) {
       self.shares.forget_browse_views();

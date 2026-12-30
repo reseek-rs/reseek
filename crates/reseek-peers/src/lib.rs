@@ -292,10 +292,31 @@ fn blocked(edges: &Edges, username: &str, endpoint: Option<SocketAddr>, scope: B
   blocked
 }
 
+/// [`blocked`] from `scope`, asking the server about `username` when nothing known blocks them
+/// and a group its word puts users in blocks from `scope`, so a user it is yet to tell of is not
+/// let through.
+async fn blocked_asking(
+  edges: &Edges,
+  username: &str,
+  endpoint: SocketAddr,
+  scope: BlockScope,
+) -> bool {
+  if blocked(edges, username, Some(endpoint), scope) {
+    return true;
+  }
+  if !edges.users.server_decides_block(scope) {
+    return false;
+  }
+  // asked for the questions it puts to the server, whose answers the check reads
+  placement(edges, username, endpoint.ip()).await;
+  blocked(edges, username, Some(endpoint), scope)
+}
+
 /// A peer asks us to queue an upload of `filename`: a name with a `.` or `..` part is refused,
 /// a request finding too many waiting to be decided is dropped, one from a new user is refused
 /// when the queue holds as many users as it takes, overall or from the peer's address, and a
-/// user blocked from uploads is told `blocking.refusal_reason`; the upload engine decides the rest,
+/// user blocked from uploads is told the reason of their highest group that blocks from uploads
+/// and sets one, else `blocking.refusal_reason`; the upload engine decides the rest,
 /// and one it refuses for a daily or weekly limit is told the reason their groups set. Every other
 /// refusal is told in its own words, which other clients act on.
 pub async fn enqueue_download(
@@ -317,11 +338,12 @@ pub async fn enqueue_download(
   if uploads.queue_full(username, endpoint.ip()) {
     return Err(NotQueued::Refused(QUEUE_FULL.into()));
   }
-  if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
+  if blocked_asking(edges, username, endpoint, BlockScope::Uploads).await {
     uploads.request_refused();
     let options = edges.config.current();
     let from = Asked::From(endpoint.ip());
-    let told = Told::blocked(edges, &options.values, username, from);
+    let placement = edges.users.placement_at(username, endpoint.ip());
+    let told = Told::blocked(edges, &options.values, username, from, &placement);
     return Err(NotQueued::Refused(told.refusal_reason(NOT_SHARED).await));
   }
   let sees = edges.users.sees_from(username, endpoint.ip()).await;
@@ -371,8 +393,9 @@ pub async fn receive_offer(
 pub async fn user_info(edges: &Edges, username: &str, endpoint: SocketAddr) -> UserInfo {
   let options = edges.config.current();
   let (options, from) = (&options.values, endpoint.ip());
-  if blocked(edges, username, Some(endpoint), BlockScope::Uploads) {
-    let told = Told::blocked(edges, options, username, Asked::From(from));
+  if blocked_asking(edges, username, endpoint, BlockScope::Uploads).await {
+    let placement = edges.users.placement_at(username, from);
+    let told = Told::blocked(edges, options, username, Asked::From(from), &placement);
     return profile(&told, options).await;
   }
   edges.activity.record(Some(username), ActivityKind::Profile);
@@ -391,7 +414,7 @@ pub struct Preview {
   pub info: UserInfo,
   /// the highest group they are in, `default` for a user blocked from uploads
   pub group: String,
-  /// they are blocked from uploads, so their groups count for nothing
+  /// they are blocked from uploads, so only their groups that block from uploads count
   pub blocked: bool,
   /// their country, as ISO 3166-1 alpha-2
   pub country: Option<String>,
@@ -399,8 +422,9 @@ pub struct Preview {
   pub sources: Sources,
 }
 
-/// The group each value of our user info comes from, `None` for our profile and the real figures,
-/// and for what a blocked user is told.
+/// The group each value of our user info comes from, `None` for our profile and the real figures.
+/// For a blocked user it is the highest of their groups that blocks from uploads and sets the
+/// value, `None` for what blocked users are told when none does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sources {
   /// where the text comes from
@@ -439,7 +463,8 @@ const MADE_UP: &str = "user";
 
 /// Our user info as a user in exactly `groups`, or one `blocked` from everything, would get it if
 /// they asked now. They are made up: they have our own name while logged in, nothing was sent to
-/// them, and the server is asked nothing. The groups of a blocked user count for nothing.
+/// them, and the server is asked nothing. Blocked from uploads, by `blocked` or a group, only
+/// their groups that block from uploads count.
 ///
 /// # Errors
 ///
@@ -451,6 +476,7 @@ pub async fn preview_in(
 ) -> Result<Preview, ServiceError> {
   let options = edges.config.current();
   let made_up = StandIn::new(&options.values, groups, blocked)?;
+  let blocked = made_up.is_blocked(BlockScope::Uploads);
   let username = edges
     .network()
     .and_then(|network| network.client().username())
@@ -471,7 +497,7 @@ async fn previewed(
   placement: &Placement,
 ) -> Preview {
   let (told, group) = if blocked {
-    let told = Told::blocked(edges, options, username, from);
+    let told = Told::blocked(edges, options, username, from, placement);
     (told, DEFAULT_GROUP)
   } else {
     let told = Told::placed(edges, options, username, from, placement);

@@ -7,6 +7,7 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use api_types::users::GroupRule;
+use api_types::users::blocking::BlockScope;
 use cascade::Cascade;
 use serde::{Deserialize, Serialize};
 
@@ -375,6 +376,13 @@ pub struct Group {
   pub upload: GroupUpload,
   /// What the group is told about this account.
   pub answers: GroupAnswers,
+  /// What the group's members are blocked from, as a block with these scopes would: any of
+  /// `uploads`, `searches`, `browse`, `messages`, `rooms`, `downloads` and `distributed`. A
+  /// member blocked from uploads is told no free slot and the longest queue unless the group's
+  /// answers say otherwise. A member by country is blocked only while their address is known. A
+  /// member by privileges or shares is blocked from messages, rooms, downloads and the distributed
+  /// network only once the server has told of them.
+  pub blocked_from: Vec<String>,
   /// Color the group is shown in.
   pub color: GroupColor,
 }
@@ -391,6 +399,15 @@ impl Group {
     .into_iter()
     .filter_map(|(set, rule)| set.then_some(rule))
     .collect()
+  }
+
+  /// Whether the group's members are blocked from `scope`.
+  pub fn blocks(&self, scope: BlockScope) -> bool {
+    // the configuration is only loaded once every name in it is a scope
+    self
+      .blocked_from
+      .iter()
+      .any(|name| name.parse() == Ok(scope))
   }
 
   /// Whether `country`, a two-letter code, is one of the group's.

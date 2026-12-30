@@ -65,6 +65,7 @@ use chrono::{DateTime, Utc};
 use reseek_shares::lock;
 use soulseek_client::Client;
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, debug, error, info, info_span, warn};
@@ -139,6 +140,8 @@ pub struct Directory {
   countries: Arc<Countries>,
   toucher: Toucher,
   blocks: Blocks,
+  /// ticked when who is blocked may have changed otherwise than by a block of ours
+  blocks_moved: watch::Sender<()>,
   /// what each user's groups are worked out from
   groups: GroupCache,
   /// the share aliases and groups of `shares.visible_to` warned of as letting no one see the
@@ -246,6 +249,7 @@ impl Directory {
       countries,
       toucher,
       blocks,
+      blocks_moved: watch::Sender::new(()),
       groups: GroupCache::new(memberships),
       unknown_share_groups: Mutex::new(BTreeSet::new()),
       unknown_sender_groups: Mutex::new(BTreeSet::new()),
@@ -390,12 +394,46 @@ impl Directory {
     }
   }
 
-  /// Whether `username`, connecting from `ip`, is blocked from `scope`, by our block or the
-  /// configuration's rules. Without `ip` the address the client has cached for the user is
-  /// checked, so a blocked address counts for messages too.
+  /// Whether `username`, connecting from `ip`, is blocked from `scope`, by our block, the
+  /// configuration's rules or a group of theirs that blocks from it. Without `ip` the address the
+  /// client has cached for the user is checked, so a blocked address counts for messages too.
   pub fn is_blocked(&self, username: &str, ip: Option<IpAddr>, scope: BlockScope) -> bool {
     let ip = ip.or_else(|| self.cached_address(username));
-    self.blocks.is_blocked(username, ip, scope)
+    self.blocks.is_blocked(username, ip, scope) || self.group_blocks(username, ip, scope)
+  }
+
+  /// Whether a group `username`, at `ip` or else their last known address, is in blocks them from
+  /// `scope`. Worked out anew from what is known now, never remembered, so it follows their
+  /// groups as they move. The groups are not looked at while no group blocks from `scope`, and the
+  /// address only when a country decides.
+  fn group_blocks(&self, username: &str, ip: Option<IpAddr>, scope: BlockScope) -> bool {
+    if !self.blocks.groups_block(scope) {
+      return false;
+    }
+    let facts = self.groups.facts(username).unwrap_or_default();
+    let buddy = self.buddy(username).is_some();
+    let options = self.config.current();
+    groups::group_blocks(&options.values, scope, &facts, buddy, || {
+      let address = ip
+        .or_else(|| self.cached_address(username))
+        .or(facts.address)?;
+      self.countries.of(address)
+    })
+  }
+
+  /// Ticks whenever who is blocked from what may have changed otherwise than by a block of ours,
+  /// which raises events of its own: after a change of the configuration, and after a user's
+  /// groups moved while a group blocks its members.
+  pub fn blocks_moved(&self) -> watch::Receiver<()> {
+    self.blocks_moved.subscribe()
+  }
+
+  /// Ticks [`Directory::blocks_moved`] for a move of a user's groups, which can change a block only
+  /// while a group blocks its members.
+  fn groups_moved(&self) {
+    if self.blocks.groups_block_any() {
+      self.blocks_moved.send_replace(());
+    }
   }
 
   /// Whether a block made through the API, not the configuration, blocks `username` from
@@ -404,10 +442,24 @@ impl Directory {
     self.blocks.ours_blocks(username, scope)
   }
 
-  /// Whether a remembered answer says `username` is blocked from `scope`; a user without one is
-  /// taken as not blocked, and nothing is worked out.
+  /// Whether a remembered answer, or a group of theirs by what is known now, says `username` is
+  /// blocked from `scope`. The server is asked nothing and the configuration's rules are not
+  /// worked out, so a user without a remembered answer is otherwise taken as not blocked.
   pub fn remembers_blocked(&self, username: &str, scope: BlockScope) -> bool {
-    self.blocks.remembers_blocked(username, scope)
+    self.blocks.remembers_blocked(username, scope) || self.group_blocks(username, None, scope)
+  }
+
+  /// Whether a group the server's word can put users in blocks from `scope`, so whether that word
+  /// is worth having before checking a block from it.
+  pub fn server_decides_block(&self, scope: BlockScope) -> bool {
+    if !self.blocks.groups_block(scope) {
+      return false;
+    }
+    let options = self.config.current();
+    let groups = &options.values.transfers.groups;
+    groups
+      .values()
+      .any(|group| group.blocks(scope) && groups::decided_by_server(group))
   }
 
   /// The row of `username` and the block that applies to them.
@@ -712,7 +764,8 @@ impl Directory {
 
   /// Takes every configuration change: the blocking rules are compiled again, the blocklist file
   /// read again when its settings changed, the shares' groups checked, the server told what
-  /// changed in our interests, and the cached summaries dropped, since groups may have moved.
+  /// changed in our interests, [`Directory::blocks_moved`] ticked, and the cached summaries
+  /// dropped, since groups may have moved.
   async fn follow_configuration(self: Arc<Self>, shutdown: CancellationToken) {
     let mut changes = self.config.changes();
     loop {
@@ -760,6 +813,7 @@ impl Directory {
         }
         Err(RecvError::Closed) => return,
       }
+      self.blocks_moved.send_replace(());
       lock(&self.summaries).clear();
     }
   }

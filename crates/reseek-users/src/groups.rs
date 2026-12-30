@@ -11,6 +11,7 @@
 use std::collections::BTreeSet;
 use std::net::IpAddr;
 
+use api_types::users::blocking::BlockScope;
 use api_types::users::{
   GroupLimit, GroupRule, LimitMeasure, LimitWindow, StatisticsSnapshot, UserGroup, UserPresence,
   UserUploads,
@@ -239,23 +240,10 @@ pub fn place(options: &Options, facts: &Facts, buddy: bool, country: Option<&str
     .ordered_groups()
     .into_iter()
     .filter_map(|(name, group)| {
-      let put_there = facts.memberships.iter().any(|member_of| member_of == name);
-      let rules: Vec<GroupRule> = [
-        (put_there, GroupRule::Manual),
-        (group.buddies && buddy, GroupRule::Buddies),
-        (group.privileged && facts.privileged, GroupRule::Privileged),
-        (
-          shares_too_little(group, facts.statistics.as_ref()),
-          GroupRule::SharesFewerThan,
-        ),
-        (
-          country.is_some_and(|country| group.has_country(country)),
-          GroupRule::Countries,
-        ),
-      ]
-      .into_iter()
-      .filter_map(|(holds, rule)| holds.then_some(rule))
-      .collect();
+      let rules: Vec<GroupRule> = rules_held(name, group, facts, buddy, country)
+        .into_iter()
+        .filter_map(|(holds, rule)| holds.then_some(rule))
+        .collect();
       (!rules.is_empty()).then(|| shown(name, Some(group), rules))
     })
     .collect();
@@ -270,6 +258,67 @@ pub fn place(options: &Options, facts: &Facts, buddy: bool, country: Option<&str
       .map(|name| shown(name, None, vec![GroupRule::Manual])),
   );
   place_in(options, groups)
+}
+
+/// Each way into `group`, named `name`, with whether it holds for a user with `facts`, our buddy
+/// when `buddy` and at an address in `country`.
+fn rules_held(
+  name: &str,
+  group: &Group,
+  facts: &Facts,
+  buddy: bool,
+  country: Option<&str>,
+) -> [(bool, GroupRule); 5] {
+  [
+    (
+      facts.memberships.iter().any(|member_of| member_of == name),
+      GroupRule::Manual,
+    ),
+    (group.buddies && buddy, GroupRule::Buddies),
+    (group.privileged && facts.privileged, GroupRule::Privileged),
+    (
+      shares_too_little(group, facts.statistics.as_ref()),
+      GroupRule::SharesFewerThan,
+    ),
+    (
+      country.is_some_and(|country| group.has_country(country)),
+      GroupRule::Countries,
+    ),
+  ]
+}
+
+/// Whether a group of `options` that blocks from `scope` has a user with `facts`, our buddy when
+/// `buddy`, as a member. `country` gives the country of their address and is asked only while
+/// such a group goes by country: a user whose country is not known is in no group by it.
+pub fn group_blocks(
+  options: &Options,
+  scope: BlockScope,
+  facts: &Facts,
+  buddy: bool,
+  country: impl FnOnce() -> Option<String>,
+) -> bool {
+  let blocking: Vec<(&String, &Group)> = options
+    .transfers
+    .groups
+    .iter()
+    .filter(|(name, group)| *name != DEFAULT_GROUP && group.blocks(scope))
+    .collect();
+  if blocking.is_empty() {
+    return false;
+  }
+  let country = if blocking
+    .iter()
+    .any(|(_, group)| !group.countries.is_empty())
+  {
+    country()
+  } else {
+    None
+  };
+  blocking.into_iter().any(|(name, group)| {
+    rules_held(name, group, facts, buddy, country.as_deref())
+      .iter()
+      .any(|(holds, _)| *holds)
+  })
 }
 
 /// What a user in `groups`, highest first, gets from them under `options`.
@@ -327,7 +376,7 @@ fn first_set<'a, S, T>(
 pub struct Answer<T> {
   /// what it is set to, which can be no text, no picture or the real figure
   pub value: T,
-  /// the group that sets it, `None` for what a blocked user is told
+  /// the group that sets it, `None` for what a blocked user is told when no group of theirs does
   pub group: Option<String>,
 }
 
@@ -356,32 +405,47 @@ pub struct Answers {
 /// What a user in the groups of `placement`, or a stranger in those of their address, is told under
 /// `options`: each setting from the highest group they are in that sets it.
 pub fn answers(options: &Options, placement: &Placement) -> Answers {
-  let chain = chain(options, &placement.groups, |group| &group.answers);
+  told_by(&chain(options, &placement.groups, |group| &group.answers))
+}
+
+/// Each setting from the first group of `chain` that sets it.
+fn told_by(chain: &[(&str, &GroupAnswers)]) -> Answers {
   Answers {
-    description: answer(&chain, |set| set.description.as_ref()),
-    picture: answer(&chain, |set| set.picture.as_ref()),
-    upload_slots: answer(&chain, |set| set.upload_slots.as_ref()),
-    queue_length: answer(&chain, |set| set.queue_length.as_ref()),
-    free_slot: answer(&chain, |set| set.free_slot.as_ref()),
-    upload_speed: answer(&chain, |set| set.upload_speed.as_ref()),
-    queue_place: answer(&chain, |set| set.queue_place.as_ref()),
-    refusal_reason: answer(&chain, |set| set.refusal_reason.as_ref()),
+    description: answer(chain, |set| set.description.as_ref()),
+    picture: answer(chain, |set| set.picture.as_ref()),
+    upload_slots: answer(chain, |set| set.upload_slots.as_ref()),
+    queue_length: answer(chain, |set| set.queue_length.as_ref()),
+    free_slot: answer(chain, |set| set.free_slot.as_ref()),
+    upload_speed: answer(chain, |set| set.upload_speed.as_ref()),
+    queue_place: answer(chain, |set| set.queue_place.as_ref()),
+    refusal_reason: answer(chain, |set| set.refusal_reason.as_ref()),
   }
 }
 
-/// What a user blocked from uploads is told under `options`, whatever groups they are in: no
-/// upload slots, the longest queue and the reason set for blocks. The rest is what everyone is
-/// told.
-pub fn blocked_answers(options: &Options) -> Answers {
+/// What a user blocked from uploads, in the groups of `placement`, is told under `options`: each
+/// setting from the highest of their groups that blocks from uploads and sets it. Otherwise no
+/// upload slots, no free slot, the longest queue and the reason set for blocks, and the rest is
+/// what everyone is told. Their other groups count for nothing.
+pub fn blocked_answers(options: &Options, placement: &Placement) -> Answers {
   fn told<T>(value: T) -> Option<Answer<T>> {
     Some(Answer { value, group: None })
   }
+  let chain: Vec<(&str, &GroupAnswers)> = chain(options, &placement.groups, |group| group)
+    .into_iter()
+    .filter(|(_, group)| group.blocks(BlockScope::Uploads))
+    .map(|(name, group)| (name, &group.answers))
+    .collect();
+  let set = told_by(&chain);
   Answers {
-    upload_slots: told(Figure::Fixed(0)),
-    free_slot: told(FreeSlot::No),
-    queue_length: told(Figure::Fixed(LARGEST_FIGURE)),
-    refusal_reason: told(options.blocking.refusal_reason.clone()),
-    ..Answers::default()
+    upload_slots: set.upload_slots.or_else(|| told(Figure::Fixed(0))),
+    free_slot: set.free_slot.or_else(|| told(FreeSlot::No)),
+    queue_length: set
+      .queue_length
+      .or_else(|| told(Figure::Fixed(LARGEST_FIGURE))),
+    refusal_reason: set
+      .refusal_reason
+      .or_else(|| told(options.blocking.refusal_reason.clone())),
+    ..set
   }
 }
 
@@ -895,6 +959,138 @@ mod tests {
       told(&options, &Facts::default(), false, None),
       Answers::default(),
       "our profile and the real figures"
+    );
+  }
+
+  /// The answer told whatever group a user is in.
+  fn not_set<T>(value: T) -> Option<Answer<T>> {
+    Some(Answer { value, group: None })
+  }
+
+  /// A group that blocks its members from `scopes` and tells them `answers`.
+  fn blocking(scopes: &[BlockScope], answers: GroupAnswers) -> Group {
+    Group {
+      blocked_from: scopes.iter().map(ToString::to_string).collect(),
+      answers,
+      ..Group::default()
+    }
+  }
+
+  #[test]
+  fn a_member_of_a_blocking_group_is_blocked_from_its_scopes_alone() {
+    let mut options = options();
+    let mut nordic = blocking(&[BlockScope::Uploads], GroupAnswers::default());
+    nordic.countries = vec!["SE".into()];
+    add(&mut options, "nordic", nordic);
+    let quiet = blocking(
+      &[BlockScope::Searches, BlockScope::Browse],
+      GroupAnswers::default(),
+    );
+    add(&mut options, "quiet", quiet);
+    let member = Facts {
+      memberships: vec!["quiet".into()],
+      ..Facts::default()
+    };
+    let unknown = || -> Option<String> { panic!("no group blocking from it goes by country") };
+    let blocks = |scope, facts: &Facts, country: Option<&str>| {
+      group_blocks(&options, scope, facts, false, || country.map(String::from))
+    };
+    assert!(group_blocks(
+      &options,
+      BlockScope::Searches,
+      &member,
+      false,
+      unknown
+    ));
+    assert!(blocks(BlockScope::Browse, &member, None));
+    assert!(!blocks(BlockScope::Messages, &member, None));
+    assert!(!blocks(BlockScope::Searches, &Facts::default(), None));
+
+    assert!(blocks(BlockScope::Uploads, &Facts::default(), Some("SE")));
+    assert!(
+      !blocks(BlockScope::Uploads, &Facts::default(), None),
+      "no country without an address"
+    );
+    assert!(!blocks(BlockScope::Uploads, &member, Some("DK")));
+  }
+
+  #[test]
+  fn a_blocked_user_is_told_their_blocking_groups_answers_over_the_blocks() {
+    let mut options = options();
+    options.blocking.refusal_reason = "blocked".into();
+    let told = |options: &Options, facts: &Facts| {
+      blocked_answers(options, &place(options, facts, false, None))
+    };
+    let defaults = Answers {
+      upload_slots: not_set(Figure::Fixed(0)),
+      free_slot: not_set(FreeSlot::No),
+      queue_length: not_set(Figure::Fixed(LARGEST_FIGURE)),
+      refusal_reason: not_set("blocked".to_string()),
+      ..Answers::default()
+    };
+    assert_eq!(
+      told(&options, &Facts::default()),
+      defaults,
+      "in no blocking group"
+    );
+
+    let jazz = GroupAnswers {
+      description: Some("jazz only".into()),
+      upload_slots: Some(Figure::Fixed(4)),
+      ..GroupAnswers::default()
+    };
+    group(&mut options, "jazz").answers = jazz;
+    add(
+      &mut options,
+      "israel",
+      blocking(
+        &[BlockScope::Uploads],
+        GroupAnswers {
+          description: Some("{{group}}".into()),
+          refusal_reason: Some("not here".into()),
+          ..GroupAnswers::default()
+        },
+      ),
+    );
+    add(
+      &mut options,
+      "late",
+      blocking(
+        &[BlockScope::Uploads],
+        GroupAnswers {
+          refusal_reason: Some("too late".into()),
+          free_slot: Some(FreeSlot::Real),
+          ..GroupAnswers::default()
+        },
+      ),
+    );
+    add(
+      &mut options,
+      "silent",
+      blocking(
+        &[BlockScope::Searches],
+        GroupAnswers {
+          queue_length: Some(Figure::Real),
+          ..GroupAnswers::default()
+        },
+      ),
+    );
+    order(&mut options, &["jazz", "israel", "late", "silent"]);
+    let facts = Facts {
+      memberships: ["jazz", "israel", "late", "silent"]
+        .map(String::from)
+        .into(),
+      ..Facts::default()
+    };
+    assert_eq!(
+      told(&options, &facts),
+      Answers {
+        description: from_group("{{group}}".into(), "israel"),
+        free_slot: from_group(FreeSlot::Real, "late"),
+        refusal_reason: from_group("not here".into(), "israel"),
+        ..defaults
+      },
+      "a group that does not block from uploads counts for nothing"
     );
   }
 }

@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use api_types::users::GroupRule;
+use api_types::users::blocking::BlockScope;
 use reseek_config::Options;
 use reseek_core::error::ServiceError;
 
@@ -16,13 +17,15 @@ pub struct StandIn {
   pub placement: Placement,
   /// the first country of the highest group chosen that lists any, `None` without one
   pub country: Option<String>,
-  /// they are blocked from everything
-  pub blocked: bool,
+  /// what they are blocked from: everything for one made up blocked, else what the groups chosen
+  /// block their members from
+  blocked_from: Vec<BlockScope>,
 }
 
 impl StandIn {
   /// A user in `chosen` under `options`, in whatever order and however often each is named, or
-  /// one `blocked` from everything, for whom they count for nothing.
+  /// one `blocked` from everything. Blocked from uploads, only the groups chosen that block from
+  /// them count for what they are told.
   ///
   /// # Errors
   ///
@@ -46,6 +49,12 @@ impl StandIn {
       .find_map(|(_, group)| group.countries.first())
       // a file may write it either way, and the country database in capitals
       .map(|code| code.to_ascii_uppercase());
+    let blocked_from = if blocked {
+      BlockScope::ALL.to_vec()
+    } else {
+      let blocks = |scope| groups.iter().any(|(_, group)| group.blocks(scope));
+      BlockScope::ALL.into_iter().filter(|s| blocks(*s)).collect()
+    };
     // the groups go in as chosen rather than by who is made up, which would leave out a chosen
     // group of another country and add one of the same that was not chosen
     let groups = groups
@@ -61,7 +70,33 @@ impl StandIn {
     Ok(Self {
       placement: groups::place_in(options, groups),
       country,
-      blocked,
+      blocked_from,
     })
+  }
+
+  /// Whether they are blocked from `scope`.
+  pub fn is_blocked(&self, scope: BlockScope) -> bool {
+    self.blocked_from.contains(&scope)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn one_made_up_in_a_blocking_group_is_blocked_from_its_scopes() {
+    let mut options = Options::default();
+    let quiet = options.transfers.groups.entry("quiet".into()).or_default();
+    quiet.blocked_from = vec!["uploads".into()];
+    let chosen =
+      |names: &[&str]| -> Vec<String> { names.iter().map(ToString::to_string).collect() };
+    let member = StandIn::new(&options, &chosen(&["quiet", "buddies"]), false).unwrap();
+    assert!(member.is_blocked(BlockScope::Uploads));
+    assert!(!member.is_blocked(BlockScope::Browse));
+    let buddy = StandIn::new(&options, &chosen(&["buddies"]), false).unwrap();
+    assert!(!buddy.is_blocked(BlockScope::Uploads));
+    let blocked = StandIn::new(&options, &chosen(&["buddies"]), true).unwrap();
+    assert!(BlockScope::ALL.iter().all(|s| blocked.is_blocked(*s)));
   }
 }

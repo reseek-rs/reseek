@@ -1,5 +1,5 @@
-//! What a block does to the wall of a room we are in, pushed on the event stream of the
-//! in-memory daemon.
+//! What a block, or a group that blocks its members, does to the wall of a room we are in,
+//! pushed on the event stream of the in-memory daemon.
 
 use reseek::testing::{TRUSTED, TestApp, app, request};
 use reseek_messaging::testing;
@@ -7,9 +7,9 @@ use reseek_shares::testing::eventually;
 use soulseek_client::soulseek_proto::server::{RoomData, RoomTicker};
 use soulseek_client::{Event, room};
 
-/// A daemon in the room `indie`, where mallory's ticker is up.
-async fn mallorys_ticker_up() -> TestApp {
-  let app = app(TRUSTED, &[]).await;
+/// A daemon with the configuration `config` in the room `indie`, where mallory's ticker is up.
+async fn mallorys_ticker_up(config: &str) -> TestApp {
+  let app = app(&format!("{TRUSTED}{config}"), &[]).await;
   let data = RoomData {
     name: "indie".into(),
     users: Vec::new(),
@@ -37,7 +37,7 @@ async fn mallorys_ticker_up() -> TestApp {
 
 #[tokio::test]
 async fn a_block_and_its_end_reach_an_open_wall_at_once() {
-  let app = mallorys_ticker_up().await;
+  let app = mallorys_ticker_up("").await;
   let mut stream = app
     .stream_from(
       "127.0.0.1:40000",
@@ -64,7 +64,7 @@ async fn a_block_and_its_end_reach_an_open_wall_at_once() {
 
 #[tokio::test]
 async fn a_block_that_hides_no_ticker_pushes_no_room() {
-  let app = mallorys_ticker_up().await;
+  let app = mallorys_ticker_up("").await;
   let mut stream = app
     .stream_from(
       "127.0.0.1:40000",
@@ -86,4 +86,29 @@ async fn a_block_that_hides_no_ticker_pushes_no_room() {
   }
   let frame = stream.until("rooms.update").await.pop().unwrap();
   assert_eq!(frame.data["tickers"][0]["hidden"], true);
+}
+
+#[tokio::test]
+async fn joining_and_leaving_a_group_that_blocks_from_rooms_reach_an_open_wall_at_once() {
+  let app = mallorys_ticker_up("[transfers.groups.quiet]\nblocked_from = [\"rooms\"]\n").await;
+  let mut stream = app
+    .stream_from(
+      "127.0.0.1:40000",
+      request("GET", "/api/v0/live?topics=rooms", None),
+    )
+    .await;
+  stream.until("hello").await;
+  let mut wall_says = async |hidden: bool| loop {
+    let frame = stream.until("rooms.update").await.pop().unwrap();
+    if frame.data["tickers"][0]["hidden"] == hidden {
+      return;
+    }
+  };
+  let path = "/api/v0/users/mallory/groups";
+  for (groups, hidden) in [(vec!["quiet"], true), (Vec::new(), false)] {
+    let body = serde_json::json!({ "groups": groups });
+    let answer = app.send(request("PUT", path, Some(body))).await;
+    assert_eq!(answer.status, 204);
+    wall_says(hidden).await;
+  }
 }

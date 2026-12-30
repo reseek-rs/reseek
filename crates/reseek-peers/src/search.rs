@@ -257,6 +257,9 @@ async fn answer(
     trace!(username, token, "logged out before answering a search");
     return None;
   }
+  let users = &edges.users;
+  // a group the statistics put them in may block them, so those are had before any check
+  users.know_searcher(client, username).await;
   let reported = answerable(edges, username, client.users().address(username).await)?;
   if let Err(e) = network.refresh_user_statistics(false).await
     && let Some(suppressed) = UNREFRESHED.allow()
@@ -266,12 +269,12 @@ async fn answer(
   let to = confined_to
     .or_else(|| open_from(client, username))
     .unwrap_or(reported);
-  let users = &edges.users;
   let placement;
   let told = if users.is_blocked(username, Some(to), BlockScope::Uploads) {
-    Told::blocked(edges, options, username, Asked::From(to))
+    placement = users.placement_at(username, to);
+    Told::blocked(edges, options, username, Asked::From(to), &placement)
   } else {
-    placement = users.placement_searching(client, username, to).await;
+    placement = users.placement_searching(username, to).await;
     Told::placed(edges, options, username, Asked::From(to), &placement)
   };
   let figures = told.figures();

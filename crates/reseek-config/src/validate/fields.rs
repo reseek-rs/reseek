@@ -2,6 +2,8 @@
 //! paths, besides the configuration library's own ranges, lengths and required values. Each
 //! returns the message for a value that fails, naming the option by `name`.
 
+use api_types::users::blocking::BlockScope;
+
 use crate::addresses;
 use crate::cidr::{IpRange, parse_list};
 
@@ -46,6 +48,17 @@ pub(crate) fn country_code(key: &str, value: &str) -> Result<(), String> {
     ));
   }
   Ok(())
+}
+
+/// One block scope, such as `uploads`. `key` is the option that lists it.
+pub(crate) fn block_scope(key: &str, value: &str) -> Result<(), String> {
+  value.parse::<BlockScope>().map(drop).map_err(|_| {
+    let names: Vec<String> = BlockScope::ALL.iter().map(ToString::to_string).collect();
+    format!(
+      "The scope '{value}' in {key} is not one of {}.",
+      names.join(", ")
+    )
+  })
 }
 
 /// A reason a download is refused with, empty for the built-in one.

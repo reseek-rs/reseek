@@ -60,13 +60,14 @@ pub(crate) struct Told<'a> {
 }
 
 impl<'a> Told<'a> {
-  /// What `username`, blocked from uploads and asking from `from`, is told under `options`.
-  /// Their groups count for nothing.
+  /// What `username`, blocked from uploads, asking from `from` and in the groups of `placement`,
+  /// is told under `options`. Only their groups that block from uploads count.
   pub(crate) fn blocked(
     edges: &'a Edges,
     options: &'a Options,
     username: &'a str,
     from: Asked<'a>,
+    placement: &Placement,
   ) -> Self {
     Self {
       edges,
@@ -74,7 +75,7 @@ impl<'a> Told<'a> {
       username,
       from,
       queue: DEFAULT_GROUP,
-      answers: blocked_answers(options),
+      answers: blocked_answers(options, placement),
     }
   }
 
@@ -197,7 +198,8 @@ impl<'a> Told<'a> {
     }
   }
 
-  /// The group each value of the profile comes from, none of them for a blocked user.
+  /// The group each value of the profile comes from. For a blocked user that is the highest of
+  /// their groups that blocks from uploads and sets it, else none.
   pub(crate) fn sources(&self) -> Sources {
     let answers = &self.answers;
     Sources {
@@ -213,7 +215,7 @@ impl<'a> Told<'a> {
   async fn shared(&self) -> SharedCounts {
     let Edges { users, shares, .. } = self.edges;
     let blocked = match self.from {
-      Asked::StandIn(made_up) => made_up.blocked,
+      Asked::StandIn(made_up) => made_up.is_blocked(BlockScope::Browse),
       from => users.is_blocked(self.username, from.address(), BlockScope::Browse),
     };
     if blocked {

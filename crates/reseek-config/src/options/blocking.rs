@@ -23,7 +23,8 @@ pub struct Blocking {
   /// of the user's address in `users.country_database`, and no country is blocked while that is off
   /// or does not know the address.
   pub countries: Vec<String>,
-  /// Reason a download is refused for a block, whatever groups the user is in. Variables such as
+  /// Reason a download is refused for a block, unless a group of the user's that blocks from
+  /// uploads sets its own. Variables such as
   /// `{{user}}`, the name of the user asking, are replaced with their values. Empty for the
   /// built-in reason.
   pub refusal_reason: String,

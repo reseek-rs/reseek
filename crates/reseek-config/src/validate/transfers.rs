@@ -1,11 +1,12 @@
 //! Uploads, downloads and the user groups: slots, speeds, retries, where downloads go
-//! and the groups' names, order and answers.
+//! and the groups' names, order, answers and blocks.
 
 use std::time::Duration;
 
 use super::Report;
 use super::fields::{
-  at_least, country_code, duration_at_least, is_regex, optional_at_least, range, refusal_reason,
+  at_least, block_scope, country_code, duration_at_least, is_regex, optional_at_least, range,
+  refusal_reason,
 };
 use super::paths::readable_file;
 use crate::mode::to_unix_file_mode;
@@ -116,6 +117,9 @@ fn check_group(name: &str, group: &Group, report: &mut Report) {
   for code in &group.countries {
     report.check(key, country_code(&format!("{key}.countries"), code));
   }
+  for scope in &group.blocked_from {
+    report.check(key, block_scope(&format!("{key}.blocked_from"), scope));
+  }
   for message in answer_problems(&format!("{key}.answers"), &group.answers) {
     report.add(key, message);
   }
@@ -216,6 +220,8 @@ fn check_destination(destination: &Destination, report: &mut Report) {
 
 #[cfg(test)]
 mod tests {
+  use api_types::users::blocking::BlockScope;
+
   use super::*;
   use crate::SharesFewerThan;
   use crate::enums::GroupColor;
@@ -270,6 +276,11 @@ mod tests {
       },
       Group {
         color: GroupColor::Red,
+        ..Group::default()
+      },
+      // it would block everyone
+      Group {
+        blocked_from: vec!["uploads".into()],
         ..Group::default()
       },
     ];
@@ -329,6 +340,26 @@ mod tests {
     for (key, _) in found.iter().chain(&less_than_none) {
       assert_eq!(key, "transfers.groups.nordic");
     }
+  }
+
+  #[test]
+  fn a_group_blocks_from_scopes_by_their_names() {
+    let blocking = |scopes: &[&str]| Group {
+      blocked_from: scopes.iter().map(ToString::to_string).collect(),
+      ..Group::default()
+    };
+    let every: Vec<String> = BlockScope::ALL.iter().map(ToString::to_string).collect();
+    let every: Vec<&str> = every.iter().map(String::as_str).collect();
+    assert_eq!(problems(&with_group("israel", blocking(&every))), []);
+    assert_eq!(
+      problems(&with_group("israel", blocking(&["uploads", "everything"]))),
+      [(
+        "transfers.groups.israel".to_string(),
+        "The scope 'everything' in transfers.groups.israel.blocked_from is not one of uploads, \
+         searches, browse, messages, rooms, downloads, distributed."
+          .to_string()
+      )]
+    );
   }
 
   #[test]
