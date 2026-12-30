@@ -47,7 +47,7 @@
   };
 
   const picked = new SvelteSet<string>();
-  /** previewed for a blocked user, whose groups count for nothing */
+  /** previewed for a user blocked from everything: only their groups that block uploads count */
   let blocked = $state(false);
   /** the groups picked that there still are, highest first */
   const chosen = $derived(groups.map((g) => g.name).filter((group) => picked.has(group)));

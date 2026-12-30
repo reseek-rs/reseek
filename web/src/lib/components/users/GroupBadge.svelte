@@ -1,9 +1,11 @@
 <script lang="ts">
+  import BanIcon from "@lucide/svelte/icons/ban";
   import type { Snippet } from "svelte";
 
   import type { Schemas } from "#lib/api/client.js";
   import Badge from "#lib/components/ui/Badge.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
+  import { blocksText } from "#lib/users/block.svelte.js";
   import { NOT_CONFIGURED } from "#lib/wording.js";
 
   import GroupDot from "./GroupDot.svelte";
@@ -24,8 +26,11 @@
 
   let { group, queue = false, href, class: className, children, dormant = false }: Props = $props();
 
+  const blocks = $derived(blocksText(group.blockedFrom));
   const tip = $derived(
-    !group.defined ? NOT_CONFIGURED : queue ? `Queue: ${group.name}` : undefined
+    !group.defined
+      ? NOT_CONFIGURED
+      : [queue && `Queue: ${group.name}`, blocks].filter(Boolean).join("\n") || undefined
   );
 </script>
 
@@ -45,6 +50,7 @@
       {:else}
         <span class="min-w-0 truncate">{group.name}</span>
       {/if}
+      {#if blocks}<BanIcon role="img" aria-label={blocks} class="mr-0! size-3 shrink-0" />{/if}
       {@render children?.()}
     </Badge>
   {/snippet}

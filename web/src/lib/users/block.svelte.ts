@@ -1,7 +1,7 @@
 import { api, byUser, type Schemas } from "#lib/api/client.js";
 import { app } from "#lib/app.svelte.js";
 import { toast } from "#lib/feedback/toast.svelte.js";
-import { ago, plural } from "#lib/format.js";
+import { ago, listText, plural } from "#lib/format.js";
 import { call } from "#lib/request.js";
 
 import { shown } from "./actions";
@@ -11,21 +11,34 @@ export type BlockScope = Schemas["BlockScope"];
 export type BlockRequest = Schemas["BlockRequest"];
 
 /** What a block stops the user from, in the order the dialog lists it */
-export const STOP_SCOPES: { scope: BlockScope; label: string }[] = [
-  { scope: "uploads", label: "Refuse uploads" },
-  { scope: "searches", label: "Withhold search results" },
-  { scope: "browse", label: "Refuse share browsing" },
-  { scope: "messages", label: "Ignore private messages" },
-  { scope: "rooms", label: "Hide room messages" }
+export const STOP_SCOPES: ScopeText[] = [
+  { scope: "uploads", label: "Refuse uploads", noun: "uploads" },
+  { scope: "searches", label: "Withhold search results", noun: "search results" },
+  { scope: "browse", label: "Refuse share browsing", noun: "browsing" },
+  { scope: "messages", label: "Ignore private messages", noun: "private messages" },
+  { scope: "rooms", label: "Hide room messages", noun: "room messages" }
 ];
 
 /** What a block may do besides, off unless chosen */
-export const ALSO_SCOPES: { scope: BlockScope; label: string }[] = [
-  { scope: "downloads", label: "Cancel downloads from them" },
-  { scope: "distributed", label: "Remove from distributed network" }
+export const ALSO_SCOPES: ScopeText[] = [
+  { scope: "downloads", label: "Cancel downloads from them", noun: "downloads" },
+  { scope: "distributed", label: "Remove from distributed network", noun: "distributed search" }
 ];
 
+/** A scope with the box that ticks it and the name a summary lists it by */
+type ScopeText = { scope: BlockScope; label: string; noun: string };
+
 const ALL = [...STOP_SCOPES, ...ALSO_SCOPES].map((s) => s.scope);
+
+/** What `scopes` block, in a few words, null for nothing */
+export const blocksText = (scopes: readonly BlockScope[]): string | null => {
+  if (!scopes.length) return null;
+  if (ALL.every((scope) => scopes.includes(scope))) return "Blocks everything";
+  const nouns = [...STOP_SCOPES, ...ALSO_SCOPES]
+    .filter((s) => scopes.includes(s.scope))
+    .map((s) => s.noun);
+  return `Blocks ${listText(nouns)}`;
+};
 
 /** The scopes that hide what a user says and nothing else */
 export const CHAT_SCOPES: BlockScope[] = ["messages", "rooms"];

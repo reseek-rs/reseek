@@ -39,6 +39,7 @@
   import { session } from "#lib/session.svelte.js";
   import { easeOutSoft, motionFast } from "#lib/ui/motion.js";
   import { answerNouns, type Answers } from "#lib/users/answers.js";
+  import { blocksText } from "#lib/users/block.svelte.js";
   import {
     deletePatch,
     groupLabel,
@@ -148,7 +149,7 @@
     const set = settingsText(valueAt(settingsOf(g), "upload") as Upload | null | undefined);
     if (set.length) return set.join(" · ");
     if (g.name === DEFAULT) return "Global settings";
-    return told(g) ? null : "Sets nothing";
+    return told(g) || g.blockedFrom.length ? null : "Sets nothing";
   };
   /** who is in a group, in a few words. One no longer configured has only its count */
   const who = (g: GroupSummary): string[] => {
@@ -319,6 +320,7 @@
         ...who(g),
         g.defined && uploads(g),
         g.defined && told(g),
+        g.defined && blocksText(g.blockedFrom),
         g.shares.length ? `Sees ${listText(g.shares)}` : null
       ]
         .filter(Boolean)

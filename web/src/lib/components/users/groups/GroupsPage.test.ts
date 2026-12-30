@@ -17,14 +17,18 @@ import GroupsPage from "./GroupsPage.svelte";
 /** The groups of the page as they go, two of them put between those of the default configuration */
 const NAMES = ["privileged", "buddies", "jazz", "rock", "leechers", "default"];
 
-/** The options with those groups, jazz above rock */
-const view = (): ConfigView => {
+/** The options with those groups, jazz above rock, and `jazz` added to what jazz sets */
+const view = (jazz: object = {}): ConfigView => {
   const v = structuredClone(fixture) as unknown as ConfigView;
   const { transfers } = v.values as {
     transfers: { group_order: string[]; groups: Record<string, unknown> };
   };
   transfers.group_order = NAMES.filter((name) => name !== "default");
-  transfers.groups = { ...transfers.groups, jazz: { color: "blue" }, rock: { color: "red" } };
+  transfers.groups = {
+    ...transfers.groups,
+    jazz: { color: "blue", ...jazz },
+    rock: { color: "red" }
+  };
   return v;
 };
 
@@ -75,12 +79,18 @@ describe("the groups page", () => {
     document.body.innerHTML = "";
   });
 
-  const start = async () => {
+  /**
+   * The page as an administrator sees it, with `jazz` added to what jazz sets and `summary` to
+   * what the list says of it
+   */
+  const start = async (jazz: object = {}, summary: Partial<Schemas["GroupSummary"]> = {}) => {
     session.principal = { name: "me", role: "administrator" } as never;
     const net = fakeNetwork((url, method) => {
-      if (url.pathname.endsWith("/options/view")) return view();
+      if (url.pathname.endsWith("/options/view")) return view(jazz);
       if (url.pathname.endsWith("/groups")) {
-        return { groups: NAMES.map(group) };
+        return {
+          groups: NAMES.map((n) => (n === "jazz" ? { ...group(n), ...summary } : group(n)))
+        };
       }
       if (url.pathname.endsWith("/shares")) return {};
       if (method === "PATCH")
@@ -246,6 +256,51 @@ describe("the groups page", () => {
         ["/api/v0/users/bob/groups", { groups: ["rock", "jazz"] }],
         ["/api/v0/users/alice/groups", { groups: ["rock"] }]
       ]);
+      await unmount(component);
+    });
+  });
+
+  describe("what a group's members are blocked from", () => {
+    /** The block box labelled `label` in the editor open */
+    const box = (label: string) =>
+      [...document.querySelectorAll('[role="dialog"] label')]
+        .find((l) => l.textContent?.trim() === label)
+        ?.querySelector<HTMLButtonElement>('[role="checkbox"]');
+    const edit = async (name: string) => {
+      button("Edit", document.querySelector(`[data-line="${name}"]`)!).click();
+      await flush();
+    };
+
+    it("opens with what the group blocks and saves what is ticked", async () => {
+      const { net, component } = await start({ blocked_from: ["messages"] });
+      await edit("jazz");
+      expect(box("Ignore private messages")?.getAttribute("aria-checked")).toBe("true");
+      expect(box("Refuse uploads")?.getAttribute("aria-checked")).toBe("false");
+      box("Refuse uploads")!.click();
+      flushSync();
+      save().click();
+      await flush();
+      const patches = net.requests.filter((r) => r.method === "PATCH");
+      expect(patches).toHaveLength(1);
+      expect(patches[0].body).toMatchObject({
+        set: { "transfers.groups": { jazz: { blocked_from: ["messages", "uploads"] } } }
+      });
+      await unmount(component);
+    });
+
+    it("says on the group's line what it blocks, and not that it sets nothing", async () => {
+      const scopes: Schemas["BlockScope"][] = ["uploads", "searches"];
+      const { component } = await start({ blocked_from: scopes }, { blockedFrom: scopes });
+      const line = document.querySelector('[data-line="jazz"]')!.textContent;
+      expect(line).toContain("Blocks uploads and search results");
+      expect(line).not.toContain("Sets nothing");
+      await unmount(component);
+    });
+
+    it("offers everyone's group nothing to block", async () => {
+      const { component } = await start();
+      await edit("default");
+      expect(box("Refuse uploads")).toBeUndefined();
       await unmount(component);
     });
   });

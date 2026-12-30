@@ -430,6 +430,8 @@ export type GroupForm = {
   color: string;
   /** its rules as drafted, which everyone's group has none of */
   rules: RulesDraft;
+  /** what its members are blocked from, which everyone's group can't set */
+  blockedFrom: Schemas["BlockScope"][];
   /** what changes in what its members are told */
   answers: AnswersChange["changed"];
   /** the upload settings as drafted */
@@ -469,6 +471,7 @@ export const groupPatch = (values: unknown, form: GroupForm): GroupsPatch | { er
       : {
           color: form.color,
           ...members.rules,
+          blocked_from: form.blockedFrom,
           answers: { ...held?.answers, ...form.answers }
         };
   const set: Record<string, unknown> = {

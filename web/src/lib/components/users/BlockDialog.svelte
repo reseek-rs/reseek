@@ -4,7 +4,6 @@
   import Field from "#lib/components/Field.svelte";
   import Form from "#lib/components/Form.svelte";
   import Button from "#lib/components/ui/Button.svelte";
-  import Checkbox from "#lib/components/ui/Checkbox.svelte";
   import Dialog from "#lib/components/ui/Dialog.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import Notice from "#lib/components/ui/Notice.svelte";
@@ -14,14 +13,13 @@
   import {
     addressesIn,
     addressOf,
-    ALSO_SCOPES,
     block,
     type BlockScope,
     blocking,
-    CHAT_SCOPES,
-    defaultScopes,
-    STOP_SCOPES
+    defaultScopes
   } from "#lib/users/block.svelte.js";
+
+  import BlockScopes from "./BlockScopes.svelte";
 
   // the page's one block dialog: reason, how long, what the block stops, and for one user the
   // addresses blocked with them
@@ -60,14 +58,7 @@
     addresses = "";
   });
 
-  const tick = (scope: BlockScope, on: boolean) => {
-    scopes = on ? [...scopes, scope] : scopes.filter((s) => s !== scope);
-  };
-
   const listed = $derived(addressesIn(addresses));
-  const chatOnly = $derived(
-    scopes.length === CHAT_SCOPES.length && CHAT_SCOPES.every((s) => scopes.includes(s))
-  );
   /** Adds the address the server gives for the one user, said when there is none */
   const addTheirs = async () => {
     const asked = blocking.asked;
@@ -110,13 +101,6 @@
   };
 </script>
 
-{#snippet scopeBox(scope: BlockScope, label: string)}
-  <label class="flex items-center gap-2 text-sm">
-    <Checkbox checked={scopes.includes(scope)} onCheckedChange={(on) => tick(scope, on)} />
-    {label}
-  </label>
-{/snippet}
-
 <Dialog bind:open={blocking.open} title={`Block ${title}`} busy={sending}>
   <Form id="block-form" layout="stacked" class="flex flex-col gap-group" onsubmit={submit}>
     <Field label="Reason" for="block-reason" hint="Not shown to the user">
@@ -130,25 +114,7 @@
         <Input id="block-custom" placeholder="For example 12h or 3d" required bind:value={custom} />
       </Field>
     {/if}
-    <fieldset class="flex flex-col gap-1.5">
-      <legend class="mb-1 text-sm font-medium">What to block</legend>
-      {#each STOP_SCOPES as { scope, label } (scope)}
-        {@render scopeBox(scope, label)}
-      {/each}
-      <Button
-        variant="link"
-        class="self-start text-xs"
-        disabled={chatOnly}
-        onclick={() => (scopes = [...CHAT_SCOPES])}>
-        Only hide their messages
-      </Button>
-    </fieldset>
-    <fieldset class="flex flex-col gap-1.5">
-      <legend class="mb-1 text-sm font-medium">Also</legend>
-      {#each ALSO_SCOPES as { scope, label } (scope)}
-        {@render scopeBox(scope, label)}
-      {/each}
-    </fieldset>
+    <BlockScopes legend="What to block" bind:scopes />
     {#if names.length === 1}
       <Field
         label="Addresses"

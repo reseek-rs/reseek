@@ -182,7 +182,11 @@
 
 {#if
   rules &&
-  (rules.patterns.length || rules.networks.length || rules.countries.length || rules.blocklistFile)
+  (rules.patterns.length ||
+    rules.networks.length ||
+    rules.countries.length ||
+    rules.blocklistFile ||
+    rules.groups.length)
 }
   <Notice kind="info">
     The configuration also blocks
@@ -192,7 +196,8 @@
         rules.networks.length && plural(rules.networks.length, "network", "networks"),
         rules.countries.length && plural(rules.countries.length, "country", "countries"),
         rules.blocklistFile &&
-          `${plural(rules.blocklistFile.entries, "entry", "entries")} from ${rules.blocklistFile.path}`
+          `${plural(rules.blocklistFile.entries, "entry", "entries")} from ${rules.blocklistFile.path}`,
+        rules.groups.length && `members of ${plural(rules.groups.length, "group", "groups")}`
       ].filter((p): p is string => !!p)
     )}
   </Notice>

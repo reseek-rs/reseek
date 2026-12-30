@@ -13,6 +13,7 @@
   import Notice from "#lib/components/ui/Notice.svelte";
   import Select from "#lib/components/ui/Select.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
+  import BlockScopes from "#lib/components/users/BlockScopes.svelte";
   import type { ConfigView } from "#lib/config/fields.js";
   import { helpText } from "#lib/config/help.js";
   import type { OptionKey } from "#lib/config/keys.js";
@@ -32,6 +33,7 @@
     type AnswersChange,
     answersDraft
   } from "#lib/users/answers.js";
+  import type { BlockScope } from "#lib/users/block.svelte.js";
   import { GROUP_COLORS, groupColor } from "#lib/users/colors.js";
   import {
     audienceOf,
@@ -66,10 +68,10 @@
   import CountInput from "./CountInput.svelte";
   import MembersForm from "./MembersForm.svelte";
 
-  // one group's settings as a form: its name and color, who is in it, the upload settings, what its
-  // members are told and the shares the group sees. Everyone's is only the upload settings. Each
-  // setting a group leaves not set comes from a lower group, and for everyone from the global
-  // transfer settings
+  // one group's settings as a form: its name and color, who is in it, what they are blocked from,
+  // the upload settings, what its members are told and the shares the group sees. Everyone's is
+  // only the upload settings. Each setting a group leaves not set comes from a lower group, and for
+  // everyone from the global transfer settings
   type Props = {
     /** the group, null for a new one */
     group: Pick<GroupSummary, "name" | "members"> | null;
@@ -100,6 +102,7 @@
       answers: answers ?? null,
       told: answersDraft(answers),
       rules: rulesDraft(held),
+      blockedFrom: (valueAt(held, "blocked_from") ?? []) as BlockScope[],
       color: String(valueAt(held, "color") ?? GROUP_COLORS[0]),
       visibleTo,
       seen: aliases.filter((a) => audienceOf(visibleTo, a)?.includes(name))
@@ -122,6 +125,7 @@
   let picked = $state<File | null>(null);
   const shownPick = objectUrl(() => picked);
   let rules = $state(start.rules);
+  let blockedFrom = $state([...start.blockedFrom]);
   /** the users to put in the group and take out of it by hand once it is saved */
   let byHand = $state<{ added: string[]; removed: string[] }>({ added: [], removed: [] });
   let error = $state("");
@@ -256,6 +260,7 @@
       name,
       color,
       rules: $state.snapshot(rules),
+      blockedFrom: [...blockedFrom],
       answers: answers.changed,
       draft: { ...draft },
       seen: everyone ? null : seen
@@ -381,6 +386,9 @@
         databaseOff={valueAt(view.values, "users.country_database" satisfies OptionKey) === "off"}
         bind:rules
         bind:byHand />
+      <section class="flex flex-col gap-3">
+        <BlockScopes legend="Block members" bind:scopes={blockedFrom} />
+      </section>
     {/if}
 
     {@render uploadSettings()}

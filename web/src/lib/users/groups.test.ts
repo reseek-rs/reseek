@@ -205,6 +205,7 @@ describe("the options a group's save writes", () => {
     draft: uploadDraft(null),
     seen: ["Rare", "live"],
     rules: rulesDraft({}),
+    blockedFrom: [],
     answers: {},
     ...fields
   });
