@@ -74,7 +74,7 @@
   }: Props = $props();
 
   let shownHidden = $state(false);
-  /** a mouse, a pen or the keys have come to the row, which then mounts its tooltips */
+  /** a mouse, a pen or the keys have come to the row, which then mounts its toolbar and tooltips */
   let awake = $state(false);
   const pointed = wakeOnPointer(() => (awake = true));
   /**
@@ -249,11 +249,12 @@
       </span>
     {/if}
   </div>
-  {#if actions.length}
-    <!-- over the message's top right corner on hover, while focus is in it or its menu is open.
-         Last in the message, so a screen reader reads the author and the text first. Every
-         action is also in the menu, which a touch reaches with a long press. Beside the message
-         focus is in, it is there unseen, for Tab to come to -->
+  {#if actions.length && (awake || near || menuOpen)}
+    <!-- over the message's top right corner on hover, while focus is in it or its menu is open,
+         and only drawn once one of those has come. Last in the message, so a screen reader
+         reads the author and the text first. Every action is also in the menu, which a touch
+         reaches with a long press. Beside the message focus is in, it is there unseen, for Tab
+         to come to -->
     <div
       bind:this={toolbar}
       role="group"
