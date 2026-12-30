@@ -7,6 +7,7 @@
 //! `State.server.listen.reachable`.
 
 use std::collections::HashSet;
+use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -35,6 +36,8 @@ struct Evidence {
   base: u64,
   /// the tokens of our searches that took a response
   answered: HashSet<u32>,
+  /// the address our listener takes connections on
+  address: IpAddr,
 }
 
 /// The judgment of whether other users can connect to us.
@@ -58,9 +61,9 @@ pub fn judge(reached: u64, searches: usize, waited: bool) -> Reachable {
 }
 
 impl Reachability {
-  /// A judgment made from the connections `inbound` counts, written into `state`; it is
-  /// "unknown" until we log in.
-  pub fn new(state: StateOwner, inbound: InboundConnections) -> Self {
+  /// A judgment made from the connections `inbound` counts to the listener on `address`,
+  /// written into `state`; it is "unknown" until we log in.
+  pub fn new(state: StateOwner, inbound: InboundConnections, address: IpAddr) -> Self {
     let base = inbound.count();
     Self {
       state,
@@ -70,6 +73,7 @@ impl Reachability {
         since: Instant::now(),
         base,
         answered: HashSet::new(),
+        address,
       }),
       changed: Notify::new(),
     }
@@ -89,6 +93,14 @@ impl Reachability {
   pub fn logged_out(&self) {
     self.evidence().logged_in = false;
     self.changed.notify_one();
+  }
+
+  /// The listener takes connections on `address` now. A new address starts the judgment over.
+  pub fn listening_on(&self, address: IpAddr) {
+    let was = std::mem::replace(&mut self.evidence().address, address);
+    if was != address {
+      self.start_over("the listening address changed");
+    }
   }
 
   /// What other users could reach changed, for `why`: the judgment starts over.
@@ -148,11 +160,22 @@ impl Reachability {
     }
     match judged {
       Reachable::Yes => info!("Other users can connect to us"),
-      Reachable::No => warn!(
-        port = listen.port,
-        "Other users cannot connect to us; forward the port to this computer or turn on port \
-         mapping"
-      ),
+      Reachable::No => {
+        let address = self.evidence().address;
+        if address.is_loopback() {
+          warn!(
+            %address,
+            "Other users cannot connect to us; soulseek.listen_ip_address takes connections \
+             from this computer only"
+          );
+        } else {
+          warn!(
+            port = listen.port,
+            "Other users cannot connect to us; forward the port to this computer or turn on \
+             port mapping"
+          );
+        }
+      }
       Reachable::Unknown => debug!("whether other users can connect to us is not known yet"),
     }
     self
@@ -178,7 +201,11 @@ mod tests {
     // a client of its own, which nobody connects to
     let client = soulseek_client::Client::new(soulseek_client::Config::default());
     let counted = client.inbound_connections();
-    let reachability = std::sync::Arc::new(Reachability::new(state.clone(), counted));
+    let reachability = std::sync::Arc::new(Reachability::new(
+      state.clone(),
+      counted,
+      std::net::Ipv4Addr::UNSPECIFIED.into(),
+    ));
     tokio::spawn(reachability.clone().follow(CancellationToken::new()));
     let reachable = || state.current().server.listen.reachable;
     reachability.logged_in();
@@ -191,5 +218,27 @@ mod tests {
     reachability.logged_out();
     settle().await;
     assert_eq!(reachable(), Reachable::Unknown);
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn a_listener_on_loopback_is_named_as_why_nobody_reaches_us() {
+    let logging = reseek_shares::testing::Logging::at(tracing::Level::WARN);
+    let client = soulseek_client::Client::new(soulseek_client::Config::default());
+    let reachability = std::sync::Arc::new(Reachability::new(
+      reseek_core::testing::state(),
+      client.inbound_connections(),
+      std::net::Ipv4Addr::LOCALHOST.into(),
+    ));
+    tokio::spawn(reachability.clone().follow(CancellationToken::new()));
+    reachability.logged_in();
+    tokio::time::sleep(WAITED + Duration::from_secs(1)).await;
+    settle().await;
+    assert_eq!(logging.count("soulseek.listen_ip_address"), 1);
+    assert_eq!(logging.count("forward the port"), 0);
+    // a listener moved to every address is judged anew, and then it is the port
+    reachability.listening_on(std::net::Ipv4Addr::UNSPECIFIED.into());
+    tokio::time::sleep(WAITED + Duration::from_secs(1)).await;
+    settle().await;
+    assert_eq!(logging.count("forward the port"), 1);
   }
 }

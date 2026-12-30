@@ -96,6 +96,7 @@ fn rig(routers: Vec<Fake>) -> Rig {
   let reachability = Arc::new(Reachability::new(
     state.clone(),
     client.inbound_connections(),
+    Ipv4Addr::UNSPECIFIED.into(),
   ));
   let mapper = PortMapper::new(gateways, true, Ipv4Addr::UNSPECIFIED.into(), 50300);
   mapper.start(state.clone(), reachability.clone());

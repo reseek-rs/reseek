@@ -165,6 +165,7 @@ impl Network {
     let reachability = Arc::new(Reachability::new(
       state.clone(),
       client.inbound_connections(),
+      listen.0,
     ));
     let mapper = PortMapper::new(
       vec![Box::new(Upnp::default()), Box::new(NatPmp::default())],
@@ -307,6 +308,7 @@ impl Network {
     let config = self.client.config();
     let (ip, port) = (config.listen_address(), config.listen_port());
     self.mapper.options(mapping, ip, port);
+    self.reachability.listening_on(ip);
     if self.state.current().server.listen.port != port {
       self.state.update(|state| state.server.listen.port = port);
       self.reachability.start_over("the listening port changed");
