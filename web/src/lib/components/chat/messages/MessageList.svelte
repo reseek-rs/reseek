@@ -120,15 +120,12 @@
       : lines.findIndex((l) => l.kind === "message" && l.message.localId === active)
   );
 
-  /** the lines drawn when the user took hold of the list, which stay drawn while it is held */
-  let held: string[] = [];
   /*
    * The list is windowed: only the lines near the view are in the page. A line's height is
    * guessed before it is drawn and measured once it is. Older messages arriving above leave the
    * first message in view where it was; at the bottom, new ones are followed unless the user
-   * holds the list. While the user holds it (a selection, a press), the lines drawn when they
-   * took hold stay drawn, so nothing selected leaves the page. The active message stays drawn
-   * too, so focus on it is never dropped with it
+   * holds the list. The lines a selection reaches stay drawn by the window itself. The active
+   * message stays drawn too, so focus on it is never dropped with it
    */
   const shown = new ListWindow(
     () => lines,
@@ -149,22 +146,11 @@
         rangeExtractor: (range) => {
           const drawn = new Set(defaultRangeExtractor(range));
           if (keep !== -1) drawn.add(keep);
-          if (pane.messages.freeze.frozen) {
-            for (const key of held) {
-              const index = lines.findIndex((l) => l.key === key);
-              if (index !== -1) drawn.add(index);
-            }
-          }
           return [...drawn].toSorted((a, b) => a - b);
         }
       };
     }
   );
-  $effect(() => {
-    const keys = shown.drawn.map((d) => d.key);
-    if (!pane.messages.freeze.frozen) held = keys;
-  });
-
   /** The active message's element, while it is drawn */
   const activeRow = () =>
     active === null ? null : box?.querySelector<HTMLElement>(`[data-message="${active}"]`);
