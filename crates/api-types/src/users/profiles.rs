@@ -13,7 +13,7 @@ use crate::state::UserStatistics;
 use crate::transfers::{
   SortOrder, TransferDirection, TransferSort, TransferState, TransferStateCategory,
 };
-use crate::users::blocking::Block;
+use crate::users::blocking::{Block, BlockScope};
 
 /// What puts a user in a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
@@ -50,6 +50,8 @@ pub struct UserGroup {
   /// `teal`, `cyan`, `indigo`, `violet`, `pink` and `gray`; null for none
   #[schema(example = "violet")]
   pub color: Option<String>,
+  /// what the group's members are blocked from, as a block with these scopes would
+  pub blocked_from: Vec<BlockScope>,
 }
 
 /// What a user's uploads get from their groups. Each setting comes from the highest group in
@@ -133,6 +135,8 @@ pub struct GroupSummary {
   /// `teal`, `cyan`, `indigo`, `violet`, `pink` and `gray`; null for none
   #[schema(example = "violet")]
   pub color: Option<String>,
+  /// what the group's members are blocked from, as a block with these scopes would
+  pub blocked_from: Vec<BlockScope>,
   /// how many users the directory knows in the group
   pub members: u64,
   /// the aliases of the shares only some groups see that are shown to this one; a member who is

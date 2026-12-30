@@ -54,6 +54,7 @@ type Configured = {
   shares_fewer_than?: { files?: number | null; directories?: number | null };
   countries?: string[];
   upload?: { slots?: number | null; speed_limit?: number | null; strategy?: string | null };
+  blocked_from?: Schemas["BlockScope"][];
 };
 
 const DEFAULT = "default";
@@ -92,7 +93,8 @@ const shown = (
   rules,
   defined: !!group,
   uploadSettings: setsAny(group?.upload),
-  color: group && name !== DEFAULT ? (group.color ?? "blue") : null
+  color: group && name !== DEFAULT ? (group.color ?? "blue") : null,
+  blockedFrom: group?.blocked_from ?? []
 });
 
 /** The rules `group` has */
@@ -560,7 +562,10 @@ export const userRoutes: Route[] = [
       networks: BLOCK_RULES.networks,
       countries: BLOCK_RULES.countries,
       patterns: BLOCK_RULES.patterns,
-      blocklistFile: { path: BLOCK_RULES.file, entries: 214 }
+      blocklistFile: { path: BLOCK_RULES.file, entries: 214 },
+      groups: ordered()
+        .filter(([, group]) => group.blocked_from?.length)
+        .map(([name]) => name)
     },
     users: BLOCKED.map(block)
   })),

@@ -512,8 +512,9 @@ impl Blocks {
     users
   }
 
-  /// The configuration's rules that block without naming a user.
-  pub fn rules(&self) -> BlockRules {
+  /// The configuration's rules that block without naming a user, with `groups`, the groups that
+  /// block their members.
+  pub fn rules(&self, groups: Vec<String>) -> BlockRules {
     let rules = self.rules.read().unwrap_or_else(PoisonError::into_inner);
     let blocklist = self
       .blocklist
@@ -527,6 +528,7 @@ impl Blocks {
         path: loaded.path.display().to_string(),
         entries: u32::try_from(loaded.list.count()).unwrap_or(u32::MAX),
       }),
+      groups,
     }
   }
 

@@ -204,7 +204,16 @@ pub fn shown(name: &str, group: Option<&Group>, rules: Vec<GroupRule>) -> UserGr
     color: group
       .filter(|_| name != DEFAULT_GROUP)
       .map(|group| group.color.as_str().to_string()),
+    blocked_from: group.map(blocked_from).unwrap_or_default(),
   }
+}
+
+/// The scopes `group` blocks its members from.
+fn blocked_from(group: &Group) -> Vec<BlockScope> {
+  BlockScope::ALL
+    .into_iter()
+    .filter(|scope| group.blocks(*scope))
+    .collect()
 }
 
 /// Whether a user with `statistics` shares less than `group` asks. Shares not known are not

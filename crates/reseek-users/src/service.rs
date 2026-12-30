@@ -391,9 +391,18 @@ impl BlockingService for Directory {
       .map(|name| blocking::configured(name))
       .collect();
     users.extend(configured);
+    let options = self.config.current();
+    let groups = options
+      .values
+      .transfers
+      .ordered_groups()
+      .into_iter()
+      .filter(|(_, group)| !group.blocked_from.is_empty())
+      .map(|(name, _)| name.to_string())
+      .collect();
     Ok(BlockedUsers {
       users,
-      rules: self.blocks.rules(),
+      rules: self.blocks.rules(groups),
     })
   }
 

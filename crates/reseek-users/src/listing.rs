@@ -189,6 +189,7 @@ impl Directory {
           defined: shown.defined,
           upload_settings: shown.upload_settings,
           color: shown.color,
+          blocked_from: shown.blocked_from,
           members: placements.iter().filter(|p| p.is_in(name)).count() as u64,
           shares,
         }

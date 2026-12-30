@@ -480,6 +480,67 @@ async fn a_blocked_user_is_told_the_fixed_figures_whatever_their_groups() {
 }
 
 #[tokio::test]
+async fn a_blocking_group_tells_its_own_answers_and_a_block_the_default_ones() {
+  let asked = asked(
+    "[transfers.groups.friends]\n\
+     [transfers.groups.israel]\nblocked_from = [\"uploads\"]\n\
+     answers = { refusal_reason = \"not here, {{group}}\", upload_slots = 3 }\n\
+     [transfers.groups.quiet]\nblocked_from = [\"searches\"]\n\
+     answers = { description = \"hush {{group}}\" }\n\
+     [blocking]\nusers = [\"eve\", \"trent\"]\nrefusal_reason = \"no, {{group}}\"\n",
+  )
+  .await;
+  for (username, group) in [("zoe", "israel"), ("eve", "israel"), ("yves", "quiet")] {
+    let groups = json!({ "groups": [group] });
+    let path = format!("/api/v0/users/{username}/groups");
+    let (status, body) = asked.app.call("PUT", &path, Some(groups)).await;
+    assert_eq!(status, 204, "{username}: {body}");
+  }
+
+  assert_eq!(
+    asked.refused("zoe", SHARED).await.as_deref(),
+    Some("not here, israel")
+  );
+  assert_eq!(
+    asked.refused("eve", SHARED).await.as_deref(),
+    Some("not here, israel"),
+    "the group's reason over the configuration's"
+  );
+  assert_eq!(
+    asked.refused("trent", SHARED).await.as_deref(),
+    Some("no, default"),
+    "blocked by the configuration alone"
+  );
+  assert_eq!(
+    asked.refused("mallory", SHARED).await.as_deref(),
+    Some("no, default"),
+    "in no blocking group"
+  );
+  assert_eq!(
+    figures(&asked.info("zoe", REPORTED).await),
+    (3, false, LARGEST_FIGURE)
+  );
+  let found = asked.found("zoe").await;
+  assert_eq!(
+    (found.has_free_upload_slot, found.queue_length),
+    (false, LARGEST_FIGURE)
+  );
+
+  assert_eq!(
+    asked.refused("yves", SHARED).await,
+    None,
+    "blocked from searches alone"
+  );
+  assert_eq!(asked.info("yves", REPORTED).await.description, "hush quiet");
+  let query = SearchQuery::parse("album");
+  let answered = search(&edges(&asked.app), "yves", 7, &query).await;
+  assert!(
+    !matches!(answered, Some(SearchReply::Matches(_))),
+    "{answered:?}"
+  );
+}
+
+#[tokio::test]
 async fn a_preview_is_what_the_user_is_sent_and_names_the_group_of_each_value() {
   let asked = asked(
     "[transfers]\ngroup_order = [\"friends\", \"buddies\", \"leechers\"]\n\

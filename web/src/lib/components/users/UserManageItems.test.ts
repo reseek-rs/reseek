@@ -27,8 +27,8 @@ it("puts a user by hand in a group a rule already puts them in", async () => {
   } as never;
   const alice = userSummary("alice", {
     groups: [
-      { name: "pals", rules: ["buddies"], defined: true, uploadSettings: false },
-      { name: "jazz", rules: ["manual"], defined: true, uploadSettings: false }
+      { name: "pals", rules: ["buddies"], defined: true, uploadSettings: false, blockedFrom: [] },
+      { name: "jazz", rules: ["manual"], defined: true, uploadSettings: false, blockedFrom: [] }
     ]
   });
   const net = fakeNetwork((_, method) => (method === "PUT" ? {} : alice));

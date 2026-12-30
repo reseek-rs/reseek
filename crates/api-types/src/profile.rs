@@ -100,7 +100,8 @@ pub struct ProfilePreview {
   /// uploads
   #[schema(example = "friends")]
   pub group: String,
-  /// they are blocked from uploads, so their groups count for nothing
+  /// they are blocked from uploads, so only their groups that block uploads set what they are
+  /// told
   pub blocked: bool,
   /// the country the country database gives their address, as ISO 3166-1 alpha-2, which decides
   /// the groups by country; null when their address is not known or the database does not say. For

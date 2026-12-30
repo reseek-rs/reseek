@@ -11,7 +11,14 @@ import Username from "./Username.svelte";
 
 const summary = userSummary("alice", {
   groups: [
-    { name: "friends", rules: ["manual"], defined: true, uploadSettings: true, color: "blue" }
+    {
+      name: "friends",
+      rules: ["manual"],
+      defined: true,
+      uploadSettings: true,
+      color: "blue",
+      blockedFrom: []
+    }
   ],
   uploads: {
     queueGroup: "friends",

@@ -17221,11 +17221,12 @@
       },
       "BlockRules": {
         "type": "object",
-        "description": "The configuration's rules that block users by pattern, address, country or file.",
+        "description": "The configuration's rules that block users by pattern, address, country, file or group.",
         "required": [
           "patterns",
           "networks",
-          "countries"
+          "countries",
+          "groups"
         ],
         "properties": {
           "blocklistFile": {
@@ -17247,6 +17248,16 @@
             "description": "countries whose addresses are blocked, as ISO 3166-1 alpha-2",
             "example": [
               "SE"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "the groups that block their members from something, highest first",
+            "example": [
+              "leechers"
             ]
           },
           "networks": {
@@ -20515,10 +20526,18 @@
           "rules",
           "defined",
           "uploadSettings",
+          "blockedFrom",
           "members",
           "shares"
         ],
         "properties": {
+          "blockedFrom": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockScope"
+            },
+            "description": "what the group's members are blocked from, as a block with these scopes would"
+          },
           "color": {
             "type": [
               "string",
@@ -24672,7 +24691,7 @@
         "properties": {
           "blocked": {
             "type": "boolean",
-            "description": "they are blocked from uploads, so their groups count for nothing"
+            "description": "they are blocked from uploads, so only their groups that block uploads set what they are\ntold"
           },
           "countryCode": {
             "type": [
@@ -28508,9 +28527,17 @@
           "name",
           "rules",
           "defined",
-          "uploadSettings"
+          "uploadSettings",
+          "blockedFrom"
         ],
         "properties": {
+          "blockedFrom": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockScope"
+            },
+            "description": "what the group's members are blocked from, as a block with these scopes would"
+          },
           "color": {
             "type": [
               "string",

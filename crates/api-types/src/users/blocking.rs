@@ -163,7 +163,7 @@ pub struct BlockedUsers {
   pub rules: BlockRules,
 }
 
-/// The configuration's rules that block users by pattern, address, country or file.
+/// The configuration's rules that block users by pattern, address, country, file or group.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BlockRules {
@@ -177,6 +177,9 @@ pub struct BlockRules {
   pub countries: Vec<String>,
   /// the managed blocklist file, null when none is configured
   pub blocklist_file: Option<BlocklistFile>,
+  /// the groups that block their members from something, highest first
+  #[schema(example = json!(["leechers"]))]
+  pub groups: Vec<String>,
 }
 
 /// The managed blocklist file.

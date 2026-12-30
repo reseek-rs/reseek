@@ -41,7 +41,8 @@ const group = (name: string): Schemas["GroupSummary"] => ({
   members: 0,
   shares: [],
   color: null,
-  uploadSettings: false
+  uploadSettings: false,
+  blockedFrom: []
 });
 
 /** The profile as `username` of jazz is sent it */
@@ -167,7 +168,8 @@ describe("the groups page", () => {
             rules: ["manual"],
             defined: true,
             uploadSettings: false,
-            color: null
+            color: null,
+            blockedFrom: []
           }))
         });
       const directory = [inGroups("alice", ["jazz", "rock"]), inGroups("bob", ["rock"])];

@@ -206,6 +206,45 @@ async fn groups_are_set_per_user_and_moved_or_let_go_together() {
 }
 
 #[tokio::test]
+async fn a_group_shows_what_it_blocks_its_members_from() {
+  let config = format!(
+    "{CONFIG}[transfers]\ngroup_order = [\"vip\", \"quiet\", \"loud\"]\n\
+     [transfers.groups.quiet]\nblocked_from = [\"browse\", \"searches\"]\n\
+     [transfers.groups.loud]\nblocked_from = [\"uploads\"]\n"
+  );
+  let app = app(&config, &[]).await;
+  let body = Some(json!({ "groups": ["quiet", "friends"] }));
+  let (status, _) = app.call("PUT", "/api/v0/users/alice/groups", body).await;
+  assert_eq!(status, 204);
+
+  let blocked_from = |groups: &Value| -> Vec<(String, Value)> {
+    let groups = groups.as_array().unwrap().iter();
+    groups
+      .map(|g| (g["name"].as_str().unwrap().into(), g["blockedFrom"].clone()))
+      .collect()
+  };
+  let (_, summary) = app.call("GET", "/api/v0/users/alice/summary", None).await;
+  assert_eq!(
+    blocked_from(&summary["groups"]),
+    [
+      ("quiet".into(), json!(["searches", "browse"])),
+      ("friends".into(), json!([])),
+    ]
+  );
+  let (_, listed) = app.call("GET", "/api/v0/groups", None).await;
+  let listed = blocked_from(&listed["groups"]);
+  assert!(listed.contains(&("loud".into(), json!(["uploads"]))));
+  assert!(listed.contains(&("default".into(), json!([]))));
+
+  let (_, blocked) = app.call("GET", "/api/v0/blocks", None).await;
+  assert_eq!(blocked["rules"]["groups"], json!(["quiet", "loud"]));
+  let (_, blocked) = app
+    .call("GET", "/api/v0/blocks?includeConfig=false", None)
+    .await;
+  assert_eq!(blocked["rules"]["groups"], json!([]));
+}
+
+#[tokio::test]
 async fn a_group_made_at_run_time_outlasts_a_config_file_change() {
   let app = app(CONFIG, &[]).await;
   // the group editor sends the whole map of groups with the new one in it

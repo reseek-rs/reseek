@@ -46,7 +46,14 @@ test("the search box lists users best first, picks one, and closes on Escape and
       ...alice,
       username: "alice",
       groups: [
-        { name: "bob-fans", rules: ["manual"], defined: true, uploadSettings: false, color: null }
+        {
+          name: "bob-fans",
+          rules: ["manual"],
+          defined: true,
+          uploadSettings: false,
+          color: null,
+          blockedFrom: []
+        }
       ]
     },
     { ...alice, username: "bobby" },

@@ -75,7 +75,13 @@ describe("a user's groups", () => {
     name: string,
     rules: Schemas["GroupRule"][],
     defined = true
-  ): Schemas["UserGroup"] => ({ name, rules, defined, uploadSettings: false });
+  ): Schemas["UserGroup"] => ({
+    name,
+    rules,
+    defined,
+    uploadSettings: false,
+    blockedFrom: []
+  });
 
   it("are chosen where they were put in by hand, whatever else puts them there", () => {
     const chosen = chosenGroups([

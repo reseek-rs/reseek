@@ -421,7 +421,14 @@ export const user = (username: string, rest: Partial<Schemas["UserSummary"]> = {
     info: null,
     countryCode: "NL",
     groups: [
-      { name: "jazz", rules: ["manual"], defined: true, uploadSettings: false, color: "teal" }
+      {
+        name: "jazz",
+        rules: ["manual"],
+        defined: true,
+        uploadSettings: false,
+        color: "teal",
+        blockedFrom: []
+      }
     ],
     uploads: {
       queueGroup: "default",

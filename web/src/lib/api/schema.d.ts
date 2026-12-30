@@ -4137,7 +4137,7 @@ export interface components {
              */
             scopes?: components["schemas"]["BlockScope"][] | null;
         };
-        /** @description The configuration's rules that block users by pattern, address, country or file. */
+        /** @description The configuration's rules that block users by pattern, address, country, file or group. */
         BlockRules: {
             /** @description the managed blocklist file, null when none is configured */
             blocklistFile?: components["schemas"]["BlocklistFile"] | null;
@@ -4148,6 +4148,13 @@ export interface components {
              *     ]
              */
             countries: string[];
+            /**
+             * @description the groups that block their members from something, highest first
+             * @example [
+             *       "leechers"
+             *     ]
+             */
+            groups: string[];
             /**
              * @description networks whose addresses are blocked
              * @example [
@@ -5657,6 +5664,8 @@ export interface components {
         GroupRule: "manual" | "buddies" | "privileged" | "sharesFewerThan" | "countries";
         /** @description A group as the groups page lists it, the items of `GET /groups`. */
         GroupSummary: {
+            /** @description what the group's members are blocked from, as a block with these scopes would */
+            blockedFrom: components["schemas"]["BlockScope"][];
             /**
              * @description the color the group is shown in, one of `blue`, `red`, `orange`, `amber`, `lime`, `green`,
              *     `teal`, `cyan`, `indigo`, `violet`, `pink` and `gray`; null for none
@@ -7529,7 +7538,10 @@ export interface components {
          *     `GET /profile/preview/{username}` and, for a user made up, of `GET /profile/preview`.
          */
         ProfilePreview: {
-            /** @description they are blocked from uploads, so their groups count for nothing */
+            /**
+             * @description they are blocked from uploads, so only their groups that block uploads set what they are
+             *     told
+             */
             blocked: boolean;
             /**
              * @description the country the country database gives their address, as ISO 3166-1 alpha-2, which decides
@@ -9588,6 +9600,8 @@ export interface components {
         };
         /** @description A group a user is in. */
         UserGroup: {
+            /** @description what the group's members are blocked from, as a block with these scopes would */
+            blockedFrom: components["schemas"]["BlockScope"][];
             /**
              * @description the color the group is shown in, one of `blue`, `red`, `orange`, `amber`, `lime`, `green`,
              *     `teal`, `cyan`, `indigo`, `violet`, `pink` and `gray`; null for none
