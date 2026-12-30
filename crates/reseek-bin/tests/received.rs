@@ -234,7 +234,7 @@ async fn a_file_sent_unasked_never_replaces_a_file_and_keeps_its_size() {
   assert_eq!(side.read_peer().await, allowed(1));
   send_from(
     SocketAddr::from((Ipv4Addr::LOCALHOST, listen)),
-    sender.name(),
+    &sender,
     1,
     0,
     100,

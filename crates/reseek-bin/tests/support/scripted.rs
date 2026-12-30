@@ -75,12 +75,18 @@ pub async fn introduced(listen: u16, username: &str, from: Ipv4Addr) -> Option<P
   Some(side)
 }
 
-/// Connects to the daemon as `username` for the transfer `token`, reads where it asks to
-/// start, checks it is `start`, and sends the file of `size` bytes from there.
-pub async fn send_from(daemon: SocketAddr, username: &str, token: u32, start: u64, size: usize) {
-  let mut transfer = PeerSide::connect(daemon).await;
+/// Connects to the daemon as `peer` for the transfer `token`, reads where it asks to start,
+/// checks it is `start`, and sends the file of `size` bytes from there. The daemon takes a
+/// transfer connection only from the address the server gives for the user, so it comes from there.
+pub async fn send_from(daemon: SocketAddr, peer: &Scripted, token: u32, start: u64, size: usize) {
+  let given = peer.user.client.users().address(peer.name()).await;
+  let socket = tokio::net::TcpSocket::new_v4().unwrap();
+  socket
+    .bind(SocketAddr::from((given.unwrap().ip(), 0)))
+    .unwrap();
+  let mut transfer = PeerSide::new(socket.connect(daemon).await.unwrap());
   let mut init = InitMessage::PeerInit(PeerInit {
-    username: username.into(),
+    username: peer.name().into(),
     connection_type: PeerConnectionType::Transfer,
     token: 0,
   })

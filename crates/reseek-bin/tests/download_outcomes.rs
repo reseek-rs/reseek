@@ -216,7 +216,7 @@ async fn refusals_failures_and_sizes_end_each_in_their_outcome() {
   let mut side = sending.connected().await;
   queued(&mut side, partial).await;
   offer(&mut side, partial, 8, 100).await;
-  send_from(listen, sending.name(), 8, 40, 100).await;
+  send_from(listen, &sending, 8, 40, 100).await;
   let done = download_when(&api, id, "moved", |t| t.local_path.is_some()).await;
   assert_eq!(
     std::fs::read(done.local_path.unwrap()).unwrap(),
@@ -416,7 +416,7 @@ arglist = ["-c", 'echo "$RESEEK_SCRIPT_RESULT: $RESEEK_SCRIPT_REASON"; test "$RE
   let mut side = sending.connected().await;
   queued(&mut side, sent).await;
   offer(&mut side, sent, 9, 20).await;
-  send_from(listen, sending.name(), 9, 0, 20).await;
+  send_from(listen, &sending, 9, 0, 20).await;
   download_when(&api, id, "moved", |t| t.local_path.is_some()).await;
 
   let mut runs = events(&api, "scriptRunCompleted", 2).await;
