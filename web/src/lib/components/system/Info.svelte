@@ -338,7 +338,7 @@
 
   <Card title="State">
     {#snippet action()}
-      <Button icon="start" variant="ghost" size="sm" onclick={() => void copyText(dump)}>
+      <Button icon="start" variant="outline" size="sm" onclick={() => void copyText(dump)}>
         <CopyIcon />Copy
       </Button>
     {/snippet}

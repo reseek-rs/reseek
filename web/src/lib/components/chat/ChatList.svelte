@@ -23,6 +23,7 @@
   import Badge from "#lib/components/ui/Badge.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import Chevron from "#lib/components/ui/Chevron.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import { ROW_MENU } from "#lib/components/ui/menu/switch.js";
   import MiddleTruncate from "#lib/components/ui/MiddleTruncate.svelte";
@@ -242,7 +243,7 @@
   {#if write && unreadChats.length}
     <Button
       icon="start"
-      variant="ghost"
+      variant="outline"
       size="sm"
       class="self-end text-xs text-fg-muted"
       onclick={() => void markAllRead()}>
@@ -253,7 +254,7 @@
     <Notice kind="error">
       {chat.error}
       {#snippet action()}
-        <Button variant="ghost" size="sm" onclick={() => void chat.load()}>Retry</Button>
+        <Button variant="outline" size="sm" onclick={() => void chat.load()}>Retry</Button>
       {/snippet}
     </Notice>
   {/if}
@@ -447,7 +448,7 @@
         </div>
       {/if}
     {:else}
-      <p class="px-4 py-2 text-sm text-fg-muted">No rooms or conversations yet</p>
+      <EmptyRow text="No rooms or conversations yet" class="py-2 text-left" />
     {/each}
   </div>
 
@@ -483,7 +484,7 @@
         <Button
           icon="start"
           {...props}
-          variant="ghost"
+          variant="outline"
           size="sm"
           class="flex-auto text-fg-muted aria-[current=page]:nav-current"
           href={publicFeedHref()}

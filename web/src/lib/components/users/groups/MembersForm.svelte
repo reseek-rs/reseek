@@ -1,10 +1,10 @@
 <script lang="ts">
-  import XIcon from "@lucide/svelte/icons/x";
   import { untrack } from "svelte";
 
   import Field from "#lib/components/Field.svelte";
   import LoadError from "#lib/components/LoadError.svelte";
   import Badge from "#lib/components/ui/Badge.svelte";
+  import BadgeRemove from "#lib/components/ui/BadgeRemove.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import * as Suggest from "#lib/components/ui/suggest/suggest.js";
   import Switch from "#lib/components/ui/Switch.svelte";
@@ -167,13 +167,7 @@
         <li class="flex max-w-full">
           <Badge tone="outline" class="inline-flex items-center gap-1">
             <Username plain {name} />
-            <button
-              type="button"
-              class="-mr-0.5 shrink-0 rounded-badge hover:bg-hover"
-              aria-label={`Remove ${name}`}
-              onclick={() => remove(name)}>
-              <XIcon class="size-3" />
-            </button>
+            <BadgeRemove label={`Remove ${name}`} onclick={() => remove(name)} />
           </Badge>
         </li>
       {/each}

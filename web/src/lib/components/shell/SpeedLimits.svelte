@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
 
   import { app } from "#lib/app.svelte.js";
+  import Badge from "#lib/components/ui/Badge.svelte";
   import Switch from "#lib/components/ui/Switch.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { toast } from "#lib/feedback/toast.svelte.js";
@@ -71,9 +72,7 @@
         <span class="sr-only">Speed limits:</span>
         {@render children()}
         {#if alternative}
-          <span class="rounded-badge bg-warning-soft px-1.5 text-warning-soft-fg max-md:sr-only">
-            Alternative limits
-          </span>
+          <Badge tone="warning" class="max-md:sr-only">Alternative limits</Badge>
         {/if}
       </Popover.Trigger>
     {/snippet}

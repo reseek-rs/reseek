@@ -373,7 +373,7 @@
         </a>
       {/if}
       {#if holdsSecret}<span class="text-xs text-fg-muted">Secrets are left out</span>{/if}
-      <Button icon="start" variant="ghost" size="sm" class="text-fg-muted" onclick={copyNix}>
+      <Button icon="start" variant="outline" size="sm" class="text-fg-muted" onclick={copyNix}>
         <CopyIcon copied={copying.copied} />
         {copying.copied ? "Copied" : "Copy as Nix"}
       </Button>

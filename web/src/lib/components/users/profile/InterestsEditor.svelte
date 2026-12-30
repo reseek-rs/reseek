@@ -1,9 +1,9 @@
 <script lang="ts">
   import PlusIcon from "@lucide/svelte/icons/plus";
-  import XIcon from "@lucide/svelte/icons/x";
   import { tick } from "svelte";
 
   import Badge from "#lib/components/ui/Badge.svelte";
+  import BadgeRemove from "#lib/components/ui/BadgeRemove.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Input from "#lib/components/ui/Input.svelte";
@@ -50,13 +50,9 @@
             <Badge tone="outline" class="inline-flex items-center gap-1 whitespace-normal">
               <span class="min-w-0 wrap-anywhere">{interest}</span>
               {#if !disabled}
-                <button
-                  type="button"
-                  class="shrink-0"
-                  aria-label={`Remove ${interest}`}
-                  onclick={() => void remove(side, interest)}>
-                  <XIcon class="size-3" />
-                </button>
+                <BadgeRemove
+                  label={`Remove ${interest}`}
+                  onclick={() => void remove(side, interest)} />
               {/if}
             </Badge>
           </li>

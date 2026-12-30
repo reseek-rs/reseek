@@ -1,5 +1,6 @@
 <script lang="ts">
   import { DISCLAIMER } from "#lib/analysis/analysis.js";
+  import Keycap from "#lib/components/ui/Keycap.svelte";
   import Keys from "#lib/components/ui/Keys.svelte";
   import { ANALYSIS } from "#lib/ui/bindings.js";
 
@@ -17,7 +18,7 @@
   <dl class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fg-muted" aria-label="Mouse and keyboard">
     {#each MOUSE as [keys, action] (keys)}
       <div class="flex items-center gap-1">
-        <dt><kbd class="rounded-badge border px-1 font-sans">{keys}</kbd></dt>
+        <dt><Keycap>{keys}</Keycap></dt>
         <dd>{action}</dd>
       </div>
     {/each}

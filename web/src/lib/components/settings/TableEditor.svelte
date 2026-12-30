@@ -7,6 +7,7 @@
   import type { Schemas } from "#lib/api/client.js";
   import Button from "#lib/components/ui/Button.svelte";
   import Disclosure from "#lib/components/ui/Disclosure.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Input from "#lib/components/ui/Input.svelte";
   import Select from "#lib/components/ui/Select.svelte";
   import Switch from "#lib/components/ui/Switch.svelte";
@@ -338,7 +339,7 @@
     <p class="text-xs text-danger" role="alert">{message}</p>
   {/each}
   {#if !rows.length}
-    <p class="text-sm text-fg-muted">None yet</p>
+    <EmptyRow text="None yet" class="p-0 text-left" />
   {:else if onALine}
     <!-- the whole width, rows parted by hairlines; on a phone each row stacks, its cells under
          their labels -->

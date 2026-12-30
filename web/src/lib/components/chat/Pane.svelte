@@ -277,7 +277,7 @@
         <Notice kind="error">
           {pane.error}
           {#snippet action()}
-            <Button variant="ghost" size="sm" onclick={() => void pane.load()}>Retry</Button>
+            <Button variant="outline" size="sm" onclick={() => void pane.load()}>Retry</Button>
           {/snippet}
         </Notice>
       {/if}

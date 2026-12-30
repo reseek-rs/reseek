@@ -2,6 +2,7 @@
   import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
   import CircleXIcon from "@lucide/svelte/icons/circle-x";
 
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Avatar from "#lib/components/users/Avatar.svelte";
   import { formatCount, NONE } from "#lib/format.js";
   import { fold } from "#lib/text.js";
@@ -53,7 +54,7 @@
         {/if}
       </p>
     {:else}
-      <p class="text-sm text-fg-muted">No profile text</p>
+      <EmptyRow text="No profile text" class="p-0 text-left" />
     {/if}
     <dl class="flex flex-wrap gap-x-6 gap-y-1 text-xs">
       <div class="flex items-center gap-1">

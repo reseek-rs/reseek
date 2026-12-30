@@ -167,7 +167,7 @@
     <Notice kind="error">
       {activity.error}
       {#snippet action()}
-        <Button variant="ghost" size="sm" onclick={() => void activity.load()}>Retry</Button>
+        <Button variant="outline" size="sm" onclick={() => void activity.load()}>Retry</Button>
       {/snippet}
     </Notice>
   {/if}

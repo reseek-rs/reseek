@@ -1,8 +1,8 @@
 <script lang="ts">
   import PlusIcon from "@lucide/svelte/icons/plus";
-  import XIcon from "@lucide/svelte/icons/x";
 
   import type { Schemas } from "#lib/api/client.js";
+  import BadgeRemove from "#lib/components/ui/BadgeRemove.svelte";
   import Button from "#lib/components/ui/Button.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import GroupBadge from "#lib/components/users/GroupBadge.svelte";
@@ -48,14 +48,10 @@
     {const ours = $derived(chosen.includes(group.name))}
     <GroupBadge {group} href={href(`/users?group=${encodeURIComponent(group.name)}`)}>
       {#if ours && !disabled}
-        <button
-          type="button"
-          class="-mr-0.5 shrink-0 rounded-badge hover:bg-hover"
-          aria-label={`Remove from ${group.name}`}
+        <BadgeRemove
+          label={`Remove from ${group.name}`}
           disabled={saving}
-          onclick={() => void remove(group.name)}>
-          <XIcon class="size-3" />
-        </button>
+          onclick={() => void remove(group.name)} />
       {/if}
     </GroupBadge>
   {/each}
@@ -63,7 +59,7 @@
     <Menu.Root>
       <Menu.Trigger disabled={saving}>
         {#snippet child({ props })}
-          <Button icon="start" {...props} variant="ghost" size="sm">
+          <Button icon="start" {...props} variant="outline" size="sm">
             <PlusIcon />Add to group
           </Button>
         {/snippet}

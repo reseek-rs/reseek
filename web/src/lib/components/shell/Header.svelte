@@ -12,6 +12,7 @@
   import { app } from "#lib/app.svelte.js";
   import Button from "#lib/components/ui/Button.svelte";
   import CopyIcon from "#lib/components/ui/CopyIcon.svelte";
+  import Keys from "#lib/components/ui/Keys.svelte";
   import * as Menu from "#lib/components/ui/menu/menu.js";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import { CopyButton } from "#lib/feedback/clipboard.svelte.js";
@@ -21,7 +22,7 @@
   import { palette } from "#lib/shell/palette.svelte.js";
   import { sidebar } from "#lib/shell/sidebar.svelte.js";
   import { APP } from "#lib/ui/bindings.js";
-  import { keysAria, keysText } from "#lib/ui/keys.js";
+  import { keysAria } from "#lib/ui/keys.js";
   import { easeOutSoft, motionFast } from "#lib/ui/motion.js";
 
   import NewVersion from "./NewVersion.svelte";
@@ -221,9 +222,7 @@
       onclick={() => palette.show()}>
       <SearchIcon class="size-4" />
       <span class="hidden md:inline">Go to</span>
-      <kbd class="hidden rounded-badge border px-1 font-sans text-xs md:inline">
-        {keysText(APP.palette)}
-      </kbd>
+      <Keys binding={APP.palette} class="max-md:hidden" />
     </button>
   </div>
 </header>

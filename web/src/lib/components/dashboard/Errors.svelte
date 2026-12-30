@@ -190,7 +190,7 @@
     <h3 class="text-sm font-medium">Latest {TOP} errors</h3>
     {@render which(recentWhich, (w) => (recentWhich = w), "Direction of the recent errors")}
     {#if picked}
-      <Button size="sm" variant="ghost" onclick={() => (picked = null)}>Show all errors</Button>
+      <Button size="sm" variant="outline" onclick={() => (picked = null)}>Show all errors</Button>
     {/if}
   </div>
   {#if recentError}

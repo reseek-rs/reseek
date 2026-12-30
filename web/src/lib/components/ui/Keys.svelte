@@ -1,6 +1,8 @@
 <script lang="ts">
   import { type Binding, capsOf } from "#lib/ui/keys.js";
 
+  import Keycap from "./Keycap.svelte";
+
   type Props = { binding: Binding; class?: string };
 
   let { binding, class: className }: Props = $props();
@@ -16,10 +18,7 @@
       {#if i}<span class="text-fg-subtle">or</span>{/if}
       <span class="inline-flex gap-0.5">
         {#each caps as cap (cap)}
-          <kbd
-            class="min-w-5 rounded-badge border bg-surface px-1 text-center font-sans text-xs text-fg">
-            {cap}
-          </kbd>
+          <Keycap>{cap}</Keycap>
         {/each}
       </span>
     {/each}

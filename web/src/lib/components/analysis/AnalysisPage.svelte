@@ -111,7 +111,7 @@
         <Notice kind="error">
           {analyzed.error}
           {#snippet action()}
-            <Button variant="ghost" size="sm" onclick={() => void analyzed.load()}>Retry</Button>
+            <Button variant="outline" size="sm" onclick={() => void analyzed.load()}>Retry</Button>
           {/snippet}
         </Notice>
       {:else if report === undefined}
@@ -152,7 +152,7 @@
           {#if write && !job}
             <Button
               icon="start"
-              variant="ghost"
+              variant="outline"
               size="sm"
               class="self-start"
               onclick={() => void analyzed.analyze(true)}>

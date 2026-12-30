@@ -126,7 +126,7 @@
       <span {...props} class="inline-flex">
         <Button
           icon="start"
-          variant="ghost"
+          variant="outline"
           size="sm"
           class="h-6 text-xs"
           disabled={!!why || !filter.trim()}

@@ -16,6 +16,7 @@
     type SearchKind
   } from "#lib/chat/search/match.js";
   import { ChatSearch } from "#lib/chat/search/search.svelte.js";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import Marked from "#lib/components/ui/Marked.svelte";
   import * as Suggest from "#lib/components/ui/suggest/suggest.js";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
@@ -175,7 +176,7 @@
     </Suggest.Group>
   {/if}
   {#if noName && !listed.hits.length && box.current}
-    <p class="px-2 py-1 text-sm text-fg-muted">No rooms, users or messages match</p>
+    <EmptyRow text="No rooms, users or messages match" class="px-2 py-1 text-left" />
   {/if}
   {#if noName && write}
     {#if takesMessages(text)}

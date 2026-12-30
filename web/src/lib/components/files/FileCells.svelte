@@ -102,7 +102,7 @@
         <Button
           icon="start"
           {...props}
-          variant="ghost"
+          variant="outline"
           size="sm"
           class="h-6 shrink-0 text-danger"
           onclick={() => void act(downloads, "retry", [download.id])}>

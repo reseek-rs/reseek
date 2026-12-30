@@ -526,18 +526,16 @@
 {/snippet}
 
 {#snippet entryMenu(e: Entry)}
-  <Menu.Root>
-    <Menu.Trigger>
-      {#snippet child({ props })}
-        <Button {...props} variant="ghost" size="icon-sm" aria-label={`More for ${e.name}`}>
-          <EllipsisIcon />
-        </Button>
-      {/snippet}
-    </Menu.Trigger>
+  <Menu.LazyRoot>
+    {#snippet trigger({ props })}
+      <Button {...props} variant="ghost" size="icon-sm" aria-label={`More for ${e.name}`}>
+        <EllipsisIcon />
+      </Button>
+    {/snippet}
     <Menu.Content align="end">
       {@render entryItems(e)}
     </Menu.Content>
-  </Menu.Root>
+  </Menu.LazyRoot>
 {/snippet}
 
 {#snippet tick(e: Entry)}
@@ -557,7 +555,7 @@
   <Notice kind="error">
     {error}
     {#snippet action()}
-      <Button variant="ghost" size="sm" onclick={load}>Retry</Button>
+      <Button variant="outline" size="sm" onclick={load}>Retry</Button>
     {/snippet}
   </Notice>
 {:else if !listing}

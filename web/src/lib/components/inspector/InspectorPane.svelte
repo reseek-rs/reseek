@@ -4,6 +4,7 @@
   import { fly, slide } from "svelte/transition";
 
   import Button from "#lib/components/ui/Button.svelte";
+  import EmptyRow from "#lib/components/ui/EmptyRow.svelte";
   import ResizeHandle from "#lib/components/ui/ResizeHandle.svelte";
   import Tooltip from "#lib/components/ui/Tooltip.svelte";
   import {
@@ -41,7 +42,7 @@
         {/snippet}
       </Tooltip>
     </div>
-    <p class="px-4 text-sm text-fg-muted">No file selected</p>
+    <EmptyRow text="No file selected" class="py-0 text-left" />
   {/if}
 {/snippet}
 
