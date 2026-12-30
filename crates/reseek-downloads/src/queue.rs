@@ -76,19 +76,14 @@ impl Downloads {
         Some(detail),
       ));
     }
-    // a question given up is dropped, which stops it
+    // the peer has as long to answer as its connection may stay silent
     let asked = client
       .transfers()
       .place_in_queue(username, record.filename.clone())
-      .into_future();
-    let place = match tokio::time::timeout(timeout, asked).await {
-      Ok(Ok(place)) => queue_count(place),
-      Ok(Err(e)) => return Err(asked_failed(username, e)),
-      Err(_) => {
-        return Err(ServiceError::gateway_timeout(format!(
-          "{username} did not report a queue position in time"
-        )));
-      }
+      .timeout(timeout);
+    let place = match asked.await {
+      Ok(place) => queue_count(place),
+      Err(e) => return Err(asked_failed(username, e)),
     };
     self.asked_now(id);
     self.heard_from(username);
