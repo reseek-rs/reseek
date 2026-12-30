@@ -9,7 +9,7 @@ import { test } from "../support/scale/stream";
 /** How long the room is watched talking */
 const WATCHED_MS = 10_000;
 
-test("a room of 2,000 members opens, talks and scrolls its members", async ({ page, stream }) => {
+test("a room of 2,000 members opens, scrolls its members and talks", async ({ page, stream }) => {
   // the room keeps the page busy long after it opens, the longer the slower the CPU
   test.setTimeout(600_000);
   const { talk } = await busyRoom(page, stream);
@@ -30,12 +30,13 @@ test("a room of 2,000 members opens, talks and scrolls its members", async ({ pa
     );
     await probe.quiet("open");
   });
-  talk();
-  await scenario(page, "chat chatter", (probe) => probe.during("chatter", WATCHED_MS));
+  // before the room talks, so the fling measures the member list alone
   const members = page.getByRole("grid", { name: "Room members" });
   await scenario(
     page,
     "chat members fling",
     async (probe) => void (await probe.frames("fling", () => fling(members)))
   );
+  talk();
+  await scenario(page, "chat chatter", (probe) => probe.during("chatter", WATCHED_MS));
 });
