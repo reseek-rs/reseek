@@ -6,7 +6,6 @@ import {
   type ColumnSizingState,
   columnSizingFeature,
   columnVisibilityFeature,
-  createSortedRowModel,
   createTable,
   functionalUpdate,
   type SvelteTable,
@@ -26,10 +25,11 @@ const features = tableFeatures({
   columnSizingFeature,
   columnResizingFeature,
   columnVisibilityFeature,
-  columnOrderingFeature,
-  sortedRowModel: createSortedRowModel(),
-  sortFns: {}
+  columnOrderingFeature
 });
+
+/** the table keeps the columns and the sort's state. the rows are sorted here, so it holds none */
+const NO_ROWS: never[] = [];
 
 /** A column of a grid */
 export type GridColumn<T> = {
@@ -139,13 +139,15 @@ const compare = (a: unknown, b: unknown) =>
     : (a as number) - (b as number);
 
 /**
- * A grid of rows and columns on TanStack Table: it sorts the rows, shows and orders the columns
- * and sizes them, with the sort and the dragged widths kept by the screen. A column keeps its
+ * A grid of rows and columns: it sorts the rows, and on TanStack Table shows and orders the
+ * columns and sizes them, with the sort and the dragged widths kept by the screen. A column keeps its
  * default CSS width until the user drags its edge; the drag starts from the width it has on
  * screen and is saved in whole pixels, never below 40.
  *
  * While a column's values change in place (a transfer's speed), the rows are sorted again, as the
- * sort's values are read whenever the rows are
+ * sort's values are read whenever the rows are. Each row's value is read once a sort, and the
+ * order ties fall back to is kept until a value of the ties column changes, so sorting again
+ * compares numbers
  */
 export class Grid<T extends object> {
   readonly table: SvelteTable<typeof features, T>;
@@ -166,7 +168,6 @@ export class Grid<T extends object> {
     this.#spec = spec;
     // the table reads its options through getters, which these give the current values
     const defs = () => this.#defs;
-    const rows = () => this.#rows;
     const sorting = () => this.#sorting;
     const sizing = () => this.#sizing;
     const resizing = () => this.#resizing;
@@ -177,15 +178,9 @@ export class Grid<T extends object> {
       get columns() {
         return defs();
       },
-      get data() {
-        return rows();
-      },
-      // the adapter hands the table its options in an $effect.pre, so a handler reading the rows
-      // right after a change would get the old ones. The data is read live from the spec instead
-      mergeOptions: (before, after) =>
-        Object.defineProperty({ ...before, ...after }, "data", { get: rows, enumerable: true }),
+      data: NO_ROWS,
       enableMultiSort: false,
-      manualSorting: !!spec.presorted,
+      manualSorting: true,
       sortDescFirst: false,
       enableSortingRemoval: spec.initial === null,
       columnResizeMode: "onChange",
@@ -227,7 +222,18 @@ export class Grid<T extends object> {
   }
 
   /** the rows in the grid's order */
-  readonly rows: T[] = $derived.by(() => this.table.getRowModel().rows.map((row) => row.original));
+  readonly rows: T[] = $derived.by(() => {
+    const data = this.#spec.data();
+    const sort = this.#spec.sort();
+    const value = sort && !this.#spec.presorted ? this.#valueOf(sort.id) : undefined;
+    if (!sort || !value) return data.slice();
+    const places = this.#spec.ties === sort.id ? null : this.#places;
+    const way = sort.dir === "desc" ? -1 : 1;
+    return data
+      .map((row, at) => ({ row, key: value(row), at: places?.get(row) ?? at }))
+      .sort((a, b) => way * compare(a.key, b.key) || a.at - b.at)
+      .map((keyed) => keyed.row);
+  });
 
   /** the columns shown, in order */
   readonly columns: GridColumn<T>[] = $derived.by(() => {
@@ -308,7 +314,6 @@ export class Grid<T extends object> {
       accessorFn: c.value ?? (() => 0),
       enableSorting: !!(c.value || c.sortable),
       sortDescFirst: !!c.descFirst,
-      sortFn: (a, b, id) => compare(a.getValue(id), b.getValue(id)),
       enableResizing: !c.fixed,
       minSize: 40
     }))
@@ -316,12 +321,7 @@ export class Grid<T extends object> {
 
   #sorting: SortingState = $derived.by(() => {
     const sort = this.#spec.sort();
-    if (!sort) return [];
-    const ties = this.#spec.ties;
-    return [
-      { id: sort.id, desc: sort.dir === "desc" },
-      ...(ties && ties !== sort.id ? [{ id: ties, desc: false }] : [])
-    ];
+    return sort ? [{ id: sort.id, desc: sort.dir === "desc" }] : [];
   });
 
   #sizing: ColumnSizingState = $derived.by(() => {
@@ -340,14 +340,22 @@ export class Grid<T extends object> {
     Object.fromEntries(this.#spec.columns().map((c) => [c.id, this.#order.includes(c.id)]))
   );
 
-  /** the rows, with the sorted columns' values read so a change to one sorts them again */
-  #rows: T[] = $derived.by(() => {
-    const rows = this.#spec.data();
-    const columns = this.#spec.columns();
-    for (const sort of this.#sorting) {
-      const value = columns.find((c) => c.id === sort.id)?.value;
-      if (value) for (const row of rows) value(row);
-    }
-    return rows.slice();
+  /** what sorting by the column `id` orders by */
+  #valueOf(id: string) {
+    return this.#spec.columns().find((c) => c.id === id)?.value;
+  }
+
+  /**
+   * Each row's place among the rows in the ties column's order, rows that tie there too in the
+   * order they came; null for a grid without a ties column
+   */
+  #places: Map<T, number> | null = $derived.by(() => {
+    const value = this.#spec.ties ? this.#valueOf(this.#spec.ties) : undefined;
+    if (!value) return null;
+    const ordered = this.#spec
+      .data()
+      .map((row) => ({ row, key: value(row) }))
+      .sort((a, b) => compare(a.key, b.key));
+    return new Map(ordered.map((keyed, at) => [keyed.row, at]));
   });
 }

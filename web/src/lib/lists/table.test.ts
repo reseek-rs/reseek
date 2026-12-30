@@ -73,6 +73,10 @@ describe("a grid", () => {
     source.value[1].size = 1;
     flushSync();
     expect(order()).toEqual(["b", "c", "a"]);
+    // and when a value equal sizes go by does
+    source.value[2].name = "Zeta";
+    flushSync();
+    expect(order()).toEqual(["b", "a", "c"]);
   });
 
   it("has the new rows in the same event that changed its data", () => {
