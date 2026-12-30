@@ -12,7 +12,8 @@
     type Line,
     layout,
     LONG,
-    type Message
+    type Message,
+    sameLine
   } from "#lib/chat/messages/messages.js";
   import { pullOlder } from "#lib/chat/messages/older.js";
   import { isNotices } from "#lib/chat/notices.js";
@@ -73,12 +74,22 @@
   /** the newest stored message when the list was placed or last followed a new one */
   let seenNewest = 0;
 
-  const lines = $derived<(Line | Start)[]>([
-    ...(!pane.hasMore && pane.loaded && pane.ordered.length
-      ? [{ kind: "start", key: "start" } as const]
-      : []),
-    ...layout(pane.ordered, pane.gaps, pane.unreadFrom)
-  ]);
+  /** the lines as last laid out, by key, which `lines` takes the ones laid out the same again from */
+  let laid = new Map<string, Line | Start>();
+  /** a line laid out the same again is the object it was, so its row is left alone */
+  const lines = $derived.by((): (Line | Start)[] => {
+    const next = [
+      ...(!pane.hasMore && pane.loaded && pane.ordered.length
+        ? [{ kind: "start", key: "start" } as const]
+        : []),
+      ...layout(pane.ordered, pane.gaps, pane.unreadFrom)
+    ].map((line) => {
+      const was = laid.get(line.key);
+      return was && sameLine(was, line) ? was : line;
+    });
+    laid = new Map(next.map((line) => [line.key, line]));
+    return next;
+  });
   /** the newest stored message; one still being sent is not followed until it is stored */
   const newest = $derived(pane.ordered.findLast((m) => m.localId > 0)?.localId ?? null);
 
@@ -428,12 +439,14 @@
     {@attach followsEnd}
     {@attach freezesWhileUsed(pane.messages.freeze)}>
     <div class="relative" style:height={`${shown.total}px`}>
-      {#each shown.drawn as { line, index, start } (line.key)}
+      {#each shown.drawn as drawn (drawn.key)}
+        <!-- its own value, so a row follows its line and not where the line is drawn -->
+        {const line = $derived(drawn.line)}
         <div
           class="absolute inset-x-0 top-0"
-          style:transform={`translateY(${start}px)`}
-          data-index={index}
-          data-key={line.key}
+          style:transform={`translateY(${drawn.start}px)`}
+          data-index={drawn.index}
+          data-key={drawn.key}
           {@attach shown.measure}>
           {#if line.kind === "start"}
             <p class="py-2 text-center text-xs text-fg-muted">The start of the stored history</p>

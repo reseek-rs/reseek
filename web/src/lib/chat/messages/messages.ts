@@ -36,6 +36,10 @@ export type Line =
   | { kind: "unread"; key: "unread" }
   | { kind: "message"; key: string; message: Message; head: boolean };
 
+/** Whether two lines of one key say the same: a line holds only values and the objects it shows */
+export const sameLine = <L extends { key: string }>(a: L, b: L): boolean =>
+  (Object.keys(a) as (keyof L)[]).every((field) => a[field] === b[field]);
+
 /** A message's text longer than this is folded until asked for */
 export const LONG = 1000;
 
