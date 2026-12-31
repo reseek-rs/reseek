@@ -152,7 +152,7 @@ test: web-install
 shipped-check:
     cargo check -p reseek-bin --bins
 
-[doc("formatting, clippy, the programs as they ship, the crates allowed the HTTP framework, the fuzz targets, the UI's linters and types, the workflows, and the generated files up to date")]
+[doc("formatting, clippy, the programs as they ship, the crates allowed the HTTP framework, the fuzz targets and their lockfile, the UI's linters and types, the workflows, and the generated files up to date")]
 lint: web-install
     cargo fmt --all --check
     cargo fmt --manifest-path fuzz/Cargo.toml --all --check
@@ -331,24 +331,38 @@ fuzz-seed:
     mkdir -p fuzz/corpus/wav_stream
     cp "$(dirname "$manifest")/src/fixtures/tone.m4a" fuzz/corpus/wav_stream/
 
-# the fuzz crate is a workspace of its own, so its lockfile starts as a copy of the main one: the
-# targets build against the versions the daemon ships with, and cargo adds only the fuzz crates
-[private]
+# the fuzz crate is a workspace of its own with a committed lockfile. it starts as a copy of the
+# main one, so the targets build against the versions the daemon ships with, and cargo drops what
+# the targets do not use and adds the fuzz crates
+[doc("rewrite fuzz/Cargo.lock from Cargo.lock; run it after a dependency changes")]
 fuzz-lock:
     cp Cargo.lock fuzz/Cargo.lock
+    cargo metadata --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
 
 # the gate only needs to know the targets still compile against the crates they fuzz, which the
-# stable toolchain answers
-[doc("type-check the fuzz targets")]
-fuzz-check: fuzz-lock
-    cargo check --manifest-path fuzz/Cargo.toml --all-targets
+# stable toolchain answers, and that a crate in both lockfiles is the same version in both. the
+# lockfile is not regenerated here: that would take a new release of a fuzz crate as a difference
+[doc("type-check the fuzz targets and check their lockfile against Cargo.lock")]
+fuzz-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo check --locked --manifest-path fuzz/Cargo.toml --all-targets
+    packages() { grep -A1 '^name = ' "$1" | grep -v '^--$' | paste - - | sort -u; }
+    names() { packages "$1" | cut -f1 | sort -u; }
+    stale="$(comm -13 <(packages Cargo.lock) <(packages fuzz/Cargo.lock) | cut -f1 | sort -u \
+      | comm -12 - <(names Cargo.lock))"
+    if [ -n "$stale" ]; then
+      printf '%s\n' "$stale" >&2
+      echo "fuzz/Cargo.lock is stale, run \`just fuzz-lock\`" >&2
+      exit 1
+    fi
 
 # run one fuzz target, indefinitely unless SECONDS is given
-fuzz TARGET SECONDS="": fuzz-seed fuzz-lock
+fuzz TARGET SECONDS="": fuzz-seed
     cargo fuzz run {{ TARGET }} {{ if SECONDS == "" { "" } else { "-- -max_total_time=" + SECONDS } }}
 
 # split HOURS evenly across every fuzz target
-fuzz-all HOURS: fuzz-seed fuzz-lock
+fuzz-all HOURS: fuzz-seed
     #!/usr/bin/env bash
     set -euo pipefail
     targets=$(cargo fuzz list)
