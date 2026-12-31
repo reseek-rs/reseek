@@ -4,10 +4,7 @@
   import FlaskConicalIcon from "@lucide/svelte/icons/flask-conical";
   import Rows3Icon from "@lucide/svelte/icons/rows-3";
   import Rows4Icon from "@lucide/svelte/icons/rows-4";
-  import SunMoonIcon from "@lucide/svelte/icons/sun-moon";
   import { Dialog } from "bits-ui";
-  import { toggleMode } from "mode-watcher";
-  import { tick } from "svelte";
   import { scale } from "svelte/transition";
 
   import { app } from "#lib/app.svelte.js";
@@ -22,11 +19,12 @@
   import { screenHref } from "#lib/shell/screens.svelte.js";
   import { sidebar } from "#lib/shell/sidebar.svelte.js";
   import { unseen } from "#lib/transfers/unseen.svelte.js";
-  import { crossFade, easeOutSoft, motionFast } from "#lib/ui/motion.js";
+  import { easeOutSoft, motionFast } from "#lib/ui/motion.js";
 
   import AccountMenu from "./AccountMenu.svelte";
   import ConnectButton from "./ConnectButton.svelte";
   import Logo from "./Logo.svelte";
+  import ThemeControl from "./ThemeControl.svelte";
 
   // a link in the phone sheet closes it
   afterNavigate(() => (sidebar.sheetOpen = false));
@@ -131,26 +129,7 @@
         {/each}
       </ul>
       <ul class="flex flex-col gap-1">
-        <li>
-          <Tooltip text={sidebar.collapsed ? "Theme" : undefined} side="right">
-            {#snippet child({ props })}
-              <button
-                {...props}
-                type="button"
-                class="nav-item"
-                aria-label="Switch theme"
-                onclick={() =>
-                  void crossFade(async () => {
-                    toggleMode();
-                    await tick();
-                  })
-                }>
-                <SunMoonIcon class="size-4 shrink-0" />
-                <span class={["truncate", sidebar.collapsed && "hidden"]}>Theme</span>
-              </button>
-            {/snippet}
-          </Tooltip>
-        </li>
+        <li><ThemeControl collapsed={sidebar.collapsed} /></li>
         <li>
           <Tooltip text={sidebar.collapsed ? density : undefined} side="right">
             {#snippet child({ props })}

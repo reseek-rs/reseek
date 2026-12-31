@@ -64,6 +64,8 @@
   });
 </script>
 
+<!-- important, as mode-watcher turns every transition off while the theme changes, which would
+     make the theme's own thumb jump -->
 <span
   bind:this={thumb}
   aria-hidden="true"
@@ -74,6 +76,6 @@
   class={[
     "pointer-events-none absolute top-0 left-0",
     shown?.sliding &&
-      "transition-[translate,width] duration-(--motion-fast) ease-(--ease-out-soft)",
+      "transition-[translate,width]! duration-(--motion-fast)! ease-(--ease-out-soft)!",
     className
   ]}></span>
