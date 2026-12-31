@@ -7865,7 +7865,7 @@ export interface components {
          * @description How a relayed upload ended.
          * @enum {string}
          */
-        RelayUploadOutcome: "succeeded" | "cancelled" | "failed";
+        RelayUploadOutcome: "succeeded" | "canceled" | "failed";
         /** @description The latest release, as the last check of the release feed found it. */
         Release: {
             /** @description its notes, in Markdown; empty when it has none */

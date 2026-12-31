@@ -118,7 +118,7 @@ impl AgentClient {
       return debug!(filename, "the socket closed before the file was sent");
     };
     let outcome = tokio::select! {
-      () = self.shutdown.cancelled() => Err(Refusal::new(FileFailure::Cancelled, "the agent is stopping")),
+      () = self.shutdown.cancelled() => Err(Refusal::new(FileFailure::Canceled, "the agent is stopping")),
       outcome = self.upload(&link, token, &filename, start) => outcome,
     };
     match outcome {

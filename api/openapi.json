@@ -25258,7 +25258,7 @@
         "description": "How a relayed upload ended.",
         "enum": [
           "succeeded",
-          "cancelled",
+          "canceled",
           "failed"
         ]
       },
