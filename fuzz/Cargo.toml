@@ -54,3 +54,11 @@ path = "fuzz_targets/wav_stream.rs"
 test = false
 doc = false
 bench = false
+
+# cargo fuzz checks arithmetic for overflow in every crate. the demuxer adds up the sample counts
+# a file states unchecked, and the programs ship with that sum wrapping, so it wraps here too and
+# the targets check what comes of it. cargo passes the overflow setting on only beside
+# `debug-assertions`, which cargo fuzz turns on anyway
+[profile.release.package.symphonia-format-isomp4]
+debug-assertions = true
+overflow-checks = false
