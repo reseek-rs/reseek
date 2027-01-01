@@ -322,7 +322,8 @@ soulfind:
 # the fuzz recipes but fuzz-check need nightly cargo and cargo-fuzz: run them inside
 # `nix develop .#fuzz`
 
-# the ALAC tone is choon's, from the copy of the crate cargo keeps
+# the ALAC tone is choon's, from the copy of the crate cargo keeps. fuzz/seeds holds an example of
+# each relay message, whose names and fields the fuzzer does not find by chance
 [doc("copy the seed inputs into fuzz/corpus/<target>")]
 fuzz-seed:
     #!/usr/bin/env bash
@@ -330,6 +331,7 @@ fuzz-seed:
     manifest="$(cargo metadata --format-version 1 | jq -r '.packages[] | select(.name == "choon") | .manifest_path')"
     mkdir -p fuzz/corpus/wav_stream
     cp "$(dirname "$manifest")/src/fixtures/tone.m4a" fuzz/corpus/wav_stream/
+    cp -r fuzz/seeds/. fuzz/corpus/
 
 # the fuzz crate is a workspace of its own with a committed lockfile. it starts as a copy of the
 # main one, so the targets build against the versions the daemon ships with, and cargo drops what

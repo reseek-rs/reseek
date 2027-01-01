@@ -1,0 +1,1 @@
+{"v":1,"id":null,"type":"login_ok","data":{"agent":"attic","serverVersion":"0.1.1","protocol":1,"timeouts":{"fileInfo":5000,"fileAck":10000,"fileStream":30000}}}
