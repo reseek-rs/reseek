@@ -63,7 +63,7 @@ dependencies = [
 
 [[package]]
 name = "api-types"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "bitflags",
  "chrono",
@@ -287,7 +287,7 @@ dependencies = [
 
 [[package]]
 name = "cascade"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "cascade-derive",
  "chrono",
@@ -309,7 +309,7 @@ dependencies = [
 
 [[package]]
 name = "cascade-derive"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2376,7 +2376,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-auth"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "aes-gcm",
  "api-types",
@@ -2406,7 +2406,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-config"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "api-types",
  "argon2",
@@ -2430,7 +2430,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "api-types",
  "async-trait",
@@ -2458,7 +2458,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-files"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "api-types",
  "async-trait",
@@ -2505,7 +2505,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-relay-proto"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "api-types",
  "hmac 0.13.0",
@@ -2517,7 +2517,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-shares"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "api-types",
  "cascade",
@@ -2546,7 +2546,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-tls"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "rustls",
  "rustls-native-certs",
@@ -2556,7 +2556,7 @@ dependencies = [
 
 [[package]]
 name = "reseek-transfer-records"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "api-types",
  "async-trait",
