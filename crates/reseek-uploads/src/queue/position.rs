@@ -124,7 +124,7 @@ impl UploadQueue {
   /// Where a new request queued in `group` would land.
   fn forecast_in(&self, state: &mut State, group: String) -> Forecast {
     let known = state.group(&group).expect(KNOWN);
-    let (strategy, total, used) = (known.strategy, known.slots, known.used.len() as u32);
+    let (strategy, total, used) = (known.strategy, known.slots, state.used_in(&group));
     let free = total.saturating_sub(used);
     let queue_length = if free > 0 {
       0
@@ -150,7 +150,7 @@ impl UploadQueue {
     let mut state = self.lock();
     let group = self.queued_group(&mut state, username);
     let known = state.group(&group).expect(KNOWN);
-    let (group_slots_used, group_slots) = (known.used.len() as u32, known.slots);
+    let (group_slots_used, group_slots) = (state.used_in(&group), known.slots);
     let user_active = state
       .users
       .iter()
@@ -186,7 +186,7 @@ impl UploadQueue {
       .then(|| self.place_at(&mut state, &group, u, i));
     let (group_slots_used, group_slots) = state
       .group(&group)
-      .map_or((0, 0), |g| (g.used.len() as u32, g.slots));
+      .map_or((0, 0), |g| (state.used_in(&group), g.slots));
     let user_active = state.users[u]
       .entries
       .iter()

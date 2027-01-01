@@ -20,7 +20,7 @@
 mod position;
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
 
 use reseek_shares::lock;
@@ -97,8 +97,6 @@ struct Group {
   strategy: QueueStrategy,
   /// at most the global slots
   slots: u32,
-  /// the uploads holding one of the group's slots
-  used: BTreeSet<Uuid>,
 }
 
 struct UserEntries {
@@ -135,8 +133,21 @@ impl State {
     self.groups.iter().find(|g| g.name == name)
   }
 
+  fn entries(&self) -> impl Iterator<Item = &Entry> {
+    self.users.iter().flat_map(|u| &u.entries)
+  }
+
+  /// The slots held over every group, those given by a group that is gone included.
   fn used(&self) -> u32 {
-    self.groups.iter().map(|g| g.used.len() as u32).sum()
+    self.entries().filter(|e| e.started.is_some()).count() as u32
+  }
+
+  /// The slots held that the group `name` gave.
+  fn used_in(&self, name: &str) -> u32 {
+    self
+      .entries()
+      .filter(|e| e.group.as_deref() == Some(name))
+      .count() as u32
   }
 
   /// The user and the index in their entries of the upload `id`.
@@ -201,7 +212,6 @@ fn group(name: &str, upload: &GroupUpload, everyone: &GroupUpload, global: u32) 
       None | Some(Slots::Every) => global,
       Some(Slots::Count(count)) => count.get().min(global),
     },
-    used: BTreeSet::new(),
   }
 }
 
@@ -258,22 +268,16 @@ impl UploadQueue {
     known_group(state, (self.group_of)(username))
   }
 
-  /// Builds the groups again from `options` when the groups or the global slots changed,
-  /// keeping the slots each group of the same name holds, then starts what that allows. Slots
-  /// held by a group that is gone are no longer counted.
+  /// Builds the groups again from `options` when the groups or the global slots changed, then
+  /// starts what that allows. A running upload keeps its slot, which counts for the group that
+  /// gave it, and toward the global slots even when that group is gone.
   pub fn configure(&self, options: &Options) {
     let mut state = self.lock();
     let wanted = BuiltFrom::of(options);
     if state.built_from == wanted {
       return;
     }
-    let mut rebuilt = groups(options);
-    for group in &mut rebuilt {
-      if let Some(old) = state.groups.iter_mut().find(|g| g.name == group.name) {
-        group.used = std::mem::take(&mut old.used);
-      }
-    }
-    state.groups = rebuilt;
+    state.groups = groups(options);
     state.global_slots = wanted.slots;
     state.built_from = wanted;
     state.unknown.clear();
@@ -369,14 +373,11 @@ impl UploadQueue {
     if entry.started.is_none() {
       debug!(%id, username, filename = entry.filename, "upload left the queue without starting");
     }
-    if let Some(name) = &entry.group
-      && let Some(group) = state.groups.iter_mut().find(|g| &g.name == name)
-    {
-      group.used.remove(&id);
+    if let Some(group) = &entry.group {
       debug!(
-        group = group.name,
-        used = group.used.len(),
-        slots = group.slots,
+        group,
+        used = state.used_in(group),
+        global_used = state.used(),
         "upload slot freed"
       );
     }
@@ -456,10 +457,10 @@ impl UploadQueue {
           .extend(waiting.into_iter().map(|i| (u, i)));
       }
       let picked = state.groups.iter().enumerate().find_map(|(g, group)| {
-        if group.used.len() as u32 >= group.slots {
+        let candidates = ready.get(&group.name)?;
+        if state.used_in(&group.name) >= group.slots {
           return None;
         }
-        let candidates = ready.get(&group.name)?;
         candidates
           .iter()
           .min_by_key(|(u, i)| pick_key(&state.users[*u].entries[*i], group.strategy))
@@ -494,14 +495,12 @@ impl UploadQueue {
     entry.started = Some(started);
     entry.group = Some(group_name.clone());
     entry.bumped = None;
-    let group = &mut state.groups[g];
-    group.used.insert(id);
     debug!(
       %id,
       username,
-      group = group.name,
-      used = group.used.len(),
-      slots = group.slots,
+      group = group_name,
+      used = state.used_in(&group_name),
+      slots = state.groups[g].slots,
       "upload slot given"
     );
     let users: Vec<String> = state.users.iter().map(|u| u.username.clone()).collect();
@@ -910,6 +909,37 @@ pub(super) mod tests {
     let standing = queue.overview("c");
     assert_eq!((standing.group_slots_used, standing.group_slots), (2, 2));
     assert_eq!(queue.forecast("buddies").total_slots, 3);
+  }
+
+  #[test]
+  fn uploads_of_a_removed_group_hold_their_global_slots_until_they_end() {
+    let vip = "[transfers.upload]\nslots = 2\n[transfers.groups.vip.upload]\nslots = 1\n";
+    // the group deleted, and the group left without a queue of its own
+    for without in [
+      "[transfers.upload]\nslots = 2\n",
+      "[transfers.upload]\nslots = 2\n[transfers.groups.vip]\n",
+    ] {
+      let (queue, groups) = queue(vip);
+      groups.set("alice", "vip");
+      let (alice_file, mut alice) = ready(&queue, "alice");
+      let (bob_file, mut bob) = ready(&queue, "bob");
+      assert!(started(&mut alice) && started(&mut bob));
+      groups.set("alice", DEFAULT_GROUP);
+      queue.configure(&options(without));
+      let (_, mut carol) = ready(&queue, "carol");
+      assert!(!started(&mut carol), "two run where two may");
+      assert_eq!(queue.overview("carol").global_slots_used, 2);
+
+      // the group is back with alice's upload still running
+      queue.configure(&options(vip));
+      groups.set("dave", "vip");
+      let (_, mut dave) = ready(&queue, "dave");
+      queue.complete(bob_file);
+      assert!(!started(&mut dave), "alice's upload holds its one slot");
+      assert!(started(&mut carol));
+      queue.complete(alice_file);
+      assert!(started(&mut dave));
+    }
   }
 
   #[test]
