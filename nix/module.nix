@@ -76,7 +76,7 @@
       type = types.path;
       default = "/var/lib/${name}";
       description = ''
-        The daemon's application directory: the databases, runtime overrides and, unless the
+        The daemon's application directory: the databases and, unless the
         settings say otherwise, the downloads and incomplete files live in its `data`
         directory, the logs in `logs`.
       '';
