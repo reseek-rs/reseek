@@ -3,24 +3,24 @@
 
   inputs = {
     # nixpkgs, rust-overlay and the shared toolchain parts
-    ci.url = "github:tetra-fox/ci";
+    devkit.url = "github:tetra-fox/devkit";
     crane.url = "github:ipetkov/crane";
     # for the check that builds a home with the Home Manager module
     home-manager = {
       url = "github:nix-community/home-manager";
-      inputs.nixpkgs.follows = "ci/nixpkgs";
+      inputs.nixpkgs.follows = "devkit/nixpkgs";
     };
   };
 
   outputs = {
     self,
-    ci,
+    devkit,
     crane,
     home-manager,
   }: let
-    inherit (ci.inputs) nixpkgs rust-overlay;
+    inherit (devkit.inputs) nixpkgs rust-overlay;
     inherit (nixpkgs) lib;
-    inherit (ci.lib) systems;
+    inherit (devkit.lib) systems;
     forAllSystems = lib.genAttrs systems;
     version = (lib.importTOML ./Cargo.toml).workspace.package.version;
     pkgsFor = system:
@@ -109,7 +109,7 @@
     devShells = forAllSystems (
       system: let
         pkgs = pkgsFor system;
-        nightly = ci.lib.nightly pkgs;
+        nightly = devkit.lib.nightly pkgs;
       in {
         default = pkgs.mkShell {
           packages = with pkgs;
@@ -169,6 +169,6 @@
       description = "A NixOS machine running reseek through its module";
     };
 
-    formatter = ci.formatter;
+    formatter = devkit.formatter;
   };
 }
